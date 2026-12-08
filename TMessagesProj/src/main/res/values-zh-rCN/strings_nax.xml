@@ -112,6 +112,8 @@
     <string name="FolderNameAsTitle">使用文件夹名称作为标题</string>
     <string name="SaveDeletedMessageForBotUser">保存机器人消息</string>
     <string name="TranslatorKeepMarkdown">保留格式</string>
+    <string name="EnableLanguageDetection">自动识别消息语言</string>
+    <string name="EnableLanguageDetectionNotice">使用本地 Google ML Kit 自动检测消息语种。关闭后不再调用 ML Kit，但仍可手动翻译消息。</string>
     <string name="TranslatorOptions">选项</string>
     <string name="GoogleTranslateExp">使用新版谷歌翻译</string>
     <string name="SpringAnimation">Spring 过渡动画</string>

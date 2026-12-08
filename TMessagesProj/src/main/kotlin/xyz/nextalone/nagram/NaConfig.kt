@@ -924,6 +924,12 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
+    val enableLanguageDetection =
+        addConfig(
+            "EnableLanguageDetection",
+            ConfigItem.configTypeBool,
+            true
+        )
     val googleTranslateExp =
         addConfig(
             "GoogleTranslateExp",

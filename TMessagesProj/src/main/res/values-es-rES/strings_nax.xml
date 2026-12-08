@@ -112,6 +112,8 @@
     <string name="FolderNameAsTitle">Usar nombre de carpeta como título</string>
     <string name="SaveDeletedMessageForBotUser">Guardar mensajes de bot</string>
     <string name="TranslatorKeepMarkdown">Guardar Markdown</string>
+    <string name="EnableLanguageDetection">Detectar idioma del mensaje</string>
+    <string name="EnableLanguageDetectionNotice">Usa Google ML Kit en el dispositivo para detectar automáticamente el idioma de los mensajes. Desactívalo para no invocar ML Kit.</string>
     <string name="TranslatorOptions">Opciones</string>
     <string name="GoogleTranslateExp">Usar nuevo traductor de Google</string>
     <string name="SpringAnimation">Animaciones de primavera</string>

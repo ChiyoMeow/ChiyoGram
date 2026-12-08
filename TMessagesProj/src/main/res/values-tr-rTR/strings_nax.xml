@@ -112,6 +112,8 @@
     <string name="FolderNameAsTitle">Klasör Adını Başlık Olarak Kullan</string>
     <string name="SaveDeletedMessageForBotUser">Bot Mesajlarını Kaydet</string>
     <string name="TranslatorKeepMarkdown">Markdown Biçimini Koru</string>
+    <string name="EnableLanguageDetection">Mesaj Dilini Algıla</string>
+    <string name="EnableLanguageDetectionNotice">Mesaj dillerini otomatik algılamak için cihaz içi Google ML Kit kullanır. ML Kit\'i çağırmamak için kapatın.</string>
     <string name="TranslatorOptions">Seçenekler</string>
     <string name="GoogleTranslateExp">Yeni Google Çeviri\'yi Kullan</string>
     <string name="SpringAnimation">Yay Animasyonları</string>

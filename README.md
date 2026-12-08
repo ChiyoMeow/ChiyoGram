@@ -58,7 +58,7 @@ ChiyoGram uses Google FCM by default on devices with Play Services so background
 
 1. **Disable Google Push**: Go to `Settings → N-Settings → General → Notifications → Push Service Type` and select **In-App** or **UnifiedPush**, then restart the app. Firebase Messaging auto-init is automatically turned off once a non-FCM mode is selected.
 2. **Switch Maps to OpenStreetMap**: Go to `Settings → N-Settings → General → Map` and enable **Use OSMDroid Map**.
-3. **Control Network Services**: Keep `Settings → N-Settings → About → Update Channel` set to **OFF** (use manual update checks whenever you like), and keep optional online translators/AI endpoints disabled or configured to your own provider.
+3. **Control Network & On-Device Services**: Keep `Settings → N-Settings → About → Update Channel` set to **OFF** (use manual update checks whenever you like), optionally disable **Detect Message Language** under `Settings → N-Settings → Translator → Options` to stop invoking on-device ML Kit, and keep online translators/AI endpoints disabled or configured to your own provider.
 
 ---
 
@@ -77,7 +77,7 @@ ChiyoGram aims to be transparent about what was removed and which optional exter
 | **Push Notifications (FCM / microG / UnifiedPush / In-App)** | **Configurable** (default FCM on GMS devices; switching to `In-App` or `UnifiedPush` disables Firebase Messaging auto-init; UnifiedPush gateway is user-configurable) |
 | **Maps (Google Maps / OpenStreetMap)** | **Configurable** (enable **Use OSMDroid Map** to use OpenStreetMap tiles instead of Google Maps) |
 | **Translation & Voice Transcription** | **User-triggered only** (only connects to the translation or AI API provider you explicitly invoke) |
-| **Telegram Core GMS / MLKit Libraries** | **Retained for upstream compatibility (runtime de-Google)** (offline MLKit language ID runs locally with Firelog upload disabled; on-demand features like Chromecast, Google Sign-In, or sticker cutout only connect when explicitly invoked; pre-download meta-data removed) |
+| **Telegram Core GMS / MLKit Libraries** | **Retained for upstream compatibility (runtime de-Google)** (offline MLKit language ID runs locally with Firelog upload disabled and can be turned off in `N-Settings → Translator → Options`; on-demand features like Chromecast, Google Sign-In, or sticker cutout only connect when explicitly invoked; pre-download meta-data removed) |
 
 ---
 

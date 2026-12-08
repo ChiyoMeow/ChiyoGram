@@ -112,6 +112,8 @@
     <string name="FolderNameAsTitle">使用資料夾名稱作為標題</string>
     <string name="SaveDeletedMessageForBotUser">儲存機器人訊息</string>
     <string name="TranslatorKeepMarkdown">保留格式</string>
+    <string name="EnableLanguageDetection">自動識別訊息語言</string>
+    <string name="EnableLanguageDetectionNotice">使用本機 Google ML Kit 自動偵測訊息語種。關閉後不再呼叫 ML Kit，但仍可手動翻譯訊息。</string>
     <string name="TranslatorOptions">選項</string>
     <string name="GoogleTranslateExp">使用新版 Google 翻譯</string>
     <string name="SpringAnimation">Spring 過渡動畫</string>

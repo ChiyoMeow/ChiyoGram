@@ -118,6 +118,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell showTranslateRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.showTranslate, null, getString(R.string.ShowTranslateButton)));
     private final AbstractConfigCell useTelegramUIAutoTranslateRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getTelegramUIAutoTranslate()));
     private final AbstractConfigCell keepMarkdownRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getTranslatorKeepMarkdown()));
+    private final AbstractConfigCell enableLanguageDetectionRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getEnableLanguageDetection(), getString(R.string.EnableLanguageDetectionNotice)));
     private final AbstractConfigCell dividerOptions = cellGroup.appendCell(new ConfigCellDivider());
 
     // Translation
@@ -598,6 +599,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         cellGroup.appendCell(showTranslateRow);
         cellGroup.appendCell(useTelegramUIAutoTranslateRow);
         cellGroup.appendCell(keepMarkdownRow);
+        cellGroup.appendCell(enableLanguageDetectionRow);
         cellGroup.appendCell(dividerOptions);
 
         cellGroup.appendCell(headerTranslation);

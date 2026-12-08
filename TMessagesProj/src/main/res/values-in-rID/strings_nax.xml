@@ -112,6 +112,8 @@
     <string name="FolderNameAsTitle">Gunakan Nama Folder sebagai Judul</string>
     <string name="SaveDeletedMessageForBotUser">Simpan Pesan Bot</string>
     <string name="TranslatorKeepMarkdown">Simpan Markdown</string>
+    <string name="EnableLanguageDetection">Deteksi Bahasa Pesan</string>
+    <string name="EnableLanguageDetectionNotice">Menggunakan Google ML Kit di perangkat untuk mendeteksi bahasa pesan secara otomatis. Nonaktifkan agar tidak memanggil ML Kit.</string>
     <string name="TranslatorOptions">Pilihan</string>
     <string name="GoogleTranslateExp">Gunakan Google Translate Baru</string>
     <string name="SpringAnimation">Animasi Musim Semi</string>

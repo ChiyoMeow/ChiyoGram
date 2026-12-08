@@ -112,6 +112,8 @@
     <string name="FolderNameAsTitle">Використовувати ім\'я теки як заголовок</string>
     <string name="SaveDeletedMessageForBotUser">Зберегти повідомлення бота</string>
     <string name="TranslatorKeepMarkdown">Зберігати розмітку</string>
+    <string name="EnableLanguageDetection">Визначення мови повідомлень</string>
+    <string name="EnableLanguageDetectionNotice">Використовує локальний Google ML Kit для автоматичного визначення мови повідомлень. Вимкніть, щоб не викликати ML Kit.</string>
     <string name="TranslatorOptions">Параметри</string>
     <string name="GoogleTranslateExp">Використовувати новий Google Translate</string>
     <string name="SpringAnimation">Анімація Spring</string>

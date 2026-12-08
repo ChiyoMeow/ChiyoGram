@@ -112,6 +112,8 @@
     <string name="FolderNameAsTitle">Użyj nazwy folderu jako tytułu</string>
     <string name="SaveDeletedMessageForBotUser">Zapisz wiadomości bota</string>
     <string name="TranslatorKeepMarkdown">Zachowaj Markdown</string>
+    <string name="EnableLanguageDetection">Wykrywaj język wiadomości</string>
+    <string name="EnableLanguageDetectionNotice">Używa lokalnego Google ML Kit do automatycznego wykrywania języka wiadomości. Wyłącz, aby nie wywoływać ML Kit.</string>
     <string name="TranslatorOptions">Opcje</string>
     <string name="GoogleTranslateExp">Użyj nowego tłumacza Google</string>
     <string name="SpringAnimation">Wiosenne animacje</string>

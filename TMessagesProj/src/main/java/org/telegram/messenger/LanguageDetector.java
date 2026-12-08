@@ -1,5 +1,7 @@
 package org.telegram.messenger;
 
+import xyz.nextalone.nagram.NaConfig;
+
 public class LanguageDetector {
     public interface StringCallback {
         void run(String str);
@@ -9,7 +11,7 @@ public class LanguageDetector {
     }
 
     public static boolean hasSupport() {
-        return true;
+        return NaConfig.INSTANCE.getEnableLanguageDetection().Bool();
     }
 
     public static void detectLanguage(String text, StringCallback onSuccess, ExceptionCallback onFail) {
@@ -17,6 +19,12 @@ public class LanguageDetector {
     }
 
     public static void detectLanguage(String text, StringCallback onSuccess, ExceptionCallback onFail, boolean initializeFirst) {
+        if (!hasSupport()) {
+            if (onFail != null) {
+                onFail.run(new UnsupportedOperationException("Language detection is disabled"));
+            }
+            return;
+        }
         try {
             if (initializeFirst) {
                 com.google.mlkit.common.sdkinternal.MlKitContext.zza(ApplicationLoader.applicationContext);

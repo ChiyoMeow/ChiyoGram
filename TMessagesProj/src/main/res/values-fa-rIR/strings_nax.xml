@@ -112,6 +112,8 @@
     <string name="FolderNameAsTitle">نمایش نام پوشه به عنوان عنوان</string>
     <string name="SaveDeletedMessageForBotUser">ذخیره پیام‌های ربات</string>
     <string name="TranslatorKeepMarkdown">حفظ قالب‌بندی متن</string>
+    <string name="EnableLanguageDetection">تشخیص خودکار زبان پیام</string>
+    <string name="EnableLanguageDetectionNotice">از Google ML Kit روی دستگاه برای تشخیص خودکار زبان پیام‌ها استفاده می‌کند. برای فراخوانی نکردن ML Kit آن را خاموش کنید.</string>
     <string name="TranslatorOptions">گزینه‌ها</string>
     <string name="GoogleTranslateExp">استفاده از مترجم جدید گوگل</string>
     <string name="SpringAnimation">انیمیشن‌های فنری</string>

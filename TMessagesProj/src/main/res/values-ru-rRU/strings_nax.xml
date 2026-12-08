@@ -112,6 +112,8 @@
     <string name="FolderNameAsTitle">Название папки в качестве заголовка</string>
     <string name="SaveDeletedMessageForBotUser">Сохранять сообщения ботов</string>
     <string name="TranslatorKeepMarkdown">Сохранять разметку</string>
+    <string name="EnableLanguageDetection">Определение языка сообщений</string>
+    <string name="EnableLanguageDetectionNotice">Использует локальный Google ML Kit для автоматического определения языка сообщений. Отключите, чтобы не вызывать ML Kit.</string>
     <string name="TranslatorOptions">Параметры</string>
     <string name="GoogleTranslateExp">Использовать новый Google Переводчик</string>
     <string name="SpringAnimation">Spring-анимации</string>

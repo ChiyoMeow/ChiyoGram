@@ -104,6 +104,8 @@
     <string name="FolderNameAsTitle">Sử dụng tên thư mục làm tiêu đề</string>
     <string name="SaveDeletedMessageForBotUser">Lưu tin nhắn của Bot</string>
     <string name="TranslatorKeepMarkdown">Giữ nguyên định dạng (Markdown)</string>
+    <string name="EnableLanguageDetection">Tự động nhận diện ngôn ngữ</string>
+    <string name="EnableLanguageDetectionNotice">Sử dụng Google ML Kit trên thiết bị để tự động nhận diện ngôn ngữ tin nhắn. Tắt để không gọi ML Kit.</string>
     <string name="TranslatorOptions">Tùy chọn</string>
     <string name="GoogleTranslateExp">Sử dụng Google Dịch mới</string>
     <string name="SpringAnimation">Hiệu ứng động Spring</string>
