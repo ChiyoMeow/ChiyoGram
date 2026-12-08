@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ChiyoGramAboutTitle">关于 ChiyoGram</string>
+    <string name="ChiyoGramAnnouncementChannel">公告频道</string>
+    <string name="ChiyoGramFeedbackGroup">反馈群</string>
+    <string name="ChiyoGramCiChannel">CI 构建频道</string>
+    <string name="ChiyoGramReleases">正式发布</string>
+    <string name="ChiyoGramLicense">许可证</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram 基于 NagramX，感谢 Nagram、Nekogram 和 Telegram 的上游贡献者。</string>
     <string name="XChannel">Nagram X 频道</string>
     <string name="EnableSaveDeletedMessages">保存已删除消息</string>
     <string name="DeletedMessage">已删除</string>

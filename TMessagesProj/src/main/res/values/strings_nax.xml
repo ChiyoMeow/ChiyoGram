@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="NagramX" translatable="false">ChiyoGram</string>
+    <string name="ChiyoGramAboutTitle">About ChiyoGram</string>
+    <string name="ChiyoGramAnnouncementChannel">Announcements</string>
+    <string name="ChiyoGramFeedbackGroup">Feedback Group</string>
+    <string name="ChiyoGramCiChannel">CI Builds</string>
+    <string name="ChiyoGramReleases">Releases</string>
+    <string name="ChiyoGramLicense">License</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram is based on NagramX and builds on the work of the Nagram, Nekogram, and Telegram contributors.</string>
     <string name="XChannel">Nagram X Channel</string>
     <string name="EnableSaveDeletedMessages">Save Deleted Messages</string>
     <string name="DeletedMessage">deleted</string>
