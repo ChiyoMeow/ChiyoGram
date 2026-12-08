@@ -1,105 +1,273 @@
 name: Release Build
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - '**.md'
-      - '.github/**'
-      - '!.github/workflows/release.yml'
   workflow_dispatch:
     inputs:
-      upload:
-        description: 'Skip Upload: Set to "y" to skip uploading the build.'
+      publish_release:
+        description: 'Publish verified artifacts to GitHub Releases (keep false until verified)'
+        type: boolean
         required: false
+        default: false
+      draft_release:
+        description: 'Create GitHub Release as Draft for final manual review'
+        type: boolean
+        required: false
+        default: true
+      prerelease:
+        description: 'Build and mark as Pre-release (appends short commit SHA to versionName)'
+        type: boolean
+        required: false
+        default: false
+      release_tag:
+        description: 'Release tag (e.g. v12.10.0; required when publish_release is true)'
+        type: string
+        required: false
+        default: ''
+      build_universal:
+        description: 'Also build a universal APK alongside the 4 split ABIs'
+        type: boolean
+        required: false
+        default: false
+
+# Deny all permissions by default; grant least privilege per job.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-    name: Gradle Build
+  prepare:
+    name: Validate Inputs & Build Matrix
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
-      build_timestamp: ${{ steps.release_build_step.outputs.build_timestamp }}
-    env:
-      NATIVE_TARGET: "universal"
+      abis: ${{ steps.matrix.outputs.abis }}
+      required_abis: ${{ steps.matrix.outputs.required_abis }}
+      build_timestamp: ${{ steps.matrix.outputs.build_timestamp }}
+    steps:
+      - name: Validate release inputs and compute ABI matrix
+        id: matrix
+        env:
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          BUILD_UNIVERSAL: ${{ inputs.build_universal }}
+        run: |
+          if [ "$PUBLISH_RELEASE" = "true" ]; then
+            if [ -z "$RELEASE_TAG" ]; then
+              echo "ERROR: release_tag is required when publish_release is true."
+              exit 1
+            fi
+            if ! printf '%s' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$'; then
+              echo "ERROR: release_tag must match vX.Y.Z (optional -prerelease suffix)."
+              exit 1
+            fi
+          fi
+
+          if [ "$BUILD_UNIVERSAL" = "true" ]; then
+            echo 'abis=["arm64-v8a","armeabi-v7a","x86","x86_64","universal"]' >> "$GITHUB_OUTPUT"
+            echo 'required_abis=arm64-v8a,armeabi-v7a,x86,x86_64,universal' >> "$GITHUB_OUTPUT"
+          else
+            echo 'abis=["arm64-v8a","armeabi-v7a","x86","x86_64"]' >> "$GITHUB_OUTPUT"
+            echo 'required_abis=arm64-v8a,armeabi-v7a,x86,x86_64' >> "$GITHUB_OUTPUT"
+          fi
+          echo "build_timestamp=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build Release (${{ matrix.abi }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: ${{ fromJson(needs.prepare.outputs.abis) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 1
           submodules: recursive
-      - name: Set up JDK
+
+      - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '21'
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
       - name: Set up Android SDK Tools
         uses: android-actions/setup-android@v4
         with:
-          packages: "build-tools;36.0.0 ndk;27.2.12479018 platforms;android-37.0"
-      - name: Install Native Build Dependencies
+          packages: 'build-tools;36.0.0 ndk;27.2.12479018 platforms;android-37.0'
+
+      - name: Install native build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends --yes nasm
-      - name: Configure Android SDK Path
-        run: |
-          echo "sdk.dir=${ANDROID_HOME}" >> local.properties
-      - name: Modify Gradle JVM Args
+
+      - name: Configure Android SDK path
+        run: echo "sdk.dir=${ANDROID_HOME}" > local.properties
+
+      - name: Tune Gradle JVM memory
         run: |
           MEMORY_KB=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
           MEMORY_GB=$((MEMORY_KB / 1024 / 1024))
-          echo "Detected memory size: ${MEMORY_GB}GB"
-          if [ $MEMORY_GB -ge 12 ]; then
+          if [ "$MEMORY_GB" -ge 12 ]; then
             sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
             echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
           fi
-          cat gradle.properties
-      - name: Release Build
-        id: release_build_step
+
+      - name: Decode signing keystore and validate required secrets
         env:
-          COMMIT_ID: ${{ github.event.head_commit.id }}
+          TELEGRAM_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TELEGRAM_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          ALIAS_NAME: ${{ secrets.ALIAS_NAME }}
+          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
         run: |
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
-          export BUILD_TIMESTAMP=$(date +%s)
-          echo "build_timestamp=$BUILD_TIMESTAMP" >> "$GITHUB_OUTPUT"
-          ./gradlew TMessagesProj:assembleRelease
-      - name: Upload arm64-v8a Artifact
+          for var in TELEGRAM_APP_ID TELEGRAM_APP_HASH GOOGLE_MAPS_API_KEY KEYSTORE_BASE64 KEYSTORE_PASS ALIAS_NAME ALIAS_PASS; do
+            if [ -z "${!var}" ]; then
+              echo "ERROR: Required GitHub Actions Secret $var is not configured."
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "${RUNNER_TEMP}/release.p12"
+          chmod 600 "${RUNNER_TEMP}/release.p12"
+
+      - name: Assemble Release APK (${{ matrix.abi }})
+        env:
+          NATIVE_TARGET: ${{ matrix.abi }}
+          BUILD_TIMESTAMP: ${{ needs.prepare.outputs.build_timestamp }}
+          COMMIT_ID: ${{ inputs.prerelease && github.sha || '' }}
+          TELEGRAM_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TELEGRAM_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          KEYSTORE_FILE: ${{ runner.temp }}/release.p12
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          ALIAS_NAME: ${{ secrets.ALIAS_NAME }}
+          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
+        run: ./gradlew :TMessagesProj:assembleRelease --no-daemon --stacktrace
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release.p12"
+
+      - name: Upload Release APK (${{ matrix.abi }})
         uses: actions/upload-artifact@v7
         with:
-          name: Release-arm64-v8a
-          path: TMessagesProj/build/outputs/apk/release/*-arm64-v8a.apk
-      - name: Upload universal Artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: Release-universal
-          path: TMessagesProj/build/outputs/apk/release/*-universal.apk
-  upload:
-    name: Upload release
-    if: github.event.inputs.upload != 'y' && !contains(github.event.head_commit.message, '[skip upload]')
-    runs-on: ubuntu-latest
+          name: release-apk-${{ matrix.abi }}
+          path: TMessagesProj/build/outputs/apk/release/*-${{ matrix.abi }}.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  package-metadata:
+    name: Verify APKs & Generate Checksums / Metadata
     needs:
+      - prepare
       - build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Download Artifacts
+        with:
+          fetch-depth: 1
+
+      - name: Download ABI APK Artifacts
         uses: actions/download-artifact@v8
         with:
+          pattern: release-apk-*
           path: artifacts
+
+      - name: Set up JDK 21 (for apksigner)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android Build Tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'build-tools;36.0.0'
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: 3.12
-      - name: Send to Telegram
+          python-version: '3.12'
+
+      - name: Verify APK signatures and generate SHA256SUMS.txt & update-metadata.json
         env:
-          APP_ID: ${{ secrets.APP_ID }}
-          APP_HASH: ${{ secrets.APP_HASH }}
-          COMMIT_ID: ${{ github.event.head_commit.id }}
-          COMMIT_URL: ${{ github.event.head_commit.url }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-          BUILD_TIMESTAMP: ${{ needs.build.outputs.build_timestamp }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          REQUIRED_ABIS: ${{ needs.prepare.outputs.required_abis }}
         run: |
-          python -m pip install -r Tools/scripts/requirements.txt
-          python Tools/scripts/upload.py ${{ secrets.HELPER_BOT_TOKEN }} ${{ secrets.HELPER_BOT_TARGET }} release ${{ secrets.HELPER_BOT_CANARY_TARGET }}
+          python Tools/scripts/generate_release_metadata.py \
+            --apk-dir artifacts \
+            --output-dir release-bundle \
+            --expected-package io.github.chiyomeow.ChiyoGram \
+            --prerelease "${PRERELEASE}" \
+            --required-abis "${REQUIRED_ABIS}" \
+            --copy-apks \
+            --summary-file "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload Verified Release Bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-bundle
+          path: release-bundle/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    name: Publish to GitHub Releases
+    needs:
+      - prepare
+      - package-metadata
+    if: ${{ inputs.publish_release == true }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Verified Release Bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: release-bundle
+          path: release-bundle
+
+      - name: Verify SHA-256 checksums before upload
+        working-directory: release-bundle
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          test -f update-metadata.json
+
+      - name: Create GitHub Release
+        working-directory: release-bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DRAFT_RELEASE: ${{ inputs.draft_release }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          args=(
+            release create "$RELEASE_TAG"
+            --target "$TARGET_SHA"
+            --title "ChiyoGram ${RELEASE_TAG}"
+            --generate-notes
+          )
+          if [ "$DRAFT_RELEASE" = "true" ]; then
+            args+=(--draft)
+          fi
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          gh "${args[@]}" *.apk SHA256SUMS.txt update-metadata.json
