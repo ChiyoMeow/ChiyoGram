@@ -267,7 +267,6 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MonetHelper;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
-import tw.nekomimi.nekogram.helpers.remote.PagePreviewRulesHelper;
 import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.utils.AlertUtil;
@@ -761,7 +760,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
         Utilities.globalQueue.postRunnable(() -> {
             EmojiHelper.getInstance().checkEmojiPacks();
-            PagePreviewRulesHelper.getInstance().checkPagePreviewRules();
         });
         BackupAgent.requestBackup();
 

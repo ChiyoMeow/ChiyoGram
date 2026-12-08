@@ -16,28 +16,19 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.TextUtils;
-import android.util.Base64;
-import android.util.Pair;
 
 import androidx.annotation.NonNull;
 
 import com.jaredrummler.truetypeparser.TTFFile;
 
-import org.json.JSONException;
-import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.Emoji;
-import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.AbstractSerializedData;
-import org.telegram.tgnet.SerializedData;
-import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -64,11 +55,9 @@ import java.util.stream.Collectors;
 import tw.nekomimi.nekogram.NekoConfig;
 
 @SuppressWarnings("ResultOfMethodCallIgnored")
-public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.NotificationCenterDelegate {
-    private static final String EMOJI_TAG = "emojiv2";
+public class EmojiHelper {
+    public static final String DEFAULT_PACK_ID = "default";
     private static final String EMOJI_FONT_AOSP = "NotoColorEmoji.ttf";
-    private static final String EMOJI_FONT_NAME = "font.ttf";
-    private static final int EMOJI_COUNT = 1;
     private static final String EMOJI_PACKS_FILE_DIR;
     private static final Runnable invalidateUiRunnable = () -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.emojiLoaded);
     private static final String[] previewEmojis = {
@@ -82,21 +71,20 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
     private static final float APPLE_LOGO_SCALE_X = 0.69f;
     private static final float APPLE_LOGO_SCALE_Y = 0.92f;
 
+    private static final EmojiPackBase DEFAULT_APPLE_PACK =
+            new EmojiPackBase("Apple", DEFAULT_PACK_ID, null, null, 0);
+
     private static volatile EmojiHelper Instance;
-    private static int currentAccount = UserConfig.selectedAccount;
     private static TextPaint textPaint;
 
     private final HashMap<String, Typeface> typefaceCache = new HashMap<>();
     private final CopyOnWriteArrayList<EmojiPackBase> emojiPacksInfo = new CopyOnWriteArrayList<>();
     private final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("nekoemojis", Context.MODE_PRIVATE);
-    private final HashMap<String, Pair<EmojiPackInfo, Boolean[]>> loadingEmojiPacks = new HashMap<>();
-    private final CopyOnWriteArrayList<EmojiPackLoadListener> listeners = new CopyOnWriteArrayList<>();
 
     private String emojiPack;
     private static Typeface systemEmojiTypeface;
     private Bitmap systemEmojiPreview;
     private static boolean loadSystemEmojiFailed = false;
-    private boolean loadingPack = false;
     private String pendingDeleteEmojiPackId;
     private Bulletin emojiPackBulletin;
 
@@ -110,8 +98,9 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
     }
 
     private EmojiHelper() {
-        checkAccount();
-        emojiPack = preferences.getString("emoji_pack", "");
+        String stored = preferences.getString("emoji_pack", DEFAULT_PACK_ID);
+        emojiPack = TextUtils.isEmpty(stored) ? DEFAULT_PACK_ID : stored;
+        emojiPacksInfo.add(DEFAULT_APPLE_PACK);
     }
 
     public static EmojiHelper getInstance() {
@@ -221,10 +210,6 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
         input.delete();
     }
 
-    public static File getEmojiDir(String emojiID, int version) {
-        return new File(EMOJI_PACKS_FILE_DIR + emojiID + "_v" + version);
-    }
-
     public static void mkDirs() {
         File emojiDir = new File(EMOJI_PACKS_FILE_DIR);
         if (!emojiDir.exists()) {
@@ -237,8 +222,7 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
             return false;
         }
         try {
-            Typeface typeface;
-            typeface = new Typeface.Builder(path).build();
+            Typeface typeface = new Typeface.Builder(path).build();
             return typeface != null && !typeface.equals(Typeface.DEFAULT);
         } catch (Exception ignored) {
             return false;
@@ -262,22 +246,24 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
     }
 
     public Long getEmojiSize() {
+        String current = getEmojiPack();
         return getAllEmojis().parallelStream()
-                .filter(file -> !(file.getName().startsWith(emojiPack) || file.getName().endsWith(emojiPack)))
+                .filter(file -> DEFAULT_PACK_ID.equals(current) || !(file.getName().startsWith(current) || file.getName().endsWith(current)))
                 .filter(file -> !isValidCustomPack(file))
                 .map(EmojiHelper::calculateFolderSize)
                 .reduce(0L, Long::sum);
     }
 
     public void deleteAll() {
+        String current = getEmojiPack();
         getAllEmojis().parallelStream()
-                .filter(file -> !(file.getName().startsWith(emojiPack) || file.getName().endsWith(emojiPack)))
+                .filter(file -> DEFAULT_PACK_ID.equals(current) || !(file.getName().startsWith(current) || file.getName().endsWith(current)))
                 .filter(file -> !isValidCustomPack(file))
                 .forEach(EmojiHelper::deleteFolder);
     }
 
     public String getEmojiPack() {
-        return emojiPack;
+        return TextUtils.isEmpty(emojiPack) ? DEFAULT_PACK_ID : emojiPack;
     }
 
     public void setEmojiPack(String pack) {
@@ -285,19 +271,11 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
     }
 
     public void setEmojiPack(String pack, boolean manually) {
-        emojiPack = pack;
-        preferences.edit().putString("emoji_pack", pack).apply();
+        emojiPack = TextUtils.isEmpty(pack) ? DEFAULT_PACK_ID : pack;
+        preferences.edit().putString("emoji_pack", emojiPack).apply();
         if (manually && NekoConfig.useSystemEmoji.Bool()) {
             NekoConfig.useSystemEmoji.setConfigBool(false);
         }
-    }
-
-    public void addListener(EmojiPackLoadListener listener) {
-        listeners.add(listener);
-    }
-
-    public void removeListener(EmojiPackLoadListener listener) {
-        listeners.remove(listener);
     }
 
     public Typeface getCurrentTypeface() {
@@ -329,12 +307,16 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
     }
 
     private Typeface getSelectedTypeface() {
+        String current = getEmojiPack();
+        if (DEFAULT_PACK_ID.equals(current)) {
+            return null;
+        }
         EmojiPackBase pack = getEmojiPacksInfoAll()
                 .parallelStream()
-                .filter(emojiPackInfo -> emojiPackInfo.packId.equals(emojiPack))
+                .filter(emojiPackInfo -> Objects.equals(emojiPackInfo.packId, current))
                 .findFirst()
                 .orElse(null);
-        if (pack == null) {
+        if (pack == null || TextUtils.isEmpty(pack.fileLocation)) {
             return null;
         }
         Typeface typeface;
@@ -358,90 +340,74 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
 
     public String getSelectedPackName() {
         if (NekoConfig.useSystemEmoji.Bool()) return "System";
+        String selected = getSelectedEmojiPackId();
         return emojiPacksInfo
                 .parallelStream()
-                .filter(e -> {
-                    if (e instanceof EmojiPackInfo) {
-                        return isPackInstalled((EmojiPackInfo) e);
-                    }
-                    return true;
-                })
-                .filter(emojiPackInfo -> Objects.equals(emojiPackInfo.packId, emojiPack))
+                .filter(emojiPackInfo -> Objects.equals(emojiPackInfo.packId, selected))
                 .findFirst()
                 .map(e -> e.packName)
                 .orElse("Apple");
     }
 
     public String getSelectedEmojiPackId() {
+        String current = getEmojiPack();
+        if (DEFAULT_PACK_ID.equals(current)) {
+            return DEFAULT_PACK_ID;
+        }
         return getAllEmojis()
                 .parallelStream()
+                .filter(EmojiHelper::isValidCustomPack)
                 .map(File::getName)
-                .anyMatch(name -> name.startsWith(emojiPack) || name.endsWith(emojiPack))
-                ? emojiPack : "default";
+                .anyMatch(name -> name.startsWith(current) || name.endsWith(current))
+                ? current : DEFAULT_PACK_ID;
     }
 
     public void loadEmojisInfo(EmojiPacksLoadedListener listener) {
-        if (loadingPack) {
-            return;
-        }
-        loadingPack = true;
-        emojiPacksInfo.clear();
-        loadCustomEmojiPacks();
-        loadEmojiPackInfo();
-        getInstance().load((res, error) -> AndroidUtilities.runOnUIThread(() -> {
-            loadingPack = false;
-            listener.emojiPacksLoaded(error);
-        }));
+        Utilities.globalQueue.postRunnable(() -> {
+            reloadLocalPacks();
+            if (listener != null) {
+                AndroidUtilities.runOnUIThread(() -> listener.emojiPacksLoaded(null));
+            }
+        });
     }
 
-    public void loadEmojiPackInfo() {
-        String list = preferences.getString("emoji_packs_v2", "");
-        if (!TextUtils.isEmpty(list)) {
-            byte[] bytes = Base64.decode(list, Base64.DEFAULT);
-            SerializedData data = new SerializedData(bytes);
-            int count = data.readInt32(false);
-            for (int a = 0; a < count; a++) {
-                emojiPacksInfo.add(EmojiPackInfo.deserialize(data));
-            }
-            data.cleanup();
-        }
+    private synchronized void reloadLocalPacks() {
+        ArrayList<EmojiPackBase> loaded = new ArrayList<>();
+        loaded.add(DEFAULT_APPLE_PACK);
+        loaded.addAll(loadCustomEmojiPacks());
+        emojiPacksInfo.clear();
+        emojiPacksInfo.addAll(loaded);
     }
 
     public ArrayList<EmojiPackBase> getEmojiPacks() {
         return new ArrayList<>(emojiPacksInfo);
     }
 
-    public ArrayList<EmojiPackInfo> getEmojiPacksInfo() {
-        return emojiPacksInfo.parallelStream()
-                .filter(Objects::nonNull)
-                .filter(e -> e instanceof EmojiPackInfo)
-                .map(e -> (EmojiPackInfo) e)
-                .filter(e -> e.getFileDocument() != null && e.getPreviewDocument() != null)
-                .collect(Collectors.toCollection(ArrayList::new));
+    public ArrayList<EmojiPackBase> getEmojiPacksInfo() {
+        ArrayList<EmojiPackBase> builtIn = new ArrayList<>(1);
+        builtIn.add(DEFAULT_APPLE_PACK);
+        return builtIn;
     }
 
     public ArrayList<EmojiPackBase> getEmojiCustomPacksInfo() {
         return emojiPacksInfo.parallelStream()
                 .filter(Objects::nonNull)
-                .filter(e -> !(e instanceof EmojiPackInfo))
-                .filter(e -> !e.getPackId().equals(pendingDeleteEmojiPackId))
+                .filter(e -> !DEFAULT_PACK_ID.equals(e.getPackId()))
+                .filter(e -> !Objects.equals(e.getPackId(), pendingDeleteEmojiPackId))
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
     public ArrayList<EmojiPackBase> getEmojiPacksInfoAll() {
-        ArrayList<EmojiPackInfo> emojiPacksInfo = getEmojiPacksInfo();
-        ArrayList<EmojiPackBase> emojiCustomPacksInfo = getEmojiCustomPacksInfo();
         ArrayList<EmojiPackBase> newList = new ArrayList<>();
-        newList.addAll(emojiPacksInfo);
-        newList.addAll(emojiCustomPacksInfo);
+        newList.addAll(getEmojiPacksInfo());
+        newList.addAll(getEmojiCustomPacksInfo());
         return newList;
     }
 
-    public boolean isInstalledOldVersion(String emojiID, int version) {
-        return !getAllVersions(emojiID, version).isEmpty();
-    }
-
     public boolean isInstalledOffline(String emojiID) {
+        if (TextUtils.isEmpty(emojiID) || DEFAULT_PACK_ID.equals(emojiID)) {
+            return false;
+        }
         return !getAllVersions(emojiID, -1).isEmpty();
     }
 
@@ -450,84 +416,33 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
     }
 
     public File getCurrentEmojiPackOffline() {
-        return getAllVersions(emojiPack)
+        String current = getEmojiPack();
+        if (DEFAULT_PACK_ID.equals(current)) {
+            return null;
+        }
+        return getAllVersions(current)
                 .parallelStream()
+                .filter(EmojiHelper::isValidCustomPack)
                 .findFirst()
                 .orElse(null);
     }
 
     public ArrayList<File> getAllVersions(String emojiID, int version) {
+        if (TextUtils.isEmpty(emojiID) || DEFAULT_PACK_ID.equals(emojiID)) {
+            return new ArrayList<>();
+        }
         return getAllEmojis().parallelStream()
                 .filter(file -> file.getName().startsWith(emojiID) || file.getName().endsWith(emojiID))
                 .filter(file -> version == -1 || !file.getName().endsWith("_v" + version))
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
-    public void deleteOldVersions(EmojiPackInfo pack) {
-        for (File oldVersion : getAllVersions(pack.getPackId(), pack.getPackVersion())) {
-            deleteFolder(oldVersion);
-        }
-    }
-
-    public boolean isPackDownloaded(EmojiPackInfo pack) {
-        return EmojiHelper.getEmojiDir(pack.getPackId(), pack.getPackVersion()).exists();
-    }
-
-    public boolean isPackInstalled(EmojiPackInfo pack) {
-        var dir = EmojiHelper.getEmojiDir(pack.getPackId(), pack.getPackVersion());
-        if (!dir.exists()) {
-            return false;
-        }
-        var list = dir.list();
-        return list != null && list.length >= EMOJI_COUNT;
-    }
-
     public EmojiPackBase getCurrentEmojiPackInfo() {
         var selected = getSelectedEmojiPackId();
         return emojiPacksInfo.parallelStream()
-                .filter(emojiPackInfo -> emojiPackInfo != null && emojiPackInfo.packId.equals(selected))
+                .filter(emojiPackInfo -> emojiPackInfo != null && Objects.equals(emojiPackInfo.packId, selected))
                 .findFirst()
-                .orElse(null);
-    }
-
-    public EmojiPackInfo getEmojiPackInfo(String emojiPackId) {
-        return emojiPacksInfo.parallelStream()
-                .filter(emojiPackInfo -> emojiPackInfo instanceof EmojiPackInfo)
-                .filter(emojiPackInfo -> emojiPackInfo.packId.equals(emojiPackId))
-                .map(emojiPackInfo -> (EmojiPackInfo) emojiPackInfo)
-                .findFirst()
-                .orElse(null);
-    }
-
-    public boolean isEmojiPackDownloading(EmojiPackInfo pack) {
-        return FileLoader.getInstance(currentAccount).isLoadingFile(FileLoader.getAttachFileName(pack.getFileDocument()));
-    }
-
-    public void installDownloadedEmoji(EmojiPackInfo pack, boolean update) {
-        var emojiDir = EmojiHelper.getEmojiDir(pack.packId, pack.packVersion);
-        emojiDir.mkdir();
-        File old = new File(pack.fileLocation);
-        File newFile = new File(emojiDir, EMOJI_FONT_NAME);
-        if (old.isFile() && old.exists() && old.canRead()) {
-            try (FileInputStream inputStream = new FileInputStream(old)) {
-                AndroidUtilities.copyFile(inputStream, newFile);
-            } catch (IOException e) {
-                FileLog.e(e);
-            }
-            if (newFile.isFile() && newFile.exists() && newFile.canRead()) {
-                loadingEmojiPacks.remove(pack.fileLocation);
-                pack.fileLocation = newFile.toString();
-            }
-            if (isPackInstalled(pack)) {
-                if (update) {
-                    EmojiHelper.getInstance().deleteOldVersions(pack);
-                } else {
-                    EmojiHelper.getInstance().setEmojiPack(pack.getPackId());
-                }
-                reloadEmoji();
-            }
-        }
-        callProgressChanged(pack, true, 100, pack.fileSize);
+                .orElse(DEFAULT_APPLE_PACK);
     }
 
     public EmojiPackBase installEmoji(File emojiFile) throws Exception {
@@ -628,7 +543,7 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
         return systemEmojiPreview;
     }
 
-    private void loadCustomEmojiPacks() {
+    private ArrayList<EmojiPackBase> loadCustomEmojiPacks() {
         ArrayList<EmojiPackBase> customPacks = getAllEmojis().parallelStream()
                 .filter(EmojiHelper::isValidCustomPack)
                 .sorted(Comparator.comparingLong(File::lastModified))
@@ -638,15 +553,15 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
                     return emojiPackBase;
                 })
                 .collect(Collectors.toCollection(ArrayList::new));
-        emojiPacksInfo.addAll(customPacks);
 
-        if (emojiPack != null && !emojiPack.isEmpty()) {
-            boolean matched = customPacks.stream().anyMatch(p -> Objects.equals(p.getPackId(), emojiPack));
+        String current = getEmojiPack();
+        if (!DEFAULT_PACK_ID.equals(current)) {
+            boolean matched = customPacks.stream().anyMatch(p -> Objects.equals(p.getPackId(), current));
             if (!matched) {
                 for (File f : getAllEmojis()) {
                     if (isValidCustomPack(f)) {
                         String name = f.getName();
-                        if (name.endsWith(emojiPack) || name.startsWith(emojiPack)) {
+                        if (name.endsWith(current) || name.startsWith(current)) {
                             EmojiPackBase pm = new EmojiPackBase();
                             pm.loadFromFile(f);
                             String newPackId = pm.getPackId();
@@ -658,6 +573,7 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
                 }
             }
         }
+        return customPacks;
     }
 
     public void cancelableDelete(BaseFragment fragment, EmojiPackBase emojiPackBase, OnBulletinAction onUndoBulletinAction) {
@@ -679,9 +595,9 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
         }
         pendingDeleteEmojiPackId = emojiPackBase.getPackId();
         onUndoBulletinAction.onPreStart();
-        boolean wasSelected = emojiPackBase.getPackId().equals(emojiPack);
+        boolean wasSelected = Objects.equals(emojiPackBase.getPackId(), getEmojiPack());
         if (wasSelected) {
-            EmojiHelper.getInstance().setEmojiPack("default", false);
+            EmojiHelper.getInstance().setEmojiPack(DEFAULT_PACK_ID, false);
         }
         EmojiSetBulletinLayout bulletinLayout = new EmojiSetBulletinLayout(
                 fragment.getParentActivity(),
@@ -706,6 +622,9 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
     }
 
     public void deleteEmojiPack(EmojiPackBase emojiPackBase) {
+        if (emojiPackBase == null || TextUtils.isEmpty(emojiPackBase.getFileLocation())) {
+            return;
+        }
         File emojiDir = new File(emojiPackBase.getFileLocation()).getParentFile();
         if (emojiDir != null && emojiDir.exists()) {
             File[] files = emojiDir.listFiles();
@@ -716,206 +635,29 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
             }
             emojiDir.delete();
         }
+        typefaceCache.remove(emojiPackBase.getPackId());
         emojiPacksInfo.remove(emojiPackBase);
-        if (emojiPackBase.getPackId().equals(emojiPack)) {
-            EmojiHelper.getInstance().setEmojiPack("default", false);
+        if (Objects.equals(emojiPackBase.getPackId(), getEmojiPack())) {
+            EmojiHelper.getInstance().setEmojiPack(DEFAULT_PACK_ID, false);
         }
-    }
-
-    @Override
-    protected void onError(String text, Delegate delegate) {
-        delegate.onTLResponse(null, text);
-    }
-
-    @Override
-    protected String getTag() {
-        return EMOJI_TAG;
-    }
-
-    private void checkAccount() {
-        AndroidUtilities.runOnUIThread(() -> {
-            if (currentAccount != UserConfig.selectedAccount) {
-                NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoaded);
-                NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoadProgressChanged);
-                NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoadFailed);
-            }
-            currentAccount = UserConfig.selectedAccount;
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoaded);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoadProgressChanged);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoadFailed);
-        });
-    }
-
-    private void getNewVersionMessagesCallback(Delegate delegate, ArrayList<EmojiPackInfo> packs, TLObject response) {
-        if (response != null) {
-            var res = (TLRPC.messages_Messages) response;
-            getMessagesController().removeDeletedMessagesFromArray(CHANNEL_METADATA_ID, res.messages);
-            var documents = new HashMap<Integer, TLRPC.Document>();
-            for (var message : res.messages) {
-                if (message.media == null || message.media.document == null) {
-                    continue;
-                }
-                documents.put(message.id, message.media.document);
-            }
-
-            SerializedData serializedData = new SerializedData();
-            serializedData.writeInt32(packs.size());
-            for (EmojiPackInfo pack : packs) {
-                TLRPC.Document file = documents.get(pack.fileId);
-                if (file != null) {
-                    pack.flags |= 1;
-                    pack.fileDocument = file;
-                    pack.fileSize = file.size;
-                    pack.fileLocation = getFileLoader().getPathToAttach(file).getAbsolutePath();
-                }
-                TLRPC.Document preview = documents.get(pack.previewId);
-                if (preview != null) {
-                    pack.flags |= 2;
-                    pack.previewDocument = preview;
-                }
-                pack.serializeToStream(serializedData);
-            }
-            preferences.edit().putString("emoji_packs_v2", Base64.encodeToString(serializedData.toByteArray(), Base64.NO_WRAP | Base64.NO_PADDING)).apply();
-            serializedData.cleanup();
-
-            AndroidUtilities.runOnUIThread(() -> {
-                emojiPacksInfo.removeIf(emojiPackBase -> emojiPackBase instanceof EmojiPackInfo);
-                emojiPacksInfo.addAll(packs);
-            });
-        }
-        delegate.onTLResponse(null, null);
-    }
-
-    @Override
-    protected void onLoadSuccess(ArrayList<JSONObject> responses, Delegate delegate) {
-        var json = !responses.isEmpty() ? responses.get(0) : null;
-        if (json == null) {
-            return;
-        }
-
-        try {
-            ArrayList<EmojiPackInfo> packs = new ArrayList<>();
-            var array = json.getJSONArray("emojis");
-            var previews = new HashMap<EmojiPackInfo, Integer>();
-            var files = new HashMap<EmojiPackInfo, Integer>();
-            for (int i = 0; i < array.length(); i++) {
-                var obj = array.getJSONObject(i);
-                var pack = new EmojiPackInfo(
-                        obj.getString("name"),
-                        obj.getInt("file"),
-                        obj.getInt("preview"),
-                        obj.getString("id"),
-                        obj.getInt("version"));
-                packs.add(pack);
-
-                previews.put(pack, obj.getInt("preview"));
-                files.put(pack, obj.getInt("file"));
-            }
-
-            var req = new TLRPC.TL_channels_getMessages();
-            req.channel = getMessagesController().getInputChannel(CHANNEL_METADATA_ID);
-            req.id.addAll(previews.values());
-            req.id.addAll(files.values());
-            getConnectionsManager().sendRequest(req, (response1, error1) -> {
-                if (error1 == null) {
-                    getNewVersionMessagesCallback(delegate, packs, response1);
-                } else {
-                    delegate.onTLResponse(null, error1.text);
-                }
-            });
-        } catch (JSONException e) {
-            FileLog.e(e);
-            delegate.onTLResponse(null, e.getLocalizedMessage());
-        }
-    }
-
-    @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.fileLoaded || id == NotificationCenter.fileLoadProgressChanged || id == NotificationCenter.fileLoadFailed) {
-            var path = (String) args[0];
-            if (loadingEmojiPacks.containsKey(path)) {
-                var pair = loadingEmojiPacks.get(path);
-                if (pair == null) {
-                    return;
-                }
-                var pack = pair.first;
-                var params = pair.second;
-                if (id == NotificationCenter.fileLoadProgressChanged) {
-                    Long loadedSize = (Long) args[1];
-                    Long totalSize = (Long) args[2];
-                    float loadProgress = loadedSize / (float) totalSize;
-                    callProgressChanged(pack, false, loadProgress, loadedSize);
-                } else if (id == NotificationCenter.fileLoadFailed) {
-                    if (params[1]) {
-                        return;
-                    }
-                    int reason = (Integer) args[1];
-                    if (reason == 0) {
-                        EmojiHelper.getInstance().load((res, error) -> AndroidUtilities.runOnUIThread(() -> {
-                            EmojiPackInfo newPack = EmojiHelper.getInstance().getEmojiPackInfo(pack.getPackId());
-                            if (newPack == null) {
-                                return;
-                            }
-                            if (newPack.getFileDocument() != null && newPack.getFileDocument().id == pack.getFileDocument().id) {
-                                loadingEmojiPacks.remove(pack.getFileLocation());
-                                downloadPack(newPack, params[0], true);
-                            }
-                        }));
-                    }
-                } else {
-                    installDownloadedEmoji(pack, params[0]);
-                }
-            }
-        }
-    }
-
-    private void callProgressChanged(EmojiPackInfo pack, boolean finished, float progress, long loadedBytes) {
-        for (var listener : listeners) {
-            listener.progressChanged(pack, finished, progress, loadedBytes);
-        }
-    }
-
-    public void downloadPack(EmojiPackInfo pack, boolean update, boolean tried) {
-        EmojiHelper.mkDirs();
-        loadingEmojiPacks.put(FileLoader.getAttachFileName(pack.fileDocument), Pair.create(pack, new Boolean[]{update, tried}));
-        checkAccount();
-        FileLoader.getInstance(currentAccount).loadFile(pack.getFileDocument(), pack, FileLoader.PRIORITY_NORMAL, 0);
     }
 
     public void checkEmojiPacks() {
-        loadEmojisInfo((error) -> {
-            if (getSelectedEmojiPackId().equals("default")) return;
-            if (emojiPacksInfo.isEmpty()) {
-                if (!isInstalledOffline(emojiPack)) {
-                    emojiPack = "default";
-                }
-                reloadEmoji();
-                return;
-            }
-            for (EmojiPackBase emojiPackBase : emojiPacksInfo) {
-                if (emojiPackBase instanceof EmojiPackInfo emojiPackInfo) {
-                    boolean update = isInstalledOldVersion(emojiPackInfo.packId, emojiPackInfo.packVersion);
-                    if (emojiPack.equals(emojiPackInfo.packId)) {
-                        if (!isPackInstalled(emojiPackInfo)) {
-                            downloadPack(emojiPackInfo, update, false);
-                        } else {
-                            reloadEmoji();
-                        }
-                        break;
-                    }
-                }
-            }
-        });
+        reloadLocalPacks();
+        String current = getEmojiPack();
+        if (DEFAULT_PACK_ID.equals(current)) {
+            return;
+        }
+        if (getCurrentEmojiPackOffline() == null) {
+            setEmojiPack(DEFAULT_PACK_ID, false);
+        }
+        reloadEmoji();
     }
 
     public static void reloadEmoji() {
         Emoji.reloadEmoji();
         AndroidUtilities.cancelRunOnUIThread(invalidateUiRunnable);
         AndroidUtilities.runOnUIThread(invalidateUiRunnable);
-    }
-
-    public interface EmojiPackLoadListener {
-        void progressChanged(EmojiPackInfo pack, boolean finished, float progress, long bytesLoaded);
     }
 
     public interface EmojiPacksLoadedListener {
@@ -981,76 +723,6 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
 
         public Long getFileSize() {
             return fileSize;
-        }
-    }
-
-    public static class EmojiPackInfo extends EmojiPackBase {
-        private int flags;
-        private int previewId;
-        private int fileId;
-        private int packVersion;
-
-        private TLRPC.Document previewDocument;
-        private TLRPC.Document fileDocument;
-
-        public EmojiPackInfo(String packName, int fileId, int previewId, String packId, int packVersion) {
-            super(packName, Objects.equals(packId, "apple") ? "default" : packId, null, null, 0);
-            this.previewId = previewId;
-            this.fileId = fileId;
-            this.packVersion = packVersion;
-        }
-
-        public EmojiPackInfo() {
-        }
-
-        public TLRPC.Document getPreviewDocument() {
-            return previewDocument;
-        }
-
-        public TLRPC.Document getFileDocument() {
-            return fileDocument;
-        }
-
-        public int getPackVersion() {
-            return packVersion;
-        }
-
-        public static EmojiPackInfo deserialize(AbstractSerializedData stream) {
-            EmojiPackInfo pack = new EmojiPackInfo();
-            pack.flags = stream.readInt32(false);
-            pack.packId = stream.readString(false);
-            pack.packName = stream.readString(false);
-
-            pack.fileId = stream.readInt32(false);
-            pack.previewId = stream.readInt32(false);
-            pack.packVersion = stream.readInt32(false);
-            if ((pack.flags & 1) != 0) {
-                pack.previewDocument = TLRPC.Document.TLdeserialize(stream, stream.readInt32(false), false);
-                pack.fileSize = stream.readInt64(false);
-                pack.fileLocation = stream.readString(false);
-            }
-            if ((pack.flags & 2) != 0) {
-                pack.fileDocument = TLRPC.Document.TLdeserialize(stream, stream.readInt32(false), false);
-            }
-            return pack;
-        }
-
-        public void serializeToStream(AbstractSerializedData serializedData) {
-            serializedData.writeInt32(flags);
-            serializedData.writeString(packId);
-            serializedData.writeString(packName);
-
-            serializedData.writeInt32(fileId);
-            serializedData.writeInt32(previewId);
-            serializedData.writeInt32(packVersion);
-            if ((flags & 1) != 0) {
-                previewDocument.serializeToStream(serializedData);
-                serializedData.writeInt64(fileSize);
-                serializedData.writeString(fileLocation);
-            }
-            if ((flags & 2) != 0) {
-                fileDocument.serializeToStream(serializedData);
-            }
         }
     }
 

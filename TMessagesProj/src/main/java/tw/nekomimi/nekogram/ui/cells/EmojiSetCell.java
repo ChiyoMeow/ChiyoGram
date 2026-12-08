@@ -9,35 +9,27 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.drawable.BitmapDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.AppCompatTextView;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.Emoji;
-import org.telegram.messenger.FileLoader;
-import org.telegram.messenger.ImageLoader;
-import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.RadialProgressView;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
@@ -49,7 +41,6 @@ public class EmojiSetCell extends FrameLayout {
     private final BackupImageView imageView;
 
     private ImageView optionsButton;
-    private RadialProgressView radialProgress;
     private CheckBox2 checkBox;
 
     private EmojiHelper.EmojiPackBase pack;
@@ -75,15 +66,6 @@ public class EmojiSetCell extends FrameLayout {
             optionsButton.setImageResource(R.drawable.floating_check);
             optionsButton.setVisibility(GONE);
             addView(optionsButton, LayoutHelper.createFrame(40, 40, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, (LocaleController.isRTL ? 10 : 0), 9, (LocaleController.isRTL ? 0 : 10), 0));
-
-            radialProgress = new RadialProgressView(context);
-            radialProgress.setNoProgress(false);
-            radialProgress.setProgressColor(Theme.getColor(Theme.key_featuredStickers_addedIcon));
-            radialProgress.setStrokeWidth(2.8F);
-            radialProgress.setSize(AndroidUtilities.dp(30));
-            radialProgress.setLayoutParams(new LinearLayout.LayoutParams(AndroidUtilities.dp(40), AndroidUtilities.dp(40)));
-            radialProgress.setVisibility(INVISIBLE);
-            addView(radialProgress, LayoutHelper.createFrame(40, 40, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, (LocaleController.isRTL ? 10 : 0), 9, (LocaleController.isRTL ? 0 : 10), 0));
         }
 
         textView = new AppCompatTextView(context) {
@@ -127,33 +109,12 @@ public class EmojiSetCell extends FrameLayout {
         if (selection) {
             textView.setText(emojiPackInfo.getPackName());
             pack = emojiPackInfo;
-            int version;
-            if (emojiPackInfo instanceof EmojiHelper.EmojiPackInfo) {
-                version = ((EmojiHelper.EmojiPackInfo) emojiPackInfo).getPackVersion();
-            } else {
-                version = -1;
-            }
-            boolean installed;
-            if (emojiPackInfo instanceof EmojiHelper.EmojiPackInfo) {
-                installed = EmojiHelper.getInstance().isPackInstalled((EmojiHelper.EmojiPackInfo) pack);
-            } else {
-                installed = true;
-            }
-            if ("default".equals(pack.getPackId())) {
+            if (EmojiHelper.DEFAULT_PACK_ID.equals(pack.getPackId())) {
                 valueTextView.setText(getString(R.string.Default), animated);
-            } else if (installed || version == -1) {
-                valueTextView.setText(getString(R.string.InstalledEmojiSet), animated);
             } else {
-                String status;
-                if (EmojiHelper.getInstance().isInstalledOldVersion(pack.getPackId(), version)) {
-                    status = LocaleController.formatString(R.string.UpdateEmojiSet, AndroidUtilities.formatFileSize(pack.getFileSize()));
-                } else {
-                    status = LocaleController.formatString(R.string.DownloadEmojiSet, AndroidUtilities.formatFileSize(pack.getFileSize()));
-                }
-                valueTextView.setText(status, animated);
+                valueTextView.setText(getString(R.string.InstalledEmojiSet), animated);
             }
             setPackPreview(pack);
-            if (!animated) checkDownloaded(false);
         } else {
             textView.setText(getString(R.string.EmojiSets));
             if (NekoConfig.useSystemEmoji.Bool()) {
@@ -161,7 +122,7 @@ public class EmojiSetCell extends FrameLayout {
                 imageView.setImageBitmap(EmojiHelper.getInstance().getSystemEmojiPreview());
             } else if (emojiPackInfo == null) {
                 valueTextView.setText(EmojiHelper.getInstance().getSelectedPackName(), animated);
-                imageView.setImageBitmap(null);
+                imageView.setImageResource(R.drawable.msg_emoji_smiles, Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon));
             } else {
                 valueTextView.setText(emojiPackInfo.getPackName(), animated);
                 setPackPreview(emojiPackInfo);
@@ -170,23 +131,8 @@ public class EmojiSetCell extends FrameLayout {
     }
 
     private void setPackPreview(EmojiHelper.EmojiPackBase pack) {
-        if (pack instanceof EmojiHelper.EmojiPackInfo) {
-            var document = ((EmojiHelper.EmojiPackInfo) pack).getPreviewDocument();
-            var thumbs = document.thumbs;
-            BitmapDrawable strippedThumb = null;
-            for (int a = 0, N = thumbs.size(); a < N; a++) {
-                TLRPC.PhotoSize photoSize = thumbs.get(a);
-                if (photoSize instanceof TLRPC.TL_photoStrippedSize) {
-                    strippedThumb = new BitmapDrawable(ApplicationLoader.applicationContext.getResources(), ImageLoader.getStrippedPhotoBitmap(photoSize.bytes, "b"));
-                    break;
-                }
-            }
-            if (strippedThumb != null) {
-                imageView.setImage(ImageLocation.getForDocument(document), "146_146", strippedThumb, pack);
-            } else {
-                TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 146);
-                imageView.setImage(ImageLocation.getForDocument(document), "146_146", ImageLocation.getForDocument(thumb, document), "146_146_B", thumb.size, pack);
-            }
+        if (EmojiHelper.DEFAULT_PACK_ID.equals(pack.getPackId()) || TextUtils.isEmpty(pack.getPreview())) {
+            imageView.setImageResource(R.drawable.msg_emoji_smiles, Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon));
         } else {
             imageView.setImage(pack.getPreview(), null, null);
         }
@@ -236,65 +182,6 @@ public class EmojiSetCell extends FrameLayout {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(58) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
-    }
-
-    public void setProgress(boolean visible, boolean animated) {
-        if (animated) {
-            radialProgress.animate().cancel();
-            radialProgress.animate().setListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (!visible) {
-                        radialProgress.setVisibility(INVISIBLE);
-                    }
-                }
-
-                @Override
-                public void onAnimationStart(Animator animation) {
-                    if (visible) {
-                        radialProgress.setVisibility(VISIBLE);
-                    }
-                }
-            }).alpha(visible ? 1 : 0).setDuration(150).start();
-        } else {
-            radialProgress.setVisibility(visible ? VISIBLE : INVISIBLE);
-        }
-    }
-
-    public void setProgress(float percentage, long downBytes, boolean animated) {
-        radialProgress.setProgress(percentage);
-        valueTextView.setText(LocaleController.formatString(
-                R.string.AccDescrDownloadProgress,
-                AndroidUtilities.formatFileSize(downBytes),
-                AndroidUtilities.formatFileSize(pack.getFileSize())
-        ), animated);
-    }
-
-    public void checkDownloaded(boolean animated) {
-        if ("default".equals(pack.getPackId())) return;
-        if (pack instanceof EmojiHelper.EmojiPackInfo packInfo) {
-            if (EmojiHelper.getInstance().isPackDownloaded(packInfo)) {
-                setProgress(false, animated);
-                if (EmojiHelper.getInstance().isPackInstalled(packInfo)) {
-                    valueTextView.setText(getString(R.string.InstalledEmojiSet), animated);
-                } else {
-                    valueTextView.setText(getString(R.string.InstallingEmojiSet), animated);
-                }
-            } else if (EmojiHelper.getInstance().isEmojiPackDownloading(packInfo)) {
-                setProgress(true, animated);
-                setChecked(false, animated);
-            } else {
-                setProgress(false, animated);
-                setChecked(false, animated);
-                String status;
-                if (EmojiHelper.getInstance().isInstalledOldVersion(packInfo.getPackId(), packInfo.getPackVersion())) {
-                    status = LocaleController.formatString(R.string.UpdateEmojiSet, AndroidUtilities.formatFileSize(packInfo.getFileSize()));
-                } else {
-                    status = LocaleController.formatString(R.string.DownloadEmojiSet, AndroidUtilities.formatFileSize(packInfo.getFileSize()));
-                }
-                valueTextView.setText(status, animated);
-            }
-        }
     }
 
     public EmojiHelper.EmojiPackBase getPack() {

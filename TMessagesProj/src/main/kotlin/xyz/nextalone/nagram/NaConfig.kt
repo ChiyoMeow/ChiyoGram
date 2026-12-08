@@ -1342,7 +1342,7 @@ object NaConfig {
         addConfig(
             "FixLinkPreview",
             ConfigItem.configTypeBool,
-            true
+            false
         )
     val showAddToBookmark =
         addConfig(

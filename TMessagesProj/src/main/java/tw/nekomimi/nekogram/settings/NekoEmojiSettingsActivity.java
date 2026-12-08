@@ -40,7 +40,6 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ChatAttachAlert;
 import org.telegram.ui.Components.ChatAttachAlertDocumentLayout;
 import org.telegram.ui.Components.CombinedDrawable;
-import org.telegram.ui.Components.FlickerLoadingView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.NumberTextView;
 
@@ -55,12 +54,12 @@ import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
 import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
-public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implements EmojiHelper.EmojiPackLoadListener, EmojiHelper.EmojiPacksLoadedListener, ChatAttachAlertDocumentLayout.DocumentSelectActivityDelegate {
+public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implements EmojiHelper.EmojiPacksLoadedListener, ChatAttachAlertDocumentLayout.DocumentSelectActivityDelegate {
 
     private static final int menu_delete = 0;
     private static final int menu_share = 1;
 
-    private final ArrayList<EmojiHelper.EmojiPackInfo> emojiPacks = new ArrayList<>();
+    private final ArrayList<EmojiHelper.EmojiPackBase> emojiPacks = new ArrayList<>();
     private final ArrayList<EmojiHelper.EmojiPackBase> customEmojiPacks = new ArrayList<>();
 
     private ListAdapter listAdapter;
@@ -78,7 +77,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
     private int emojiPackRow;
     private int emojiPacksStartRow;
     private int emojiPacksEndRow;
-    private int placeHolderRow;
     private int emojiPack2Row;
 
     private ChatAttachAlert chatAttachAlert;
@@ -127,21 +125,12 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
         if (position >= emojiPacksStartRow && position < emojiPacksEndRow) {
             EmojiSetCell cell = (EmojiSetCell) view;
             if (cell.isChecked() || listAdapter.hasSelected()) return;
-            EmojiHelper.EmojiPackInfo pack = (EmojiHelper.EmojiPackInfo) cell.getPack();
-            boolean downloading = EmojiHelper.getInstance().isEmojiPackDownloading(pack);
-            boolean downloaded = EmojiHelper.getInstance().isPackDownloaded(pack);
-            boolean installed = EmojiHelper.getInstance().isPackInstalled(pack);
-            if (downloading || (downloaded && !installed)) return;
-
-            if (installed || pack.getPackId().equals("default")) {
-                EmojiHelper.getInstance().setEmojiPack(pack.getPackId());
-                cell.setChecked(true, true);
-                EmojiHelper.reloadEmoji();
-                listAdapter.notifyItemChanged(useSystemEmojiRow, PARTIAL);
-            } else {
-                cell.setProgress(true, true);
-                EmojiHelper.getInstance().downloadPack(pack, false, false);
-            }
+            EmojiHelper.EmojiPackBase pack = cell.getPack();
+            if (pack == null) return;
+            EmojiHelper.getInstance().setEmojiPack(pack.getPackId());
+            cell.setChecked(true, true);
+            EmojiHelper.reloadEmoji();
+            listAdapter.notifyItemChanged(useSystemEmojiRow, PARTIAL);
             listAdapter.notifyEmojiSetsChanged();
         } else if (position == useSystemEmojiRow) {
             NekoConfig.useSystemEmoji.toggleConfigBool();
@@ -178,13 +167,11 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
     @Override
     public boolean onFragmentCreate() {
         EmojiHelper.getInstance().loadEmojisInfo(this);
-        EmojiHelper.getInstance().addListener(this);
         return super.onFragmentCreate();
     }
 
     @Override
     public void onFragmentDestroy() {
-        EmojiHelper.getInstance().removeListener(this);
         super.onFragmentDestroy();
     }
 
@@ -211,18 +198,11 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
         useSystemEmoji2Row = addRow();
 
         emojiPackRow = addRow();
-        if (!emojiPacks.isEmpty()) {
-            emojiPacksStartRow = rowCount;
-            for (var pack : emojiPacks) {
-                addRow(pack.getPackId());
-            }
-            emojiPacksEndRow = rowCount;
-            placeHolderRow = -1;
-        } else {
-            emojiPacksStartRow = -1;
-            emojiPacksEndRow = -1;
-            placeHolderRow = addRow();
+        emojiPacksStartRow = rowCount;
+        for (var pack : emojiPacks) {
+            addRow(pack.getPackId());
         }
+        emojiPacksEndRow = rowCount;
         emojiPack2Row = addRow();
     }
 
@@ -254,42 +234,10 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
     public void emojiPacksLoaded(String error) {
         if (error != null) {
             if (BulletinFactory.canShowBulletin(this)) {
-                BulletinFactory.of(this).createErrorBulletin(error);
+                BulletinFactory.of(this).createErrorBulletin(error).show();
             }
         } else {
             updateListAnimated();
-        }
-    }
-
-    @Override
-    public void progressChanged(EmojiHelper.EmojiPackInfo pack, boolean finished, float progress, long bytesLoaded) {
-        if (listView == null || listAdapter == null) {
-            return;
-        }
-        EmojiSetCell cell = null;
-        for (int i = 0; i < listView.getChildCount(); i++) {
-            View view = listView.getChildAt(i);
-            if (view instanceof EmojiSetCell) {
-                if (((EmojiSetCell) view).getPack().getPackId().equals(pack.getPackId())) {
-                    cell = (EmojiSetCell) view;
-                    break;
-                }
-            }
-        }
-        if (cell == null) {
-            return;
-        }
-
-        if (!finished) {
-            if (progress == 100f) {
-                cell.checkDownloaded(true);
-            } else {
-                cell.setProgress(progress, bytesLoaded, true);
-            }
-        } else {
-            listAdapter.notifyEmojiSetsChanged();
-            listAdapter.notifyItemChanged(useSystemEmojiRow, PARTIAL);
-            cell.checkDownloaded(true);
         }
     }
 
@@ -480,12 +428,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
                     }
                     break;
                 }
-                case TYPE_FLICKER: {
-                    FlickerLoadingView flickerLoadingView = (FlickerLoadingView) holder.itemView;
-                    flickerLoadingView.setViewType(FlickerLoadingView.STICKERS_TYPE);
-                    flickerLoadingView.setIsSingleCell(true);
-                    break;
-                }
             }
         }
 
@@ -503,8 +445,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
                 return TYPE_EMOJI_SELECTION;
             } else if (position == customEmojiAddRow) {
                 return TYPE_CREATION;
-            } else if (position == placeHolderRow) {
-                return TYPE_FLICKER;
             } else {
                 return TYPE_TEXT;
             }
@@ -718,7 +658,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
             put(++pointer, customEmojiAddRow, sparseIntArray);
             put(++pointer, useSystemEmoji2Row, sparseIntArray);
             put(++pointer, emojiPackRow, sparseIntArray);
-            put(++pointer, placeHolderRow, sparseIntArray);
             put(++pointer, emojiPack2Row, sparseIntArray);
         }
 
