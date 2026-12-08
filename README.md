@@ -1,89 +1,191 @@
-# Nagram X
-[![Crowdin](https://badges.crowdin.net/NagramX/localized.svg)](https://crowdin.com/project/NagramX)  
-A variant of [Nagram](https://github.com/NextAlone/Nagram) with additional features.
+# ChiyoGram
 
-## Download
+**English** | [简体中文](README_zh.md)
 
-Latest versions are available through:
-* [Telegram Channel](https://t.me/NagramX) (Latest Beta)
-* [GitHub Actions](https://github.com/risin42/NagramX/actions/workflows/staging.yml) (CI Artifacts)
-* [GitHub Releases](https://github.com/risin42/NagramX/releases) (Latest Stable)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Telegram Core](https://img.shields.io/badge/Telegram%20Core-12.10.0-26A5E4?logo=telegram&logoColor=white)](https://github.com/DrKLO/Telegram)
+[![GitHub Release](https://img.shields.io/github/v/release/ChiyoMeow/ChiyoGram?include_prereleases&label=Release)](https://github.com/ChiyoMeow/ChiyoGram/releases)
+[![CI](https://github.com/ChiyoMeow/ChiyoGram/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiyoMeow/ChiyoGram/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://github.com/ChiyoMeow/ChiyoGram/releases)
 
-## Verify APK
+**ChiyoGram** is an independently maintained, privacy-focused, open-source Telegram Android client forked from the archived [NagramX](https://github.com/risin42/NagramX).
 
-Official APKs use the following Android signing certificate:
+It keeps the rich feature set of NagramX while removing crash telemetry and upstream third-party service dependencies, staying closely synced with official Telegram for Android core releases, and offering a practical de-Google configuration path.
 
-* Package name: `nu.gpu.nagram` / `nu.gpu.nagramx` (base version)
-* SHA-256: `0D:51:91:56:E8:0C:91:8C:28:C4:80:BF:D1:3F:31:6A:3B:3B:F7:22:DB:53:2F:AB:74:66:0E:C8:E5:C5:06:A1`
+---
 
-## Compilation Guide
+## Highlights
 
-1. Clone the repository with its submodules:
+- **Fast Upstream Sync & Timely Security Updates** — Maintains minimal invasive changes against official Telegram for Android (`12.10.0`) so upstream bug fixes and security patches can be merged quickly.
+- **Privacy-Hardened & Telemetry-Cleaned** — Firebase Crashlytics is completely removed, Firebase Analytics & Advertising ID collection are disabled, upstream hidden metadata channels and third-party cloud settings bots (`NextAloneBot`) are removed, and automatic update checks are **OFF by default**.
+- **De-Google Friendly** — Works smoothly on standard Android as well as de-Googled setups (GrapheneOS, LineageOS without GApps, microG). Switching push to **In-App** or **UnifiedPush** automatically disables Firebase Messaging auto-init, paired with **OSMDroid (OpenStreetMap)** for maps.
+- **Open-Source & Verifiable Releases** — Built in public via least-privilege GitHub Actions with `SHA256SUMS.txt` and `update-metadata.json`. The built-in GitHub Releases updater verifies HTTPS host allowlists, SHA-256 digest, package name, anti-downgrade `versionCode`, and signing certificate match before handing off to Android's standard Package Installer.
+- **Full NagramX Feature Set** — Ghost Mode, local deleted-message & edit-history archive, AI & multi-engine message translation, regex message filters, bookmarks, local `.ttf` emoji management, offline JSON settings backup/import, and extensive UI/chat customization (`N-Settings`).
 
-    ```bash
-    git clone --recursive --shallow-submodules https://github.com/risin42/NagramX.git NagramX
-    ```
+---
 
-    If you already cloned the repository without submodules, run:
+## Download & Community
 
-    ```bash
-    git submodule update --init --recursive --depth=1
-    ```
+- **GitHub Releases (Recommended)**: [ChiyoMeow/ChiyoGram Releases](https://github.com/ChiyoMeow/ChiyoGram/releases) (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`)
+- **Announcements Channel**: [@ChiyoGram_Channel](https://t.me/ChiyoGram_Channel)
+- **Feedback & Discussion Group**: [@ChiyoGram_Chat](https://t.me/ChiyoGram_Chat)
+- **CI Builds Channel**: [@ChiyoGram_CI](https://t.me/ChiyoGram_CI)
 
-2. Obtain API credentials (`TELEGRAM_APP_ID` and `TELEGRAM_APP_HASH`) from [Telegram Developer Portal](https://my.telegram.org/auth). Create `local.properties` in the project root with:
+---
+
+## Verify Official APKs
+
+Always verify downloaded APKs before installing:
+
+- **Application ID (Package Name)**: `io.github.chiyomeow.ChiyoGram`
+- **Signing Certificate SHA-256**: *To be published with the first stable release.*
+
+Verify checksum and APK signature locally:
+
+```bash
+# 1. Verify file integrity against the release SHA256SUMS.txt
+sha256sum -c SHA256SUMS.txt --ignore-missing
+
+# 2. Verify APK signing certificate fingerprint (Android SDK Build Tools)
+apksigner verify --print-certs ChiyoGram-v*.apk
+```
+
+---
+
+## De-Google Recommended Setup
+
+ChiyoGram uses Google FCM by default on devices with Play Services so background notifications work out of the box. If you prefer a de-Googled setup (or use GrapheneOS / LineageOS without GApps), apply these three settings:
+
+1. **Disable Google Push**: Go to `Settings → N-Settings → General → Notifications → Push Service Type` and select **In-App** or **UnifiedPush**, then restart the app. Firebase Messaging auto-init is automatically turned off once a non-FCM mode is selected.
+2. **Switch Maps to OpenStreetMap**: Go to `Settings → N-Settings → General → Map` and enable **Use OSMDroid Map**.
+3. **Control Network Services**: Keep `Settings → N-Settings → About → Update Channel` set to **OFF** (use manual update checks whenever you like), and keep optional online translators/AI endpoints disabled or configured to your own provider.
+
+---
+
+## Network & Privacy Transparency
+
+ChiyoGram aims to be transparent about what was removed and which optional external services remain:
+
+| Component | Status in ChiyoGram |
+| :--- | :--- |
+| **Firebase Crashlytics** | **Removed** (dependency, plugin, and runtime init deleted) |
+| **Firebase Analytics & ADID** | **Disabled** (`firebase_analytics_collection_deactivated=true`, `google_analytics_adid_collection_enabled=false`, `firebase_data_collection_default_enabled=false`) |
+| **Upstream Telegram Metadata Channel** | **Removed** (emoji packs and link-preview rules are 100% local) |
+| **Upstream Cloud Settings Sync (`NextAloneBot`)** | **Removed** (use local offline JSON export/import instead) |
+| **GitHub Releases Updater** | **Opt-in / Manual** (auto-check defaults to `OFF`; connects only to `api.github.com` and GitHub release asset hosts when triggered) |
+| **Push Notifications (FCM / microG / UnifiedPush / In-App)** | **Configurable** (default FCM on GMS devices; switching to `In-App` or `UnifiedPush` disables Firebase Messaging auto-init; UnifiedPush gateway is user-configurable) |
+| **Maps (Google Maps / OpenStreetMap)** | **Configurable** (enable **Use OSMDroid Map** to use OpenStreetMap tiles instead of Google Maps) |
+| **Translation & Voice Transcription** | **User-triggered only** (only connects to the translation or AI API provider you explicitly invoke) |
+| **Telegram Core GMS / MLKit Libraries** | **Retained for upstream compatibility** (on-demand features such as Chromecast, on-device language ID, or sticker segmentation; not required for core messaging) |
+
+---
+
+## FAQ
+
+### How is ChiyoGram different from NagramX?
+`risin42/NagramX` has been archived. ChiyoGram continues maintenance as an independent fork with its own Application ID (`io.github.chiyomeow.ChiyoGram`) and signing key, removes Firebase Crashlytics and upstream bot/channel dependencies, replaces the Telegram metadata updater with a verified GitHub Releases updater, and gates Firebase auto-init for non-FCM push modes.
+
+### Can I use ChiyoGram without Google Play Services (GrapheneOS / LineageOS / microG)?
+Yes. On devices without Google Play Services, ChiyoGram automatically falls back to the built-in push service and also supports **UnifiedPush** and **microG**, as well as **OpenStreetMap (OSMDroid)** for maps.
+
+### How does the built-in updater verify updates?
+When you check for updates, ChiyoGram queries GitHub Releases over HTTPS, enforces strict host allowlists on every redirect, reconciles SHA-256 digests across `update-metadata.json`, `SHA256SUMS.txt`, and GitHub's asset digest, verifies the downloaded APK's SHA-256, package name, non-downgrade `versionCode`, and signing certificate against the currently installed app, and then opens Android's standard Package Installer for your confirmation.
+
+### Are official builds bit-for-bit reproducible?
+Not yet. Official builds are **open-source and verifiable**—built transparently via public GitHub Actions workflows with published SHA-256 checksums and signing certificate verification—rather than bit-for-bit deterministic builds. Deterministic reproducible builds are something we plan to investigate after the initial stable release.
+
+---
+
+## Building from Source
+
+### Prerequisites
+- **JDK 21**
+- **Android SDK** (compileSdk 36 / Build Tools 36.0.0)
+- **Android NDK** `27.2.12479018`
+- **CMake** `3.31.6` & **Ninja**
+
+### Steps
+
+1. Clone the repository with submodules:
+
+   ```bash
+   git clone --recursive --shallow-submodules https://github.com/ChiyoMeow/ChiyoGram.git
+   cd ChiyoGram
+   ```
+
+   If you already cloned without submodules:
+
+   ```bash
+   git submodule update --init --recursive --depth=1
+   ```
+
+2. Obtain `TELEGRAM_APP_ID` and `TELEGRAM_APP_HASH` from the [Telegram Developer Portal](https://my.telegram.org/auth), and create `local.properties` in the project root (all keys can also be supplied via environment variables):
 
    ```properties
+   sdk.dir=/path/to/Android/Sdk
    TELEGRAM_APP_ID=<your_telegram_app_id>
    TELEGRAM_APP_HASH=<your_telegram_app_hash>
-   ```
 
-3. For APK signing: Replace `release.keystore` with your keystore and add signing configuration to `local.properties`:
+   # Optional: required only if you want Google Maps (OpenStreetMap works without it)
+   GOOGLE_MAPS_API_KEY=<your_google_maps_api_key>
 
-   ```properties
+   # Required for release/staging builds only (debug builds work without a release keystore)
+   KEYSTORE_FILE=/path/to/your-release.p12
    KEYSTORE_PASS=<your_keystore_password>
-   ALIAS_NAME=<your_alias_name>
-   ALIAS_PASS=<your_alias_password>
+   ALIAS_NAME=<your_key_alias>
+   ALIAS_PASS=<your_key_password>
    ```
 
-4. For FCM support: Replace `TMessagesProj/google-services.json` with your own configuration file.
+3. *(Optional, for your own fork with FCM)* Replace `TMessagesProj/google-services.json` with your own Firebase project's client configuration matching your Application ID.
 
-5. Replace project-specific metadata:
+4. Build an APK for a target ABI (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`, or `universal`):
 
-    - Set your Google Maps API key in the `com.google.android.maps.v2.API_KEY` meta-data entry in `TMessagesProj/src/main/AndroidManifest.xml`.
-    - Set `BaseRemoteHelper.CHANNEL_METADATA_ID` in `TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/remote/BaseRemoteHelper.java` to your metadata channel's numeric ID, without the `-100` prefix.
-
-6. Open the project in Android Studio to start building.
-
-## GitHub Actions Build
-
-1. Replace `TMessagesProj/release.keystore` with your keystore file.
-
-2. Configure `local.properties` with the following:
-
-   ```properties
-   KEYSTORE_PASS=<your_keystore_password>
-   ALIAS_NAME=<your_alias_name>
-   ALIAS_PASS=<your_alias_password>
-   TELEGRAM_APP_ID=<your_telegram_app_id>
-   TELEGRAM_APP_HASH=<your_telegram_app_hash>
+   **Linux / macOS:**
+   ```bash
+   NATIVE_TARGET=arm64-v8a ./gradlew :TMessagesProj:assembleDebug --no-daemon
    ```
 
-   Base64 encode the contents of this file.
+   **Windows (PowerShell):**
+   ```powershell
+   $env:NATIVE_TARGET = "arm64-v8a"
+   .\gradlew.bat :TMessagesProj:assembleDebug --no-daemon
+   ```
 
-3. Configure GitHub Action secrets:
-   - `LOCAL_PROPERTIES`: Base64-encoded content from step 2
-   - `HELPER_BOT_TOKEN`: Telegram bot token from [@Botfather](https://t.me/Botfather) (e.g., `1111:abcd`)
-   - `HELPER_BOT_TARGET`: Primary Telegram chat ID (e.g., `777000`)
-   - `HELPER_BOT_CANARY_TARGET`: Chat ID for test builds and metadata (can match `HELPER_BOT_TARGET`)
+---
 
-4. Trigger the Release Build workflow.
+## GitHub Actions CI/CD
 
-## Acknowledgments
+ChiyoGram ships two least-privilege workflows under `.github/workflows/`:
+
+- **`ci.yml`** — Runs on pushes and pull requests with `contents: read` and **zero repository secrets**. Verifies release scripts, enforces privacy regression guards, and compiles an ephemerally signed debug APK.
+- **`release.yml`** — Manually triggered via `workflow_dispatch` only. Builds signed release APKs across `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64` (plus optional `universal`), verifies uniform package/version/certificate metadata, generates `SHA256SUMS.txt` and `update-metadata.json`, and publishes to GitHub Releases only when explicitly enabled.
+
+Required Repository Secrets for `release.yml`:
+- `TELEGRAM_APP_ID`
+- `TELEGRAM_APP_HASH`
+- `GOOGLE_MAPS_API_KEY`
+- `KEYSTORE_BASE64` (Base64-encoded release keystore file)
+- `KEYSTORE_PASS`
+- `ALIAS_NAME`
+- `ALIAS_PASS`
+
+---
+
+## License & Upstream Attribution
+
+ChiyoGram is free software licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) for details.
+
+ChiyoGram is based on [NagramX](https://github.com/risin42/NagramX) and builds upon the open-source work of:
+
+- [Telegram for Android](https://github.com/DrKLO/Telegram)
+- [NagramX](https://github.com/risin42/NagramX)
+- [Nagram](https://github.com/NextAlone/Nagram)
+- [Nekogram](https://github.com/Nekogram/Nekogram)
+
+### Additional Acknowledgments
 
 - [AyuGram](https://github.com/AyuGram/AyuGram4A)
 - [Cherrygram](https://github.com/arsLan4k1390/Cherrygram)
 - [Dr4iv3rNope](https://github.com/Dr4iv3rNope/NotSoAndroidAyuGram)
 - [exteraGram](https://github.com/exteraSquad/exteraGram)
-- [Nagram](https://github.com/NextAlone/Nagram)
-- [Nekogram](https://github.com/Nekogram/Nekogram)
 - [OctoGram](https://github.com/OctoGramApp/OctoGram)
