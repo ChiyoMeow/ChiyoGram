@@ -38,7 +38,12 @@ public class GooglePushListenerServiceProvider implements PushListenerController
             try {
                 SharedConfig.pushStringGetTimeStart = SystemClock.elapsedRealtime();
                 FirebaseApp.initializeApp(ApplicationLoader.applicationContext);
-                FirebaseMessaging.getInstance().getToken()
+                FirebaseMessaging messaging = FirebaseMessaging.getInstance();
+                messaging.setDeliveryMetricsExportToBigQuery(false);
+                if (!messaging.isAutoInitEnabled()) {
+                    messaging.setAutoInitEnabled(true);
+                }
+                messaging.getToken()
                         .addOnCompleteListener(task -> {
                             SharedConfig.pushStringGetTimeEnd = SystemClock.elapsedRealtime();
                             if (!task.isSuccessful()) {
@@ -56,6 +61,25 @@ public class GooglePushListenerServiceProvider implements PushListenerController
                 FileLog.e(e);
             }
         });
+    }
+
+    public static void disableFirebaseAutoInit() {
+        try {
+            if (ApplicationLoader.applicationContext == null) {
+                return;
+            }
+            if (FirebaseApp.getApps(ApplicationLoader.applicationContext).isEmpty()) {
+                return;
+            }
+            FirebaseMessaging messaging = FirebaseMessaging.getInstance();
+            messaging.setDeliveryMetricsExportToBigQuery(false);
+            if (messaging.isAutoInitEnabled()) {
+                messaging.setAutoInitEnabled(false);
+                messaging.deleteToken();
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
     }
 
     @Override

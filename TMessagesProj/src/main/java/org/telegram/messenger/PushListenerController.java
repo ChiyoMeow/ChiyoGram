@@ -1745,6 +1745,9 @@ public class PushListenerController {
             boolean googlePush = serviceType == 1 || serviceType == 3;
             boolean unifiedPushAvailable = serviceType == 2 && UnifiedPush.getAckDistributor(ApplicationLoader.applicationContext) != null;
             int expectedPushType = serviceType == 2 ? PUSH_TYPE_WEB : PUSH_TYPE_FIREBASE;
+            if (!googlePush) {
+                GooglePushListenerServiceProvider.disableFirebaseAutoInit();
+            }
             if ((!googlePush && !unifiedPushAvailable) || SharedConfig.pushType != expectedPushType) {
                 unregisterCurrentPushInternal();
             }
