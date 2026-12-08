@@ -70,13 +70,14 @@ ChiyoGram aims to be transparent about what was removed and which optional exter
 | :--- | :--- |
 | **Firebase Crashlytics** | **Removed** (dependency, plugin, and runtime init deleted) |
 | **Firebase Analytics & ADID** | **Disabled** (`firebase_analytics_collection_deactivated=true`, `google_analytics_adid_collection_enabled=false`, `firebase_data_collection_default_enabled=false`) |
+| **Google Datatransport (Firelog / CCT)** | **Removed** (`TransportBackendDiscovery`, `JobInfoSchedulerService`, and `AlarmManagerSchedulerBroadcastReceiver` removed from manifest; MLKit and FCM telemetry cannot be queued or uploaded to `firebaselogging.googleapis.com`) |
 | **Upstream Telegram Metadata Channel** | **Removed** (emoji packs and link-preview rules are 100% local) |
 | **Upstream Cloud Settings Sync (`NextAloneBot`)** | **Removed** (use local offline JSON export/import instead) |
 | **GitHub Releases Updater** | **Opt-in / Manual** (auto-check defaults to `OFF`; connects only to `api.github.com` and GitHub release asset hosts when triggered) |
 | **Push Notifications (FCM / microG / UnifiedPush / In-App)** | **Configurable** (default FCM on GMS devices; switching to `In-App` or `UnifiedPush` disables Firebase Messaging auto-init; UnifiedPush gateway is user-configurable) |
 | **Maps (Google Maps / OpenStreetMap)** | **Configurable** (enable **Use OSMDroid Map** to use OpenStreetMap tiles instead of Google Maps) |
 | **Translation & Voice Transcription** | **User-triggered only** (only connects to the translation or AI API provider you explicitly invoke) |
-| **Telegram Core GMS / MLKit Libraries** | **Retained for upstream compatibility** (on-demand features such as Chromecast, on-device language ID, or sticker segmentation; not required for core messaging) |
+| **Telegram Core GMS / MLKit Libraries** | **Retained for upstream compatibility (runtime de-Google)** (offline MLKit language ID runs locally with Firelog upload disabled; on-demand features like Chromecast, Google Sign-In, or sticker cutout only connect when explicitly invoked; pre-download meta-data removed) |
 
 ---
 
@@ -86,7 +87,7 @@ ChiyoGram aims to be transparent about what was removed and which optional exter
 `risin42/NagramX` has been archived. ChiyoGram continues maintenance as an independent fork with its own Application ID (`io.github.chiyomeow.ChiyoGram`) and signing key, removes Firebase Crashlytics and upstream bot/channel dependencies, replaces the Telegram metadata updater with a verified GitHub Releases updater, and gates Firebase auto-init for non-FCM push modes.
 
 ### Can I use ChiyoGram without Google Play Services (GrapheneOS / LineageOS / microG)?
-Yes. On devices without Google Play Services, ChiyoGram automatically falls back to the built-in push service and also supports **UnifiedPush** and **microG**, as well as **OpenStreetMap (OSMDroid)** for maps.
+Yes. ChiyoGram provides **runtime / configuration-level de-Googling**: on devices without Google Play Services it automatically falls back to the built-in push service and supports **UnifiedPush**, **microG**, and **OpenStreetMap (OSMDroid)**, while Google Firelog (`datatransport`) background telemetry uploads are disabled at the manifest level. Note that optional GMS/Firebase libraries remain compiled into the APK to preserve fast upstream Telegram sync and out-of-the-box FCM support for standard Android users, so it is not a binary-stripped F-Droid FOSS build.
 
 ### How does the built-in updater verify updates?
 When you check for updates, ChiyoGram queries GitHub Releases over HTTPS, enforces strict host allowlists on every redirect, reconciles SHA-256 digests across `update-metadata.json`, `SHA256SUMS.txt`, and GitHub's asset digest, verifies the downloaded APK's SHA-256, package name, non-downgrade `versionCode`, and signing certificate against the currently installed app, and then opens Android's standard Package Installer for your confirmation.

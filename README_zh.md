@@ -70,13 +70,14 @@ ChiyoGram 对“已删除项”和“保留的可选外部服务”保持完全�
 | :--- | :--- |
 | **Firebase Crashlytics** | **已彻底移除**（Gradle 插件、依赖、Manifest 与初始化代码均已删除） |
 | **Firebase Analytics 与广告 ID** | **已禁用**（`firebase_analytics_collection_deactivated=true`、`google_analytics_adid_collection_enabled=false`、`firebase_data_collection_default_enabled=false`） |
+| **Google Datatransport (Firelog / CCT)** | **已切断**（从 Manifest 移除 `TransportBackendDiscovery`、`JobInfoSchedulerService` 与 `AlarmManagerSchedulerBroadcastReceiver`，阻断 MLKit 与 FCM 向 `firebaselogging.googleapis.com` 队列写入和后台上报） |
 | **上游 Telegram Metadata 频道** | **已移除**（Emoji 字体包与链接预览修复规则均改为纯本地运行） |
 | **上游云端设置同步 (`NextAloneBot`)** | **已移除**（改为使用本地离线 JSON 备份与导入） |
 | **GitHub Releases 自动更新** | **默认关闭 / 手动触发**（仅在主动检查更新或用户开启通道时连接 `api.github.com` 及 GitHub Release 资源域名） |
 | **推送服务（FCM / microG / UnifiedPush / 内置）** | **可自由切换**（GMS 设备默认 FCM；切到内置或 UnifiedPush 自动关闭 Firebase 自启；UnifiedPush 网关可自定义） |
 | **地图服务（Google Maps / OpenStreetMap）** | **可自由切换**（开启 **使用 OSMDroid 地图** 即可改用 OpenStreetMap） |
 | **消息翻译与语音转文字** | **仅主动触发**（仅在用户主动调用时连接所选翻译源或自行配置的 AI API） |
-| **Telegram 核心自带的 GMS / MLKit 依赖** | **为贴合上游核心而保留**（按需用于 Chromecast、本地语言检测、贴纸抠图等，非核心聊天必需） |
+| **Telegram 核心自带的 GMS / MLKit 依赖** | **为贴合上游核心而保留（运行时去谷歌）**（本地离线语种识别正常可用但已切断 Firelog 上报；Chromecast、Google 登录、贴纸抠图等仅在主动点击时按需触发，已移除抠图模型预下载声明） |
 
 ---
 
@@ -86,7 +87,7 @@ ChiyoGram 对“已删除项”和“保留的可选外部服务”保持完全�
 原 `risin42/NagramX` 已归档。ChiyoGram 使用独立包名（`io.github.chiyomeow.ChiyoGram`）与独立签名密钥继续维护：彻底移除 Crashlytics、上游 Metadata 频道及 `NextAloneBot` 云同步，将更新机制替换为带完整安全校验的 GitHub Releases 更新器，并在非 FCM 推送模式下禁用 Firebase 自动初始化。
 
 ### 没有 Google 框架（GrapheneOS / LineageOS / microG）能用吗？
-可以。在无 Google Play Services 环境下会自动回退到内置推送服务，同时也完整支持 **UnifiedPush**、**microG** 以及 **OpenStreetMap (OSMDroid)** 地图。
+可以。ChiyoGram 提供**配置级 / 运行时去谷歌体验**：无 Google Play Services 时会自动回退至内置推送，完整支持 **UnifiedPush**、**microG** 与 **OpenStreetMap (OSMDroid)**，且已在 Manifest 层切断 Google `datatransport`（Firelog）后台遥测上传。需要坦诚说明的是，为保证最小化侵入、第一时间跟进官方 Telegram 内核与安全修复（并让普通用户开箱即用 FCM），APK 二进制中仍保留了按需调用的 GMS/Firebase 依赖库，因此不同于完全剔除 GMS 代码的 F-Droid 纯 FOSS 分支。
 
 ### 内置更新器如何保证下载的 APK 安全？
 检查更新时仅允许访问 HTTPS 白名单域名（含重定向每一跳），交叉核对 `update-metadata.json`、`SHA256SUMS.txt` 与 GitHub API 返回的摘要；下载完成后再次校验 APK 文件 SHA-256、包名、防降级 `versionCode` 以及与当前已安装应用一致的签名证书，全部通过后才会拉起 Android 系统安装器交由用户确认。
