@@ -268,6 +268,8 @@ import tw.nekomimi.nekogram.helpers.MonetHelper;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
 import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
+import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
+import tw.nekomimi.nekogram.updater.UpdateSecurityPolicy;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
@@ -6080,22 +6082,50 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
            return;
        }*/
         if (ApplicationLoader.applicationLoaderInstance.isCustomUpdate()) {
-            final BetaUpdate prevUpdate = ApplicationLoader.applicationLoaderInstance.getUpdate();
             final boolean first = firstAppUpdateCheck;
             firstAppUpdateCheck = false;
-            ApplicationLoader.applicationLoaderInstance.checkUpdate(force, () -> {
-                final BetaUpdate pendingUpdate = ApplicationLoader.applicationLoaderInstance.getUpdate();
+            if (force) {
                 if (progress != null) {
-                    progress.end();
-                    if (pendingUpdate == null) {
-                        BaseFragment fragment = getLastFragment();
-                        if (fragment != null) {
-                            BulletinFactory.of(fragment).createSimpleBulletin(R.raw.done, LocaleController.getString(R.string.YourVersionIsLatestNax)).show();
-                        }
+                    progress.init();
+                } else {
+                    BaseFragment fragment = getLastFragment();
+                    if (fragment != null && BulletinFactory.canShowBulletin(fragment)) {
+                        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.info, LocaleController.getString(R.string.ChiyoUpdateChecking)).show();
                     }
                 }
-                if (pendingUpdate != null && !ApplicationLoader.applicationLoaderInstance.isDownloadingUpdate() && (first || prevUpdate == null || pendingUpdate.higherThan(prevUpdate))) {
-                    ApplicationLoader.applicationLoaderInstance.showCustomUpdateAppPopup(LaunchActivity.this, pendingUpdate, currentAccount);
+            }
+            GitHubUpdateManager.getInstance().checkForUpdate(force, (release, error, rateLimited) -> {
+                if (progress != null) {
+                    progress.end();
+                }
+                if (isFinishing()) {
+                    return;
+                }
+                if (release != null) {
+                    boolean shouldShowPopup = force
+                            || (!ApplicationLoader.applicationLoaderInstance.isDownloadingUpdate()
+                            && !GitHubUpdateManager.getInstance().isPopupDismissedFor(release)
+                            && first);
+                    if (shouldShowPopup) {
+                        ApplicationLoader.applicationLoaderInstance.showCustomUpdateAppPopup(
+                                LaunchActivity.this,
+                                ApplicationLoader.applicationLoaderInstance.getUpdate(),
+                                currentAccount
+                        );
+                    }
+                } else if (force) {
+                    BaseFragment fragment = getLastFragment();
+                    if (!TextUtils.isEmpty(error)) {
+                        AlertDialog.Builder builder = new AlertDialog.Builder(LaunchActivity.this);
+                        builder.setTitle(LocaleController.getString(R.string.NagramX));
+                        builder.setMessage(error);
+                        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+                        builder.setNeutralButton(LocaleController.getString(R.string.ChiyoUpdateViewOnGitHub), (d, w) ->
+                                Browser.openUrl(LaunchActivity.this, UpdateSecurityPolicy.RELEASES_HTML_URL));
+                        builder.show();
+                    } else if (fragment != null && BulletinFactory.canShowBulletin(fragment)) {
+                        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.done, LocaleController.getString(R.string.YourVersionIsLatestNax)).show();
+                    }
                 }
             });
             return;

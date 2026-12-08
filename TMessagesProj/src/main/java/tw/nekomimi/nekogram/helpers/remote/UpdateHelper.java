@@ -1,13 +1,8 @@
 package tw.nekomimi.nekogram.helpers.remote;
 
-import org.telegram.messenger.FileLoader;
-import org.telegram.messenger.NotificationCenter;
-import org.telegram.messenger.SharedConfig;
-import org.telegram.messenger.UserConfig;
-import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 
-import java.io.File;
+import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
 
 public class UpdateHelper {
 
@@ -20,20 +15,7 @@ public class UpdateHelper {
     }
 
     public static void cleanAppUpdate() {
-        if (SharedConfig.pendingAppUpdate != null && SharedConfig.pendingAppUpdate.document != null) {
-            File path = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(SharedConfig.pendingAppUpdate.document, true);
-            if (path != null && path.exists()) {
-                Utilities.globalQueue.postRunnable(() -> {
-                    try {
-                        if (!path.delete()) path.deleteOnExit();
-                    } catch (Exception ignored) {
-                    }
-                });
-            }
-        }
-        SharedConfig.pendingAppUpdate = null;
-        SharedConfig.saveConfig();
-        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
+        GitHubUpdateManager.getInstance().cleanAppUpdate();
     }
 
     public void checkNewVersionAvailable(Delegate delegate) {

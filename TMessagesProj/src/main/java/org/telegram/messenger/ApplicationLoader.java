@@ -58,6 +58,10 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
 import tw.nekomimi.nekogram.NekoConfig;
+import tw.nekomimi.nekogram.updater.ChiyoUpdateBottomSheet;
+import tw.nekomimi.nekogram.updater.ChiyoUpdateLayout;
+import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
+import tw.nekomimi.nekogram.updater.UpdateReleaseInfo;
 import xyz.nextalone.nagram.NaConfig;
 
 import static android.os.Build.VERSION.SDK_INT;
@@ -745,11 +749,21 @@ public class ApplicationLoader extends Application {
     }
 
     public boolean showCustomUpdateAppPopup(Context context, BetaUpdate update, int account) {
-        return false;
+        UpdateReleaseInfo info = GitHubUpdateManager.getInstance().getCurrentUpdate();
+        if (info == null) {
+            return false;
+        }
+        try {
+            new ChiyoUpdateBottomSheet(context, info).show();
+            return true;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
     }
 
     public IUpdateLayout takeUpdateLayout(Activity activity, ViewGroup sideMenuContainer) {
-        return new UpdateLayout(activity, sideMenuContainer);
+        return new ChiyoUpdateLayout(activity, sideMenuContainer);
     }
 
     public TLRPC.Update parseTLUpdate(int constructor) {
@@ -793,21 +807,32 @@ public class ApplicationLoader extends Application {
     }
 
     public boolean isCustomUpdate() {
-        return false;
+        return true;
     }
-    public void downloadUpdate() {}
-    public void cancelDownloadingUpdate() {}
+    public void downloadUpdate() {
+        GitHubUpdateManager.getInstance().startDownload();
+    }
+    public void cancelDownloadingUpdate() {
+        GitHubUpdateManager.getInstance().cancelDownload();
+    }
     public boolean isDownloadingUpdate() {
-        return false;
+        GitHubUpdateManager manager = GitHubUpdateManager.getInstance();
+        return manager.isDownloading() || manager.isVerifying();
     }
     public float getDownloadingUpdateProgress() {
-        return 0.0f;
+        return GitHubUpdateManager.getInstance().getDownloadProgress();
     }
-    public void checkUpdate(boolean force, Runnable whenDone) {}
+    public void checkUpdate(boolean force, Runnable whenDone) {
+        GitHubUpdateManager.getInstance().checkForUpdate(force, (release, error, rateLimited) -> {
+            if (whenDone != null) {
+                whenDone.run();
+            }
+        });
+    }
     public BetaUpdate getUpdate() {
-        return null;
+        return GitHubUpdateManager.getInstance().getBetaUpdateProjection();
     }
     public File getDownloadedUpdateFile() {
-        return null;
+        return GitHubUpdateManager.getInstance().getDownloadedUpdateFile();
     }
 }
