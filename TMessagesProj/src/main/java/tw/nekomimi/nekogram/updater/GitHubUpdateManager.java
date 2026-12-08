@@ -709,11 +709,6 @@ public final class GitHubUpdateManager {
             }
         }
 
-        if (!UpdateInstaller.canRequestPackageInstalls(activity)) {
-            UpdateInstaller.launchPackageInstaller(activity, apkFile);
-            return;
-        }
-
         setState(State.VERIFYING, 1.0f, apkFile.length(), apkFile.length(), null);
         notifyStateChanged(true, true);
 
