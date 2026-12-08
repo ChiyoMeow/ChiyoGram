@@ -7,6 +7,15 @@
     <string name="ChiyoGramReleases">正式发布</string>
     <string name="ChiyoGramLicense">许可证</string>
     <string name="ChiyoGramUpstreamCredits">ChiyoGram 基于 NagramX，感谢 Nagram、Nekogram 和 Telegram 的上游贡献者。</string>
+    <string name="ChiyoUpdateChecking">正在检查更新…</string>
+    <string name="ChiyoUpdateVerifying">正在校验安装包…</string>
+    <string name="ChiyoUpdatePreRelease">预发布版</string>
+    <string name="ChiyoUpdateViewOnGitHub">在 GitHub 查看</string>
+    <string name="ChiyoUpdateVerifyFailed">安装包安全校验失败：%1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">更新下载失败：%1$s</string>
+    <string name="ChiyoUpdateRateLimited">GitHub API 请求频率受限，请稍后再试。</string>
+    <string name="ChiyoUpdateNoMatchingAbi">未找到适配当前设备架构的安装包。</string>
+    <string name="ChiyoUpdateMissingChecksum">发布版本缺少可信校验和或校验和不一致。</string>
     <string name="XChannel">Nagram X 频道</string>
     <string name="EnableSaveDeletedMessages">保存已删除消息</string>
     <string name="DeletedMessage">已删除</string>

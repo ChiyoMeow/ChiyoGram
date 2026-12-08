@@ -8,6 +8,15 @@
     <string name="ChiyoGramReleases">Releases</string>
     <string name="ChiyoGramLicense">License</string>
     <string name="ChiyoGramUpstreamCredits">ChiyoGram is based on NagramX and builds on the work of the Nagram, Nekogram, and Telegram contributors.</string>
+    <string name="ChiyoUpdateChecking">Checking for updates...</string>
+    <string name="ChiyoUpdateVerifying">Verifying APK...</string>
+    <string name="ChiyoUpdatePreRelease">Pre-release</string>
+    <string name="ChiyoUpdateViewOnGitHub">View on GitHub</string>
+    <string name="ChiyoUpdateVerifyFailed">Update verification failed: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">Failed to download update: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">GitHub API rate limit reached. Please try again later.</string>
+    <string name="ChiyoUpdateNoMatchingAbi">No compatible APK was found for this device architecture.</string>
+    <string name="ChiyoUpdateMissingChecksum">Release checksum metadata is missing or inconsistent.</string>
     <string name="XChannel">Nagram X Channel</string>
     <string name="EnableSaveDeletedMessages">Save Deleted Messages</string>
     <string name="DeletedMessage">deleted</string>
