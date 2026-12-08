@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="XChannel">Kênh Nagram X</string>
+    <string name="ChiyoGramAboutTitle">Giới thiệu ChiyoGram</string>
+    <string name="ChiyoGramAnnouncementChannel">Thông báo</string>
+    <string name="ChiyoGramFeedbackGroup">Nhóm phản hồi</string>
+    <string name="ChiyoGramCiChannel">Bản dựng CI</string>
+    <string name="ChiyoGramReleases">Bản phát hành</string>
+    <string name="ChiyoGramLicense">Giấy phép</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram được phát triển dựa trên NagramX và công sức của các đóng góp viên Nagram, Nekogram và Telegram.</string>
+    <string name="ChiyoUpdateChecking">Đang kiểm tra cập nhật…</string>
+    <string name="ChiyoUpdateVerifying">Đang xác minh APK…</string>
+    <string name="ChiyoUpdatePreRelease">Bản phát hành thử</string>
+    <string name="ChiyoUpdateViewOnGitHub">Xem trên GitHub</string>
+    <string name="ChiyoUpdateVerifyFailed">Xác minh bản cập nhật thất bại: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">Tải bản cập nhật thất bại: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">Đã đạt giới hạn truy cập GitHub API. Vui lòng thử lại sau.</string>
+    <string name="ChiyoUpdateNoMatchingAbi">Không tìm thấy tệp APK tương thích với kiến trúc thiết bị này.</string>
+    <string name="ChiyoUpdateMissingChecksum">Thiếu hoặc không khớp dữ liệu checksum của bản phát hành.</string>
     <string name="EnableSaveDeletedMessages">Lưu tin nhắn đã xóa</string>
     <string name="DeletedMessage">đã xóa</string>
     <string name="EnableSaveEditsHistory">Lưu lịch sử chỉnh sửa</string>
@@ -42,13 +57,8 @@
     <string name="TranslucentDeletedMessages">Tin nhắn đã xóa bán trong suốt</string>
     <string name="ArticleTranslationProvider">Nhà cung cấp dịch bài viết</string>
     <string name="EnableSeparateArticleTranslator">Dùng nhà cung cấp riêng cho bài viết</string>
-    <string name="DisableCrashlyticsCollection">Tắt Firebase Crashlytics</string>
     <string name="ShowStickersRowToplevel">Hiển thị Sticker ở Cài đặt chính</string>
     <string name="HideShareButtonInChannel">Ẩn nút \"Chia sẻ\" bên cạnh</string>
-    <string name="DeleteCloudBackup">Xóa dữ liệu đám mây</string>
-    <string name="DeleteCloudBackupFailed">Không thể xóa dữ liệu đám mây</string>
-    <string name="DeleteCloudBackupSuccess">Đã xóa dữ liệu đám mây</string>
-    <string name="CloudConfigNoBackupToDelete">Không có dữ liệu để xóa</string>
     <string name="ClearRegexFilters">Xóa</string>
     <string name="ClearRegexFiltersAlertMessage">Bạn có chắc chắn muốn xóa tất cả các bộ lọc đã lưu không? Thao tác này sẽ xóa các bộ lọc được chia sẻ, bộ lọc của người dùng và bộ lọc dành riêng cho cuộc trò chuyện.</string>
     <string name="PreferredTranslateTargetLang">Danh sách ngôn ngữ ưu tiên tùy chỉnh</string>
@@ -296,8 +306,8 @@
     <string name="BackAnimationClassic">Cổ điển</string>
     <string name="BackAnimationSpring">Spring</string>
     <string name="BackAnimationPredictive">Dự đoán</string>
-    <string name="UnifiedPushNeverReceivedNotifications">Bạn chưa từng nhận được thông báo nào từ UnifiedPush kể từ khi Nagram X được khởi chạy.</string>
-    <string name="UnifiedPushLastReceivedNotification">Thông báo gần nhất nhận được qua UnifiedPush là từ %1$d giây trước.\n\nBạn đã nhận được %2$d thông báo kể từ khi Nagram X khởi động.</string>
+    <string name="UnifiedPushNeverReceivedNotifications">Bạn chưa từng nhận được thông báo nào từ UnifiedPush kể từ khi ChiyoGram được khởi chạy.</string>
+    <string name="UnifiedPushLastReceivedNotification">Thông báo gần nhất nhận được qua UnifiedPush là từ %1$d giây trước.\n\nBạn đã nhận được %2$d thông báo kể từ khi ChiyoGram khởi động.</string>
     <string name="StorageSettings">Bộ nhớ</string>
     <string name="TranslatorWithOriginalTextOff">Tắt</string>
     <string name="TranslatorWithOriginalTextOn">Bật</string>

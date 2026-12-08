@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="XChannel">Canal de Nagram X</string>
+    <string name="ChiyoGramAboutTitle">Acerca de ChiyoGram</string>
+    <string name="ChiyoGramAnnouncementChannel">Anuncios</string>
+    <string name="ChiyoGramFeedbackGroup">Grupo de comentarios</string>
+    <string name="ChiyoGramCiChannel">Compilaciones CI</string>
+    <string name="ChiyoGramReleases">Lanzamientos</string>
+    <string name="ChiyoGramLicense">Licencia</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram está basado en NagramX y se apoya en el trabajo de los colaboradores de Nagram, Nekogram y Telegram.</string>
+    <string name="ChiyoUpdateChecking">Comprobando actualizaciones…</string>
+    <string name="ChiyoUpdateVerifying">Verificando APK…</string>
+    <string name="ChiyoUpdatePreRelease">Prelanzamiento</string>
+    <string name="ChiyoUpdateViewOnGitHub">Ver en GitHub</string>
+    <string name="ChiyoUpdateVerifyFailed">Error al verificar la actualización: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">Error al descargar la actualización: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">Se alcanzó el límite de solicitudes de la API de GitHub. Inténtalo de nuevo más tarde.</string>
+    <string name="ChiyoUpdateNoMatchingAbi">No se encontró un APK compatible con la arquitectura de este dispositivo.</string>
+    <string name="ChiyoUpdateMissingChecksum">Faltan los metadatos de suma de comprobación del lanzamiento o no coinciden.</string>
     <string name="EnableSaveDeletedMessages">Guardar Mensajes Borrados</string>
     <string name="DeletedMessage">eliminado</string>
     <string name="EnableSaveEditsHistory">Guardar Historial de Edición</string>
@@ -42,13 +57,8 @@
     <string name="TranslucentDeletedMessages">Mensajes eliminados translúcidos</string>
     <string name="ArticleTranslationProvider">Proveedor de traducción de artículos</string>
     <string name="EnableSeparateArticleTranslator">Usar un proveedor diferente para el artículo</string>
-    <string name="DisableCrashlyticsCollection">Deshabilitar Firebase Crashlytics</string>
     <string name="ShowStickersRowToplevel">Mostrar Stickers en la configuración principal</string>
     <string name="HideShareButtonInChannel">Ocultar botón \"Compartir\"</string>
-    <string name="DeleteCloudBackup">Borrar datos de la nube</string>
-    <string name="DeleteCloudBackupFailed">Error al borrar los datos de la nube</string>
-    <string name="DeleteCloudBackupSuccess">Datos de la nube eliminados</string>
-    <string name="CloudConfigNoBackupToDelete">No hay datos para borrar</string>
     <string name="ClearRegexFilters">Borrar</string>
     <string name="ClearRegexFiltersAlertMessage">¿Estás seguro de que deseas borrar todos los filtros guardados? Esto eliminará los filtros compartidos, los filtros de usuario y los filtros específicos del chat.</string>
     <string name="PreferredTranslateTargetLang">Lista de idiomas personalizada preferida</string>
@@ -309,8 +319,8 @@
     <string name="BackAnimationSpring">Primavera</string>
     <string name="BackAnimationPredictive">Predictivo</string>
     <string name="AddToFilter">Añadir al filtro</string>
-    <string name="UnifiedPushNeverReceivedNotifications">Nunca recibiste notificaciones con UnifiedPush desde que se inició Nagram X.</string>
-    <string name="UnifiedPushLastReceivedNotification">La última notificación recibida con UnifiedPush fue hace %1$d segundos.\n\nHas recibido %2$d notificaciones desde que Nagram X se inició.</string>
+    <string name="UnifiedPushNeverReceivedNotifications">Nunca recibiste notificaciones con UnifiedPush desde que se inició ChiyoGram.</string>
+    <string name="UnifiedPushLastReceivedNotification">La última notificación recibida con UnifiedPush fue hace %1$d segundos.\n\nHas recibido %2$d notificaciones desde que ChiyoGram se inició.</string>
     <string name="UnifiedPushCurrentEndpoint">El endpoint UnifiedPush actual es: %1$s</string>
     <string name="PlayOnce">Reproducir una vez</string>
     <string name="StorageSettings">Almacenamiento</string>

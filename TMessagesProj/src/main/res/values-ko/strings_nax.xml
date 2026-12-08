@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="XChannel">Nagram X 채널</string>
+    <string name="ChiyoGramAboutTitle">ChiyoGram 정보</string>
+    <string name="ChiyoGramAnnouncementChannel">공지 채널</string>
+    <string name="ChiyoGramFeedbackGroup">피드백 그룹</string>
+    <string name="ChiyoGramCiChannel">CI 빌드</string>
+    <string name="ChiyoGramReleases">릴리스</string>
+    <string name="ChiyoGramLicense">라이선스</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram은 NagramX를 기반으로 하며 Nagram, Nekogram 및 Telegram 기여자들의 작업을 바탕으로 만들어졌습니다.</string>
+    <string name="ChiyoUpdateChecking">업데이트 확인 중…</string>
+    <string name="ChiyoUpdateVerifying">APK 검증 중…</string>
+    <string name="ChiyoUpdatePreRelease">프리릴리스</string>
+    <string name="ChiyoUpdateViewOnGitHub">GitHub에서 보기</string>
+    <string name="ChiyoUpdateVerifyFailed">업데이트 검증 실패: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">업데이트 다운로드 실패: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">GitHub API 요청 한도에 도달했습니다. 나중에 다시 시도해 주세요.</string>
+    <string name="ChiyoUpdateNoMatchingAbi">이 기기 아키텍처와 호환되는 APK를 찾을 수 없습니다.</string>
+    <string name="ChiyoUpdateMissingChecksum">릴리스 체크섬 메타데이터가 누락되었거나 일치하지 않습니다.</string>
     <string name="EnableSaveDeletedMessages">삭제된 메시지 저장</string>
     <string name="DeletedMessage">삭제됨</string>
     <string name="EnableSaveEditsHistory">수정 기록 저장</string>
@@ -42,13 +57,8 @@
     <string name="TranslucentDeletedMessages">삭제된 메시지 반투명 표시</string>
     <string name="ArticleTranslationProvider">글 번역 제공자</string>
     <string name="EnableSeparateArticleTranslator">글에 다른 제공자 사용</string>
-    <string name="DisableCrashlyticsCollection">Firebase Crashlytics 비활성화</string>
     <string name="ShowStickersRowToplevel">설정 메인 화면에 스티커 표시</string>
     <string name="HideShareButtonInChannel">측면 \"공유\" 버튼 숨기기</string>
-    <string name="DeleteCloudBackup">클라우드 데이터 지우기</string>
-    <string name="DeleteCloudBackupFailed">클라우드 데이터를 지우지 못했습니다</string>
-    <string name="DeleteCloudBackupSuccess">클라우드 데이터가 지워졌습니다</string>
-    <string name="CloudConfigNoBackupToDelete">지울 데이터가 없습니다</string>
     <string name="ClearRegexFilters">지우기</string>
     <string name="ClearRegexFiltersAlertMessage">저장된 모든 필터를 지우시겠습니까? 공유 필터, 사용자 필터, 채팅별 필터가 제거됩니다.</string>
     <string name="PreferredTranslateTargetLang">사용자 지정 선호 언어 목록</string>
@@ -309,8 +319,8 @@
     <string name="BackAnimationSpring">스프링</string>
     <string name="BackAnimationPredictive">예측형</string>
     <string name="AddToFilter">필터에 추가</string>
-    <string name="UnifiedPushNeverReceivedNotifications">Nagram X가 시작된 이후 UnifiedPush로 알림을 받은 적이 없습니다.</string>
-    <string name="UnifiedPushLastReceivedNotification">마지막으로 UnifiedPush 알림을 받은 것은 %1$d초 전입니다.\n\nNagram X가 시작된 이후 %2$d개의 알림을 받았습니다.</string>
+    <string name="UnifiedPushNeverReceivedNotifications">ChiyoGram이 시작된 이후 UnifiedPush로 알림을 받은 적이 없습니다.</string>
+    <string name="UnifiedPushLastReceivedNotification">마지막으로 UnifiedPush 알림을 받은 것은 %1$d초 전입니다.\n\nChiyoGram이 시작된 이후 %2$d개의 알림을 받았습니다.</string>
     <string name="UnifiedPushCurrentEndpoint">현재 UnifiedPush 엔드포인트: %1$s</string>
     <string name="PlayOnce">한 번 재생</string>
     <string name="StorageSettings">저장소</string>

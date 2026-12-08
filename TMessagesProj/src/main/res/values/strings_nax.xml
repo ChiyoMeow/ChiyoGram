@@ -17,7 +17,6 @@
     <string name="ChiyoUpdateRateLimited">GitHub API rate limit reached. Please try again later.</string>
     <string name="ChiyoUpdateNoMatchingAbi">No compatible APK was found for this device architecture.</string>
     <string name="ChiyoUpdateMissingChecksum">Release checksum metadata is missing or inconsistent.</string>
-    <string name="XChannel">Nagram X Channel</string>
     <string name="EnableSaveDeletedMessages">Save Deleted Messages</string>
     <string name="DeletedMessage">deleted</string>
     <string name="EnableSaveEditsHistory">Save Edits History</string>
@@ -71,13 +70,8 @@
     <string name="TranslucentDeletedMessages">Translucent Deleted Messages</string>
     <string name="ArticleTranslationProvider">Article Translation Provider</string>
     <string name="EnableSeparateArticleTranslator">Use a Different Provider for Article</string>
-    <string name="DisableCrashlyticsCollection">Disable Firebase Crashlytics</string>
     <string name="ShowStickersRowToplevel">Show Stickers in Main Settings</string>
     <string name="HideShareButtonInChannel">Hide Side \"Share\" Button</string>
-    <string name="DeleteCloudBackup">Clear cloud data</string>
-    <string name="DeleteCloudBackupFailed">Failed to clear cloud data</string>
-    <string name="DeleteCloudBackupSuccess">Cloud data cleared</string>
-    <string name="CloudConfigNoBackupToDelete">No data to clear</string>
     <string name="ClearRegexFilters">Clear</string>
     <string name="ClearRegexFiltersAlertMessage">Are you sure you want to clear all saved filters? This will remove shared filters, user filters, and chat-specific filters.</string>
     <string name="PreferredTranslateTargetLang">Custom preferred language list</string>
@@ -339,8 +333,8 @@
     <string name="BackAnimationSpring">Spring</string>
     <string name="BackAnimationPredictive">Predictive</string>
     <string name="AddToFilter">Add to Filter</string>
-    <string name="UnifiedPushNeverReceivedNotifications">You never received notifications with UnifiedPush since Nagram X was started.</string>
-    <string name="UnifiedPushLastReceivedNotification">The last received notification with UnifiedPush was %1$d seconds ago.\n\nYou received %2$d notifications since Nagram X was started.</string>
+    <string name="UnifiedPushNeverReceivedNotifications">You never received notifications with UnifiedPush since ChiyoGram was started.</string>
+    <string name="UnifiedPushLastReceivedNotification">The last received notification with UnifiedPush was %1$d seconds ago.\n\nYou received %2$d notifications since ChiyoGram was started.</string>
     <string name="UnifiedPushCurrentEndpoint">The current UnifiedPush endpoint is: %1$s</string>
     <string name="PlayOnce">Play once</string>
     <string name="StorageSettings">Storage</string>

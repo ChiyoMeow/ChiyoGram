@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="XChannel">Nagram X チャンネル</string>
+    <string name="ChiyoGramAboutTitle">ChiyoGram について</string>
+    <string name="ChiyoGramAnnouncementChannel">お知らせ</string>
+    <string name="ChiyoGramFeedbackGroup">フィードバックグループ</string>
+    <string name="ChiyoGramCiChannel">CI ビルド</string>
+    <string name="ChiyoGramReleases">リリース</string>
+    <string name="ChiyoGramLicense">ライセンス</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram は NagramX をベースにしており、Nagram、Nekogram、Telegram の貢献者の成果の上に構築されています。</string>
+    <string name="ChiyoUpdateChecking">アップデートを確認中…</string>
+    <string name="ChiyoUpdateVerifying">APK を検証中…</string>
+    <string name="ChiyoUpdatePreRelease">プレリリース</string>
+    <string name="ChiyoUpdateViewOnGitHub">GitHub で表示</string>
+    <string name="ChiyoUpdateVerifyFailed">アップデートの検証に失敗しました: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">アップデートのダウンロードに失敗しました: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">GitHub API のレート制限に達しました。しばらくしてからもう一度お試しください。</string>
+    <string name="ChiyoUpdateNoMatchingAbi">この端末のアーキテクチャに対応する APK が見つかりませんでした。</string>
+    <string name="ChiyoUpdateMissingChecksum">リリースのチェックサム情報が不足しているか一致しません。</string>
     <string name="EnableSaveDeletedMessages">削除済みメッセージを保存</string>
     <string name="DeletedMessage">削除済み</string>
     <string name="EnableSaveEditsHistory">編集履歴を保存</string>
@@ -42,13 +57,8 @@
     <string name="TranslucentDeletedMessages">削除済みメッセージの透過</string>
     <string name="ArticleTranslationProvider">アーティクル翻訳プロバイダ</string>
     <string name="EnableSeparateArticleTranslator">アーティクル翻訳で別のプロバイダを使用</string>
-    <string name="DisableCrashlyticsCollection">Firebase Crashlytics を無効化</string>
     <string name="ShowStickersRowToplevel">ステッカーをメイン設定に表示</string>
     <string name="HideShareButtonInChannel">共有ボタンを非表示</string>
-    <string name="DeleteCloudBackup">クラウドデータを消去</string>
-    <string name="DeleteCloudBackupFailed">クラウドデータを消去できませんでした</string>
-    <string name="DeleteCloudBackupSuccess">クラウドデータを消去しました</string>
-    <string name="CloudConfigNoBackupToDelete">消去するデータがありません</string>
     <string name="ClearRegexFilters">クリア</string>
     <string name="ClearRegexFiltersAlertMessage">保存されているフィルターをすべてクリアしてもよろしいですか？これにより、共有フィルター、ユーザーフィルター、およびチャット固有のフィルターが削除されます。</string>
     <string name="PreferredTranslateTargetLang">カスタム優先言語リスト</string>
@@ -309,8 +319,8 @@
     <string name="BackAnimationSpring">Spring</string>
     <string name="BackAnimationPredictive">予測型</string>
     <string name="AddToFilter">フィルターに追加</string>
-    <string name="UnifiedPushNeverReceivedNotifications">Nagram X の起動以降、UnifiedPush 経由で通知を受信したことはありません。</string>
-    <string name="UnifiedPushLastReceivedNotification">UnifiedPush で最後に受信した通知は %1$d 秒前です。\n\nNagram X の起動以降、 %2$d 件の通知を受信しました。</string>
+    <string name="UnifiedPushNeverReceivedNotifications">ChiyoGram の起動以降、UnifiedPush 経由で通知を受信したことはありません。</string>
+    <string name="UnifiedPushLastReceivedNotification">UnifiedPush で最後に受信した通知は %1$d 秒前です。\n\nChiyoGram の起動以降、 %2$d 件の通知を受信しました。</string>
     <string name="UnifiedPushCurrentEndpoint">現在の UnifiedPush エンドポイントは：%1$s</string>
     <string name="PlayOnce">ワンショット</string>
     <string name="StorageSettings">ストレージ</string>

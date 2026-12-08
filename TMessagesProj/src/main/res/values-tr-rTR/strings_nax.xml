@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="XChannel">Nagram X Kanalı</string>
+    <string name="ChiyoGramAboutTitle">ChiyoGram Hakkında</string>
+    <string name="ChiyoGramAnnouncementChannel">Duyurular</string>
+    <string name="ChiyoGramFeedbackGroup">Geri Bildirim Grubu</string>
+    <string name="ChiyoGramCiChannel">CI Derlemeleri</string>
+    <string name="ChiyoGramReleases">Sürümler</string>
+    <string name="ChiyoGramLicense">Lisans</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram, NagramX tabanlıdır ve Nagram, Nekogram ile Telegram katkıcılarının çalışmaları üzerine kurulmuştur.</string>
+    <string name="ChiyoUpdateChecking">Güncellemeler denetleniyor…</string>
+    <string name="ChiyoUpdateVerifying">APK doğrulanıyor…</string>
+    <string name="ChiyoUpdatePreRelease">Ön sürüm</string>
+    <string name="ChiyoUpdateViewOnGitHub">GitHub\'da Görüntüle</string>
+    <string name="ChiyoUpdateVerifyFailed">Güncelleme doğrulaması başarısız: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">Güncelleme indirilemedi: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">GitHub API istek sınırına ulaşıldı. Lütfen daha sonra tekrar deneyin.</string>
+    <string name="ChiyoUpdateNoMatchingAbi">Bu cihaz mimarisiyle uyumlu bir APK bulunamadı.</string>
+    <string name="ChiyoUpdateMissingChecksum">Sürüm sağlama toplamı verisi eksik veya tutarsız.</string>
     <string name="EnableSaveDeletedMessages">Silinen Mesajları Kaydet</string>
     <string name="DeletedMessage">silindi</string>
     <string name="EnableSaveEditsHistory">Düzenleme Geçmişini Kaydet</string>
@@ -42,13 +57,8 @@
     <string name="TranslucentDeletedMessages">Yarı Saydam Silinmiş Mesajlar</string>
     <string name="ArticleTranslationProvider">Makale Çeviri Sağlayıcısı</string>
     <string name="EnableSeparateArticleTranslator">Makaleler İçin Farklı Bir Sağlayıcı Kullan</string>
-    <string name="DisableCrashlyticsCollection">Firebase Crashlytics\'i Devre Dışı Bırak</string>
     <string name="ShowStickersRowToplevel">Çıkartmaları Ana Ayarlarda Göster</string>
     <string name="HideShareButtonInChannel">Yan \"Paylaş\" Butonunu Gizle</string>
-    <string name="DeleteCloudBackup">Bulut verilerini temizle</string>
-    <string name="DeleteCloudBackupFailed">Bulut verileri temizlenemedi</string>
-    <string name="DeleteCloudBackupSuccess">Bulut verileri temizlendi</string>
-    <string name="CloudConfigNoBackupToDelete">Temizlenecek veri yok</string>
     <string name="ClearRegexFilters">Temizle</string>
     <string name="ClearRegexFiltersAlertMessage">Kayıtlı tüm filtreleri temizlemek istediğinizden emin misiniz? Bu işlem paylaşılan filtreleri, kullanıcı filtrelerini ve sohbete özel filtreleri kaldıracaktır.</string>
     <string name="PreferredTranslateTargetLang">Özel tercih edilen dil listesi</string>
@@ -308,8 +318,8 @@
     <string name="BackAnimationSpring">Yay (Spring)</string>
     <string name="BackAnimationPredictive">Öngörücü</string>
     <string name="AddToFilter">Filtreye Ekle</string>
-    <string name="UnifiedPushNeverReceivedNotifications">Nagram X başlatıldığından beri UnifiedPush ile hiç bildirim almadınız.</string>
-    <string name="UnifiedPushLastReceivedNotification">UnifiedPush ile en son alınan bildirim %1$d saniye önceydi.\n\nNagram X başlatıldığından beri %2$d bildirim aldınız.</string>
+    <string name="UnifiedPushNeverReceivedNotifications">ChiyoGram başlatıldığından beri UnifiedPush ile hiç bildirim almadınız.</string>
+    <string name="UnifiedPushLastReceivedNotification">UnifiedPush ile en son alınan bildirim %1$d saniye önceydi.\n\nChiyoGram başlatıldığından beri %2$d bildirim aldınız.</string>
     <string name="UnifiedPushCurrentEndpoint">Mevcut UnifiedPush uç noktası: %1$s</string>
     <string name="PlayOnce">Bir kez oynat</string>
     <string name="StorageSettings">Depolama</string>

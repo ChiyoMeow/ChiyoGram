@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="XChannel">Canale Nagram X</string>
+    <string name="ChiyoGramAboutTitle">Informazioni su ChiyoGram</string>
+    <string name="ChiyoGramAnnouncementChannel">Annunci</string>
+    <string name="ChiyoGramFeedbackGroup">Gruppo di feedback</string>
+    <string name="ChiyoGramCiChannel">Build CI</string>
+    <string name="ChiyoGramReleases">Rilasci</string>
+    <string name="ChiyoGramLicense">Licenza</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram è basato su NagramX e si fonda sul lavoro dei collaboratori di Nagram, Nekogram e Telegram.</string>
+    <string name="ChiyoUpdateChecking">Controllo aggiornamenti in corso…</string>
+    <string name="ChiyoUpdateVerifying">Verifica APK in corso…</string>
+    <string name="ChiyoUpdatePreRelease">Pre-rilascio</string>
+    <string name="ChiyoUpdateViewOnGitHub">Visualizza su GitHub</string>
+    <string name="ChiyoUpdateVerifyFailed">Verifica dell\'aggiornamento non riuscita: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">Download dell\'aggiornamento non riuscito: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">Limite di richieste dell\'API di GitHub raggiunto. Riprova più tardi.</string>
+    <string name="ChiyoUpdateNoMatchingAbi">Nessun APK compatibile trovato per l\'architettura di questo dispositivo.</string>
+    <string name="ChiyoUpdateMissingChecksum">I metadati del checksum del rilascio sono mancanti o incoerenti.</string>
     <string name="EnableSaveDeletedMessages">Salva i messaggi eliminati</string>
     <string name="DeletedMessage">eliminato</string>
     <string name="EnableSaveEditsHistory">Salva cronologia modifiche</string>
@@ -42,13 +57,8 @@
     <string name="TranslucentDeletedMessages">Messaggi cancellati traslucidi</string>
     <string name="ArticleTranslationProvider">Provider di traduzioni articoli</string>
     <string name="EnableSeparateArticleTranslator">Usa un provider diverso per l\'articolo</string>
-    <string name="DisableCrashlyticsCollection">Disabilita Firebase Crashlytics</string>
     <string name="ShowStickersRowToplevel">Mostra gli stickers nelle impostazioni principali</string>
     <string name="HideShareButtonInChannel">Nascondi il pulsante laterale \"Condividi\"</string>
-    <string name="DeleteCloudBackup">Cancella dati cloud</string>
-    <string name="DeleteCloudBackupFailed">Impossibile eliminare i dati cloud</string>
-    <string name="DeleteCloudBackupSuccess">Dati cloud eliminati</string>
-    <string name="CloudConfigNoBackupToDelete">Nessun dato da eliminare</string>
     <string name="ClearRegexFilters">Cancella</string>
     <string name="ClearRegexFiltersAlertMessage">Sei sicuro di voler cancellare tutti i filtri salvati? Questa operazione rimuoverà i filtri condivisi, i filtri utente e i filtri specifici della chat.</string>
     <string name="PreferredTranslateTargetLang">Elenco lingue preferite personalizzato</string>
@@ -313,8 +323,8 @@ Non possiamo aiutarti in questo caso; se hai problemi di accesso, contatta il Su
     <string name="BackAnimationSpring">Rimbalzo</string>
     <string name="BackAnimationPredictive">Predittiva</string>
     <string name="AddToFilter">Aggiungi al filtro</string>
-    <string name="UnifiedPushNeverReceivedNotifications">Non hai mai ricevuto notifiche con UnifiedPush da quando è stato avviato Nagram X.</string>
-    <string name="UnifiedPushLastReceivedNotification">L\'ultima notifica ricevuta con UnifiedPush è stata %1$d secondi fa.\n\nHai ricevuto %2$d notifiche da quando è stato avviato Nagram X.</string>
+    <string name="UnifiedPushNeverReceivedNotifications">Non hai mai ricevuto notifiche con UnifiedPush da quando è stato avviato ChiyoGram.</string>
+    <string name="UnifiedPushLastReceivedNotification">L\'ultima notifica ricevuta con UnifiedPush è stata %1$d secondi fa.\n\nHai ricevuto %2$d notifiche da quando è stato avviato ChiyoGram.</string>
     <string name="UnifiedPushCurrentEndpoint">L\'endpoint UnifiedPush corrente è: %1$s</string>
     <string name="PlayOnce">Esegui una volta</string>
     <string name="StorageSettings">Archiviazione</string>

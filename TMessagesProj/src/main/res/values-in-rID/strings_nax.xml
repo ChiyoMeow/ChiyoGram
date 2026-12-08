@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="XChannel">Saluran Nagram X</string>
+    <string name="ChiyoGramAboutTitle">Tentang ChiyoGram</string>
+    <string name="ChiyoGramAnnouncementChannel">Pengumuman</string>
+    <string name="ChiyoGramFeedbackGroup">Grup Masukan</string>
+    <string name="ChiyoGramCiChannel">Build CI</string>
+    <string name="ChiyoGramReleases">Rilis</string>
+    <string name="ChiyoGramLicense">Lisensi</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram didasarkan pada NagramX dan dibangun di atas karya para kontributor Nagram, Nekogram, dan Telegram.</string>
+    <string name="ChiyoUpdateChecking">Memeriksa pembaruan…</string>
+    <string name="ChiyoUpdateVerifying">Memverifikasi APK…</string>
+    <string name="ChiyoUpdatePreRelease">Pra-rilis</string>
+    <string name="ChiyoUpdateViewOnGitHub">Lihat di GitHub</string>
+    <string name="ChiyoUpdateVerifyFailed">Verifikasi pembaruan gagal: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">Gagal mengunduh pembaruan: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">Batas permintaan GitHub API tercapai. Silakan coba lagi nanti.</string>
+    <string name="ChiyoUpdateNoMatchingAbi">Tidak ditemukan APK yang kompatibel dengan arsitektur perangkat ini.</string>
+    <string name="ChiyoUpdateMissingChecksum">Metadata checksum rilis tidak ditemukan atau tidak konsisten.</string>
     <string name="EnableSaveDeletedMessages">Simpan Pesan yang Dihapus</string>
     <string name="DeletedMessage">dihapus</string>
     <string name="EnableSaveEditsHistory">Simpan Riwayat Suntingan</string>
@@ -42,13 +57,8 @@
     <string name="TranslucentDeletedMessages">Pesan Dihapus yang Transparan</string>
     <string name="ArticleTranslationProvider">Penyedia Terjemahan Artikel</string>
     <string name="EnableSeparateArticleTranslator">Gunakan Penyedia yang Berbeda untuk Artikel</string>
-    <string name="DisableCrashlyticsCollection">Nonaktifkan Firebase Crashlytics</string>
     <string name="ShowStickersRowToplevel">Tampilkan Stiker di Pengaturan Utama</string>
     <string name="HideShareButtonInChannel">Sembunyikan Tombol \"Bagikan\" di Sisi</string>
-    <string name="DeleteCloudBackup">Bersihkan data cloud</string>
-    <string name="DeleteCloudBackupFailed">Gagal membersihkan data cloud</string>
-    <string name="DeleteCloudBackupSuccess">Data cloud telah dibersihkan</string>
-    <string name="CloudConfigNoBackupToDelete">Tidak ada data untuk dihapus</string>
     <string name="ClearRegexFilters">Bersihkan</string>
     <string name="ClearRegexFiltersAlertMessage">Apakah Anda yakin ingin menghapus semua penyaring yang disimpan? Ini akan menghapus penyaring yang dibagikan, penyaring pengguna, dan penyaring spesifik obrolan.</string>
     <string name="PreferredTranslateTargetLang">Daftar bahasa pilihan khusus</string>
@@ -309,8 +319,8 @@
     <string name="BackAnimationSpring">Musim Semi</string>
     <string name="BackAnimationPredictive">Perkiraan</string>
     <string name="AddToFilter">Tambah ke Penyaring</string>
-    <string name="UnifiedPushNeverReceivedNotifications">Anda tidak pernah menerima pemberitahuan dengan UnifiedPush sejak Nagram X dimulai.</string>
-    <string name="UnifiedPushLastReceivedNotification">Pemberitahuan terakhir yang diterima dengan UnifiedPush adalah %1$d detik yang lalu.\n\nAnda menerima %2$d pemberitahuan sejak Nagram X dimulai.</string>
+    <string name="UnifiedPushNeverReceivedNotifications">Anda tidak pernah menerima pemberitahuan dengan UnifiedPush sejak ChiyoGram dimulai.</string>
+    <string name="UnifiedPushLastReceivedNotification">Pemberitahuan terakhir yang diterima dengan UnifiedPush adalah %1$d detik yang lalu.\n\nAnda menerima %2$d pemberitahuan sejak ChiyoGram dimulai.</string>
     <string name="UnifiedPushCurrentEndpoint">Titik akhir UnifiedPush saat ini adalah: %1$s</string>
     <string name="PlayOnce">Putar sekali</string>
     <string name="StorageSettings">Penyimpanan</string>

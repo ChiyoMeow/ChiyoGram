@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="XChannel">Kanał Nagram X</string>
+    <string name="ChiyoGramAboutTitle">O ChiyoGram</string>
+    <string name="ChiyoGramAnnouncementChannel">Ogłoszenia</string>
+    <string name="ChiyoGramFeedbackGroup">Grupa opinii</string>
+    <string name="ChiyoGramCiChannel">Kompilacje CI</string>
+    <string name="ChiyoGramReleases">Wydania</string>
+    <string name="ChiyoGramLicense">Licencja</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram bazuje na NagramX i opiera się na pracy współtwórców Nagram, Nekogram oraz Telegram.</string>
+    <string name="ChiyoUpdateChecking">Sprawdzanie aktualizacji…</string>
+    <string name="ChiyoUpdateVerifying">Weryfikowanie APK…</string>
+    <string name="ChiyoUpdatePreRelease">Wersja wstępna</string>
+    <string name="ChiyoUpdateViewOnGitHub">Zobacz na GitHubie</string>
+    <string name="ChiyoUpdateVerifyFailed">Weryfikacja aktualizacji nie powiodła się: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">Nie udało się pobrać aktualizacji: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">Osiągnięto limit zapytań GitHub API. Spróbuj ponownie później.</string>
+    <string name="ChiyoUpdateNoMatchingAbi">Nie znaleziono pliku APK zgodnego z architekturą tego urządzenia.</string>
+    <string name="ChiyoUpdateMissingChecksum">Brakuje metadanych sumy kontrolnej wydania lub są one niespójne.</string>
     <string name="EnableSaveDeletedMessages">Zapisz usunięte wiadomości</string>
     <string name="DeletedMessage">usunięto</string>
     <string name="EnableSaveEditsHistory">Zapisz historię edycji</string>
@@ -42,13 +57,8 @@
     <string name="TranslucentDeletedMessages">Przezroczyste usunięte wiadomości</string>
     <string name="ArticleTranslationProvider">Dostawca tłumaczeń artykułów</string>
     <string name="EnableSeparateArticleTranslator">Użyj innego dostawcy dla artykułu</string>
-    <string name="DisableCrashlyticsCollection">Wyłącz Firebase Crashlytics</string>
     <string name="ShowStickersRowToplevel">Pokaż naklejki w ustawieniach głównych</string>
     <string name="HideShareButtonInChannel">Ukryj boczny przycisk „Udostępnij”</string>
-    <string name="DeleteCloudBackup">Wyczyść dane w chmurze</string>
-    <string name="DeleteCloudBackupFailed">Nie udało się wyczyścić danych w chmurze</string>
-    <string name="DeleteCloudBackupSuccess">Dane w chmurze zostały usunięte</string>
-    <string name="CloudConfigNoBackupToDelete">Brak danych do wyczyszczenia</string>
     <string name="ClearRegexFilters">Wyczyść</string>
     <string name="ClearRegexFiltersAlertMessage">Czy na pewno chcesz wyczyścić wszystkie zapisane filtry? Spowoduje to usunięcie filtrów współdzielonych, filtrów użytkowników i filtrów specyficznych dla czatu.</string>
     <string name="PreferredTranslateTargetLang">Niestandardowa lista preferowanych języków</string>
@@ -309,8 +319,8 @@
     <string name="BackAnimationSpring">Efekt sprężyny</string>
     <string name="BackAnimationPredictive">Predictive</string>
     <string name="AddToFilter">Dodaj do filtra</string>
-    <string name="UnifiedPushNeverReceivedNotifications">Od uruchomienia Nagram X nie otrzymano powiadomień przez UnifiedPush.</string>
-    <string name="UnifiedPushLastReceivedNotification">Ostatnie powiadomienie przez UnifiedPush otrzymano %1$d s temu.\n\nOd uruchomienia Nagram X otrzymano %2$d powiadomień.</string>
+    <string name="UnifiedPushNeverReceivedNotifications">Od uruchomienia ChiyoGram nie otrzymano powiadomień przez UnifiedPush.</string>
+    <string name="UnifiedPushLastReceivedNotification">Ostatnie powiadomienie przez UnifiedPush otrzymano %1$d s temu.\n\nOd uruchomienia ChiyoGram otrzymano %2$d powiadomień.</string>
     <string name="UnifiedPushCurrentEndpoint">Aktualny punkt końcowy UnifiedPush to: %1$s</string>
     <string name="PlayOnce">Odtwórz raz</string>
     <string name="StorageSettings">Pamięć</string>

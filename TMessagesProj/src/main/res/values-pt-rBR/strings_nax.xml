@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="XChannel">Canal Nagram X</string>
+    <string name="ChiyoGramAboutTitle">Sobre o ChiyoGram</string>
+    <string name="ChiyoGramAnnouncementChannel">Anúncios</string>
+    <string name="ChiyoGramFeedbackGroup">Grupo de feedback</string>
+    <string name="ChiyoGramCiChannel">Compilações CI</string>
+    <string name="ChiyoGramReleases">Lançamentos</string>
+    <string name="ChiyoGramLicense">Licença</string>
+    <string name="ChiyoGramUpstreamCredits">O ChiyoGram é baseado no NagramX e construído sobre o trabalho dos colaboradores do Nagram, Nekogram e Telegram.</string>
+    <string name="ChiyoUpdateChecking">Verificando atualizações…</string>
+    <string name="ChiyoUpdateVerifying">Verificando APK…</string>
+    <string name="ChiyoUpdatePreRelease">Pré-lançamento</string>
+    <string name="ChiyoUpdateViewOnGitHub">Ver no GitHub</string>
+    <string name="ChiyoUpdateVerifyFailed">Falha na verificação da atualização: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">Falha ao baixar a atualização: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">Limite de taxa da API do GitHub atingido. Tente novamente mais tarde.</string>
+    <string name="ChiyoUpdateNoMatchingAbi">Nenhum APK compatível foi encontrado para a arquitetura deste dispositivo.</string>
+    <string name="ChiyoUpdateMissingChecksum">Os metadados de checksum do lançamento estão ausentes ou inconsistentes.</string>
     <string name="EnableSaveDeletedMessages">Salvar mensagens apagadas</string>
     <string name="DeletedMessage">apagada</string>
     <string name="EnableSaveEditsHistory">Salvar histórico de edições</string>
@@ -42,13 +57,8 @@
     <string name="TranslucentDeletedMessages">Mensagens apagadas translúcidas</string>
     <string name="ArticleTranslationProvider">Provedor de tradução de artigos</string>
     <string name="EnableSeparateArticleTranslator">Usar um provedor diferente para artigos</string>
-    <string name="DisableCrashlyticsCollection">Desativar Firebase Crashlytics</string>
     <string name="ShowStickersRowToplevel">Mostrar stickers nas configurações principais</string>
     <string name="HideShareButtonInChannel">Ocultar botão lateral \"Compartilhar\"</string>
-    <string name="DeleteCloudBackup">Limpar dados da nuvem</string>
-    <string name="DeleteCloudBackupFailed">Falha ao limpar dados na nuvem</string>
-    <string name="DeleteCloudBackupSuccess">Dados na nuvem limpos</string>
-    <string name="CloudConfigNoBackupToDelete">Não há dados para limpar</string>
     <string name="ClearRegexFilters">Limpar</string>
     <string name="ClearRegexFiltersAlertMessage">Tem certeza de que deseja limpar todos os filtros salvos? Isso removerá os filtros compartilhados, filtros de usuário e filtros específicos do chat.</string>
     <string name="PreferredTranslateTargetLang">Lista de idiomas preferidos personalizados</string>
@@ -308,8 +318,8 @@
     <string name="BackAnimationSpring">Mola</string>
     <string name="BackAnimationPredictive">Preditiva</string>
     <string name="AddToFilter">Adicionar ao filtro</string>
-    <string name="UnifiedPushNeverReceivedNotifications">Você não recebeu notificações via UnifiedPush desde que o Nagram X foi iniciado.</string>
-    <string name="UnifiedPushLastReceivedNotification">A última notificação recebida via UnifiedPush foi há %1$d segundos.\n\nVocê recebeu %2$d notificações desde que o Nagram X foi iniciado.</string>
+    <string name="UnifiedPushNeverReceivedNotifications">Você não recebeu notificações via UnifiedPush desde que o ChiyoGram foi iniciado.</string>
+    <string name="UnifiedPushLastReceivedNotification">A última notificação recebida via UnifiedPush foi há %1$d segundos.\n\nVocê recebeu %2$d notificações desde que o ChiyoGram foi iniciado.</string>
     <string name="UnifiedPushCurrentEndpoint">O endpoint atual do UnifiedPush é: %1$s</string>
     <string name="PlayOnce">Reproduzir uma vez</string>
     <string name="StorageSettings">Armazenamento</string>

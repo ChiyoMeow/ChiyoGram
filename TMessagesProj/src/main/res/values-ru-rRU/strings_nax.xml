@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="XChannel">Канал Nagram X</string>
+    <string name="ChiyoGramAboutTitle">О ChiyoGram</string>
+    <string name="ChiyoGramAnnouncementChannel">Объявления</string>
+    <string name="ChiyoGramFeedbackGroup">Группа обратной связи</string>
+    <string name="ChiyoGramCiChannel">Сборки CI</string>
+    <string name="ChiyoGramReleases">Релизы</string>
+    <string name="ChiyoGramLicense">Лицензия</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram основан на NagramX и опирается на работу разработчиков Nagram, Nekogram и Telegram.</string>
+    <string name="ChiyoUpdateChecking">Проверка обновлений…</string>
+    <string name="ChiyoUpdateVerifying">Проверка APK…</string>
+    <string name="ChiyoUpdatePreRelease">Предварительный выпуск</string>
+    <string name="ChiyoUpdateViewOnGitHub">Открыть на GitHub</string>
+    <string name="ChiyoUpdateVerifyFailed">Ошибка проверки обновления: %1$s</string>
+    <string name="ChiyoUpdateDownloadFailed">Не удалось загрузить обновление: %1$s</string>
+    <string name="ChiyoUpdateRateLimited">Достигнут лимит запросов GitHub API. Попробуйте позже.</string>
+    <string name="ChiyoUpdateNoMatchingAbi">Не найден APK, совместимый с архитектурой этого устройства.</string>
+    <string name="ChiyoUpdateMissingChecksum">Метаданные контрольной суммы релиза отсутствуют или не совпадают.</string>
     <string name="EnableSaveDeletedMessages">Сохранять удалённые сообщения</string>
     <string name="DeletedMessage">удалено</string>
     <string name="EnableSaveEditsHistory">Сохранять историю изменений</string>
@@ -42,13 +57,8 @@
     <string name="TranslucentDeletedMessages">Полупрозрачные удалённые сообщения</string>
     <string name="ArticleTranslationProvider">Сервис перевода статей</string>
     <string name="EnableSeparateArticleTranslator">Использовать другой сервис для статей</string>
-    <string name="DisableCrashlyticsCollection">Отключить Firebase Crashlytics</string>
     <string name="ShowStickersRowToplevel">Показывать «Стикеры и эмодзи» в основных настройках</string>
     <string name="HideShareButtonInChannel">Скрыть боковую кнопку «Поделиться»</string>
-    <string name="DeleteCloudBackup">Очистить облачные данные</string>
-    <string name="DeleteCloudBackupFailed">Не удалось очистить облачные данные</string>
-    <string name="DeleteCloudBackupSuccess">Облачные данные очищены</string>
-    <string name="CloudConfigNoBackupToDelete">Нет данных для очистки</string>
     <string name="ClearRegexFilters">Очистить</string>
     <string name="ClearRegexFiltersAlertMessage">Вы уверены, что хотите удалить все сохранённые фильтры? Это удалит общие фильтры, пользовательские фильтры и фильтры чатов.</string>
     <string name="PreferredTranslateTargetLang">Пользовательский список языков</string>
@@ -309,8 +319,8 @@
     <string name="BackAnimationSpring">Spring</string>
     <string name="BackAnimationPredictive">Предиктивная</string>
     <string name="AddToFilter">Добавить в фильтр</string>
-    <string name="UnifiedPushNeverReceivedNotifications">С момента запуска Nagram X вы не получали уведомлений с помощью UnifiedPush.</string>
-    <string name="UnifiedPushLastReceivedNotification">Последнее уведомление, полученное с помощью UnifiedPush, было %1$d секунд назад.\n\nС момента запуска Nagram X вы получили %2$d уведомлений.</string>
+    <string name="UnifiedPushNeverReceivedNotifications">С момента запуска ChiyoGram вы не получали уведомлений с помощью UnifiedPush.</string>
+    <string name="UnifiedPushLastReceivedNotification">Последнее уведомление, полученное с помощью UnifiedPush, было %1$d секунд назад.\n\nС момента запуска ChiyoGram вы получили %2$d уведомлений.</string>
     <string name="UnifiedPushCurrentEndpoint">Текущая конечная точка UnifiedPush: %1$s</string>
     <string name="PlayOnce">Играть один раз</string>
     <string name="StorageSettings">Хранилище</string>
