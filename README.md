@@ -38,7 +38,9 @@ It keeps the rich feature set of NagramX while removing crash telemetry and upst
 Always verify downloaded APKs before installing:
 
 - **Application ID (Package Name)**: `io.github.chiyomeow.ChiyoGram`
-- **Signing Certificate SHA-256**: *To be published with the first stable release.*
+- **Signing Certificate SHA-256**:
+  - `4D:4F:15:B6:EE:46:43:5B:15:DB:93:7C:22:36:A3:19:8F:2C:26:00:B2:29:44:B5:94:D7:16:5E:E0:39:E6:93`
+  - (`apksigner` hex: `4d4f15b6ee46435b15db937c2236a3198f2c2600b22944b594d7165ee039e693`)
 
 Verify checksum and APK signature locally:
 
