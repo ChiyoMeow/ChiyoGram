@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "986979746546",
-    "project_id": "nagram-x",
-    "storage_bucket": "nagram-x.firebasestorage.app"
+    "project_number": "947224508038",
+    "project_id": "chiyogram-meow",
+    "storage_bucket": "chiyogram-meow.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:986979746546:android:f63a8620cbea5950dcc66b",
+        "mobilesdk_app_id": "1:947224508038:android:129d77fd4c21ba8194c307",
         "android_client_info": {
-          "package_name": "nu.gpu.nagram"
+          "package_name": "io.github.chiyomeow.ChiyoGram"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAzMqM8tLgsWIvmEyfZRS95ubX-TXiNB3w"
+          "current_key": "AIzaSyC2qz9eCZ4VE9IgrUkxvYmF52lD78H5pts"
         }
       ],
       "services": {

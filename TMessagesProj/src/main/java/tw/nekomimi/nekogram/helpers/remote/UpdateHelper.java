@@ -200,9 +200,13 @@ public class UpdateHelper extends BaseRemoteHelper {
         checkNewVersionAvailable(delegate, false);
     }
 
-    public void checkNewVersionAvailable(Delegate delegate, boolean updateAlways) {
-        this.updateAlways = updateAlways;
-        load(delegate);
+    public void checkNewVersionAvailable(
+            Delegate delegate, boolean updateAlways) {
+        // Disable legacy update channel until
+        // GitHub Releases integration is implemented.
+        if (delegate != null) {
+            delegate.onTLResponse(null, null);
+        }
     }
 
     private static final class InstanceHolder {
