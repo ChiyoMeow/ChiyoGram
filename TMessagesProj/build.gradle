@@ -55,6 +55,29 @@ pwd = pwd ?: System.getenv('ALIAS_PASS')
 def keystorePath = properties?.getProperty('KEYSTORE_FILE') ?:
         System.getenv('KEYSTORE_FILE')
 
+def hasReleaseSigning = keystorePath && !keystorePath.isBlank() &&
+        keystorePwd && !keystorePwd.isBlank() &&
+        alias && !alias.isBlank() &&
+        pwd && !pwd.isBlank()
+
+def requestedTasks = gradle.startParameter.taskNames.collect { it.toLowerCase(Locale.ROOT) }
+def requiresReleaseSigning = requestedTasks.any {
+    it.contains('release') ||
+            it.contains('staging') ||
+            it == 'assemble' || it.endsWith(':assemble') ||
+            it == 'build' || it.endsWith(':build') ||
+            it == 'bundle' || it.endsWith(':bundle')
+}
+
+if (requiresReleaseSigning && !hasReleaseSigning) {
+    throw new GradleException(
+            'Missing release signing credentials (KEYSTORE_FILE, KEYSTORE_PASS, ALIAS_NAME, ALIAS_PASS)'
+    )
+}
+if (requiresReleaseSigning && !rootProject.file(keystorePath).isFile()) {
+    throw new GradleException('Configured KEYSTORE_FILE does not exist')
+}
+
 def nativeTarget = System.getenv('NATIVE_TARGET') ?: ''
 
 if (nativeTarget == 'SKIP') {
@@ -175,16 +198,14 @@ android {
     }
 
     signingConfigs {
-        release {
-            if (!keystorePath) {
-                throw new GradleException('Missing KEYSTORE_FILE')
+        if (hasReleaseSigning) {
+            release {
+                storeFile rootProject.file(keystorePath)
+                storeType 'PKCS12'
+                storePassword keystorePwd
+                keyAlias alias
+                keyPassword pwd
             }
-
-            storeFile rootProject.file(keystorePath)
-            storeType 'PKCS12'
-            storePassword keystorePwd
-            keyAlias alias
-            keyPassword pwd
         }
     }
 
@@ -194,7 +215,9 @@ android {
             debuggable = true
             jniDebuggable = true
             multiDexEnabled = true
-            signingConfig = signingConfigs.release
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.release
+            }
         }
 
         staging {
@@ -205,7 +228,9 @@ android {
             multiDexEnabled = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             matchingFallbacks = ['release', 'staging', 'debug']
-            signingConfig = signingConfigs.release
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.release
+            }
         }
 
         release {
@@ -216,7 +241,9 @@ android {
             multiDexEnabled = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             matchingFallbacks = ['release', 'staging', 'debug']
-            signingConfig = signingConfigs.release
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.release
+            }
         }
     }
 
