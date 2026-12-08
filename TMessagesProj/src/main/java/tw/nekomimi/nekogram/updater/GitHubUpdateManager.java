@@ -163,9 +163,6 @@ public final class GitHubUpdateManager {
 
     private boolean isReleaseAllowedForCurrentChannel(UpdateReleaseInfo release) {
         int channel = NaConfig.INSTANCE.getAutoUpdateChannel().Int();
-        if (channel == UpdateHelper.UPDATE_OFF) {
-            return false;
-        }
         return channel == UpdateHelper.UPDATE_CHANNEL_BETA || !release.prerelease;
     }
 
