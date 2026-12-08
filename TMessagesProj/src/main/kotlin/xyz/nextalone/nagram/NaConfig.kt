@@ -834,12 +834,6 @@ object NaConfig {
             ConfigItem.configTypeInt,
             1
         )
-    val disableCrashlyticsCollection =
-        addConfig(
-            "DisableCrashlyticsCollection",
-            ConfigItem.configTypeBool,
-            true
-        )
     val showStickersRowToplevel =
         addConfig(
             "ShowStickersRowToplevel",
