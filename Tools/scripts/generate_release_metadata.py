@@ -29,7 +29,8 @@ PACKAGE_BADGING_RE = re.compile(
     r"package:\s+name='([^']+)'\s+versionCode='(\d+)'\s+versionName='([^']*)'"
 )
 CERT_SHA256_RE = re.compile(
-    r"Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F]{64})"
+    r"^(?!\s*Source Stamp\b)[^\r\n]*\bSigner\b[^\r\n]*\bcertificate SHA-256 digest:\s*([0-9a-fA-F:]{64,95})",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
@@ -109,14 +110,21 @@ def inspect_apk_manifest(aapt2: str, apk_path: Path) -> Tuple[str, int, str]:
 
 
 def parse_apksigner_certs(output: str) -> Tuple[str, ...]:
-    certs = sorted({m.group(1).lower() for m in CERT_SHA256_RE.finditer(output)})
+    certs = set()
+    for m in CERT_SHA256_RE.finditer(output):
+        normalized = m.group(1).replace(":", "").lower()
+        if len(normalized) == 64 and all(c in "0123456789abcdef" for c in normalized):
+            certs.add(normalized)
     if not certs:
-        raise ValueError("No signer certificate SHA-256 found in apksigner output")
-    return tuple(certs)
+        snippet = output.strip().replace("\r", "")
+        if len(snippet) > 600:
+            snippet = snippet[:600] + "..."
+        raise ValueError(f"No signer certificate SHA-256 found in apksigner output: {snippet!r}")
+    return tuple(sorted(certs))
 
 
 def verify_apk_signature(apksigner: str, apk_path: Path) -> Tuple[str, ...]:
-    cmd = [apksigner, "verify", "--print-certs", str(apk_path)]
+    cmd = [apksigner, "verify", "--verbose", "--print-certs", str(apk_path)]
     if os.name == "nt" and apksigner.lower().endswith(".bat"):
         cmd = ["cmd", "/c", *cmd]
     proc = subprocess.run(
@@ -129,9 +137,15 @@ def verify_apk_signature(apksigner: str, apk_path: Path) -> Tuple[str, ...]:
     )
     if proc.returncode != 0:
         raise RuntimeError(
-            f"apksigner verify failed for {apk_path.name}: {proc.stderr.strip() or proc.stdout.strip()}"
+            f"apksigner verify failed for {apk_path.name} ({apksigner}): {proc.stderr.strip() or proc.stdout.strip()}"
         )
-    return parse_apksigner_certs(proc.stdout)
+    combined = f"{proc.stdout}\n{proc.stderr}"
+    try:
+        return parse_apksigner_certs(combined)
+    except ValueError as exc:
+        raise RuntimeError(
+            f"{exc} (tool={apksigner}, apk={apk_path.name}, stderr={proc.stderr.strip()[:300]!r})"
+        ) from exc
 
 
 def build_metadata_document(
@@ -170,8 +184,17 @@ def run_self_test() -> int:
     assert pkg == "io.github.chiyomeow.ChiyoGram" and code == 1262 and name == "12.10.0"
 
     sample_cert = "a" * 64
-    certs = parse_apksigner_certs(f"Signer #1 certificate SHA-256 digest: {sample_cert.upper()}\n")
+    sample_cert2 = "b" * 64
+    certs = parse_apksigner_certs(
+        f"Signer #1 certificate SHA-256 digest: {sample_cert.upper()}\n"
+        f"Signer #1 public key SHA-256 digest: {'c' * 64}\n"
+        f"Source Stamp Signer certificate SHA-256 digest: {'d' * 64}\n"
+    )
     assert certs == (sample_cert,)
+    certs_v31 = parse_apksigner_certs(
+        f"Signer (minSdkVersion=28, maxSdkVersion=2147483647) certificate SHA-256 digest: {sample_cert2}\n"
+    )
+    assert certs_v31 == (sample_cert2,)
 
     doc = build_metadata_document(
         "io.github.chiyomeow.ChiyoGram",

@@ -215,6 +215,8 @@ jobs:
             --expected-package io.github.chiyomeow.ChiyoGram \
             --prerelease "${PRERELEASE}" \
             --required-abis "${REQUIRED_ABIS}" \
+            --aapt2 "${ANDROID_HOME}/build-tools/36.0.0/aapt2" \
+            --apksigner "${ANDROID_HOME}/build-tools/36.0.0/apksigner" \
             --copy-apks \
             --summary-file "${GITHUB_STEP_SUMMARY}"
 
