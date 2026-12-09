@@ -42,6 +42,8 @@ public class BuildVars {
 
     // works only on official app ids, disable on your forks
     public static boolean SUPPORTS_PASSKEYS = Build.VERSION.SDK_INT >= 34;
+    // Firebase Phone Number Verification (FPNV) is bound to Telegram's official app signature/origin and stripped in ChiyoGram.
+    public static boolean SUPPORTS_FPNV = false;
 
     static {
         APP_ID = BuildConfig.APP_ID;
