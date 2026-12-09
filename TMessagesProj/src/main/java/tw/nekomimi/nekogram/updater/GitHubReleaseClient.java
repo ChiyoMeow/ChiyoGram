@@ -4,6 +4,7 @@ import android.text.TextUtils;
 
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.utils.proxy.ProxySettings;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -317,21 +318,25 @@ public final class GitHubReleaseClient {
                 return null;
             }
             SharedConfig.ProxyInfo proxyInfo = SharedConfig.currentProxy;
-            if (proxyInfo == null) {
+            if (proxyInfo == null || proxyInfo.settings == null) {
                 return null;
             }
-            // Only reuse unauthenticated SOCKS5 proxies; MTProto proxies cannot tunnel HTTPS.
-            if (!TextUtils.isEmpty(proxyInfo.secret)
-                    || !TextUtils.isEmpty(proxyInfo.username)
-                    || !TextUtils.isEmpty(proxyInfo.password)) {
+            ProxySettings settings = proxyInfo.settings;
+            // Only reuse unauthenticated SOCKS5 proxies; MTProto/WEB proxies cannot tunnel HTTPS.
+            if (settings.getType() != ProxySettings.Type.SOCKS5
+                    || !TextUtils.isEmpty(settings.getSecret())
+                    || !TextUtils.isEmpty(settings.getUser())
+                    || !TextUtils.isEmpty(settings.getPassword())) {
                 return null;
             }
-            if (TextUtils.isEmpty(proxyInfo.address) || proxyInfo.port <= 0 || proxyInfo.port > 65535) {
+            String address = settings.getAddress();
+            int port = settings.getPort();
+            if (TextUtils.isEmpty(address) || port <= 0 || port > 65535) {
                 return null;
             }
             return new Proxy(
                     Proxy.Type.SOCKS,
-                    InetSocketAddress.createUnresolved(proxyInfo.address.trim(), proxyInfo.port)
+                    InetSocketAddress.createUnresolved(address.trim(), port)
             );
         } catch (Throwable ignored) {
             return null;

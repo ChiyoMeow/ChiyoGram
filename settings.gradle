@@ -16,7 +16,7 @@ plugins {
 }
 
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
         mavenCentral()
@@ -25,3 +25,33 @@ dependencyResolutionManagement {
 
 rootProject.name = "ChiyoGram"
 include ':TMessagesProj'
+include ':jlatexmath'
+project(':jlatexmath').projectDir = file('TMessagesProj/lib/jlatexmath/jlatexmath')
+
+gradle.ext.androidxMediaModulePrefix = 'TMessagesProj_Modules:media3:media-'
+def media3RootDir = file('TMessagesProj_Modules/media')
+gradle.ext.androidxMediaSettingsDir = media3RootDir.canonicalPath
+def media3Prefix = ':' + gradle.ext.androidxMediaModulePrefix
+[
+    'lib-common': 'libraries/common',
+    'lib-container': 'libraries/container',
+    'lib-database': 'libraries/database',
+    'lib-datasource': 'libraries/datasource',
+    'lib-decoder': 'libraries/decoder',
+    'lib-decoder-ffmpeg': 'libraries/decoder_ffmpeg',
+    'lib-effect': 'libraries/effect',
+    'lib-exoplayer': 'libraries/exoplayer',
+    'lib-exoplayer-dash': 'libraries/exoplayer_dash',
+    'lib-exoplayer-hls': 'libraries/exoplayer_hls',
+    'lib-extractor': 'libraries/extractor',
+    'lib-muxer': 'libraries/muxer',
+    'lib-session': 'libraries/session',
+    'lib-transformer': 'libraries/transformer',
+    'test-data': 'libraries/test_data',
+    'test-utils': 'libraries/test_utils',
+    'test-utils-robolectric': 'libraries/test_utils_robolectric',
+].each { name, relPath ->
+    include media3Prefix + name
+    project(media3Prefix + name).projectDir = new File(media3RootDir, relPath)
+}
+project(':TMessagesProj_Modules:media3').projectDir = media3RootDir
