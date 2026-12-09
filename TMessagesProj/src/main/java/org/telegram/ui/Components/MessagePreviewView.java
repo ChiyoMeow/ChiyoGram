@@ -312,8 +312,7 @@ public class MessagePreviewView extends FrameLayout {
 
                 @Override
                 protected boolean canCopy() {
-                    if (isReplyToRichMessage()) return false;
-                    return messagePreviewParams == null || !messagePreviewParams.noforwards;
+                    return !isReplyToRichMessage();
                 }
 
                 @Override
