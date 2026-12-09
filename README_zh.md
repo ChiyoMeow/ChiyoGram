@@ -20,7 +20,7 @@
 - **隐私强化与去遥测** — 彻底移除 Firebase Crashlytics 与 Firebase 手机号验证（`firebase-pnv`），关闭 Firebase Analytics 与广告 ID 采集，切断 Google `datatransport`（Firelog）后台上报，移除上游隐藏 Metadata 频道拉取和 `NextAloneBot` 云端设置同步，自动更新默认**关闭**。
 - **De-Google（去谷歌）友好** — 既支持常规 Android 设备的开箱即用，也兼容无 Google Play Services 环境（如 GrapheneOS、无 GApps 的 LineageOS、microG）。将推送切换为 **内置 (In-App)** 或 **UnifiedPush** 后会自动关闭 Firebase Messaging 自启，并可搭配 **OSMDroid (OpenStreetMap)** 替代 Google 地图。
 - **100% 开源可验证构建与安全更新** — 坚持 GPL-3.0 完整开源分发，不包含任何闭源二进制或插件运行时。基于最小权限 GitHub Actions 公开构建并内置自动化隐私防回归守卫，产出 `SHA256SUMS.txt` 与 `update-metadata.json`。内置 GitHub Releases 更新器在调用 Android 标准安装器前，会依次校验 HTTPS 域名白名单、SHA-256 摘要、包名、防降级 `versionCode` 以及签名证书一致性，不强制更新、不静默安装。
-- **完整保留 NagramX 功能性** — 幽灵模式、本地已删除消息与编辑历史存档、AI 与多引擎翻译、正则消息过滤器、消息书签、本地 `.ttf` Emoji 字体管理、离线 JSON 设置导出/导入以及完整的 `N-设置` 自定义能力。
+- **完整继承 NagramX 功能性** — 完整继承 NagramX 的全部功能与 `N-设置` 自定义能力，包括多引擎与 AI 翻译、本地 `.ttf` Emoji 字体管理、离线 JSON 设置导出/导入以及丰富的界面与聊天自定义选项。
 
 ---
 
