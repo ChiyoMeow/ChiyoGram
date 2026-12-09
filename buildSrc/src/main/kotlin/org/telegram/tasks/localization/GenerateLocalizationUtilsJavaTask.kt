@@ -73,28 +73,95 @@ abstract class GenerateLocalizationUtilsJavaTask : DefaultTask() {
                 java.appendLine()
                 java.appendLine("        switch (tag) {")
 
+                val tagMappings = linkedMapOf<String, String>()
                 for (tag in languageTags) {
+                    val asset = getLocalizationAssetName(tag)
+                    tagMappings[tag] = asset
+                    // Android resource qualifiers use legacy ISO-639 codes (in/iw/ji),
+                    // whereas Locale.toLanguageTag() emits modern BCP-47 codes (id/he/yi).
+                    val modernTag = when {
+                        tag == "in" -> "id"
+                        tag.startsWith("in-") -> "id-" + tag.substring(3)
+                        tag == "iw" -> "he"
+                        tag.startsWith("iw-") -> "he-" + tag.substring(3)
+                        tag == "ji" -> "yi"
+                        tag.startsWith("ji-") -> "yi-" + tag.substring(3)
+                        else -> null
+                    }
+                    if (modernTag != null && modernTag !in tagMappings) {
+                        tagMappings[modernTag] = asset
+                    }
+                }
+                if ("zh-CN" in languageTags) {
+                    val zhCnAsset = getLocalizationAssetName("zh-CN")
+                    for (alias in listOf("zh-Hans", "zh-Hans-CN", "zh-Hans-SG", "zh-SG")) {
+                        tagMappings.putIfAbsent(alias, zhCnAsset)
+                    }
+                }
+                if ("zh-TW" in languageTags) {
+                    val zhTwAsset = getLocalizationAssetName("zh-TW")
+                    for (alias in listOf("zh-Hant", "zh-Hant-TW", "zh-Hant-HK", "zh-Hant-MO", "zh-HK", "zh-MO")) {
+                        tagMappings.putIfAbsent(alias, zhTwAsset)
+                    }
+                }
+
+                for ((tag, asset) in tagMappings) {
                     java.append("            case \"")
                     java.append(escapeJavaString(tag))
                     java.append("\": return \"")
-                    java.append(getLocalizationAssetName(tag))
+                    java.append(asset)
                     java.appendLine("\";")
                 }
 
                 java.appendLine("        }")
                 java.appendLine()
                 java.appendLine("        final String language = locale.getLanguage();")
+                if ("zh-CN" in languageTags || "zh-TW" in languageTags) {
+                    java.appendLine("        if (\"zh\".equals(language)) {")
+                    java.appendLine("            final String script = locale.getScript();")
+                    java.appendLine("            final String country = locale.getCountry();")
+                    if ("zh-TW" in languageTags) {
+                        java.appendLine("            if (\"Hant\".equalsIgnoreCase(script) || \"TW\".equalsIgnoreCase(country) || \"HK\".equalsIgnoreCase(country) || \"MO\".equalsIgnoreCase(country)) {")
+                        java.appendLine("                return \"${getLocalizationAssetName("zh-TW")}\";")
+                        java.appendLine("            }")
+                    }
+                    if ("zh-CN" in languageTags) {
+                        java.appendLine("            return \"${getLocalizationAssetName("zh-CN")}\";")
+                    }
+                    java.appendLine("        }")
+                }
                 java.appendLine()
                 java.appendLine("        switch (language) {")
 
+                val langFallbacks = linkedMapOf<String, String>()
+                // Prefer exact bare-language tags first.
                 for (tag in languageTags) {
                     if (!tag.contains('-')) {
-                        java.append("            case \"")
-                        java.append(escapeJavaString(tag))
-                        java.append("\": return \"")
-                        java.append(getLocalizationAssetName(tag))
-                        java.appendLine("\";")
+                        langFallbacks[tag] = getLocalizationAssetName(tag)
                     }
+                }
+                // Then fall back regional-only localizations (e.g. ru-RU -> ru, ja-JP -> ja, in-ID -> in/id).
+                for (tag in languageTags) {
+                    val dash = tag.indexOf('-')
+                    if (dash > 0) {
+                        val baseLang = tag.substring(0, dash)
+                        if (baseLang != "zh") {
+                            langFallbacks.putIfAbsent(baseLang, getLocalizationAssetName(tag))
+                        }
+                    }
+                }
+                // Mirror legacy/modern ISO-639 language codes.
+                for ((legacy, modern) in listOf("in" to "id", "iw" to "he", "ji" to "yi")) {
+                    langFallbacks[legacy]?.let { langFallbacks.putIfAbsent(modern, it) }
+                    langFallbacks[modern]?.let { langFallbacks.putIfAbsent(legacy, it) }
+                }
+
+                for ((lang, asset) in langFallbacks) {
+                    java.append("            case \"")
+                    java.append(escapeJavaString(lang))
+                    java.append("\": return \"")
+                    java.append(asset)
+                    java.appendLine("\";")
                 }
 
                 java.appendLine("            default: return null;")

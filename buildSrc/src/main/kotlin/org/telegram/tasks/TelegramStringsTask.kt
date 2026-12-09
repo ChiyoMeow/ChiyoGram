@@ -336,9 +336,37 @@ abstract class TelegramStringsTask : DefaultTask() {
                 .add(file)
         }
 
+        // Merge base language strings.xml with regional NagramX overlays (e.g. es <-> es-ES, it <-> it-IT)
+        // so both bare and regional locales contain official + custom strings.
+        val regionalByBaseLang = linkedMapOf<String, MutableList<String>>()
+        for (tag in localizedFilesByTag.keys) {
+            val dash = tag.indexOf('-')
+            if (dash > 0) {
+                regionalByBaseLang.getOrPut(tag.substring(0, dash)) { ArrayList() }.add(tag)
+            }
+        }
+
         for ((languageTag, files) in localizedFilesByTag) {
+            val mergedFiles = ArrayList<File>()
+            val dash = languageTag.indexOf('-')
+            if (dash > 0) {
+                val baseLang = languageTag.substring(0, dash)
+                localizedFilesByTag[baseLang]?.let { mergedFiles.addAll(it) }
+                mergedFiles.addAll(files)
+            } else {
+                mergedFiles.addAll(files)
+                val hasCustomOverlay = files.any { it.name != "strings.xml" }
+                if (!hasCustomOverlay) {
+                    val primaryRegional = regionalByBaseLang[languageTag]?.sorted()?.firstOrNull()
+                    if (primaryRegional != null) {
+                        localizedFilesByTag[primaryRegional]?.filter { it.name != "strings.xml" }?.let {
+                            mergedFiles.addAll(it)
+                        }
+                    }
+                }
+            }
             addLocalization(
-                files = files,
+                files = mergedFiles,
                 languageTag = languageTag
             )
         }

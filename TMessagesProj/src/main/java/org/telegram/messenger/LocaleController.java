@@ -1375,9 +1375,14 @@ public class LocaleController {
             } else {
                 newLocale = new Locale(args[0], args[1]);
             }
-            if ("zh".equals(newLocale.getLanguage()) && newLocale.getCountry().isEmpty() && localeInfo.shortName != null) {
-                if (localeInfo.shortName.startsWith("zh_hant") || localeInfo.shortName.contains("taiwan")) {
+            if ("zh".equals(newLocale.getLanguage()) && newLocale.getCountry().isEmpty()) {
+                String shortLower = localeInfo.shortName != null ? localeInfo.shortName.toLowerCase(Locale.US) : "";
+                if (shortLower.startsWith("zh_hant") || shortLower.startsWith("zh-hant")
+                        || shortLower.contains("taiwan") || shortLower.contains("hongkong")
+                        || shortLower.contains("_tw") || shortLower.contains("_hk")) {
                     newLocale = new Locale("zh", "TW");
+                } else {
+                    newLocale = new Locale("zh", "CN");
                 }
             }
             if (override) {
@@ -3243,9 +3248,14 @@ public class LocaleController {
                         } else {
                             newLocale = new Locale(args[0], args[1]);
                         }
-                        if ("zh".equals(newLocale.getLanguage()) && newLocale.getCountry().isEmpty() && localeInfo.shortName != null) {
-                            if (localeInfo.shortName.startsWith("zh_hant") || localeInfo.shortName.contains("taiwan")) {
+                        if ("zh".equals(newLocale.getLanguage()) && newLocale.getCountry().isEmpty()) {
+                            String shortLower = localeInfo.shortName != null ? localeInfo.shortName.toLowerCase(Locale.US) : "";
+                            if (shortLower.startsWith("zh_hant") || shortLower.startsWith("zh-hant")
+                                    || shortLower.contains("taiwan") || shortLower.contains("hongkong")
+                                    || shortLower.contains("_tw") || shortLower.contains("_hk")) {
                                 newLocale = new Locale("zh", "TW");
+                            } else {
+                                newLocale = new Locale("zh", "CN");
                             }
                         }
                         languageOverride = localeInfo.shortName;
