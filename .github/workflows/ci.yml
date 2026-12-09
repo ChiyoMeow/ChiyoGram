@@ -58,6 +58,10 @@ jobs:
               exit 1
             fi
           done
+          if ! grep -q 'noCompress.*pack' TMessagesProj/build.gradle; then
+            echo "Missing noCompress += \"pack\" in TMessagesProj/build.gradle (required for EmojiPack mmap)"
+            exit 1
+          fi
 
   build-debug:
     name: Debug Build (arm64-v8a)
