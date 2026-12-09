@@ -3,7 +3,7 @@
 [English](README.md) | **简体中文**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Telegram Core](https://img.shields.io/badge/Telegram%20Core-12.10.0-26A5E4?logo=telegram&logoColor=white)](https://github.com/DrKLO/Telegram)
+[![Telegram Core](https://img.shields.io/badge/Telegram%20Core-13.4.6-26A5E4?logo=telegram&logoColor=white)](https://github.com/DrKLO/Telegram)
 [![GitHub Release](https://img.shields.io/github/v/release/ChiyoMeow/ChiyoGram?include_prereleases&label=Release)](https://github.com/ChiyoMeow/ChiyoGram/releases)
 [![CI](https://github.com/ChiyoMeow/ChiyoGram/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiyoMeow/ChiyoGram/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://github.com/ChiyoMeow/ChiyoGram/releases)
@@ -16,10 +16,10 @@
 
 ## 核心特性
 
-- **紧追 Telegram 官方内核与安全修复** — 尽量减少对官方 Telegram for Android（当前 `12.10.0`）核心代码的侵入式修改，便于在上游发布新版本或安全补丁后第一时间跟进合并。
-- **隐私强化与去遥测** — 彻底移除 Firebase Crashlytics，关闭 Firebase Analytics 与广告 ID 采集，移除上游隐藏 Metadata 频道拉取和 `NextAloneBot` 云端设置同步，自动更新默认**关闭**。
+- **紧追 Telegram 官方内核与安全修复** — 尽量减少对官方 Telegram for Android（当前 `13.4.6`）核心代码的侵入式修改，便于在上游发布新版本或安全补丁后第一时间跟进合并。
+- **隐私强化与去遥测** — 彻底移除 Firebase Crashlytics 与 Firebase 手机号验证（`firebase-pnv`），关闭 Firebase Analytics 与广告 ID 采集，切断 Google `datatransport`（Firelog）后台上报，移除上游隐藏 Metadata 频道拉取和 `NextAloneBot` 云端设置同步，自动更新默认**关闭**。
 - **De-Google（去谷歌）友好** — 既支持常规 Android 设备的开箱即用，也兼容无 Google Play Services 环境（如 GrapheneOS、无 GApps 的 LineageOS、microG）。将推送切换为 **内置 (In-App)** 或 **UnifiedPush** 后会自动关闭 Firebase Messaging 自启，并可搭配 **OSMDroid (OpenStreetMap)** 替代 Google 地图。
-- **开源可验证构建与安全更新** — 基于最小权限 GitHub Actions 公开构建并产出 `SHA256SUMS.txt` 与 `update-metadata.json`。内置 GitHub Releases 更新器在调用 Android 标准安装器前，会依次校验 HTTPS 域名白名单、SHA-256 摘要、包名、防降级 `versionCode` 以及签名证书一致性，不强制更新、不静默安装。
+- **100% 开源可验证构建与安全更新** — 坚持 GPL-3.0 完整开源分发，不包含任何闭源二进制或插件运行时。基于最小权限 GitHub Actions 公开构建并内置自动化隐私防回归守卫，产出 `SHA256SUMS.txt` 与 `update-metadata.json`。内置 GitHub Releases 更新器在调用 Android 标准安装器前，会依次校验 HTTPS 域名白名单、SHA-256 摘要、包名、防降级 `versionCode` 以及签名证书一致性，不强制更新、不静默安装。
 - **完整保留 NagramX 功能性** — 幽灵模式、本地已删除消息与编辑历史存档、AI 与多引擎翻译、正则消息过滤器、消息书签、本地 `.ttf` Emoji 字体管理、离线 JSON 设置导出/导入以及完整的 `N-设置` 自定义能力。
 
 ---
@@ -71,6 +71,7 @@ ChiyoGram 对“已删除项”和“保留的可选外部服务”保持完全�
 | 组件 / 服务 | ChiyoGram 当前状态 |
 | :--- | :--- |
 | **Firebase Crashlytics** | **已彻底移除**（Gradle 插件、依赖、Manifest 与初始化代码均已删除） |
+| **Firebase 手机号验证 (`firebase-pnv`)** | **已彻底移除**（剥离依赖并通过 `BuildVars.SUPPORTS_FPNV = false` 禁用） |
 | **Firebase Analytics 与广告 ID** | **已禁用**（`firebase_analytics_collection_deactivated=true`、`google_analytics_adid_collection_enabled=false`、`firebase_data_collection_default_enabled=false`） |
 | **Google Datatransport (Firelog / CCT)** | **已切断**（从 Manifest 移除 `TransportBackendDiscovery`、`JobInfoSchedulerService` 与 `AlarmManagerSchedulerBroadcastReceiver`，阻断 MLKit 与 FCM 向 `firebaselogging.googleapis.com` 队列写入和后台上报） |
 | **上游 Telegram Metadata 频道** | **已移除**（Emoji 字体包与链接预览修复规则均改为纯本地运行） |
@@ -95,7 +96,7 @@ ChiyoGram 对“已删除项”和“保留的可选外部服务”保持完全�
 检查更新时仅允许访问 HTTPS 白名单域名（含重定向每一跳），交叉核对 `update-metadata.json`、`SHA256SUMS.txt` 与 GitHub API 返回的摘要；下载完成后再次校验 APK 文件 SHA-256、包名、防降级 `versionCode` 以及与当前已安装应用一致的签名证书，全部通过后才会拉起 Android 系统安装器交由用户确认。
 
 ### 官方构建是逐字节可复现构建（Reproducible Builds）吗？
-目前还不是。现阶段官方发布属于**开源可验证构建**——源码、GitHub Actions 构建流程、`SHA256SUMS.txt` 与签名证书指纹均公开可审计，但尚未完成确定性时间戳与 NDK 环境的逐字节复现对齐。确定性可复现构建计划在首个正式版稳定后进一步推进。
+目前还不是。现阶段官方发布属于**开源可验证构建**——源码、GitHub Actions 构建流程、`SHA256SUMS.txt` 与签名证书指纹均公开可审计，但尚未完成确定性时间戳与 NDK 环境的逐字节复现对齐。确定性可复现构建仍在后续版本的长期规划中。
 
 ---
 
@@ -103,9 +104,9 @@ ChiyoGram 对“已删除项”和“保留的可选外部服务”保持完全�
 
 ### 环境要求
 - **JDK 21**
-- **Android SDK**（compileSdk 36 / Build Tools 36.0.0）
-- **Android NDK** `27.2.12479018`
-- **CMake** `3.31.6` 与 **Ninja**
+- **Android SDK**（`compileSdk 37` / `targetSdk 36` / `minSdk 27` / Build Tools `36.0.0`）
+- **Android NDK** `27.2.12479018` 与 `28.2.13676358`
+- **CMake** `3.31.6+`、**Ninja** 与 **NASM**
 
 ### 构建步骤
 

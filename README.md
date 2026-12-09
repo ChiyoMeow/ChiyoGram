@@ -3,7 +3,7 @@
 **English** | [简体中文](README_zh.md)
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Telegram Core](https://img.shields.io/badge/Telegram%20Core-12.10.0-26A5E4?logo=telegram&logoColor=white)](https://github.com/DrKLO/Telegram)
+[![Telegram Core](https://img.shields.io/badge/Telegram%20Core-13.4.6-26A5E4?logo=telegram&logoColor=white)](https://github.com/DrKLO/Telegram)
 [![GitHub Release](https://img.shields.io/github/v/release/ChiyoMeow/ChiyoGram?include_prereleases&label=Release)](https://github.com/ChiyoMeow/ChiyoGram/releases)
 [![CI](https://github.com/ChiyoMeow/ChiyoGram/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiyoMeow/ChiyoGram/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://github.com/ChiyoMeow/ChiyoGram/releases)
@@ -16,10 +16,10 @@ It keeps the rich feature set of NagramX while removing crash telemetry and upst
 
 ## Highlights
 
-- **Fast Upstream Sync & Timely Security Updates** — Maintains minimal invasive changes against official Telegram for Android (`12.10.0`) so upstream bug fixes and security patches can be merged quickly.
-- **Privacy-Hardened & Telemetry-Cleaned** — Firebase Crashlytics is completely removed, Firebase Analytics & Advertising ID collection are disabled, upstream hidden metadata channels and third-party cloud settings bots (`NextAloneBot`) are removed, and automatic update checks are **OFF by default**.
+- **Fast Upstream Sync & Timely Security Updates** — Maintains minimal invasive changes against official Telegram for Android (`13.4.6`) so upstream bug fixes and security patches can be merged quickly.
+- **Privacy-Hardened & Telemetry-Cleaned** — Firebase Crashlytics and Firebase Phone Number Verification (`firebase-pnv`) are completely removed, Firebase Analytics & Advertising ID collection are disabled, Google `datatransport` (Firelog) uploads are blocked, upstream hidden metadata channels and third-party cloud settings bots (`NextAloneBot`) are removed, and automatic update checks are **OFF by default**.
 - **De-Google Friendly** — Works smoothly on standard Android as well as de-Googled setups (GrapheneOS, LineageOS without GApps, microG). Switching push to **In-App** or **UnifiedPush** automatically disables Firebase Messaging auto-init, paired with **OSMDroid (OpenStreetMap)** for maps.
-- **Open-Source & Verifiable Releases** — Built in public via least-privilege GitHub Actions with `SHA256SUMS.txt` and `update-metadata.json`. The built-in GitHub Releases updater verifies HTTPS host allowlists, SHA-256 digest, package name, anti-downgrade `versionCode`, and signing certificate match before handing off to Android's standard Package Installer.
+- **100% Open-Source & Verifiable Releases** — Licensed under GPL-3.0 with zero closed-source binaries or plugin runtimes. Built in public via least-privilege GitHub Actions with automated privacy guards, `SHA256SUMS.txt`, and `update-metadata.json`. The built-in GitHub Releases updater verifies HTTPS host allowlists, SHA-256 digest, package name, anti-downgrade `versionCode`, and signing certificate match before handing off to Android's standard Package Installer.
 - **Full NagramX Feature Set** — Ghost Mode, local deleted-message & edit-history archive, AI & multi-engine message translation, regex message filters, bookmarks, local `.ttf` emoji management, offline JSON settings backup/import, and extensive UI/chat customization (`N-Settings`).
 
 ---
@@ -71,6 +71,7 @@ ChiyoGram aims to be transparent about what was removed and which optional exter
 | Component | Status in ChiyoGram |
 | :--- | :--- |
 | **Firebase Crashlytics** | **Removed** (dependency, plugin, and runtime init deleted) |
+| **Firebase Phone Number Verification (`firebase-pnv`)** | **Removed** (dependency stripped and disabled via `BuildVars.SUPPORTS_FPNV = false`) |
 | **Firebase Analytics & ADID** | **Disabled** (`firebase_analytics_collection_deactivated=true`, `google_analytics_adid_collection_enabled=false`, `firebase_data_collection_default_enabled=false`) |
 | **Google Datatransport (Firelog / CCT)** | **Removed** (`TransportBackendDiscovery`, `JobInfoSchedulerService`, and `AlarmManagerSchedulerBroadcastReceiver` removed from manifest; MLKit and FCM telemetry cannot be queued or uploaded to `firebaselogging.googleapis.com`) |
 | **Upstream Telegram Metadata Channel** | **Removed** (emoji packs and link-preview rules are 100% local) |
@@ -95,7 +96,7 @@ Yes. ChiyoGram provides **runtime / configuration-level de-Googling**: on device
 When you check for updates, ChiyoGram queries GitHub Releases over HTTPS, enforces strict host allowlists on every redirect, reconciles SHA-256 digests across `update-metadata.json`, `SHA256SUMS.txt`, and GitHub's asset digest, verifies the downloaded APK's SHA-256, package name, non-downgrade `versionCode`, and signing certificate against the currently installed app, and then opens Android's standard Package Installer for your confirmation.
 
 ### Are official builds bit-for-bit reproducible?
-Not yet. Official builds are **open-source and verifiable**—built transparently via public GitHub Actions workflows with published SHA-256 checksums and signing certificate verification—rather than bit-for-bit deterministic builds. Deterministic reproducible builds are something we plan to investigate after the initial stable release.
+Not yet. Official builds are **open-source and verifiable**—built transparently via public GitHub Actions workflows with published SHA-256 checksums and signing certificate verification—rather than bit-for-bit deterministic builds. Deterministic reproducible builds remain on our roadmap for future releases.
 
 ---
 
@@ -103,9 +104,9 @@ Not yet. Official builds are **open-source and verifiable**—built transparentl
 
 ### Prerequisites
 - **JDK 21**
-- **Android SDK** (compileSdk 36 / Build Tools 36.0.0)
-- **Android NDK** `27.2.12479018`
-- **CMake** `3.31.6` & **Ninja**
+- **Android SDK** (`compileSdk 37` / `targetSdk 36` / `minSdk 27` / Build Tools `36.0.0`)
+- **Android NDK** `27.2.12479018` and `28.2.13676358`
+- **CMake** `3.31.6+`, **Ninja**, and **NASM**
 
 ### Steps
 
