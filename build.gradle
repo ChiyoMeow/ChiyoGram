@@ -1,4 +1,3 @@
-import groovy.xml.XmlSlurper
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -15,26 +14,6 @@ subprojects {
             }
         }
     }
-
-    if (project.projectDir.absolutePath.replace('\\', '/').contains('/TMessagesProj_Modules/media/')) {
-        project.plugins.withId('com.android.library') {
-            project.android {
-                if (namespace == null) {
-                    def manifestFile = file("${project.projectDir}/src/main/AndroidManifest.xml")
-
-                    if (manifestFile.exists()) {
-                        def manifest = new XmlSlurper().parse(manifestFile)
-                        def manifestPackage = manifest.@package.text()
-
-                        if (manifestPackage) {
-                            namespace = manifestPackage
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     afterEvaluate {
         if (project.path == ':TMessagesProj' && (plugins.hasPlugin("com.android.library") || plugins.hasPlugin("com.android.application"))) {
             android {

@@ -159,7 +159,6 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
     }
 
     ChatPreviewDelegate chatPreviewDelegate;
-    SizeNotifierFrameLayout fragmentView;
 
     private final int folderId;
     int animateFromCount = 0;
@@ -281,7 +280,6 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             }
             dialogsSearchAdapter.setFilterDialogIds(dialogIds);
         }
-        fragmentView = (SizeNotifierFrameLayout) fragment.getFragmentView();
 
         searchListView = new RecyclerListView(context) {
             @Override
@@ -1465,7 +1463,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
 
     @Override
     protected void invalidateBlur() {
-        fragmentView.invalidateBlur();
+        parent.invalidateGlass();
     }
 
     BlurredBackgroundDrawableViewFactory blurredBackgroundDrawableFactory;
@@ -1719,8 +1717,8 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         ArrayList<MessageObject> messageObjects = new ArrayList<>(selectedFiles.values());
         hideActionMode();
         MediaController.saveFilesFromMessages(getContext(), AccountInstance.getInstance(currentAccount), messageObjects, (count) -> {
-            if (count > 0 && getContext() != null) {
-                BulletinFactory.of(fragmentView, null).createDownloadBulletin(BulletinFactory.FileType.UNKNOWNS, count, null).show();
+            if (count > 0 && parent != null) {
+                BulletinFactory.of(parent).createDownloadBulletin(BulletinFactory.FileType.UNKNOWNS, count, null).show();
             }
         });
     }
