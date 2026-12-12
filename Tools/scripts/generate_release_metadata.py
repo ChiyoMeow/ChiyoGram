@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 KNOWN_ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal")
+SAFE_GITHUB_ASSET_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 PACKAGE_BADGING_RE = re.compile(
     r"package:\s+name='([^']+)'\s+versionCode='(\d+)'\s+versionName='([^']*)'"
@@ -32,6 +33,10 @@ CERT_SHA256_RE = re.compile(
     r"^(?!\s*Source Stamp\b)[^\r\n]*\bSigner\b[^\r\n]*\bcertificate SHA-256 digest:\s*([0-9a-fA-F:]{64,95})",
     re.IGNORECASE | re.MULTILINE,
 )
+
+
+def is_safe_github_asset_name(filename: str) -> bool:
+    return bool(filename) and bool(SAFE_GITHUB_ASSET_NAME_RE.match(filename))
 
 
 def parse_abi_from_filename(filename: str, allow_debug: bool = False) -> Optional[str]:
@@ -170,18 +175,21 @@ def build_metadata_document(
 
 
 def run_self_test() -> int:
-    assert parse_abi_from_filename("ChiyoGram-v12.10.0(1262)-arm64-v8a.apk") == "arm64-v8a"
-    assert parse_abi_from_filename("ChiyoGram-v12.10.0(1262)-armeabi-v7a.apk") == "armeabi-v7a"
-    assert parse_abi_from_filename("ChiyoGram-v12.10.0(1262)-x86.apk") == "x86"
-    assert parse_abi_from_filename("ChiyoGram-v12.10.0(1262)-x86_64.apk") == "x86_64"
-    assert parse_abi_from_filename("ChiyoGram-v12.10.0(1262)-universal.apk") == "universal"
-    assert parse_abi_from_filename("ChiyoGram-v12.10.0(1262)-arm64-v8a-debug.apk") is None
-    assert parse_abi_from_filename("ChiyoGram-v12.10.0(1262)-arm64-v8a-debug.apk", allow_debug=True) == "arm64-v8a"
+    assert parse_abi_from_filename("ChiyoGram-v13.4.6-Bavarois-1264-arm64-v8a.apk") == "arm64-v8a"
+    assert parse_abi_from_filename("ChiyoGram-v13.4.6-Bavarois-1264-armeabi-v7a.apk") == "armeabi-v7a"
+    assert parse_abi_from_filename("ChiyoGram-v13.4.6-Bavarois-1264-x86.apk") == "x86"
+    assert parse_abi_from_filename("ChiyoGram-v13.4.6-Bavarois-1264-x86_64.apk") == "x86_64"
+    assert parse_abi_from_filename("ChiyoGram-v13.4.6-Bavarois-1264-universal.apk") == "universal"
+    assert parse_abi_from_filename("ChiyoGram-v13.4.6-Bavarois-1264-arm64-v8a-debug.apk") is None
+    assert parse_abi_from_filename("ChiyoGram-v13.4.6-Bavarois-1264-arm64-v8a-debug.apk", allow_debug=True) == "arm64-v8a"
+    assert is_safe_github_asset_name("ChiyoGram-v13.4.6-Bavarois-1264-arm64-v8a.apk") is True
+    assert is_safe_github_asset_name("ChiyoGram-v13.4.6-Bavarois(1264)-arm64-v8a.apk") is False
+    assert is_safe_github_asset_name("ChiyoGram v13.4.6.apk") is False
 
     pkg, code, name = parse_aapt2_badging(
-        "package: name='io.github.chiyomeow.ChiyoGram' versionCode='1262' versionName='12.10.0' compileSdkVersion='37'"
+        "package: name='io.github.chiyomeow.ChiyoGram' versionCode='1264' versionName='13.4.6-Bavarois' compileSdkVersion='37'"
     )
-    assert pkg == "io.github.chiyomeow.ChiyoGram" and code == 1262 and name == "12.10.0"
+    assert pkg == "io.github.chiyomeow.ChiyoGram" and code == 1264 and name == "13.4.6-Bavarois"
 
     sample_cert = "a" * 64
     sample_cert2 = "b" * 64
@@ -265,6 +273,10 @@ def main() -> int:
         abi = parse_abi_from_filename(apk_path.name, allow_debug=args.allow_debug)
         if abi is None:
             continue
+        if not is_safe_github_asset_name(apk_path.name):
+            raise RuntimeError(
+                f"Unsafe APK filename for GitHub Releases (only [A-Za-z0-9._-] allowed so GitHub will not rewrite it): {apk_path.name}"
+            )
         if abi in apks_by_abi:
             raise RuntimeError(f"Duplicate APK found for ABI {abi}: {apk_path.name}")
 

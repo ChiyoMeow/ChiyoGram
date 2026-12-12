@@ -49,7 +49,7 @@ public final class GitHubUpdateManager {
     private static final String KEY_CACHED_UPDATE = "cached_update_info";
     private static final String KEY_DISMISSED_VERSION = "dismissed_version_code";
 
-    private static final long AUTO_CHECK_INTERVAL_MS = TimeUnit.HOURS.toMillis(24);
+    private static final long AUTO_CHECK_INTERVAL_MS = TimeUnit.HOURS.toMillis(6);
     private static final int MAX_CANDIDATES_TO_RESOLVE = 5;
 
     public enum State {
@@ -479,8 +479,11 @@ public final class GitHubUpdateManager {
                         bestNewer = info;
                     }
                 }
-            } else if (firstResolutionError == null) {
-                firstResolutionError = mapResolutionError(result.errorCode);
+            } else {
+                FileLog.w("GitHubUpdateManager: failed to resolve " + candidate.tagName + ": " + result.errorCode);
+                if (firstResolutionError == null) {
+                    firstResolutionError = mapResolutionError(result.errorCode);
+                }
             }
         }
 
@@ -496,6 +499,9 @@ public final class GitHubUpdateManager {
         }
         if ("MISSING_SHA256".equals(errorCode) || "CHECKSUM_SOURCE_MISMATCH".equals(errorCode)) {
             return getString(R.string.ChiyoUpdateMissingChecksum);
+        }
+        if (!TextUtils.isEmpty(errorCode)) {
+            return LocaleController.formatString(R.string.ChiyoUpdateVerifyFailed, errorCode);
         }
         return null;
     }

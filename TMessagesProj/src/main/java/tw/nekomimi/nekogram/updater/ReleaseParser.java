@@ -26,6 +26,11 @@ public final class ReleaseParser {
     };
 
     private static final Pattern APK_VERSION_CODE_PATTERN = Pattern.compile("\\((\\d{1,10})\\)");
+    private static final Pattern APK_VERSION_CODE_FALLBACK_PATTERN = Pattern.compile(
+            "(?:^|[._-])(\\d{3,10})[._-]+(?:arm64-v8a|armeabi-v7a|x86_64|x86|universal)\\.apk$",
+            Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern GITHUB_UNSAFE_ASSET_CHARS = Pattern.compile("[^A-Za-z0-9._-]");
     private static final Pattern SHA256_LINE_PATTERN = Pattern.compile("^([0-9a-fA-F]{64})\\s+\\*?(.+)$");
 
     private ReleaseParser() {
@@ -241,6 +246,7 @@ public final class ReleaseParser {
 
         String selectedAbi = null;
         ReleaseAsset selectedAsset = null;
+        String metaAssetName = null;
         long versionCode = 0L;
         String versionName = normalizeVersionName(candidate.tagName);
         String metadataSha256 = null;
@@ -293,7 +299,7 @@ public final class ReleaseParser {
                 return ResolutionResult.error("INVALID_METADATA_ABI_ENTRY");
             }
             JsonObject abiEntry = abiEntryEl.getAsJsonObject();
-            String metaAssetName = optString(abiEntry, "name", "").trim();
+            metaAssetName = optString(abiEntry, "name", "").trim();
             metadataSha256 = UpdateSecurityPolicy.normalizeSha256(optString(abiEntry, "sha256", null));
             metadataSize = optLong(abiEntry, "size", 0L);
 
@@ -301,6 +307,15 @@ public final class ReleaseParser {
                 return ResolutionResult.error("INVALID_ASSET_NAME");
             }
             selectedAsset = candidate.assetsByName.get(metaAssetName);
+            if (selectedAsset == null) {
+                selectedAsset = candidate.assetsByName.get(normalizeGitHubAssetName(metaAssetName));
+            }
+            if (selectedAsset == null) {
+                ReleaseAsset abiAsset = candidate.apkAssetsByAbi.get(selectedAbi);
+                if (abiAsset != null && (metadataSize <= 0 || abiAsset.size <= 0 || abiAsset.size == metadataSize)) {
+                    selectedAsset = abiAsset;
+                }
+            }
             if (selectedAsset == null) {
                 return ResolutionResult.error("ASSET_NOT_FOUND");
             }
@@ -331,7 +346,7 @@ public final class ReleaseParser {
             return ResolutionResult.error("APK_TOO_LARGE");
         }
 
-        String sumsSha256 = sha256SumsMap.get(selectedAsset.name);
+        String sumsSha256 = lookupSha256Sum(sha256SumsMap, selectedAsset.name, metaAssetName);
         String apiSha256 = selectedAsset.apiSha256;
         String resolvedSha256 = reconcileSha256(metadataSha256, sumsSha256, apiSha256);
         if (resolvedSha256 == null) {
@@ -465,7 +480,48 @@ public final class ReleaseParser {
             } catch (NumberFormatException ignored) {
             }
         }
+        Matcher fallback = APK_VERSION_CODE_FALLBACK_PATTERN.matcher(fileName);
+        if (fallback.find()) {
+            try {
+                return Long.parseLong(fallback.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
         return 0L;
+    }
+
+    public static String normalizeGitHubAssetName(String name) {
+        if (name == null) {
+            return "";
+        }
+        return GITHUB_UNSAFE_ASSET_CHARS.matcher(name.trim()).replaceAll(".");
+    }
+
+    private static String lookupSha256Sum(Map<String, String> sha256SumsMap, String assetName, String metaAssetName) {
+        if (sha256SumsMap == null || sha256SumsMap.isEmpty()) {
+            return null;
+        }
+        if (assetName != null) {
+            String direct = sha256SumsMap.get(assetName);
+            if (direct != null) {
+                return direct;
+            }
+        }
+        if (metaAssetName != null) {
+            String byMeta = sha256SumsMap.get(metaAssetName);
+            if (byMeta != null) {
+                return byMeta;
+            }
+        }
+        String normalizedAsset = normalizeGitHubAssetName(assetName);
+        if (!normalizedAsset.isEmpty()) {
+            for (Map.Entry<String, String> entry : sha256SumsMap.entrySet()) {
+                if (normalizedAsset.equals(normalizeGitHubAssetName(entry.getKey()))) {
+                    return entry.getValue();
+                }
+            }
+        }
+        return null;
     }
 
     public static String normalizeVersionName(String tagName) {
