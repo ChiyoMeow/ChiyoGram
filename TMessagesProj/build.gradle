@@ -38,8 +38,10 @@ idea {
 
 def buildTimestamp = System.getenv('BUILD_TIMESTAMP') ?: '0'
 def commitId = System.getenv('COMMIT_ID')
-def verName = "${APP_VERSION_NAME}${commitId?.take(7) ? "-${commitId.take(7)}" : ''}"
-def verCode = 1263
+def versionCodename = providers.gradleProperty('CHIYO_VERSION_CODENAME').orElse('').get().trim()
+def baseVerName = versionCodename ? "${APP_VERSION_NAME}-${versionCodename}" : APP_VERSION_NAME
+def verName = "${baseVerName}${commitId?.take(7) ? "-${commitId.take(7)}" : ''}"
+def verCode = 1264
 
 def officialVer = APP_VERSION_NAME
 def officialCode = APP_VERSION_CODE
