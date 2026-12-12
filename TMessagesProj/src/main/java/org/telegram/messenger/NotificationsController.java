@@ -3694,8 +3694,8 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     @SuppressLint("RestrictedApi")
-    private String createNotificationShortcut(NotificationCompat.Builder builder, long did, String name, TLRPC.User user, TLRPC.Chat chat, Person person, boolean supportsBubble) {
-        if (unsupportedNotificationShortcut() || ChatObject.isChannel(chat) && !chat.megagroup) {
+    private String createNotificationShortcut(NotificationCompat.Builder builder, long did, String name, TLRPC.User user, TLRPC.Chat chat, boolean isChannel, Person person, boolean supportsBubble) {
+        if (unsupportedNotificationShortcut() || isChannel || ChatObject.isChannel(chat) && !chat.megagroup) {
             return null;
         }
         try {
@@ -3709,8 +3709,12 @@ public class NotificationsController extends BaseController implements Notificat
                 shortcutIntent.putExtra("chatId", -did);
             }
 
+            String shortLabel = chat != null ? name : (user != null ? UserObject.getFirstName(user) : name);
+            if (TextUtils.isEmpty(shortLabel)) {
+                shortLabel = name;
+            }
             ShortcutInfoCompat.Builder shortcutBuilder = new ShortcutInfoCompat.Builder(ApplicationLoader.applicationContext, id)
-                    .setShortLabel(chat != null ? name : UserObject.getFirstName(user))
+                    .setShortLabel(shortLabel)
                     .setLongLabel(name)
                     .setIntent(new Intent(Intent.ACTION_DEFAULT))
                     .setIntent(shortcutIntent)
@@ -4868,16 +4872,223 @@ public class NotificationsController extends BaseController implements Notificat
         return messageObject.messageOwner.silent || messageObject.isReactionPush;
     }
 
-    @SuppressLint("NewApi")
-    private void setNotificationChannel(Notification mainNotification, NotificationCompat.Builder builder, boolean useSummaryNotification) {
-        if (useSummaryNotification) {
-            builder.setChannelId(OTHER_NOTIFICATIONS_CHANNEL);
-        } else {
-            builder.setChannelId(mainNotification.getChannelId());
-        }
+    private static class DialogChannelConfig {
+        int chatType = TYPE_PRIVATE;
+        boolean isDefault = true;
+        boolean isInApp;
+        int importance;
+        int configImportance = NotificationManager.IMPORTANCE_DEFAULT;
+        int vibrate;
+        int ledColor = 0xff0000ff;
+        Uri sound;
+        long[] vibrationPattern = new long[]{0, 0};
     }
 
-    private void resetNotificationSound(NotificationCompat.Builder notificationBuilder, long dialogId, long topicId, String chatName, long[] vibrationPattern, int ledColor, Uri sound, int importance, boolean isDefault, boolean isInApp, boolean isSilent, int chatType) {
+    private DialogChannelConfig resolveDialogChannelConfig(SharedPreferences preferences, long dialogId, long topicId, boolean isChannel, boolean isStory, ArrayList<MessageObject> dialogMessages, MessageObject newestMessage, boolean isInApp) {
+        DialogChannelConfig config = new DialogChannelConfig();
+        config.isInApp = isInApp;
+
+        String defaultPath = Settings.System.DEFAULT_NOTIFICATION_URI != null ? Settings.System.DEFAULT_NOTIFICATION_URI.getPath() : null;
+        String soundPath = null;
+        boolean isInternalSoundFile = false;
+
+        String customSoundPath;
+        boolean customIsInternalSound = false;
+        int customVibrate;
+        int customImportance;
+        Integer customLedColor;
+        if (dialogsNotificationsFacade.getProperty("custom_", dialogId, topicId, false)) {
+            customVibrate = dialogsNotificationsFacade.getProperty("vibrate_", dialogId, topicId, 0);
+            customImportance = dialogsNotificationsFacade.getProperty("priority_", dialogId, topicId, 3);
+            long soundDocumentId = dialogsNotificationsFacade.getProperty("sound_document_id_", dialogId, topicId, 0L);
+            if (soundDocumentId != 0) {
+                customIsInternalSound = true;
+                customSoundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+            } else {
+                customSoundPath = dialogsNotificationsFacade.getPropertyString("sound_path_", dialogId, topicId, null);
+            }
+            int color = dialogsNotificationsFacade.getProperty("color_", dialogId, topicId, 0);
+            customLedColor = color != 0 ? color : null;
+        } else {
+            customVibrate = 0;
+            customImportance = 3;
+            customSoundPath = null;
+            customLedColor = null;
+        }
+
+        boolean isPureReaction = false;
+        boolean isStoryReaction = false;
+        if (!isStory && newestMessage != null && (newestMessage.isReactionPush || newestMessage.isStoryReactionPush)) {
+            boolean hasRegularMessage = false;
+            if (dialogMessages != null) {
+                for (int i = 0; i < dialogMessages.size(); i++) {
+                    MessageObject m = dialogMessages.get(i);
+                    if (m != null && !m.isReactionPush && !m.isStoryReactionPush) {
+                        hasRegularMessage = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasRegularMessage) {
+                isPureReaction = true;
+                isStoryReaction = newestMessage.isStoryReactionPush;
+            }
+        }
+
+        boolean vibrateOnlyIfSilent = false;
+        if (isPureReaction) {
+            long soundDocumentId = preferences.getLong("ReactionSoundDocId", 0);
+            if (soundDocumentId != 0) {
+                isInternalSoundFile = true;
+                soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+            } else {
+                soundPath = preferences.getString("ReactionSoundPath", defaultPath);
+            }
+            config.vibrate = preferences.getInt("vibrate_react", 0);
+            config.importance = preferences.getInt("priority_react", 1);
+            config.ledColor = preferences.getInt("ReactionsLed", 0xff0000ff);
+            config.chatType = isStoryReaction ? TYPE_REACTIONS_STORIES : TYPE_REACTIONS_MESSAGES;
+        } else if (isStory) {
+            long soundDocumentId = preferences.getLong("StoriesSoundDocId", 0);
+            if (soundDocumentId != 0) {
+                isInternalSoundFile = true;
+                soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+            } else {
+                soundPath = preferences.getString("StoriesSoundPath", defaultPath);
+            }
+            config.vibrate = preferences.getInt("vibrate_stories", preferences.getInt("vibrate_messages", 0));
+            config.importance = preferences.getInt("priority_stories", preferences.getInt("priority_messages", 1));
+            config.ledColor = preferences.getInt("StoriesLed", preferences.getInt("MessagesLed", 0xff0000ff));
+            config.chatType = TYPE_STORIES;
+        } else if (DialogObject.isChatDialog(dialogId)) {
+            if (isChannel) {
+                long soundDocumentId = preferences.getLong("ChannelSoundDocId", 0);
+                if (soundDocumentId != 0) {
+                    isInternalSoundFile = true;
+                    soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+                } else {
+                    soundPath = preferences.getString("ChannelSoundPath", defaultPath);
+                }
+                config.vibrate = preferences.getInt("vibrate_channel", 0);
+                config.importance = preferences.getInt("priority_channel", 1);
+                config.ledColor = preferences.getInt("ChannelLed", 0xff0000ff);
+                config.chatType = TYPE_CHANNEL;
+            } else {
+                long soundDocumentId = preferences.getLong("GroupSoundDocId", 0);
+                if (soundDocumentId != 0) {
+                    isInternalSoundFile = true;
+                    soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+                } else {
+                    soundPath = preferences.getString("GroupSoundPath", defaultPath);
+                }
+                config.vibrate = preferences.getInt("vibrate_group", 0);
+                config.importance = preferences.getInt("priority_group", 1);
+                config.ledColor = preferences.getInt("GroupLed", 0xff0000ff);
+                config.chatType = TYPE_GROUP;
+            }
+        } else {
+            long soundDocumentId = preferences.getLong("GlobalSoundDocId", 0);
+            if (soundDocumentId != 0) {
+                isInternalSoundFile = true;
+                soundPath = getMediaDataController().ringtoneDataStore.getSoundPath(soundDocumentId);
+            } else {
+                soundPath = preferences.getString("GlobalSoundPath", defaultPath);
+            }
+            config.vibrate = preferences.getInt("vibrate_messages", 0);
+            config.importance = preferences.getInt("priority_messages", 1);
+            config.ledColor = preferences.getInt("MessagesLed", 0xff0000ff);
+            config.chatType = TYPE_PRIVATE;
+        }
+
+        if (config.vibrate == 4) {
+            vibrateOnlyIfSilent = true;
+            config.vibrate = 0;
+        }
+        if (!TextUtils.isEmpty(customSoundPath) && !TextUtils.equals(soundPath, customSoundPath)) {
+            isInternalSoundFile = customIsInternalSound;
+            soundPath = customSoundPath;
+            config.isDefault = false;
+        }
+        if (customImportance != 3 && config.importance != customImportance) {
+            config.importance = customImportance;
+            config.isDefault = false;
+        }
+        if (customLedColor != null && customLedColor != config.ledColor) {
+            config.ledColor = customLedColor;
+            config.isDefault = false;
+        }
+        if (customVibrate != 0 && customVibrate != 4 && customVibrate != config.vibrate) {
+            config.vibrate = customVibrate;
+            config.isDefault = false;
+        }
+        if (isInApp) {
+            if (!preferences.getBoolean("EnableInAppSounds", true)) {
+                soundPath = null;
+            }
+            if (!preferences.getBoolean("EnableInAppVibrate", true)) {
+                config.vibrate = 2;
+            }
+            if (preferences.getBoolean("EnableInAppPopup", true)) {
+                config.importance = 2;
+            } else {
+                config.importance = 0;
+            }
+        }
+        if (vibrateOnlyIfSilent && config.vibrate != 2) {
+            try {
+                int mode = audioManager.getRingerMode();
+                if (mode != AudioManager.RINGER_MODE_SILENT && mode != AudioManager.RINGER_MODE_VIBRATE) {
+                    config.vibrate = 2;
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= 26) {
+            if (config.importance == 0) {
+                config.configImportance = NotificationManager.IMPORTANCE_DEFAULT;
+            } else if (config.importance == 1 || config.importance == 2) {
+                config.configImportance = NotificationManager.IMPORTANCE_HIGH;
+            } else if (config.importance == 4) {
+                config.configImportance = NotificationManager.IMPORTANCE_MIN;
+            } else if (config.importance == 5) {
+                config.configImportance = NotificationManager.IMPORTANCE_LOW;
+            } else {
+                config.configImportance = NotificationManager.IMPORTANCE_DEFAULT;
+            }
+            if (soundPath != null && !soundPath.equalsIgnoreCase("NoSound")) {
+                if (soundPath.equalsIgnoreCase("Default") || TextUtils.equals(soundPath, defaultPath)) {
+                    config.sound = Settings.System.DEFAULT_NOTIFICATION_URI;
+                } else if (isInternalSoundFile) {
+                    try {
+                        config.sound = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", new File(soundPath));
+                        ApplicationLoader.applicationContext.grantUriPermission("com.android.systemui", config.sound, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                        config.sound = Settings.System.DEFAULT_NOTIFICATION_URI;
+                    }
+                } else {
+                    config.sound = Uri.parse(soundPath);
+                }
+            }
+        }
+
+        if (config.vibrate == 2) {
+            config.vibrationPattern = new long[]{0, 0};
+        } else if (config.vibrate == 1) {
+            config.vibrationPattern = new long[]{0, 100, 0, 100};
+        } else if (config.vibrate == 0 || config.vibrate == 4) {
+            config.vibrationPattern = new long[]{};
+        } else if (config.vibrate == 3) {
+            config.vibrationPattern = new long[]{0, 1000};
+        } else {
+            config.vibrationPattern = new long[]{0, 0};
+        }
+        return config;
+    }
+
+    private void resetNotificationSound(int targetNotificationId, NotificationCompat.Builder notificationBuilder, long dialogId, long topicId, String chatName, long[] vibrationPattern, int ledColor, Uri sound, int importance, boolean isDefault, boolean isInApp, boolean isSilent, int chatType) {
         FileLog.d("resetNotificationSound");
         Uri defaultSound = Settings.System.DEFAULT_RINGTONE_URI;
         if (defaultSound != null && sound != null && !TextUtils.equals(defaultSound.toString(), sound.toString())) {
@@ -4907,7 +5118,7 @@ public class NotificationsController extends BaseController implements Notificat
                 } else if (chatType == TYPE_STORIES) {
                     editor.putString("StoriesSoundPath", newSound);
                 } else if (chatType == TYPE_REACTIONS_MESSAGES || chatType == TYPE_REACTIONS_STORIES) {
-                    editor.putString("ReactionSound", newSound);
+                    editor.putString("ReactionSoundPath", newSound);
                 }
                 getNotificationsController().deleteNotificationChannelGlobalInternal(chatType, -1);
             } else {
@@ -4918,20 +5129,16 @@ public class NotificationsController extends BaseController implements Notificat
             editor.commit();
             sound = Settings.System.DEFAULT_RINGTONE_URI;
             notificationBuilder.setChannelId(validateChannelId(dialogId, topicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, isSilent, chatType));
-            notificationManager.notify(notificationId, notificationBuilder.build());
+            notificationManager.notify(targetNotificationId, notificationBuilder.build());
         }
     }
 
     @SuppressLint("InlinedApi")
     private void showExtraNotifications(NotificationCompat.Builder notificationBuilder, String summary, long lastDialogId, long lastTopicId, String chatName, long[] vibrationPattern, int ledColor, Uri sound, int importance, boolean isDefault, boolean isInApp, boolean isSilent, int chatType) {
         FileLog.d("showExtraNotifications pushMessages.size()=" + pushMessages.size());
-        if (Build.VERSION.SDK_INT >= 26) {
-            notificationBuilder.setChannelId(validateChannelId(lastDialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, isSilent, chatType));
-        }
-        notificationBuilder.setOnlyAlertOnce(isSilent);
-        Notification mainNotification = notificationBuilder.build();
         if (Build.VERSION.SDK_INT <= 19) {
-            notificationManager.notify(notificationId, mainNotification);
+            notificationBuilder.setOnlyAlertOnce(isSilent);
+            notificationManager.notify(notificationId, notificationBuilder.build());
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("show summary notification by SDK check");
             }
@@ -4976,19 +5183,27 @@ public class NotificationsController extends BaseController implements Notificat
             long dialogId;
             long topicId;
             boolean story;
+            boolean isChannel;
             String name;
+            String channelChatName;
+            String channelId;
+            DialogChannelConfig channelConfig;
             TLRPC.User user;
             TLRPC.Chat chat;
             NotificationCompat.Builder notification;
 
-            NotificationHolder(int i, long li, boolean story, long topicId, String n, TLRPC.User u, TLRPC.Chat c, NotificationCompat.Builder builder) {
+            NotificationHolder(int i, long li, boolean story, boolean isChannel, long topicId, String n, String channelChatName, String channelId, DialogChannelConfig channelConfig, TLRPC.User u, TLRPC.Chat c, NotificationCompat.Builder builder) {
                 id = i;
                 name = n;
+                this.channelChatName = channelChatName;
+                this.channelId = channelId;
+                this.channelConfig = channelConfig;
                 user = u;
                 chat = c;
                 notification = builder;
                 dialogId = li;
                 this.story = story;
+                this.isChannel = isChannel;
                 this.topicId = topicId;
             }
 
@@ -5000,7 +5215,11 @@ public class NotificationsController extends BaseController implements Notificat
                     notificationManager.notify(id, notification.build());
                 } catch (SecurityException e) {
                     FileLog.e(e);
-                    resetNotificationSound(notification, dialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, isSilent, chatType);
+                    if (channelConfig != null) {
+                        resetNotificationSound(id, notification, dialogId, topicId, channelChatName, channelConfig.vibrationPattern, channelConfig.ledColor, channelConfig.sound, channelConfig.configImportance, channelConfig.isDefault, channelConfig.isInApp, false, channelConfig.chatType);
+                    } else {
+                        resetNotificationSound(id, notification, dialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, false, chatType);
+                    }
                 }
             }
         }
@@ -5008,9 +5227,6 @@ public class NotificationsController extends BaseController implements Notificat
         ArrayList<NotificationHolder> holders = new ArrayList<>();
 
         boolean useSummaryNotification = Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1 || sortedDialogs.size() > (storyPushMessages.isEmpty() ? 1 : 2);
-        if (useSummaryNotification && Build.VERSION.SDK_INT >= 26) {
-            checkOtherNotificationsChannel();
-        }
 
         long selfUserId = getUserConfig().getClientUserId();
         boolean waitingForPasscode = AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter;
@@ -5191,6 +5407,7 @@ public class NotificationsController extends BaseController implements Notificat
                 name = LocaleController.getString(R.string.SecretChatName);
                 photoPath = null;
             }
+            final String channelChatName = name;
             if (lastMessageObject != null && lastMessageObject.isStoryReactionPush && !preferences.getBoolean("EnableReactionsPreview", true)) {
                 canReply = false;
                 name = LocaleController.getString(R.string.NotificationHiddenChatName);
@@ -5697,6 +5914,7 @@ public class NotificationsController extends BaseController implements Notificat
                 date = ((long) messageObjects.get(0).messageOwner.date) * 1000;
             }
 
+            boolean dialogShouldAlert = !isSilent && dialogId == lastDialogId && topicId == lastTopicId;
             NotificationCompat.Builder builder = new NotificationCompat.Builder(ApplicationLoader.applicationContext)
                     .setContentTitle(name)
                     .setSmallIcon(getNotificationIconResId())
@@ -5711,7 +5929,7 @@ public class NotificationsController extends BaseController implements Notificat
                     .setContentIntent(contentIntent)
                     .extend(wearableExtender)
                     .setSortKey(String.valueOf(Long.MAX_VALUE - date))
-                    .setOnlyAlertOnce(isSilent || dialogId != lastDialogId || topicId != lastTopicId)
+                    .setOnlyAlertOnce(!dialogShouldAlert)
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE);
 
             try {
@@ -5730,9 +5948,19 @@ public class NotificationsController extends BaseController implements Notificat
                 FileLog.e(e);
             }
 
-            if (useSummaryNotification) {
-                builder.setGroup(notificationGroup);
-                builder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY);
+            if (dialogShouldAlert) {
+                if (useSummaryNotification) {
+                    builder.setGroup(notificationGroup);
+                    builder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN);
+                }
+                builder.setSilent(false);
+            } else {
+                if (useSummaryNotification) {
+                    builder.setGroup(notificationGroup);
+                } else {
+                    builder.setGroup("silent_" + currentAccount + "_" + dialogId);
+                }
+                builder.setSilent(true);
             }
 
             TL_keyboard.KeyboardInlineButton copybutton = null;
@@ -5806,23 +6034,67 @@ public class NotificationsController extends BaseController implements Notificat
                 builder.addPerson("tel:+" + user.phone);
             }
 
+            DialogChannelConfig dialogChannelConfig = null;
+            String dialogChannelId = null;
             if (Build.VERSION.SDK_INT >= 26) {
-                setNotificationChannel(mainNotification, builder, useSummaryNotification);
+                dialogChannelConfig = resolveDialogChannelConfig(preferences, dialogId, topicId, isChannel, dialogKey.story, messageObjects, lastMessageObject, dialogShouldAlert && isInApp);
+                dialogChannelId = validateChannelId(dialogId, topicId, channelChatName, dialogChannelConfig.vibrationPattern, dialogChannelConfig.ledColor, dialogChannelConfig.sound, dialogChannelConfig.configImportance, dialogChannelConfig.isDefault, dialogChannelConfig.isInApp, false, dialogChannelConfig.chatType);
+                builder.setChannelId(dialogChannelId);
             }
             FileLog.d("showExtraNotifications: holders.add " + dialogId);
-            holders.add(new NotificationHolder(internalId, dialogId, dialogKey.story, topicId, name, user, chat, builder));
+            holders.add(new NotificationHolder(internalId, dialogId, dialogKey.story, isChannel, topicId, name, channelChatName, dialogChannelId, dialogChannelConfig, user, chat, builder));
             wearNotificationsIds.put(dialogId, internalId);
         }
 
-        if (useSummaryNotification) {
+        if (useSummaryNotification && !holders.isEmpty()) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("show summary with id " + notificationId);
             }
+            NotificationHolder summaryHolder = null;
+            if (Build.VERSION.SDK_INT >= 26) {
+                for (int i = 0; i < holders.size(); i++) {
+                    NotificationHolder h = holders.get(i);
+                    if (h.dialogId == lastDialogId && h.topicId == lastTopicId && !TextUtils.isEmpty(h.channelId)) {
+                        NotificationChannel ch = systemNotificationManager.getNotificationChannel(h.channelId);
+                        if (ch != null && ch.getImportance() != NotificationManager.IMPORTANCE_NONE) {
+                            summaryHolder = h;
+                            break;
+                        }
+                    }
+                }
+                if (summaryHolder == null) {
+                    for (int i = 0; i < holders.size(); i++) {
+                        NotificationHolder h = holders.get(i);
+                        if (!TextUtils.isEmpty(h.channelId)) {
+                            NotificationChannel ch = systemNotificationManager.getNotificationChannel(h.channelId);
+                            if (ch != null && ch.getImportance() != NotificationManager.IMPORTANCE_NONE) {
+                                summaryHolder = h;
+                                break;
+                            }
+                        }
+                    }
+                }
+                String summaryChannelId;
+                if (summaryHolder != null) {
+                    summaryChannelId = summaryHolder.channelId;
+                } else {
+                    checkOtherNotificationsChannel();
+                    summaryChannelId = OTHER_NOTIFICATIONS_CHANNEL;
+                }
+                notificationBuilder.setChannelId(summaryChannelId);
+            }
+            notificationBuilder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN);
+            notificationBuilder.setSilent(true);
+            notificationBuilder.setOnlyAlertOnce(true);
             try {
-                notificationManager.notify(notificationId, mainNotification);
+                notificationManager.notify(notificationId, notificationBuilder.build());
             } catch (SecurityException e) {
                 FileLog.e(e);
-                resetNotificationSound(notificationBuilder, lastDialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, isSilent, chatType);
+                if (summaryHolder != null && summaryHolder.channelConfig != null) {
+                    resetNotificationSound(notificationId, notificationBuilder, summaryHolder.dialogId, summaryHolder.topicId, summaryHolder.channelChatName, summaryHolder.channelConfig.vibrationPattern, summaryHolder.channelConfig.ledColor, summaryHolder.channelConfig.sound, summaryHolder.channelConfig.configImportance, summaryHolder.channelConfig.isDefault, summaryHolder.channelConfig.isInApp, false, summaryHolder.channelConfig.chatType);
+                } else {
+                    resetNotificationSound(notificationId, notificationBuilder, lastDialogId, lastTopicId, chatName, vibrationPattern, ledColor, sound, importance, isDefault, isInApp, false, chatType);
+                }
             }
         } else {
             if (openedInBubbleDialogs.isEmpty()) {
@@ -5851,7 +6123,7 @@ public class NotificationsController extends BaseController implements Notificat
             NotificationHolder holder = holders.get(a);
             ids.clear();
             if (Build.VERSION.SDK_INT >= 29 && !DialogObject.isEncryptedDialog(holder.dialogId)) {
-                String shortcutId = createNotificationShortcut(holder.notification, holder.dialogId, holder.name, holder.user, holder.chat, personCache.get(holder.dialogId), !holder.story);
+                String shortcutId = createNotificationShortcut(holder.notification, holder.dialogId, holder.name, holder.user, holder.chat, holder.isChannel, personCache.get(holder.dialogId), !holder.story);
                 if (shortcutId != null) {
                     ids.add(shortcutId);
                 }
