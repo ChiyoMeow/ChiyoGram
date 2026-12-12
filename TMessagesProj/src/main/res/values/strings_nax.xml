@@ -80,6 +80,7 @@
     <string name="ClearDeleted">Clear Deleted</string>
     <string name="ClearDeletedAlertMessage">Are you sure you want to clear all deleted messages in this chat?</string>
     <string name="ForwardsRestrictedInfoAyuDeleted">Forwarding is not allowed.</string>
+    <string name="CachingMedia">Caching media…</string>
     <string name="RegexFiltersNotice">Tap to edit.</string>
     <string name="RegexFiltersImport">Import</string>
     <string name="RegexFiltersExport">Export</string>

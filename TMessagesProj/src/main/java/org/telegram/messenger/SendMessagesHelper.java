@@ -127,6 +127,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -3120,6 +3121,53 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
 
         MessageObject safeReplyToTop = replyToTopMsg != null && replyToTopMsg.getDialogId() == peer ? replyToTopMsg : null;
+        ArrayList<MessageObject> deletedMessages = new ArrayList<>();
+        for (int a = 0; a < allowedMessages.size(); a++) {
+            MessageObject msgObj = allowedMessages.get(a);
+            if (msgObj.isAyuDeleted()) {
+                deletedMessages.add(msgObj);
+            }
+        }
+        ArrayList<MessageObject> missingMedia = deletedMessages.isEmpty()
+                ? null
+                : MessageHelper.getInstance(currentAccount).findMissingMediaForCopy(deletedMessages);
+        if (missingMedia != null && !missingMedia.isEmpty()) {
+            final int initialResult = sendResult;
+            MessageHelper.getInstance(currentAccount).ensureMediaCachedAndRun(missingMedia, new MessageHelper.MediaCacheCallback() {
+                @Override
+                public void onReady(Map<MessageObject, String> resolvedPaths) {
+                    int err = dispatchMessagesWithAyuDeleted(allowedMessages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, safeReplyToTop, video_timestamp, payStars, monoForumPeerId, suggestionParams, resolvedPaths);
+                    if (err != 0) {
+                        clearPendingForwardPanel();
+                        BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
+                        if (lastFragment != null) {
+                            AlertsCreator.showSendMediaAlert(err, lastFragment, lastFragment.getResourceProvider());
+                        }
+                    }
+                }
+
+                @Override
+                public void onFailed() {
+                    clearPendingForwardPanel();
+                    BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
+                    if (lastFragment != null) {
+                        AlertsCreator.showSendMediaAlert(23, lastFragment, lastFragment.getResourceProvider());
+                    }
+                }
+
+                @Override
+                public void onCancelled() {
+                    clearPendingForwardPanel();
+                }
+            });
+            return initialResult;
+        }
+        int dispatchResult = dispatchMessagesWithAyuDeleted(allowedMessages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, safeReplyToTop, video_timestamp, payStars, monoForumPeerId, suggestionParams, null);
+        return sendResult != 0 ? sendResult : dispatchResult;
+    }
+
+    private int dispatchMessagesWithAyuDeleted(ArrayList<MessageObject> allowedMessages, final long peer, boolean forwardFromMyName, boolean hideCaption, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject safeReplyToTop, int video_timestamp, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, Map<MessageObject, String> resolvedPaths) {
+        int sendResult = 0;
         int i = 0;
         while (i < allowedMessages.size()) {
             boolean isDeletedBatch = allowedMessages.get(i).isAyuDeleted();
@@ -3143,7 +3191,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     payStars,
                     monoForumPeerId,
                     suggestionParams,
-                    hideCaption
+                    hideCaption,
+                    resolvedPaths
                 );
                 if (!sent && sendResult == 0) {
                     sendResult = 23;
@@ -3156,6 +3205,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
         }
         return sendResult;
+    }
+
+    private static void clearPendingForwardPanel() {
+        BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
+        if (lastFragment instanceof ChatActivity) {
+            ChatActivity chatActivity = (ChatActivity) lastFragment;
+            if (chatActivity.waitingForSendingMessageLoad) {
+                chatActivity.waitingForSendingMessageLoad = false;
+                chatActivity.hideFieldPanel(true);
+            }
+        }
     }
 
     public static int canSendMessageToChat(TLRPC.Chat chat, MessageObject msgObj) {

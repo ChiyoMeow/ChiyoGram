@@ -67,6 +67,7 @@
     <string name="ClearDeleted">清除已刪除訊息</string>
     <string name="ClearDeletedAlertMessage">您確定要清除此聊天中的所有已刪除訊息嗎？</string>
     <string name="ForwardsRestrictedInfoAyuDeleted">不允許轉發。</string>
+    <string name="CachingMedia">正在快取媒體…</string>
     <string name="RegexFiltersNotice">點擊以編輯。</string>
     <string name="RegexFiltersImport">匯入</string>
     <string name="RegexFiltersExport">匯出</string>

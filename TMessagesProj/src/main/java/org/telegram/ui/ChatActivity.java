@@ -48492,19 +48492,69 @@ public class ChatActivity extends BaseFragment implements
             // If selected message contains `replyTo`:
             // When longClick it will reply to the `replyMessage` of selectedMessage
             // When not LongClick but in a threadchat: reply to the Thread
-            MessageObject replyTo = selectedObject.replyMessageObject != null ? isLongClick ? selectedObject.replyMessageObject : getThreadMessage() : getThreadMessage();
+            final MessageObject targetObj = selectedObject;
+            final MessageObject.GroupedMessages targetGroup = selectedObjectGroup;
+            final MessageObject replyTo = targetObj.replyMessageObject != null ? isLongClick ? targetObj.replyMessageObject : getThreadMessage() : getThreadMessage();
             if (replyTo != null || noforwards) {
-                if (!getMessageHelper().sendMessageAsCopy(selectedObject, selectedObjectGroup, dialog_id, replyTo, getThreadMessage(), replyingQuote, true, 0, chatMode, quickReplyShortcut, getQuickReplyId(), 0, getSendMonoForumPeerId(), getSendMessageSuggestionParams())) {
-                    BulletinFactory.of(this).createErrorBulletin(getString(R.string.PleaseDownload), themeDelegate).show();
+                final MessageObject threadMsg = getThreadMessage();
+                final ReplyQuote quote = replyingQuote;
+                final int mode = chatMode;
+                final String shortcut = quickReplyShortcut;
+                final int shortcutId = getQuickReplyId();
+                final long monoForumPeerId = getSendMonoForumPeerId();
+                final MessageSuggestionParams suggestionParams = getSendMessageSuggestionParams();
+                ArrayList<MessageObject> toCache = new ArrayList<>();
+                if (targetGroup != null && !targetGroup.isDocuments && targetGroup.messages != null && !targetGroup.messages.isEmpty()) {
+                    toCache.addAll(targetGroup.messages);
+                } else {
+                    toCache.add(targetObj);
                 }
+                getMessageHelper().ensureMediaCachedAndRun(toCache, new MessageHelper.MediaCacheCallback() {
+                    @Override
+                    public void onReady(Map<MessageObject, String> resolvedPaths) {
+                        if (!getMessageHelper().sendMessageAsCopy(targetObj, targetGroup, dialog_id, replyTo, threadMsg, quote, true, 0, mode, shortcut, shortcutId, 0, monoForumPeerId, suggestionParams, false, resolvedPaths)) {
+                            BulletinFactory.of(ChatActivity.this).createErrorBulletin(getString(R.string.PleaseDownload), themeDelegate).show();
+                        }
+                    }
+
+                    @Override
+                    public void onFailed() {
+                        BulletinFactory.of(ChatActivity.this).createErrorBulletin(getString(R.string.PleaseDownload), themeDelegate).show();
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                    }
+                });
                 return;
             }
         }
         if (selectedObject == null && noforwards) {
-            MessageObject replyTo = getThreadMessage();
-            if (!getMessageHelper().sendMessagesAsCopy(messages, dialog_id, replyTo, getThreadMessage(), replyingQuote, true, 0, chatMode, quickReplyShortcut, getQuickReplyId(), 0, getSendMonoForumPeerId(), getSendMessageSuggestionParams())) {
-                BulletinFactory.of(this).createErrorBulletin(getString(R.string.PleaseDownload), themeDelegate).show();
-            }
+            final ArrayList<MessageObject> targetMessages = new ArrayList<>(messages);
+            final MessageObject replyTo = getThreadMessage();
+            final ReplyQuote quote = replyingQuote;
+            final int mode = chatMode;
+            final String shortcut = quickReplyShortcut;
+            final int shortcutId = getQuickReplyId();
+            final long monoForumPeerId = getSendMonoForumPeerId();
+            final MessageSuggestionParams suggestionParams = getSendMessageSuggestionParams();
+            getMessageHelper().ensureMediaCachedAndRun(targetMessages, new MessageHelper.MediaCacheCallback() {
+                @Override
+                public void onReady(Map<MessageObject, String> resolvedPaths) {
+                    if (!getMessageHelper().sendMessagesAsCopy(targetMessages, dialog_id, replyTo, replyTo, quote, true, 0, mode, shortcut, shortcutId, 0, monoForumPeerId, suggestionParams, false, resolvedPaths)) {
+                        BulletinFactory.of(ChatActivity.this).createErrorBulletin(getString(R.string.PleaseDownload), themeDelegate).show();
+                    }
+                }
+
+                @Override
+                public void onFailed() {
+                    BulletinFactory.of(ChatActivity.this).createErrorBulletin(getString(R.string.PleaseDownload), themeDelegate).show();
+                }
+
+                @Override
+                public void onCancelled() {
+                }
+            });
             return;
         }
         forwardMessages(messages, isLongClick || isRepeatAsCopy, false, true, 0, 0);

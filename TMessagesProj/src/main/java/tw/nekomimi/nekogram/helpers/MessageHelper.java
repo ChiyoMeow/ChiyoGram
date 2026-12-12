@@ -30,6 +30,7 @@ import androidx.annotation.NonNull;
 import androidx.core.content.FileProvider;
 
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
+import com.radolyn.ayugram.utils.AyuFileLocation;
 import com.radolyn.ayugram.utils.AyuState;
 
 import org.telegram.SQLite.SQLiteCursor;
@@ -41,6 +42,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LanguageDetector;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
@@ -73,6 +75,7 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.Forum.ForumUtilities;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -84,8 +87,10 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -122,45 +127,118 @@ public class MessageHelper extends BaseController {
     }
 
     private static String getPathToMessage(MessageObject messageObject, int accountId) {
+        if (messageObject == null || messageObject.messageOwner == null) {
+            return null;
+        }
         String path = messageObject.messageOwner.attachPath;
         if (!TextUtils.isEmpty(path)) {
             File f = new File(path);
-            if (!f.exists()) {
+            if (!f.isFile() || f.length() == 0) {
                 path = null;
             }
         }
         if (TextUtils.isEmpty(path)) {
-            path = FileLoader.getInstance(accountId).getPathToMessage(messageObject.messageOwner).toString();
-            File f = new File(path);
-            if (!f.exists() || f.getAbsolutePath().endsWith("/cache")) {
-                path = null;
+            FileLoader fileLoader = FileLoader.getInstance(accountId);
+            File f = fileLoader.getPathToMessage(messageObject.messageOwner);
+            if (f != null && f.isFile() && f.length() > 0 && !f.getAbsolutePath().endsWith("/cache")) {
+                path = f.getAbsolutePath();
             }
-            if (TextUtils.isEmpty(path) && (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() || NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool())) {
+            if (TextUtils.isEmpty(path)) {
+                File cached = fileLoader.getPathToMessage(messageObject.messageOwner, true, true);
+                if (cached != null && cached.isFile() && cached.length() > 0 && !cached.getAbsolutePath().endsWith("/cache")) {
+                    path = cached.getAbsolutePath();
+                }
+            }
+            if (TextUtils.isEmpty(path) && f != null && (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() || NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool())) {
                 String fileName = f.getName();
                 if (!TextUtils.isEmpty(fileName)) {
                     File found = AyuMessageUtils.findExistingFileByBaseNameFast(fileName);
-                    if (found == null || !found.exists()) {
+                    if (found == null || !found.isFile()) {
                         fileName = "ttl_" + messageObject.getDialogId() + "_" + messageObject.getId() + "_" + fileName;
                         found = AyuMessageUtils.findExistingFileByBaseNameFast(fileName);
                     }
-                    if (found != null && found.exists()) {
+                    if (found != null && found.isFile() && found.length() > 0) {
                         path = found.getAbsolutePath();
                     }
                 }
             }
         }
         if (TextUtils.isEmpty(path)) {
-            File f = FileLoader.getInstance(accountId).getPathToAttach(messageObject.getDocument(), true);
-            if (f.exists() && !f.getAbsolutePath().endsWith("/cache")) {
-                path = f.getAbsolutePath();
-            } else {
-                f = FileLoader.getInstance(accountId).getPathToAttach(messageObject.getDocument());
-                if (f.exists()) {
+            TLRPC.MessageMedia media = MessageObject.getMedia(messageObject.messageOwner);
+            if (media instanceof TLRPC.TL_messageMediaPhoto && media.photo != null && media.photo.sizes != null && !media.photo.sizes.isEmpty()) {
+                TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
+                if (sizeFull != null && sizeFull.location instanceof AyuFileLocation) {
+                    String ayuPath = ((AyuFileLocation) sizeFull.location).path;
+                    if (!TextUtils.isEmpty(ayuPath)) {
+                        File ayuFile = new File(ayuPath);
+                        if (ayuFile.isFile() && ayuFile.length() > 0) {
+                            path = ayuFile.getAbsolutePath();
+                        }
+                    }
+                }
+            }
+        }
+        if (TextUtils.isEmpty(path) && messageObject.getDocument() != null) {
+            TLRPC.Document doc = messageObject.getDocument();
+            if (!TextUtils.isEmpty(doc.localPath)) {
+                File localDoc = new File(doc.localPath);
+                if (localDoc.isFile() && localDoc.length() > 0) {
+                    path = localDoc.getAbsolutePath();
+                }
+            }
+            if (TextUtils.isEmpty(path)) {
+                File f = FileLoader.getInstance(accountId).getPathToAttach(doc, true);
+                if (f != null && f.isFile() && f.length() > 0 && !f.getAbsolutePath().endsWith("/cache")) {
                     path = f.getAbsolutePath();
+                } else {
+                    f = FileLoader.getInstance(accountId).getPathToAttach(doc);
+                    if (f != null && f.isFile() && f.length() > 0 && !f.getAbsolutePath().endsWith("/cache")) {
+                        path = f.getAbsolutePath();
+                    }
                 }
             }
         }
         return path != null && !path.endsWith("/cache") ? path : null;
+    }
+
+    private static String findBestCachedPhotoFallback(MessageObject messageObject, int accountId) {
+        if (messageObject == null || messageObject.messageOwner == null) {
+            return null;
+        }
+        TLRPC.MessageMedia media = MessageObject.getMedia(messageObject.messageOwner);
+        if (!(media instanceof TLRPC.TL_messageMediaPhoto) || media.photo == null || media.photo.sizes == null) {
+            return null;
+        }
+        FileLoader fileLoader = FileLoader.getInstance(accountId);
+        String bestPath = null;
+        int bestArea = -1;
+        for (int i = 0; i < media.photo.sizes.size(); i++) {
+            TLRPC.PhotoSize size = media.photo.sizes.get(i);
+            if (size == null || size instanceof TLRPC.TL_photoStrippedSize || size instanceof TLRPC.TL_photoPathSize) {
+                continue;
+            }
+            File f = null;
+            if (size.location instanceof AyuFileLocation) {
+                String ayuPath = ((AyuFileLocation) size.location).path;
+                if (!TextUtils.isEmpty(ayuPath)) {
+                    f = new File(ayuPath);
+                }
+            }
+            if (f == null || !f.isFile() || f.length() == 0) {
+                f = fileLoader.getPathToAttach(size, false);
+            }
+            if (f == null || !f.isFile() || f.length() == 0) {
+                f = fileLoader.getPathToAttach(size, true);
+            }
+            if (f != null && f.isFile() && f.length() > 0 && !f.getAbsolutePath().endsWith("/cache")) {
+                int area = Math.max(size.w, 1) * Math.max(size.h, 1);
+                if (area > bestArea) {
+                    bestArea = area;
+                    bestPath = f.getAbsolutePath();
+                }
+            }
+        }
+        return bestPath;
     }
 
     public void resetMessageContent(long dialog_id, MessageObject messageObject) {
@@ -1289,15 +1367,19 @@ public class MessageHelper extends BaseController {
     }
 
     public boolean sendMessageAsCopy(MessageObject messageObject, MessageObject.GroupedMessages messageGroup, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
-        return sendMessageAsCopy(messageObject, messageGroup, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, false);
+        return sendMessageAsCopy(messageObject, messageGroup, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, false, null);
     }
 
     public boolean sendMessageAsCopy(MessageObject messageObject, MessageObject.GroupedMessages messageGroup, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean hideCaption) {
+        return sendMessageAsCopy(messageObject, messageGroup, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, hideCaption, null);
+    }
+
+    public boolean sendMessageAsCopy(MessageObject messageObject, MessageObject.GroupedMessages messageGroup, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean hideCaption, Map<MessageObject, String> resolvedPaths) {
         if (messageObject == null || messageObject.messageOwner == null) {
             return false;
         }
         if (messageGroup != null && !messageGroup.isDocuments && messageGroup.messages != null && messageGroup.messages.size() > 1) {
-            return sendMessagesAsCopy(messageGroup.messages, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, hideCaption);
+            return sendMessagesAsCopy(messageGroup.messages, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, hideCaption, resolvedPaths);
         }
         SendMessageChatArguments sendMessageChatArguments = createSendMessageChatArguments(quickReplyShortcut, quickReplyShortcutId);
         if ((messageObject.isSticker() || messageObject.isAnimatedSticker()) && messageObject.getDocument() != null) {
@@ -1342,7 +1424,9 @@ public class MessageHelper extends BaseController {
         CharSequence caption = hideCaption ? null : extractCopyText(messageObject, messageGroup);
         ArrayList<TLRPC.MessageEntity> entities = (!hideCaption && caption != null && messageObject.messageOwner.entities != null && !messageObject.messageOwner.entities.isEmpty() && TextUtils.equals(caption, messageObject.messageOwner.message))
                 ? new ArrayList<>(messageObject.messageOwner.entities) : null;
-        String path = getPathToMessage(messageObject, currentAccount);
+        String path = (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage)
+                ? null
+                : resolveMediaPath(messageObject, resolvedPaths);
         if (!TextUtils.isEmpty(path)) {
             if (messageObject.isVoice()) {
                 TLRPC.TL_document voiceDoc = buildLocalVoiceDocument(messageObject, path);
@@ -1391,10 +1475,14 @@ public class MessageHelper extends BaseController {
     }
 
     public boolean sendMessagesAsCopy(ArrayList<MessageObject> messages, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
-        return sendMessagesAsCopy(messages, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, false);
+        return sendMessagesAsCopy(messages, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, false, null);
     }
 
     public boolean sendMessagesAsCopy(ArrayList<MessageObject> messages, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean hideCaption) {
+        return sendMessagesAsCopy(messages, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, hideCaption, null);
+    }
+
+    public boolean sendMessagesAsCopy(ArrayList<MessageObject> messages, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean hideCaption, Map<MessageObject, String> resolvedPaths) {
         if (messages == null || messages.isEmpty()) {
             return false;
         }
@@ -1403,9 +1491,7 @@ public class MessageHelper extends BaseController {
         }
         for (int i = 0; i < messages.size(); i++) {
             MessageObject messageObject = messages.get(i);
-            boolean needsFile = messageObject != null && messageObject.messageOwner != null && !messageObject.isSticker() && !messageObject.isAnimatedSticker() && !messageObject.isAnimatedEmoji() && !messageObject.isDice() &&
-                    (messageObject.isPhoto() || messageObject.isVideo() || messageObject.isRoundVideo() || messageObject.isVoice() || messageObject.getDocument() != null);
-            if (needsFile && TextUtils.isEmpty(getPathToMessage(messageObject, currentAccount))) {
+            if (needsLocalFileForCopy(messageObject) && TextUtils.isEmpty(resolveMediaPath(messageObject, resolvedPaths))) {
                 return false;
             }
         }
@@ -1416,9 +1502,9 @@ public class MessageHelper extends BaseController {
 
         for (int i = 0; i < messages.size(); i++) {
             MessageObject messageObject = messages.get(i);
-            boolean batchMedia = messageObject != null && messageObject.messageOwner != null && !messageObject.isRoundVideo() && (messageObject.isPhoto() || messageObject.isVideo());
+            boolean batchMedia = messageObject != null && messageObject.messageOwner != null && !(messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage) && !messageObject.isRoundVideo() && (messageObject.isPhoto() || messageObject.isVideo());
             if (batchMedia) {
-                String path = getPathToMessage(messageObject, currentAccount);
+                String path = resolveMediaPath(messageObject, resolvedPaths);
                 long groupId = messageObject.getGroupIdForUse();
                 boolean invertMedia = messageObject.messageOwner.invert_media;
                 if (media != null && (groupId == 0 || groupId != currentGroupId || invertMedia != currentInvertMedia)) {
@@ -1442,7 +1528,7 @@ public class MessageHelper extends BaseController {
                     media = null;
                     currentGroupId = 0;
                 }
-                if (sendMessageAsCopy(messageObject, null, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, hideCaption)) {
+                if (sendMessageAsCopy(messageObject, null, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, hideCaption, resolvedPaths)) {
                     sentAny = true;
                 }
             }
@@ -1452,6 +1538,355 @@ public class MessageHelper extends BaseController {
             sentAny = true;
         }
         return sentAny;
+    }
+
+    public interface MediaCacheCallback {
+        void onReady(Map<MessageObject, String> resolvedPaths);
+        void onFailed();
+        void onCancelled();
+    }
+
+    public boolean needsLocalFileForCopy(MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null) {
+            return false;
+        }
+        if (messageObject.isSticker() || messageObject.isAnimatedSticker() || messageObject.isAnimatedEmoji() || messageObject.isDice()) {
+            return false;
+        }
+        if (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage || messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaGeo || messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaVenue) {
+            return false;
+        }
+        if (messageObject.messageOwner.media != null && !TextUtils.isEmpty(messageObject.messageOwner.media.phone_number)) {
+            return false;
+        }
+        return messageObject.isPhoto() || messageObject.isVideo() || messageObject.isRoundVideo() || messageObject.isVoice() || messageObject.getDocument() != null;
+    }
+
+    public ArrayList<MessageObject> findMissingMediaForCopy(ArrayList<MessageObject> messages) {
+        ArrayList<MessageObject> missing = new ArrayList<>();
+        if (messages == null) {
+            return missing;
+        }
+        for (int i = 0; i < messages.size(); i++) {
+            MessageObject msg = messages.get(i);
+            if (needsLocalFileForCopy(msg) && TextUtils.isEmpty(getPathToMessage(msg, currentAccount))) {
+                missing.add(msg);
+            }
+        }
+        return missing;
+    }
+
+    private String resolveMediaPath(MessageObject messageObject, Map<MessageObject, String> resolvedPaths) {
+        if (resolvedPaths != null && messageObject != null) {
+            String p = resolvedPaths.get(messageObject);
+            if (!TextUtils.isEmpty(p)) {
+                File f = new File(p);
+                if (f.isFile() && f.length() > 0) {
+                    return p;
+                }
+            }
+        }
+        return getPathToMessage(messageObject, currentAccount);
+    }
+
+    public void ensureMediaCachedAndRun(ArrayList<MessageObject> messages, MediaCacheCallback callback) {
+        ArrayList<MessageObject> missing = findMissingMediaForCopy(messages);
+        if (missing.isEmpty()) {
+            callback.onReady(null);
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> startMediaCachingDialog(missing, callback));
+    }
+
+    private void startMediaCachingDialog(ArrayList<MessageObject> missing, MediaCacheCallback callback) {
+        final Map<MessageObject, String> resolvedPaths = new IdentityHashMap<>();
+        final HashMap<String, ArrayList<MessageObject>> pendingByFileName = new HashMap<>();
+        final HashMap<String, Float> progressByFileName = new HashMap<>();
+        final ArrayList<Runnable> startLoads = new ArrayList<>();
+        final FileLoader fileLoader = FileLoader.getInstance(currentAccount);
+
+        for (int i = 0; i < missing.size(); i++) {
+            final MessageObject msg = missing.get(i);
+            String existing = getPathToMessage(msg, currentAccount);
+            if (!TextUtils.isEmpty(existing)) {
+                resolvedPaths.put(msg, existing);
+                continue;
+            }
+            TLRPC.MessageMedia media = MessageObject.getMedia(msg.messageOwner);
+            if (msg.isPhoto() && media instanceof TLRPC.TL_messageMediaPhoto && media.photo != null && media.photo.sizes != null && !media.photo.sizes.isEmpty()) {
+                TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
+                final ImageLocation imageLocation = ImageLocation.getForPhoto(sizeFull, media.photo);
+                if (imageLocation != null && !TextUtils.isEmpty(imageLocation.path)) {
+                    File directFile = new File(imageLocation.path);
+                    if (directFile.isFile() && directFile.length() > 0) {
+                        resolvedPaths.put(msg, directFile.getAbsolutePath());
+                        continue;
+                    }
+                }
+                String fileName = (imageLocation != null && imageLocation.location != null)
+                        ? FileLoader.getAttachFileName(imageLocation.location, null)
+                        : null;
+                if (TextUtils.isEmpty(fileName) || fileName.contains("" + Integer.MIN_VALUE) || fileName.startsWith("0_0")) {
+                    String fallback = findBestCachedPhotoFallback(msg, currentAccount);
+                    if (!TextUtils.isEmpty(fallback)) {
+                        resolvedPaths.put(msg, fallback);
+                        continue;
+                    }
+                    callback.onFailed();
+                    return;
+                }
+                final int cacheType = media.ttl_seconds != 0 ? 1 : 0;
+                ArrayList<MessageObject> bucket = pendingByFileName.get(fileName);
+                if (bucket == null) {
+                    bucket = new ArrayList<>();
+                    pendingByFileName.put(fileName, bucket);
+                    progressByFileName.put(fileName, 0f);
+                    startLoads.add(() -> fileLoader.loadFile(imageLocation, msg, null, FileLoader.PRIORITY_HIGH, cacheType));
+                }
+                bucket.add(msg);
+            } else if (msg.getDocument() != null) {
+                final TLRPC.Document doc = msg.getDocument();
+                if (!TextUtils.isEmpty(doc.localPath)) {
+                    File directFile = new File(doc.localPath);
+                    if (directFile.isFile() && directFile.length() > 0) {
+                        resolvedPaths.put(msg, directFile.getAbsolutePath());
+                        continue;
+                    }
+                }
+                String fileName = FileLoader.getAttachFileName(doc);
+                if (TextUtils.isEmpty(fileName) || fileName.contains("" + Integer.MIN_VALUE) || fileName.startsWith("0_0")) {
+                    callback.onFailed();
+                    return;
+                }
+                final int cacheType = (media != null && media.ttl_seconds != 0) ? 1 : 0;
+                ArrayList<MessageObject> bucket = pendingByFileName.get(fileName);
+                if (bucket == null) {
+                    bucket = new ArrayList<>();
+                    pendingByFileName.put(fileName, bucket);
+                    progressByFileName.put(fileName, 0f);
+                    startLoads.add(() -> fileLoader.loadFile(doc, msg, FileLoader.PRIORITY_HIGH, cacheType));
+                }
+                bucket.add(msg);
+            } else {
+                callback.onFailed();
+                return;
+            }
+        }
+
+        if (pendingByFileName.isEmpty()) {
+            callback.onReady(resolvedPaths);
+            return;
+        }
+
+        final int totalFiles = pendingByFileName.size();
+        final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
+        final Context context = lastFragment != null && lastFragment.getParentActivity() != null
+                ? lastFragment.getParentActivity()
+                : LaunchActivity.instance;
+        final Theme.ResourcesProvider resourcesProvider = lastFragment != null ? lastFragment.getResourceProvider() : null;
+
+        final AlertDialog progressDialog;
+        if (context != null && AndroidUtilities.isContextSafe(context)) {
+            progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_LOADING, resourcesProvider);
+            progressDialog.setMessage(totalFiles > 1
+                    ? getString(R.string.CachingMedia) + " (0/" + totalFiles + ")"
+                    : getString(R.string.CachingMedia));
+            progressDialog.setCancelable(true);
+            progressDialog.setCanceledOnTouchOutside(false);
+        } else {
+            progressDialog = null;
+        }
+
+        final boolean[] finished = new boolean[]{false};
+        final int[] completedFiles = new int[]{0};
+        final NotificationCenter.NotificationCenterDelegate[] delegateHolder = new NotificationCenter.NotificationCenterDelegate[1];
+
+        final Runnable cleanup = () -> {
+            if (delegateHolder[0] != null) {
+                NotificationCenter.getInstance(currentAccount).removeObserver(delegateHolder[0], NotificationCenter.fileLoaded);
+                NotificationCenter.getInstance(currentAccount).removeObserver(delegateHolder[0], NotificationCenter.fileLoadProgressChanged);
+                NotificationCenter.getInstance(currentAccount).removeObserver(delegateHolder[0], NotificationCenter.fileLoadFailed);
+                delegateHolder[0] = null;
+            }
+            if (progressDialog != null) {
+                try {
+                    progressDialog.dismiss();
+                } catch (Exception ignore) {}
+            }
+        };
+
+        final Runnable updateDialogProgress = () -> {
+            if (progressDialog == null) {
+                return;
+            }
+            float sum = completedFiles[0];
+            for (Float p : progressByFileName.values()) {
+                if (p != null) {
+                    sum += p;
+                }
+            }
+            int pct = Math.max(0, Math.min(100, Math.round((sum / totalFiles) * 100f)));
+            progressDialog.setProgress(pct);
+            if (totalFiles > 1) {
+                progressDialog.setMessage(getString(R.string.CachingMedia) + " (" + completedFiles[0] + "/" + totalFiles + ")");
+            }
+        };
+
+        final Runnable cancelAll = () -> {
+            if (finished[0]) {
+                return;
+            }
+            finished[0] = true;
+            for (String fn : new ArrayList<>(pendingByFileName.keySet())) {
+                fileLoader.cancelLoadFile(fn);
+            }
+            pendingByFileName.clear();
+            cleanup.run();
+            callback.onCancelled();
+        };
+
+        delegateHolder[0] = (id, account, args) -> {
+            if (finished[0] || args == null || args.length == 0 || !(args[0] instanceof String)) {
+                return;
+            }
+            String fileName = (String) args[0];
+            ArrayList<MessageObject> bucket = pendingByFileName.get(fileName);
+            if (bucket == null) {
+                return;
+            }
+            if (id == NotificationCenter.fileLoadProgressChanged) {
+                if (args.length >= 3 && args[1] instanceof Long && args[2] instanceof Long) {
+                    long loaded = (Long) args[1];
+                    long total = (Long) args[2];
+                    if (total > 0) {
+                        progressByFileName.put(fileName, Math.max(0f, Math.min(1f, (float) loaded / (float) total)));
+                        updateDialogProgress.run();
+                    }
+                }
+                return;
+            }
+            if (id == NotificationCenter.fileLoaded) {
+                File loadedFile = args.length >= 2 && args[1] instanceof File ? (File) args[1] : null;
+                boolean resolvedAll = true;
+                for (int i = 0; i < bucket.size(); i++) {
+                    MessageObject msg = bucket.get(i);
+                    String path = (loadedFile != null && loadedFile.isFile() && loadedFile.length() > 0)
+                            ? loadedFile.getAbsolutePath()
+                            : getPathToMessage(msg, currentAccount);
+                    if (TextUtils.isEmpty(path)) {
+                        path = findBestCachedPhotoFallback(msg, currentAccount);
+                    }
+                    if (!TextUtils.isEmpty(path)) {
+                        resolvedPaths.put(msg, path);
+                    } else {
+                        resolvedAll = false;
+                    }
+                }
+                pendingByFileName.remove(fileName);
+                progressByFileName.remove(fileName);
+                if (!resolvedAll) {
+                    finished[0] = true;
+                    for (String fn : new ArrayList<>(pendingByFileName.keySet())) {
+                        fileLoader.cancelLoadFile(fn);
+                    }
+                    pendingByFileName.clear();
+                    cleanup.run();
+                    callback.onFailed();
+                    return;
+                }
+                completedFiles[0]++;
+                updateDialogProgress.run();
+                if (pendingByFileName.isEmpty()) {
+                    finished[0] = true;
+                    cleanup.run();
+                    callback.onReady(resolvedPaths);
+                }
+            } else if (id == NotificationCenter.fileLoadFailed) {
+                boolean recoveredAll = true;
+                for (int i = 0; i < bucket.size(); i++) {
+                    MessageObject msg = bucket.get(i);
+                    String fallback = getPathToMessage(msg, currentAccount);
+                    if (TextUtils.isEmpty(fallback)) {
+                        fallback = findBestCachedPhotoFallback(msg, currentAccount);
+                    }
+                    if (!TextUtils.isEmpty(fallback)) {
+                        resolvedPaths.put(msg, fallback);
+                    } else {
+                        recoveredAll = false;
+                    }
+                }
+                pendingByFileName.remove(fileName);
+                progressByFileName.remove(fileName);
+                if (!recoveredAll) {
+                    finished[0] = true;
+                    for (String fn : new ArrayList<>(pendingByFileName.keySet())) {
+                        fileLoader.cancelLoadFile(fn);
+                    }
+                    pendingByFileName.clear();
+                    cleanup.run();
+                    callback.onFailed();
+                    return;
+                }
+                completedFiles[0]++;
+                updateDialogProgress.run();
+                if (pendingByFileName.isEmpty()) {
+                    finished[0] = true;
+                    cleanup.run();
+                    callback.onReady(resolvedPaths);
+                }
+            }
+        };
+
+        NotificationCenter.getInstance(currentAccount).addObserver(delegateHolder[0], NotificationCenter.fileLoaded);
+        NotificationCenter.getInstance(currentAccount).addObserver(delegateHolder[0], NotificationCenter.fileLoadProgressChanged);
+        NotificationCenter.getInstance(currentAccount).addObserver(delegateHolder[0], NotificationCenter.fileLoadFailed);
+
+        if (progressDialog != null) {
+            progressDialog.setNegativeButton(getString(R.string.Cancel), (d, which) -> cancelAll.run());
+            progressDialog.setOnCancelListener(d -> cancelAll.run());
+            try {
+                progressDialog.show();
+                progressDialog.setCancelable(true);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+
+        for (int i = 0; i < startLoads.size(); i++) {
+            startLoads.get(i).run();
+        }
+
+        // Re-check synchronously in case any file already finished or became available on disk.
+        for (String fn : new ArrayList<>(pendingByFileName.keySet())) {
+            if (finished[0]) {
+                break;
+            }
+            ArrayList<MessageObject> bucket = pendingByFileName.get(fn);
+            if (bucket == null) {
+                continue;
+            }
+            boolean allReady = true;
+            for (int i = 0; i < bucket.size(); i++) {
+                String p = getPathToMessage(bucket.get(i), currentAccount);
+                if (TextUtils.isEmpty(p)) {
+                    allReady = false;
+                    break;
+                }
+                resolvedPaths.put(bucket.get(i), p);
+            }
+            if (allReady) {
+                pendingByFileName.remove(fn);
+                progressByFileName.remove(fn);
+                completedFiles[0]++;
+            }
+        }
+        if (!finished[0] && pendingByFileName.isEmpty()) {
+            finished[0] = true;
+            cleanup.run();
+            callback.onReady(resolvedPaths);
+        } else if (!finished[0]) {
+            updateDialogProgress.run();
+        }
     }
 
     public boolean canSendMessageAsCopy(MessageObject messageObject, MessageObject.GroupedMessages messageGroup) {
