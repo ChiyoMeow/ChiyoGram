@@ -5435,7 +5435,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                     if (message != null) {
                                         SendMessagesHelper.getInstance(currentAccount).sendMessage(SendMessagesHelper.SendMessageParams.of(message.toString(), did, null, null, null, true, null, null, null, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0, null, false));
                                     }
-                                    SendMessagesHelper.getInstance(currentAccount).sendMessage(fmessages, did, id == gallery_menu_send_noquote, false, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0);
+                                    boolean effectiveNoQuote = id == gallery_menu_send_noquote || (currentMessageObject != null && currentMessageObject.isAyuDeleted());
+                                    SendMessagesHelper.getInstance(currentAccount).sendMessage(fmessages, did, effectiveNoQuote, false, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0);
                                 }
                                 fragment1.finishFragment();
                                 if (parentChatActivityFinal != null) {
@@ -5452,7 +5453,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                 MessagesStorage.TopicKey topicKey = dids.get(0);
                                 long did = topicKey.dialogId;
                                 Bundle args1 = new Bundle();
-                                if (id == gallery_menu_send_noquote) {
+                                if (id == gallery_menu_send_noquote || (currentMessageObject != null && currentMessageObject.isAyuDeleted())) {
                                     args1.putBoolean("forward_noquote", true);
                                 }
                                 args1.putBoolean("scrollToTopOnResume", true);
@@ -8809,6 +8810,17 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void showForward(ArrayList<MessageObject> fmessages, boolean noQuote) {
+        boolean effectiveNoQuote = noQuote;
+        if (!effectiveNoQuote && fmessages != null) {
+            for (int i = 0; i < fmessages.size(); i++) {
+                MessageObject m = fmessages.get(i);
+                if (m != null && m.isAyuDeleted()) {
+                    effectiveNoQuote = true;
+                    break;
+                }
+            }
+        }
+        final boolean finalNoQuote = effectiveNoQuote;
         Bundle args = new Bundle();
         args.putBoolean("onlySelect", true);
         args.putInt("dialogsType", 3);
@@ -8821,7 +8833,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     if (message != null) {
                         SendMessagesHelper.getInstance(currentAccount).sendMessage(message.toString(), did, null, null, null, true, null, null, null, notify, scheduleDate, 0, null, false);
                     }
-                    SendMessagesHelper.getInstance(currentAccount).sendMessage(fmessages, did, noQuote, false, notify, scheduleDate, 0);
+                    SendMessagesHelper.getInstance(currentAccount).sendMessage(fmessages, did, finalNoQuote, false, notify, scheduleDate, 0);
                 }
                 fragment1.finishFragment();
                 if (parentChatActivityFinal != null) {
@@ -8837,7 +8849,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 MessagesStorage.TopicKey topicKey = dids.get(0);
                 long did = topicKey.dialogId;
                 Bundle args1 = new Bundle();
-                args1.putBoolean("forward_noquote", noQuote);
+                args1.putBoolean("forward_noquote", finalNoQuote);
                 args1.putBoolean("scrollToTopOnResume", true);
                 if (DialogObject.isEncryptedDialog(did)) {
                     args1.putInt("enc_id", DialogObject.getEncryptedChatId(did));

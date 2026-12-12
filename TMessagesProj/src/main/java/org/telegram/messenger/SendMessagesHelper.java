@@ -135,6 +135,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.utils.StringUtils;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
@@ -2261,6 +2262,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messages == null || messages.isEmpty()) {
             return 0;
         }
+        boolean hasAyuDeleted = false;
+        for (int a = 0; a < messages.size(); a++) {
+            MessageObject m = messages.get(a);
+            if (m != null && m.isAyuDeleted()) {
+                hasAyuDeleted = true;
+                break;
+            }
+        }
+        if (hasAyuDeleted) {
+            return sendMessagesWithAyuDeleted(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+        }
         int sendResult = 0;
         long myId = getUserConfig().getClientUserId();
         boolean isChannel = false;
@@ -3018,6 +3030,128 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (sendResult == 0) {
                 for (int a = 0; a < messages.size(); a++) {
                     processForwardFromMyName(messages.get(a), peer, payStars, monoForumPeerId, suggestionParams);
+                }
+            }
+        }
+        return sendResult;
+    }
+
+    private int sendMessagesWithAyuDeleted(
+        ArrayList<MessageObject> messages,
+        final long peer,
+        boolean forwardFromMyName,
+        boolean hideCaption,
+        boolean notify,
+        int scheduleDate,
+        int scheduleRepeatPeriod,
+        MessageObject replyToTopMsg,
+        int video_timestamp,
+        long payStars,
+        long monoForumPeerId,
+        MessageSuggestionParams suggestionParams
+    ) {
+        int sendResult = 0;
+        TLRPC.Chat chat = null;
+        boolean canSendVoiceMessages = true;
+        boolean canSendVoiceRound = true;
+        if (!DialogObject.isEncryptedDialog(peer)) {
+            long currentPayStars = getMessagesController().getSendPaidMessagesStars(peer);
+            if (currentPayStars <= 0) {
+                currentPayStars = DialogObject.getMessagesStarsPrice(getMessagesController().isUserContactBlocked(peer));
+            }
+            if (currentPayStars != payStars) {
+                AlertsCreator.ensurePaidMessageConfirmation(currentAccount, peer, Math.max(1, messages.size()), newPayStars -> {
+                    sendMessage(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, newPayStars, monoForumPeerId, suggestionParams);
+                });
+                return 0;
+            }
+            if (DialogObject.isUserDialog(peer)) {
+                TLRPC.User sendToUser = getMessagesController().getUser(peer);
+                if (sendToUser == null) {
+                    return 0;
+                }
+                TLRPC.UserFull userFull = getMessagesController().getUserFull(peer);
+                if (userFull != null) {
+                    canSendVoiceRound = canSendVoiceMessages = !userFull.voice_messages_forbidden;
+                }
+            } else {
+                chat = getMessagesController().getChat(-peer);
+            }
+        } else {
+            TLRPC.EncryptedChat encryptedChat = getMessagesController().getEncryptedChat((int) peer);
+            if (encryptedChat == null) {
+                return 0;
+            }
+            long userId = encryptedChat.user_id;
+            if (DialogObject.isUserDialog(userId)) {
+                TLRPC.User sendToUser = getMessagesController().getUser(userId);
+                if (sendToUser != null) {
+                    TLRPC.UserFull userFull = getMessagesController().getUserFull(userId);
+                    if (userFull != null) {
+                        canSendVoiceRound = canSendVoiceMessages = !userFull.voice_messages_forbidden;
+                    }
+                }
+            }
+        }
+
+        ArrayList<MessageObject> allowedMessages = new ArrayList<>(messages.size());
+        for (int a = 0; a < messages.size(); a++) {
+            MessageObject msgObj = messages.get(a);
+            if (msgObj == null || msgObj.messageOwner == null) {
+                continue;
+            }
+            int err = 0;
+            if (chat != null) {
+                err = canSendMessageToChat(chat, msgObj);
+            } else {
+                if (!canSendVoiceMessages && MessageObject.isVoiceMessage(msgObj.messageOwner)) {
+                    err = 7;
+                } else if (!canSendVoiceRound && MessageObject.isRoundVideoMessage(msgObj.messageOwner)) {
+                    err = 8;
+                }
+            }
+            if (err != 0) {
+                if (sendResult == 0) {
+                    sendResult = err;
+                }
+                continue;
+            }
+            allowedMessages.add(msgObj);
+        }
+
+        MessageObject safeReplyToTop = replyToTopMsg != null && replyToTopMsg.getDialogId() == peer ? replyToTopMsg : null;
+        int i = 0;
+        while (i < allowedMessages.size()) {
+            boolean isDeletedBatch = allowedMessages.get(i).isAyuDeleted();
+            ArrayList<MessageObject> batch = new ArrayList<>();
+            while (i < allowedMessages.size() && allowedMessages.get(i).isAyuDeleted() == isDeletedBatch) {
+                batch.add(allowedMessages.get(i));
+                i++;
+            }
+            if (isDeletedBatch) {
+                boolean sent = MessageHelper.getInstance(currentAccount).sendMessagesAsCopy(
+                    batch,
+                    peer,
+                    null,
+                    safeReplyToTop,
+                    null,
+                    notify,
+                    scheduleDate,
+                    scheduleDate != 0 ? ChatActivity.MODE_SCHEDULED : 0,
+                    null,
+                    0,
+                    payStars,
+                    monoForumPeerId,
+                    suggestionParams,
+                    hideCaption
+                );
+                if (!sent && sendResult == 0) {
+                    sendResult = 23;
+                }
+            } else {
+                int r = sendMessage(batch, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, safeReplyToTop, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+                if (r != 0 && sendResult == 0) {
+                    sendResult = r;
                 }
             }
         }

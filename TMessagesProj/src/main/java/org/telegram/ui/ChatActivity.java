@@ -2177,14 +2177,14 @@ public class ChatActivity extends BaseFragment implements
                     case DoubleTap.DOUBLE_TAP_ACTION_REPLY:
                         return message.getId() > 0 && allowChatActions && !isAyuDeleted;
                     case DoubleTap.DOUBLE_TAP_ACTION_SAVE:
-                        return !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16 && !noforwards && !UserObject.isUserSelf(currentUser) && !isAyuDeleted;
+                        return !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16 && !noforwards && !UserObject.isUserSelf(currentUser) && (!isAyuDeleted || getMessageHelper().canSendMessageAsCopy(message, selectedObjectGroup));
                     case DoubleTap.DOUBLE_TAP_ACTION_REPEAT:
                         allowRepeat = allowChatActions && (currentChat == null || ((!ChatObject.isNotInChat(currentChat) || isThreadChat()) && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && ChatObject.canSendMessages(currentChat))) && !isAyuDeleted &&
                                 (!isThreadChat() && !noforwards || getMessageHelper().getMessageForRepeat(message, selectedObjectGroup) != null);
                         return allowRepeat && !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16;
                     case DoubleTap.DOUBLE_TAP_ACTION_REPEAT_AS_COPY:
-                        allowRepeat = allowChatActions && (currentChat == null || ((!ChatObject.isNotInChat(currentChat) || isThreadChat()) && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && ChatObject.canSendMessages(currentChat))) && !isAyuDeleted &&
-                                (!noforwards || getMessageHelper().canSendMessageAsCopy(message, selectedObjectGroup)) && (!isThreadChat() || getMessageHelper().getMessageForRepeat(message, selectedObjectGroup) != null);
+                        allowRepeat = allowChatActions && (currentChat == null || ((!ChatObject.isNotInChat(currentChat) || isThreadChat()) && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && ChatObject.canSendMessages(currentChat))) &&
+                                ((!noforwards && !isAyuDeleted) || getMessageHelper().canSendMessageAsCopy(message, selectedObjectGroup)) && (!isThreadChat() || getMessageHelper().getMessageForRepeat(message, selectedObjectGroup) != null);
                         return allowRepeat && !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16;
                     case DoubleTap.DOUBLE_TAP_ACTION_EDIT:
                         return allowEdit && !isAyuDeleted;
@@ -4250,7 +4250,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     createDeleteMessagesAlert(null, null);
                 } else if (id == forward) {
-                    noForwardQuote = id == nkbtn_forward_noquote;
+                    noForwardQuote = id == nkbtn_forward_noquote || hasSelectedAyuDeletedMessage();
                     noForwardCaption = id == nkbtn_forward_nocaption;
                     if (messagePreviewParams != null) {
                         messagePreviewParams.setHideForwardSendersName(noForwardQuote);
@@ -8810,7 +8810,7 @@ public class ChatActivity extends BaseFragment implements
             });
         }
         actionsButtonsLayout.setForwardButtonOnClickListener(v -> {
-            noForwardQuote = false;
+            noForwardQuote = hasSelectedAyuDeletedMessage();
             noForwardCaption = false;
             openForward(false);
         });
@@ -10397,7 +10397,7 @@ public class ChatActivity extends BaseFragment implements
     }
     // left button action start
     private boolean isCurrentLeftButtonNoForwards() {
-        return isPeerNoForwards() || hasSelectedNoforwardsMessage() || hasSelectedAyuDeletedMessage();
+        return isPeerNoForwards() || hasSelectedNoforwardsMessage() || (hasSelectedAyuDeletedMessage() && cantForwardMessagesCount != 0);
     }
 
     private void updateLeftBottomButton(int leftButtonAction) {
@@ -13739,6 +13739,49 @@ public class ChatActivity extends BaseFragment implements
         return false;
     }
 
+    private boolean hasAyuDeletedMessage(MessageObject msg, MessageObject.GroupedMessages group) {
+        if (group != null && group.messages != null) {
+            for (int i = 0; i < group.messages.size(); i++) {
+                MessageObject m = group.messages.get(i);
+                if (m != null && m.isAyuDeleted()) {
+                    return true;
+                }
+            }
+        }
+        return msg != null && msg.isAyuDeleted();
+    }
+
+    private boolean hasAyuDeletedMessage(ArrayList<MessageObject> list) {
+        if (list == null) {
+            return false;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            MessageObject m = list.get(i);
+            if (m != null && m.isAyuDeleted()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean canForwardAyuDeletedMessages() {
+        if (forwardingMessage != null) {
+            return getMessageHelper().canSendMessageAsCopy(forwardingMessage, forwardingMessageGroup);
+        }
+        if (cantForwardMessagesCount != 0) {
+            return false;
+        }
+        for (SparseArray<MessageObject> selectedMessagesId : selectedMessagesIds) {
+            for (int j = 0; j < selectedMessagesId.size(); ++j) {
+                MessageObject msg = selectedMessagesId.valueAt(j);
+                if (msg != null && msg.isAyuDeleted() && !getMessageHelper().canSendMessageAsCopy(msg, null)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     private void share() {
         MessageObject msg = null;
         for (int a = 1; a >= 0; a--) {
@@ -13786,8 +13829,11 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public void openForward(boolean fromActionBar) {
-        boolean hasSelectedAyuDeletedMessage = hasSelectedAyuDeletedMessage();
-        if (isPeerNoForwards() || hasSelectedNoforwardsMessage() || hasSelectedAyuDeletedMessage) {
+        boolean hasSelectedAyuDeletedMessage = forwardingMessage != null
+            ? hasAyuDeletedMessage(forwardingMessage, forwardingMessageGroup)
+            : hasSelectedAyuDeletedMessage();
+        boolean canForwardDeleted = hasSelectedAyuDeletedMessage && !isPeerNoForwards() && !hasSelectedNoforwardsMessage() && canForwardAyuDeletedMessages();
+        if (isPeerNoForwards() || hasSelectedNoforwardsMessage() || (hasSelectedAyuDeletedMessage && !canForwardDeleted)) {
             // We should update text if user changed locale without re-opening chat activity
             String str;
             if (isPeerNoForwards()) {
@@ -13831,6 +13877,12 @@ public class ChatActivity extends BaseFragment implements
             }
             return;
         }
+        if (canForwardDeleted) {
+            noForwardQuote = true;
+            if (messagePreviewParams != null) {
+                messagePreviewParams.setHideForwardSendersName(true);
+            }
+        }
         int hasPoll = 0;
         boolean hasInvoice = false;
         for (int a = 0; a < 2; a++) {
@@ -13854,10 +13906,13 @@ public class ChatActivity extends BaseFragment implements
         if (selectionReactionsOverlay != null && selectionReactionsOverlay.isVisible()) {
             selectionReactionsOverlay.setHiddenByScroll(true);
         }
+        int messagesCount = forwardingMessage != null
+            ? (forwardingMessageGroup != null && forwardingMessageGroup.messages != null ? forwardingMessageGroup.messages.size() : 1)
+            : canForwardMessagesCount;
         Bundle args = new Bundle();
         args.putBoolean("onlySelect", true);
         args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
-        args.putInt("messagesCount", canForwardMessagesCount);
+        args.putInt("messagesCount", messagesCount);
         args.putInt("hasPoll", hasPoll);
         args.putBoolean("hasInvoice", hasInvoice);
         args.putBoolean("canSelectTopics", true);
@@ -16057,14 +16112,24 @@ public class ChatActivity extends BaseFragment implements
     }
 
     // This method is used to forward messages to Saved Messages, or to multi Dialogs
-    private void forwardMessages(ArrayList<MessageObject> arrayList, boolean fromMyName, boolean hideCaption, boolean notify, int scheduleDate, long did, long payStars) {
+    private int forwardMessages(ArrayList<MessageObject> arrayList, boolean fromMyName, boolean hideCaption, boolean notify, int scheduleDate, long did, long payStars) {
         if (arrayList == null || arrayList.isEmpty()) {
-            return;
+            return 0;
         }
-        if ((scheduleDate != 0) == (chatMode == MODE_SCHEDULED)) {
+        long targetDid = did == 0 ? dialog_id : did;
+        boolean sameDialog = targetDid == dialog_id;
+        if (sameDialog && (scheduleDate != 0) == (chatMode == MODE_SCHEDULED)) {
             waitingForSendingMessageLoad = true;
         }
-        AlertsCreator.showSendMediaAlert(getSendMessagesHelper().sendMessage(arrayList, did == 0 ? dialog_id : did, fromMyName, hideCaption, notify, scheduleDate, 0, getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams()), this);
+        int result = getSendMessagesHelper().sendMessage(arrayList, targetDid, fromMyName, hideCaption, notify, scheduleDate, 0, sameDialog ? getThreadMessage() : null, -1, payStars, sameDialog ? getSendMonoForumPeerId() : 0, sameDialog ? getSendMessageSuggestionParams() : null);
+        AlertsCreator.showSendMediaAlert(result, this, themeDelegate);
+        if (result != 0 && sameDialog) {
+            AndroidUtilities.runOnUIThread(() -> {
+                waitingForSendingMessageLoad = false;
+                hideFieldPanel(true);
+            });
+        }
+        return result;
     }
 
     public boolean shouldShowImport() {
@@ -16923,9 +16988,15 @@ public class ChatActivity extends BaseFragment implements
                 final SimpleTextView replyObjectTextView = replyLayout.current().obj;
                 final SimpleTextView replyObjectHintTextView = replyLayout.current().objHint;
 
+                boolean hasAyuDeletedForward = hasAyuDeletedMessage(messageObjectsToForward);
+                if (hasAyuDeletedForward) {
+                    noForwardQuote = true;
+                }
                 if (messagePreviewParams == null) {
                     messagePreviewParams = new MessagePreviewParams(currentEncryptedChat != null, isPeerNoForwards(), ChatObject.isMonoForum(currentChat), noForwardQuote, noForwardCaption);
                     messagePreviewParams.attach(forwardingPreviewView);
+                } else if (hasAyuDeletedForward) {
+                    messagePreviewParams.setHideForwardSendersName(true);
                 }
                 messagePreviewParams.updateForward(messageObjectsToForward, dialog_id);
                 if (messagePreviewParams.isEmpty() && editingMessageObject == null) {
@@ -21406,8 +21477,10 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 boolean hasSelectedAyuDeletedMessage = hasSelectedAyuDeletedMessage();
-                boolean noforwards = isPeerNoForwards() || hasSelectedNoforwardsMessage() || hasSelectedAyuDeletedMessage;
-                boolean canForward = chatMode != MODE_SCHEDULED && cantForwardMessagesCount == 0 && !noforwards;
+                boolean hasRealNoForwards = isPeerNoForwards() || hasSelectedNoforwardsMessage();
+                boolean forwardBlocked = hasRealNoForwards || (hasSelectedAyuDeletedMessage && cantForwardMessagesCount != 0);
+                boolean noforwards = hasRealNoForwards || hasSelectedAyuDeletedMessage;
+                boolean canForward = chatMode != MODE_SCHEDULED && cantForwardMessagesCount == 0 && !forwardBlocked;
                 boolean showForward = NaConfig.INSTANCE.getActionBarButtonForward().Bool();
                 boolean canSendMessage = ChatObject.canSendMessages(currentChat);
                 boolean canReport = false;
@@ -21425,7 +21498,7 @@ public class ChatActivity extends BaseFragment implements
                     saveMessageItem.setVisibility(canForward);
                 }
                 if (repeatItem != null) {
-                    repeatItem.setVisibility(canForward && canSendMessage);
+                    repeatItem.setVisibility(canForward && !hasSelectedAyuDeletedMessage && canSendMessage);
                 }
                 if (RepeatAsCopyItem != null) {
                     RepeatAsCopyItem.setVisibility(canSendMessage && (!noforwards || getMessageHelper().canSendMessagesAsCopy(getSelectedMessages1())));
@@ -21437,17 +21510,17 @@ public class ChatActivity extends BaseFragment implements
                     forwardButtonAnimation = new AnimatorSet();
                     ArrayList<Animator> animators = new ArrayList<>();
                     if (forwardItem != null) {
-                        forwardItem.setEnabled((cantForwardMessagesCount == 0 || noforwards) && showForward);
-                        animators.add(ObjectAnimator.ofFloat(forwardItem, View.ALPHA, cantForwardMessagesCount == 0 ? 1.0f : 0.5f));
+                        forwardItem.setEnabled((cantForwardMessagesCount == 0 || forwardBlocked) && showForward);
+                        animators.add(ObjectAnimator.ofFloat(forwardItem, View.ALPHA, cantForwardMessagesCount == 0 && !forwardBlocked ? 1.0f : 0.5f));
 
-                        if (noforwards && forwardItem.getBackground() != null) {
+                        if (forwardBlocked && forwardItem.getBackground() != null) {
                             forwardItem.setBackground(null);
                         } else if (forwardItem.getBackground() == null) {
                             ThemeBind.selectorBackground(forwardItem, Theme.createSelectorDrawable(getThemedColor(Theme.key_actionBarActionModeDefaultSelector), 5), null, ThemeBind.of(Theme.key_actionBarActionModeDefaultSelector), getResourceProvider());
                         }
                     }
                     if (actionsButtonsLayout != null) {
-                        actionsButtonsLayout.setForwardButtonEnabled(cantForwardMessagesCount == 0 || noforwards, true);
+                        actionsButtonsLayout.setForwardButtonEnabled(cantForwardMessagesCount == 0 || forwardBlocked, true);
                     }
                     forwardButtonAnimation.playTogether(animators);
                     forwardButtonAnimation.setDuration(100);
@@ -21460,15 +21533,15 @@ public class ChatActivity extends BaseFragment implements
                     forwardButtonAnimation.start();
                 } else {
                     if (forwardItem != null) {
-                        forwardItem.setEnabled((cantForwardMessagesCount == 0 || noforwards) && showForward);
-                        forwardItem.setAlpha(cantForwardMessagesCount == 0 ? 1.0f : 0.5f);
-                        if (noforwards) {
+                        forwardItem.setEnabled((cantForwardMessagesCount == 0 || forwardBlocked) && showForward);
+                        forwardItem.setAlpha(cantForwardMessagesCount == 0 && !forwardBlocked ? 1.0f : 0.5f);
+                        if (forwardBlocked) {
                         } else if (forwardItem.getBackground() == null) {
                             ThemeBind.selectorBackground(forwardItem, Theme.createSelectorDrawable(getThemedColor(Theme.key_actionBarActionModeDefaultSelector), 3), null, ThemeBind.of(Theme.key_actionBarActionModeDefaultSelector), getResourceProvider());
                         }
                     }
                     if (actionsButtonsLayout != null) {
-                        actionsButtonsLayout.setForwardButtonEnabled(cantForwardMessagesCount == 0 || noforwards, false);
+                        actionsButtonsLayout.setForwardButtonEnabled(cantForwardMessagesCount == 0 || forwardBlocked, false);
                     }
                 }
                 if (saveItem != null) {
@@ -21530,7 +21603,7 @@ public class ChatActivity extends BaseFragment implements
                 if (actionsButtonsLayout != null) {
                     boolean allowChatActions = true;
                     if (bottomChannelButtonsLayout != null && bottomChannelButtonsLayout.getVisibility() == View.VISIBLE && !bottomOverlayChatWaitsReply ||
-                            currentChat != null && (ChatObject.isNotInChat(currentChat) && !isThreadChat() || ChatObject.isChannel(currentChat) && !ChatObject.canPost(currentChat) && !currentChat.megagroup || !ChatObject.canSendMessages(currentChat)) || hasSelectedAyuDeletedMessage) {
+                            currentChat != null && (ChatObject.isNotInChat(currentChat) && !isThreadChat() || ChatObject.isChannel(currentChat) && !ChatObject.canPost(currentChat) && !currentChat.megagroup || !ChatObject.canSendMessages(currentChat))) {
                         allowChatActions = false;
                     }
 
@@ -21540,12 +21613,14 @@ public class ChatActivity extends BaseFragment implements
                         canSelectBetween = canSelectBetweenMessages();
                         canSelectBetweenComputed = true;
                     }
-                    int leftButtonAction = ChatsHelper.getLeftButtonAction(configuredLeftButtonAction, noforwards, canSelectBetween);
+                    int leftButtonAction = ChatsHelper.getLeftButtonAction(configuredLeftButtonAction, forwardBlocked, canSelectBetween);
                     updateLeftBottomButton(leftButtonAction);
 
                     if (leftButtonAction == ChatsHelper.LEFT_BUTTON_SELECT_BETWEEN) {
                         newVisibility = View.VISIBLE;
-                    } else if ((chatMode == MODE_SCHEDULED || !allowChatActions || selectedMessagesIds[0].size() != 0 && selectedMessagesIds[1].size() != 0) && (leftButtonAction == ChatsHelper.LEFT_BUTTON_REPLY || noforwards)) {
+                    } else if (leftButtonAction == ChatsHelper.LEFT_BUTTON_REPLY && hasSelectedAyuDeletedMessage) {
+                        newVisibility = View.GONE;
+                    } else if ((chatMode == MODE_SCHEDULED || !allowChatActions || selectedMessagesIds[0].size() != 0 && selectedMessagesIds[1].size() != 0) && (leftButtonAction == ChatsHelper.LEFT_BUTTON_REPLY || forwardBlocked)) {
                         newVisibility = View.GONE;
                     } else if (selectedCount == 1) {
                         newVisibility = View.VISIBLE;
@@ -21563,7 +21638,7 @@ public class ChatActivity extends BaseFragment implements
                             for (int b = 0, N = selectedMessagesIds[a].size(); b < N; b++) {
                                 MessageObject message = selectedMessagesIds[a].valueAt(b);
                                 long groupId = message.getGroupId();
-                                if ((groupId == 0 || lastGroupId != 0 && lastGroupId != groupId || (ChatObject.isForum(currentChat) && !canSendMessageToTopic(message))) && (leftButtonAction == ChatsHelper.LEFT_BUTTON_REPLY || noforwards || !message.canForwardMessage())) {
+                                if ((groupId == 0 || lastGroupId != 0 && lastGroupId != groupId || (ChatObject.isForum(currentChat) && !canSendMessageToTopic(message))) && (leftButtonAction == ChatsHelper.LEFT_BUTTON_REPLY || forwardBlocked || !message.canForwardMessage())) {
                                     newVisibility = View.GONE;
                                     break;
                                 }
@@ -36703,7 +36778,7 @@ public class ChatActivity extends BaseFragment implements
                     selectedObjectGroup = null;
                     return;
                 }
-                noForwardQuote = false;
+                noForwardQuote = hasAyuDeletedMessage(selectedObject, selectedObjectGroup);
                 noForwardCaption = false;
                 if (messagePreviewParams != null) {
                     messagePreviewParams.setHideForwardSendersName(noForwardQuote);
@@ -37980,6 +38055,8 @@ public class ChatActivity extends BaseFragment implements
 
                 messagePreviewParams = null;
                 hideFieldPanel(false);
+                boolean effectiveNoForwardQuote = noForwardQuote || hasAyuDeletedMessage(fmessages);
+                boolean anyForwarded = false;
                 for (int a = 0; a < dids.size(); a++) {
                     final long did = dids.get(a).dialogId;
                     final Long price = prices == null ? (Long) 0L : prices.get(did);
@@ -37990,7 +38067,9 @@ public class ChatActivity extends BaseFragment implements
                         params.payStars = price == null ? 0 : price;
                         getSendMessagesHelper().sendMessage(params);
                     }
-                    forwardMessages(fmessages, noForwardQuote, noForwardCaption, notify, scheduleDate, did, price == null ? 0 : price);
+                    if (forwardMessages(fmessages, effectiveNoForwardQuote, noForwardCaption, notify, scheduleDate, did, price == null ? 0 : price) == 0) {
+                        anyForwarded = true;
+                    }
                     // getSendMessagesHelper().sendMessage(fmessages, did, false, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
                     if (message != null && NekoConfig.sendCommentAfterForward.Bool()) {
                         final SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(message.toString(), did, null, null, null, true, null, null, null, notify, scheduleDate, scheduleRepeatPeriod, null, false);
@@ -38003,7 +38082,7 @@ public class ChatActivity extends BaseFragment implements
                 }
                 fragment.finishFragment();
                 createUndoView();
-                if (undoView != null) {
+                if (undoView != null && anyForwarded) {
                     if (dids.size() == 1) {
                         if (!BulletinFactory.of(ChatActivity.this).showForwardedBulletinWithTag(dids.get(0).dialogId, fmessages.size())) {
                             undoView.showWithAction(dids.get(0).dialogId, UndoView.ACTION_FWD_MESSAGES, fmessages.size());
@@ -47990,8 +48069,9 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (id == nkbtn_savemessage) {
             ArrayList<MessageObject> messages = getSelectedMessages();
-            forwardMessages(messages, false, false, true, 0, UserConfig.getInstance(currentAccount).getClientUserId(), 0);
-            undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
+            if (forwardMessages(messages, hasAyuDeletedMessage(messages), false, true, 0, UserConfig.getInstance(currentAccount).getClientUserId(), 0) == 0) {
+                undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
+            }
         } else if (id == nkbtn_hide) {
             ArrayList<MessageObject> messages = getSelectedMessages();
             for (MessageObject message : messages) {
@@ -48171,8 +48251,9 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     messages.add(selectedObject);
                 }
-                forwardMessages(messages, false, false, true, 0, getUserConfig().getClientUserId(), 0);
-                undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
+                if (forwardMessages(messages, hasAyuDeletedMessage(messages), false, true, 0, getUserConfig().getClientUserId(), 0) == 0) {
+                    undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
+                }
                 break;
             }
             case nkbtn_bookmark: {
@@ -50006,7 +50087,8 @@ public class ChatActivity extends BaseFragment implements
             allowPin = false;
         }
         allowPin = allowPin && message.getId() > 0 && (message.messageOwner.action == null || message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty) && !message.isExpiredStory() && message.type != MessageObject.TYPE_STORY_MENTION;
-        boolean noforwards = isPeerNoForwards() || message.messageOwner.noforwards || getDialogId() == UserObject.VERIFY;
+        boolean realNoforwards = isPeerNoForwards() || message.messageOwner.noforwards || getDialogId() == UserObject.VERIFY;
+        boolean noforwards = realNoforwards;
         boolean noforwardsOverride = false;
         boolean noforwardsOrPaidMedia = noforwardsOverride || message.type == MessageObject.TYPE_PAID_MEDIA;
         boolean allowUnpin = !isEphemeral && message.getDialogId() != mergeDialogId && allowPin && (pinnedMessageObjects.containsKey(message.getId()) || groupedMessages != null && !groupedMessages.messages.isEmpty() && pinnedMessageObjects.containsKey(groupedMessages.messages.get(0).getId())) && !message.isExpiredStory();
@@ -50021,6 +50103,7 @@ public class ChatActivity extends BaseFragment implements
             allowEdit = false;
             noforwards = true;
         }
+        boolean canForwardDeleted = isAyuDeleted && !realNoforwards && getMessageHelper().canSendMessageAsCopy(selectedObject, selectedObjectGroup);
 
         boolean allowCopy = false;
         boolean allowCopyPhoto = false;
@@ -50635,7 +50718,7 @@ public class ChatActivity extends BaseFragment implements
                     && (!selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview())
                     && !selectedObject.isLiveLocation()
                     && selectedObject.type != MessageObject.TYPE_PHONE_CALL
-                    && !noforwards && selectedObject.type != MessageObject.TYPE_SHARING_OFFER
+                    && (!noforwards || canForwardDeleted) && selectedObject.type != MessageObject.TYPE_SHARING_OFFER
                     && selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM
                     && selectedObject.type != MessageObject.TYPE_GIFT_OFFER
                     && selectedObject.type != MessageObject.TYPE_COMMUNITY_CHANGED
@@ -50657,7 +50740,7 @@ public class ChatActivity extends BaseFragment implements
                 // --- NagramX Start ---
                 if (chatMode != MODE_SCHEDULED) {
                     if (chatMode != MODE_WELCOME_MESSAGES && !selectedObject.needDrawBluredPreview() && !selectedObject.isLiveLocation() && selectedObject.type != 16) {
-                        if (!noforwards && NaConfig.INSTANCE.getShowNoQuoteForward().Bool()) {
+                        if ((!noforwards || canForwardDeleted) && NaConfig.INSTANCE.getShowNoQuoteForward().Bool()) {
                             items.add(LocaleController.getString(R.string.NoQuoteForward));
                             options.add(nkbtn_forward_noquote);
                             icons.add(R.drawable.msg_forward_noquote);
@@ -50668,7 +50751,7 @@ public class ChatActivity extends BaseFragment implements
                         options.add(nkbtn_setReminder);
                         icons.add(R.drawable.msg_calendar2);
                     }
-                    if (chatMode != MODE_WELCOME_MESSAGES && NekoConfig.showAddToSavedMessages.Bool() && !UserObject.isUserSelf(currentUser) && !noforwards && selectedObject.canForwardMessage()) {
+                    if (chatMode != MODE_WELCOME_MESSAGES && NekoConfig.showAddToSavedMessages.Bool() && !UserObject.isUserSelf(currentUser) && (!noforwards || canForwardDeleted) && selectedObject.canForwardMessage()) {
                         items.add(getString(R.string.AddToSavedMessages));
                         options.add(nkbtn_savemessage);
                         icons.add(R.drawable.msg_saved);
@@ -50690,12 +50773,12 @@ public class ChatActivity extends BaseFragment implements
                         icons.add(bookmarked ? R.drawable.msg_unfave : R.drawable.msg_fave);
                     }
                     boolean allowRepeat = currentUser != null || (currentChat != null && ChatObject.canSendMessages(currentChat));
-                    if (chatMode != MODE_WELCOME_MESSAGES && allowRepeat && !noforwards && selectedObject.canForwardMessage() && NekoConfig.showRepeat.Bool()) {
+                    if (chatMode != MODE_WELCOME_MESSAGES && allowRepeat && !noforwards && !isAyuDeleted && selectedObject.canForwardMessage() && NekoConfig.showRepeat.Bool()) {
                         items.add(LocaleController.getString(R.string.Repeat));
                         options.add(nkbtn_repeat);
                         icons.add(R.drawable.msg_repeat);
                     }
-                    if (chatMode != MODE_WELCOME_MESSAGES && (NaConfig.INSTANCE.getShowRepeatAsCopy().Bool() || (NekoConfig.showRepeat.Bool() && noforwards)) && allowRepeat && !isAyuDeleted && !selectedObject.needDrawBluredPreview() && (!noforwards || getMessageHelper().canSendMessageAsCopy(selectedObject, selectedObjectGroup))){
+                    if (chatMode != MODE_WELCOME_MESSAGES && (NaConfig.INSTANCE.getShowRepeatAsCopy().Bool() || (NekoConfig.showRepeat.Bool() && noforwards)) && allowRepeat && !selectedObject.needDrawBluredPreview() && ((!noforwards && !isAyuDeleted) || getMessageHelper().canSendMessageAsCopy(selectedObject, selectedObjectGroup))){
                         items.add(LocaleController.getString(R.string.RepeatAsCopy));
                         options.add(nkbtn_repeatascopy);
                         icons.add(R.drawable.msg_repeat);

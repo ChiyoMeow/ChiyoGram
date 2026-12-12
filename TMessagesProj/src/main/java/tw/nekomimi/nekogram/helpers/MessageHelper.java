@@ -52,6 +52,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessageChatArguments;
 import org.telegram.messenger.SendMessagesHelper;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
@@ -1288,22 +1289,72 @@ public class MessageHelper extends BaseController {
     }
 
     public boolean sendMessageAsCopy(MessageObject messageObject, MessageObject.GroupedMessages messageGroup, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
+        return sendMessageAsCopy(messageObject, messageGroup, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, false);
+    }
+
+    public boolean sendMessageAsCopy(MessageObject messageObject, MessageObject.GroupedMessages messageGroup, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean hideCaption) {
         if (messageObject == null || messageObject.messageOwner == null) {
             return false;
         }
-        SendMessageChatArguments sendMessageChatArguments = createSendMessageChatArguments(quickReplyShortcut, quickReplyShortcutId);
-        CharSequence caption = ChatActivity.getMessageCaption(messageObject, messageGroup, null);
-        if (caption == null && (messageObject.type == 0 || messageObject.isAnimatedEmoji())) {
-            caption = ChatActivity.getMessageContent(messageObject, 0, false);
+        if (messageGroup != null && !messageGroup.isDocuments && messageGroup.messages != null && messageGroup.messages.size() > 1) {
+            return sendMessagesAsCopy(messageGroup.messages, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, hideCaption);
         }
+        SendMessageChatArguments sendMessageChatArguments = createSendMessageChatArguments(quickReplyShortcut, quickReplyShortcutId);
         if ((messageObject.isSticker() || messageObject.isAnimatedSticker()) && messageObject.getDocument() != null) {
             SendMessagesHelper.getInstance(currentAccount).sendSticker(messageObject.getDocument(), null, targetDialogId, null, null, replyTo, replyToTopMsg, null, quote, null, notify, scheduleDate, 0, false, null, sendMessageChatArguments, payStars, monoForumPeerId, suggestionParams);
             return true;
         }
+        if (messageObject.isDice()) {
+            String diceEmoji = messageObject.getDiceEmoji();
+            if (!TextUtils.isEmpty(diceEmoji)) {
+                SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(diceEmoji, targetDialogId, replyTo, replyToTopMsg, null, false, null, null, null, notify, scheduleDate, 0, null, false);
+                params.sendMessageChatArguments = sendMessageChatArguments;
+                params.payStars = payStars;
+                params.monoForumPeer = monoForumPeerId;
+                params.suggestionParams = suggestionParams;
+                SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
+                return true;
+            }
+        }
+        if (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaVenue || messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaGeo) {
+            SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(messageObject.messageOwner.media, targetDialogId, replyTo, replyToTopMsg, null, null, notify, scheduleDate, 0);
+            params.sendMessageChatArguments = sendMessageChatArguments;
+            params.payStars = payStars;
+            params.monoForumPeer = monoForumPeerId;
+            params.suggestionParams = suggestionParams;
+            SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
+            return true;
+        }
+        if (messageObject.messageOwner.media != null && !TextUtils.isEmpty(messageObject.messageOwner.media.phone_number)) {
+            TLRPC.User user = new TLRPC.TL_userContact_old2();
+            user.phone = messageObject.messageOwner.media.phone_number;
+            user.first_name = messageObject.messageOwner.media.first_name;
+            user.last_name = messageObject.messageOwner.media.last_name;
+            user.id = messageObject.messageOwner.media.user_id;
+            SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(user, targetDialogId, replyTo, replyToTopMsg, null, null, notify, scheduleDate, 0);
+            params.sendMessageChatArguments = sendMessageChatArguments;
+            params.payStars = payStars;
+            params.monoForumPeer = monoForumPeerId;
+            params.suggestionParams = suggestionParams;
+            SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
+            return true;
+        }
+        CharSequence caption = hideCaption ? null : extractCopyText(messageObject, messageGroup);
+        ArrayList<TLRPC.MessageEntity> entities = (!hideCaption && caption != null && messageObject.messageOwner.entities != null && !messageObject.messageOwner.entities.isEmpty() && TextUtils.equals(caption, messageObject.messageOwner.message))
+                ? new ArrayList<>(messageObject.messageOwner.entities) : null;
         String path = getPathToMessage(messageObject, currentAccount);
         if (!TextUtils.isEmpty(path)) {
-            ArrayList<TLRPC.MessageEntity> entities = caption != null ? messageObject.messageOwner.entities : null;
-            if (messageObject.isRoundVideo()) {
+            if (messageObject.isVoice()) {
+                TLRPC.TL_document voiceDoc = buildLocalVoiceDocument(messageObject, path);
+                SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(voiceDoc, null, path, targetDialogId, replyTo, replyToTopMsg, caption != null ? caption.toString() : null, entities, null, null, notify, scheduleDate, 0, messageObject.messageOwner.ttl, null, null, false);
+                params.sendMessageChatArguments = sendMessageChatArguments;
+                params.payStars = payStars;
+                params.monoForumPeer = monoForumPeerId;
+                params.suggestionParams = suggestionParams;
+                params.replyQuote = quote;
+                SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
+                return true;
+            } else if (messageObject.isRoundVideo()) {
                 VideoEditedInfo info = messageObject.videoEditedInfo != null ? messageObject.videoEditedInfo : new VideoEditedInfo();
                 info.roundVideo = true;
                 SendMessagesHelper.prepareSendingVideo(getAccountInstance(), path, info, null, null, targetDialogId, replyTo, replyToTopMsg, null, quote, entities, messageObject.messageOwner.ttl, null, notify, scheduleDate, 0, false, messageObject.hasMediaSpoilers(), caption, sendMessageChatArguments, 0, payStars, monoForumPeerId, suggestionParams, messageObject.messageOwner.invert_media);
@@ -1321,20 +1372,29 @@ public class MessageHelper extends BaseController {
                 return true;
             }
         }
-        if (caption != null && (messageObject.type == 0 || messageObject.isAnimatedEmoji()) && !TextUtils.isEmpty(caption)) {
-            SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(caption.toString(), targetDialogId, replyTo, replyToTopMsg, null, false, messageObject.messageOwner.entities, null, null, notify, scheduleDate, 0, null, false);
+        CharSequence text = extractCopyText(messageObject, messageGroup);
+        if (text != null && (messageObject.type == MessageObject.TYPE_TEXT || messageObject.isAnimatedEmoji()) && !TextUtils.isEmpty(text)) {
+            ArrayList<TLRPC.MessageEntity> textEntities = (messageObject.messageOwner.entities != null && !messageObject.messageOwner.entities.isEmpty() && TextUtils.equals(text, messageObject.messageOwner.message))
+                    ? new ArrayList<>(messageObject.messageOwner.entities) : null;
+            TLRPC.WebPage webPage = messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage ? messageObject.messageOwner.media.webpage : null;
+            SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(text.toString(), targetDialogId, replyTo, replyToTopMsg, webPage, webPage != null, textEntities, null, null, notify, scheduleDate, 0, null, false);
             params.sendMessageChatArguments = sendMessageChatArguments;
             params.payStars = payStars;
             params.monoForumPeer = monoForumPeerId;
             params.suggestionParams = suggestionParams;
+            params.replyQuote = quote;
+            params.invert_media = messageObject.messageOwner.invert_media;
             SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
             return true;
         }
         return false;
     }
 
-
     public boolean sendMessagesAsCopy(ArrayList<MessageObject> messages, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
+        return sendMessagesAsCopy(messages, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, false);
+    }
+
+    public boolean sendMessagesAsCopy(ArrayList<MessageObject> messages, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean hideCaption) {
         if (messages == null || messages.isEmpty()) {
             return false;
         }
@@ -1343,8 +1403,8 @@ public class MessageHelper extends BaseController {
         }
         for (int i = 0; i < messages.size(); i++) {
             MessageObject messageObject = messages.get(i);
-            boolean needsFile = messageObject != null && messageObject.messageOwner != null && !messageObject.isSticker() && !messageObject.isAnimatedSticker() && !messageObject.isAnimatedEmoji() &&
-                    (messageObject.isPhoto() || messageObject.isVideo() || messageObject.isRoundVideo() || messageObject.getDocument() != null);
+            boolean needsFile = messageObject != null && messageObject.messageOwner != null && !messageObject.isSticker() && !messageObject.isAnimatedSticker() && !messageObject.isAnimatedEmoji() && !messageObject.isDice() &&
+                    (messageObject.isPhoto() || messageObject.isVideo() || messageObject.isRoundVideo() || messageObject.isVoice() || messageObject.getDocument() != null);
             if (needsFile && TextUtils.isEmpty(getPathToMessage(messageObject, currentAccount))) {
                 return false;
             }
@@ -1371,8 +1431,9 @@ public class MessageHelper extends BaseController {
                     currentGroupId = groupId;
                     currentInvertMedia = invertMedia;
                 }
-                CharSequence caption = ChatActivity.getMessageCaption(messageObject, null, null);
-                ArrayList<TLRPC.MessageEntity> entities = caption != null ? messageObject.messageOwner.entities : null;
+                CharSequence caption = hideCaption ? null : extractCopyText(messageObject, null);
+                ArrayList<TLRPC.MessageEntity> entities = (!hideCaption && caption != null && messageObject.messageOwner.entities != null && !messageObject.messageOwner.entities.isEmpty() && TextUtils.equals(caption, messageObject.messageOwner.message))
+                        ? new ArrayList<>(messageObject.messageOwner.entities) : null;
                 media.add(createSendingMediaInfo(messageObject, path, caption, entities));
             } else {
                 if (media != null) {
@@ -1381,7 +1442,7 @@ public class MessageHelper extends BaseController {
                     media = null;
                     currentGroupId = 0;
                 }
-                if (sendMessageAsCopy(messageObject, null, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams)) {
+                if (sendMessageAsCopy(messageObject, null, targetDialogId, replyTo, replyToTopMsg, quote, notify, scheduleDate, mode, quickReplyShortcut, quickReplyShortcutId, payStars, monoForumPeerId, suggestionParams, hideCaption)) {
                     sentAny = true;
                 }
             }
@@ -1424,13 +1485,69 @@ public class MessageHelper extends BaseController {
         if (messageObject == null || messageObject.messageOwner == null) {
             return false;
         }
-        if (messageObject.isPoll() || messageObject.isTodo() || messageObject.isLocation() || messageObject.isLiveLocation() || messageObject.isGame() || messageObject.isInvoice() || messageObject.isStoryMedia()) {
+        if (messageObject.isPoll() || messageObject.isTodo() || messageObject.isLiveLocation() || messageObject.isGame() || messageObject.isInvoice() || messageObject.isStoryMedia()) {
             return false;
         }
-        if (messageObject.type == MessageObject.TYPE_CONTACT || messageObject.type == MessageObject.TYPE_GEO) {
-            return false;
+        if (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaGeo || messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaVenue) {
+            return true;
         }
-        return messageObject.type == MessageObject.TYPE_TEXT || messageObject.isAnimatedEmoji() || messageObject.isSticker() || messageObject.isAnimatedSticker() || messageObject.isPhoto() || messageObject.isVideo() || messageObject.getDocument() != null || ChatActivity.getMessageCaption(messageObject, null, null) != null;
+        if (messageObject.messageOwner.media != null && !TextUtils.isEmpty(messageObject.messageOwner.media.phone_number)) {
+            return true;
+        }
+        return messageObject.type == MessageObject.TYPE_TEXT || messageObject.isAnimatedEmoji() || messageObject.isDice() || messageObject.isSticker() || messageObject.isAnimatedSticker() || messageObject.isPhoto() || messageObject.isVideo() || messageObject.isRoundVideo() || messageObject.isVoice() || messageObject.getDocument() != null || ChatActivity.getMessageCaption(messageObject, null, null) != null;
+    }
+
+    private static CharSequence extractCopyText(MessageObject messageObject, MessageObject.GroupedMessages messageGroup) {
+        if (messageObject == null || messageObject.messageOwner == null) {
+            return null;
+        }
+        if (messageGroup == null && !TextUtils.isEmpty(messageObject.messageOwner.message)) {
+            return messageObject.messageOwner.message;
+        }
+        CharSequence caption = ChatActivity.getMessageCaption(messageObject, messageGroup, null);
+        if (caption == null && (messageObject.type == MessageObject.TYPE_TEXT || messageObject.isAnimatedEmoji())) {
+            caption = ChatActivity.getMessageContent(messageObject, 0, false);
+        }
+        return caption;
+    }
+
+    private TLRPC.TL_document buildLocalVoiceDocument(MessageObject messageObject, String path) {
+        TLRPC.TL_document voiceDoc = new TLRPC.TL_document();
+        voiceDoc.file_reference = new byte[0];
+        voiceDoc.dc_id = Integer.MIN_VALUE;
+        voiceDoc.id = SharedConfig.getLastLocalId();
+        voiceDoc.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
+        voiceDoc.mime_type = "audio/ogg";
+        voiceDoc.date = getConnectionsManager().getCurrentTime();
+        File f = new File(path);
+        voiceDoc.size = f.exists() ? f.length() : 0;
+        SharedConfig.saveConfig();
+
+        TLRPC.TL_documentAttributeAudio attr = new TLRPC.TL_documentAttributeAudio();
+        attr.voice = true;
+        TLRPC.Document origDoc = messageObject.getDocument();
+        if (origDoc != null && origDoc.attributes != null) {
+            for (int i = 0; i < origDoc.attributes.size(); i++) {
+                TLRPC.DocumentAttribute a = origDoc.attributes.get(i);
+                if (a instanceof TLRPC.TL_documentAttributeAudio) {
+                    TLRPC.TL_documentAttributeAudio origAttr = (TLRPC.TL_documentAttributeAudio) a;
+                    attr.duration = origAttr.duration;
+                    attr.waveform = origAttr.waveform;
+                    if (attr.waveform != null) {
+                        attr.flags |= 4;
+                    }
+                    break;
+                }
+            }
+        }
+        if (attr.waveform == null) {
+            attr.waveform = MediaController.getWaveform(path);
+            if (attr.waveform != null) {
+                attr.flags |= 4;
+            }
+        }
+        voiceDoc.attributes.add(attr);
+        return voiceDoc;
     }
 
     public boolean shouldRepeatMessagesAsCopy(ArrayList<MessageObject> messages, TLRPC.Chat currentChat) {

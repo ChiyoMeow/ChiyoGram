@@ -6859,6 +6859,8 @@ public class AlertsCreator {
             builder.setMessage(getString(R.string.ErrorSendRestrictedTodoAll));
         } else if (result == 22) {
             builder.setMessage(getString(R.string.ErrorSendRestrictedTodo));
+        } else if (result == 23) {
+            builder.setMessage(getString(R.string.PleaseDownload));
         }
 
         builder.setPositiveButton(LocaleController.getString(R.string.OK), null);

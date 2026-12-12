@@ -179,6 +179,7 @@ public class MessagePreviewParams {
     public boolean multipleUsers;
 
     public boolean hideForwardSendersName;
+    public boolean hasAyuDeletedForward;
     public boolean hideCaption;
     public boolean willSeeSenders;
 
@@ -391,6 +392,7 @@ public class MessagePreviewParams {
     public void updateForward(ArrayList<MessageObject> forwardMessages, long dialogId) {
         hasCaption = false;
         hasSenders = false;
+        hasAyuDeletedForward = false;
         isSecret = DialogObject.isEncryptedDialog(dialogId);
         multipleUsers = false;
 
@@ -398,6 +400,9 @@ public class MessagePreviewParams {
             ArrayList<String> hiddenSendersName = new ArrayList<>();
             for (int i = 0; i < forwardMessages.size(); ++i) {
                 MessageObject messageObject = forwardMessages.get(i);
+                if (messageObject != null && messageObject.isAyuDeleted()) {
+                    hasAyuDeletedForward = true;
+                }
                 if (!TextUtils.isEmpty(messageObject.caption)) {
                     hasCaption = true;
                 }
@@ -409,6 +414,9 @@ public class MessagePreviewParams {
                         }
                     }
                 }
+            }
+            if (hasAyuDeletedForward) {
+                hideForwardSendersName = true;
             }
             this.forwardMessages = new Messages(true, 0, forwardMessages, dialogId, this.forwardMessages != null ? this.forwardMessages.selectedIds : null);
             if (this.forwardMessages.messages.isEmpty()) {
@@ -458,6 +466,7 @@ public class MessagePreviewParams {
         message.peer_id = messageObject.messageOwner.peer_id;
         message.from_id = messageObject.messageOwner.from_id;
         message.message = messageObject.messageOwner.message;
+        message.attachPath = messageObject.messageOwner.attachPath;
         message.rich_message = messageObject.messageOwner.rich_message;
         message.media = messageObject.messageOwner.media;
         message.action = messageObject.messageOwner.action;

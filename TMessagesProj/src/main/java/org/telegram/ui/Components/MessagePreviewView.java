@@ -1015,13 +1015,19 @@ public class MessagePreviewView extends FrameLayout {
                 }
                 final boolean canHideSenderName = _canHideSenderName;
 
-                ToggleButton sendersNameButton = new ToggleButton(
-                    context,
-                    R.raw.name_hide, messagePreviewParams.multipleUsers ? LocaleController.getString(R.string.ShowSenderNames) : LocaleController.getString(R.string.ShowSendersName),
-                    R.raw.name_show, messagePreviewParams.multipleUsers ? LocaleController.getString(R.string.HideSenderNames) : LocaleController.getString(R.string.HideSendersName),
-                    resourcesProvider
-                );
-                menu.addView(sendersNameButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+                final ToggleButton sendersNameButton;
+                if (!messagePreviewParams.hasAyuDeletedForward) {
+                    sendersNameButton = new ToggleButton(
+                        context,
+                        R.raw.name_hide, messagePreviewParams.multipleUsers ? LocaleController.getString(R.string.ShowSenderNames) : LocaleController.getString(R.string.ShowSendersName),
+                        R.raw.name_show, messagePreviewParams.multipleUsers ? LocaleController.getString(R.string.HideSenderNames) : LocaleController.getString(R.string.HideSendersName),
+                        resourcesProvider
+                    );
+                    menu.addView(sendersNameButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+                } else {
+                    messagePreviewParams.hideForwardSendersName = true;
+                    sendersNameButton = null;
+                }
 
                 final ToggleButton captionButton;
                 if (messagePreviewParams.hasCaption) {
@@ -1059,32 +1065,34 @@ public class MessagePreviewView extends FrameLayout {
                 deleteLink.setSelectorColorKey(Theme.key_text_RedRegular, .12f);
                 menu.addView(deleteLink, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
 
-                sendersNameButton.setState(messagePreviewParams.hideForwardSendersName, false);
-                sendersNameButton.setOnClickListener(view -> {
-                    if (!canHideSenderName) {
-                        BulletinFactory.of(MessagePreviewView.this, resourcesProvider)
-                            .createSimpleBulletin(R.raw.star_premium_2, replaceSingleTag(LocaleController.getString(R.string.ForwardHideSenderNamePremium), () -> {
-                                dismiss(false);
-                                AndroidUtilities.runOnUIThread(() -> {
-                                    if (!AndroidUtilities.isContextSafe(context)) return;
-                                    new PremiumFeatureBottomSheet(context, PremiumPreviewFragment.PREMIUM_FEATURE_RICH_EDITOR, true, resourcesProvider).show();
-                                });
-                            }))
-                            .show();
-                        return;
-                    }
-                    messagePreviewParams.hideForwardSendersName = !messagePreviewParams.hideForwardSendersName;
-                    returnSendersNames = false;
-                    if (!messagePreviewParams.hideForwardSendersName) {
-                        messagePreviewParams.hideCaption = false;
-                        if (captionButton != null) {
-                            captionButton.setState(messagePreviewParams.hideCaption, true);
+                if (sendersNameButton != null) {
+                    sendersNameButton.setState(messagePreviewParams.hideForwardSendersName, false);
+                    sendersNameButton.setOnClickListener(view -> {
+                        if (!canHideSenderName) {
+                            BulletinFactory.of(MessagePreviewView.this, resourcesProvider)
+                                .createSimpleBulletin(R.raw.star_premium_2, replaceSingleTag(LocaleController.getString(R.string.ForwardHideSenderNamePremium), () -> {
+                                    dismiss(false);
+                                    AndroidUtilities.runOnUIThread(() -> {
+                                        if (!AndroidUtilities.isContextSafe(context)) return;
+                                        new PremiumFeatureBottomSheet(context, PremiumPreviewFragment.PREMIUM_FEATURE_RICH_EDITOR, true, resourcesProvider).show();
+                                    });
+                                }))
+                                .show();
+                            return;
                         }
-                    }
-                    sendersNameButton.setState(messagePreviewParams.hideForwardSendersName, true);
-                    updateMessages();
-                    updateSubtitle(true);
-                });
+                        messagePreviewParams.hideForwardSendersName = !messagePreviewParams.hideForwardSendersName;
+                        returnSendersNames = false;
+                        if (!messagePreviewParams.hideForwardSendersName) {
+                            messagePreviewParams.hideCaption = false;
+                            if (captionButton != null) {
+                                captionButton.setState(messagePreviewParams.hideCaption, true);
+                            }
+                        }
+                        sendersNameButton.setState(messagePreviewParams.hideForwardSendersName, true);
+                        updateMessages();
+                        updateSubtitle(true);
+                    });
+                }
 
                 if (captionButton != null) {
                     captionButton.setOnClickListener(view -> {
@@ -1095,13 +1103,15 @@ public class MessagePreviewView extends FrameLayout {
                                 returnSendersNames = true;
                             }
                         } else {
-                            if (returnSendersNames) {
+                            if (returnSendersNames && !messagePreviewParams.hasAyuDeletedForward) {
                                 messagePreviewParams.hideForwardSendersName = false;
                             }
                             returnSendersNames = false;
                         }
                         captionButton.setState(messagePreviewParams.hideCaption, true);
-                        sendersNameButton.setState(messagePreviewParams.hideForwardSendersName, true);
+                        if (sendersNameButton != null) {
+                            sendersNameButton.setState(messagePreviewParams.hideForwardSendersName, true);
+                        }
                         updateMessages();
                         updateSubtitle(true);
                     });
