@@ -584,105 +584,118 @@ public final class GitHubUpdateManager {
         File finalApk = UpdateInstaller.getApkFile(context, release);
         File tempPart = UpdateInstaller.getTempPartFile(context, release);
 
-        if (finalApk.isFile()) {
-            setState(State.VERIFYING, 1.0f, finalApk.length(), finalApk.length(), null);
-            ApkVerifier.VerificationResult existingCheck = ApkVerifier.verifyDownloadedApk(context, finalApk, release);
-            if (existingCheck.verified) {
-                synchronized (stateLock) {
-                    downloadedApkFile = finalApk;
-                    downloadProgress = 1.0f;
-                    downloadedBytes = finalApk.length();
-                    totalBytes = finalApk.length();
-                    lastError = null;
-                    state = State.READY_TO_INSTALL;
+        try {
+            if (finalApk.isFile()) {
+                setState(State.VERIFYING, 1.0f, finalApk.length(), finalApk.length(), null);
+                notifyStateChanged(true, true);
+                ApkVerifier.VerificationResult existingCheck = ApkVerifier.verifyDownloadedApk(context, finalApk, release);
+                if (existingCheck.verified) {
+                    synchronized (stateLock) {
+                        downloadedApkFile = finalApk;
+                        downloadProgress = 1.0f;
+                        downloadedBytes = finalApk.length();
+                        totalBytes = finalApk.length();
+                        lastError = null;
+                        state = State.READY_TO_INSTALL;
+                    }
+                    UpdateInstaller.cleanUpdateDirectory(context, finalApk);
+                    notifyStateChanged(true, true);
+                    return;
+                } else {
+                    //noinspection ResultOfMethodCallIgnored
+                    finalApk.delete();
+                    setState(State.DOWNLOADING, 0.0f, 0L, release.assetSize, null);
+                    notifyStateChanged(true, true);
                 }
-                UpdateInstaller.cleanUpdateDirectory(context, finalApk);
+            }
+
+            try {
+                client.downloadApkToFile(
+                        release.downloadUrl,
+                        tempPart,
+                        release.assetSize,
+                        (downloaded, total) -> {
+                            float progress = total > 0L ? Math.min(1.0f, Math.max(0.0f, downloaded / (float) total)) : 0.0f;
+                            synchronized (stateLock) {
+                                if (state != State.DOWNLOADING) {
+                                    return;
+                                }
+                                downloadProgress = progress;
+                                downloadedBytes = downloaded;
+                                totalBytes = total > 0L ? total : release.assetSize;
+                            }
+                            notifyStateChanged(false, true);
+                        },
+                        activeDownloadCall,
+                        downloadCancelled
+                );
+            } catch (IOException e) {
+                deleteQuietly(tempPart);
+                if (downloadCancelled.get()) {
+                    setState(State.AVAILABLE, 0.0f, 0L, release.assetSize, null);
+                    notifyStateChanged(true, true);
+                    return;
+                }
+                String err = LocaleController.formatString(
+                        R.string.ChiyoUpdateDownloadFailed,
+                        e.getMessage() != null ? e.getMessage() : "I/O error"
+                );
+                setState(State.ERROR, 0.0f, 0L, release.assetSize, err);
                 notifyStateChanged(true, true);
                 return;
-            } else {
-                //noinspection ResultOfMethodCallIgnored
-                finalApk.delete();
-                setState(State.DOWNLOADING, 0.0f, 0L, release.assetSize, null);
             }
-        }
 
-        try {
-            client.downloadApkToFile(
-                    release.downloadUrl,
-                    tempPart,
-                    release.assetSize,
-                    (downloaded, total) -> {
-                        float progress = total > 0L ? Math.min(1.0f, Math.max(0.0f, downloaded / (float) total)) : 0.0f;
-                        synchronized (stateLock) {
-                            if (state != State.DOWNLOADING) {
-                                return;
-                            }
-                            downloadProgress = progress;
-                            downloadedBytes = downloaded;
-                            totalBytes = total > 0L ? total : release.assetSize;
-                        }
-                        notifyStateChanged(false, true);
-                    },
-                    activeDownloadCall,
-                    downloadCancelled
-            );
-        } catch (IOException e) {
-            deleteQuietly(tempPart);
             if (downloadCancelled.get()) {
+                deleteQuietly(tempPart);
                 setState(State.AVAILABLE, 0.0f, 0L, release.assetSize, null);
                 notifyStateChanged(true, true);
                 return;
             }
+
+            setState(State.VERIFYING, 1.0f, tempPart.length(), tempPart.length(), null);
+            notifyStateChanged(true, true);
+
+            ApkVerifier.VerificationResult verification = ApkVerifier.verifyDownloadedApk(context, tempPart, release);
+            if (!verification.verified) {
+                deleteQuietly(tempPart);
+                deleteQuietly(finalApk);
+                String err = formatVerificationFailure(verification);
+                setState(State.ERROR, 0.0f, 0L, release.assetSize, err);
+                notifyStateChanged(true, true);
+                return;
+            }
+
+            try {
+                moveFileAtomically(tempPart, finalApk);
+                UpdateInstaller.cleanUpdateDirectory(context, finalApk);
+            } catch (IOException e) {
+                deleteQuietly(tempPart);
+                deleteQuietly(finalApk);
+                String err = LocaleController.formatString(R.string.ChiyoUpdateDownloadFailed, e.getMessage());
+                setState(State.ERROR, 0.0f, 0L, release.assetSize, err);
+                notifyStateChanged(true, true);
+                return;
+            }
+
+            synchronized (stateLock) {
+                downloadedApkFile = finalApk;
+                downloadProgress = 1.0f;
+                downloadedBytes = finalApk.length();
+                totalBytes = finalApk.length();
+                lastError = null;
+                state = State.READY_TO_INSTALL;
+            }
+            notifyStateChanged(true, true);
+        } catch (Throwable t) {
+            FileLog.e("GitHub update download/verify failed", t);
+            deleteQuietly(tempPart);
             String err = LocaleController.formatString(
                     R.string.ChiyoUpdateDownloadFailed,
-                    e.getMessage() != null ? e.getMessage() : "I/O error"
+                    t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()
             );
             setState(State.ERROR, 0.0f, 0L, release.assetSize, err);
             notifyStateChanged(true, true);
-            return;
         }
-
-        if (downloadCancelled.get()) {
-            deleteQuietly(tempPart);
-            setState(State.AVAILABLE, 0.0f, 0L, release.assetSize, null);
-            notifyStateChanged(true, true);
-            return;
-        }
-
-        setState(State.VERIFYING, 1.0f, tempPart.length(), tempPart.length(), null);
-        notifyStateChanged(true, true);
-
-        ApkVerifier.VerificationResult verification = ApkVerifier.verifyDownloadedApk(context, tempPart, release);
-        if (!verification.verified) {
-            deleteQuietly(tempPart);
-            deleteQuietly(finalApk);
-            String err = formatVerificationFailure(verification);
-            setState(State.ERROR, 0.0f, 0L, release.assetSize, err);
-            notifyStateChanged(true, true);
-            return;
-        }
-
-        try {
-            moveFileAtomically(tempPart, finalApk);
-            UpdateInstaller.cleanUpdateDirectory(context, finalApk);
-        } catch (IOException e) {
-            deleteQuietly(tempPart);
-            deleteQuietly(finalApk);
-            String err = LocaleController.formatString(R.string.ChiyoUpdateDownloadFailed, e.getMessage());
-            setState(State.ERROR, 0.0f, 0L, release.assetSize, err);
-            notifyStateChanged(true, true);
-            return;
-        }
-
-        synchronized (stateLock) {
-            downloadedApkFile = finalApk;
-            downloadProgress = 1.0f;
-            downloadedBytes = finalApk.length();
-            totalBytes = finalApk.length();
-            lastError = null;
-            state = State.READY_TO_INSTALL;
-        }
-        notifyStateChanged(true, true);
     }
 
     public void cancelDownload() {
@@ -713,20 +726,47 @@ public final class GitHubUpdateManager {
             if (release == null || apkFile == null || !apkFile.isFile() || state == State.VERIFYING || state == State.DOWNLOADING) {
                 return;
             }
+            state = State.VERIFYING;
+            downloadProgress = 1.0f;
+            downloadedBytes = apkFile.length();
+            totalBytes = apkFile.length();
+            lastError = null;
         }
-
-        setState(State.VERIFYING, 1.0f, apkFile.length(), apkFile.length(), null);
         notifyStateChanged(true, true);
 
         downloadExecutor.execute(() -> {
-            ApkVerifier.VerificationResult verification =
-                    ApkVerifier.verifyDownloadedApk(ApplicationLoader.applicationContext, apkFile, release);
-            if (!verification.verified) {
-                deleteQuietly(apkFile);
-                synchronized (stateLock) {
-                    downloadedApkFile = null;
+            try {
+                ApkVerifier.VerificationResult verification =
+                        ApkVerifier.verifyDownloadedApk(ApplicationLoader.applicationContext, apkFile, release);
+                if (!verification.verified) {
+                    deleteQuietly(apkFile);
+                    synchronized (stateLock) {
+                        downloadedApkFile = null;
+                    }
+                    String err = formatVerificationFailure(verification);
+                    setState(State.ERROR, 0.0f, 0L, release.assetSize, err);
+                    notifyStateChanged(true, true);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!activity.isFinishing()) {
+                            AlertsCreator.createSimpleAlert(activity, err).show();
+                        }
+                    });
+                    return;
                 }
-                String err = formatVerificationFailure(verification);
+
+                synchronized (stateLock) {
+                    state = State.READY_TO_INSTALL;
+                    lastError = null;
+                }
+                notifyStateChanged(true, true);
+
+                AndroidUtilities.runOnUIThread(() -> UpdateInstaller.launchPackageInstaller(activity, apkFile));
+            } catch (Throwable t) {
+                FileLog.e("GitHub update pre-install verify failed", t);
+                String err = LocaleController.formatString(
+                        R.string.ChiyoUpdateVerifyFailed,
+                        t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()
+                );
                 setState(State.ERROR, 0.0f, 0L, release.assetSize, err);
                 notifyStateChanged(true, true);
                 AndroidUtilities.runOnUIThread(() -> {
@@ -734,16 +774,7 @@ public final class GitHubUpdateManager {
                         AlertsCreator.createSimpleAlert(activity, err).show();
                     }
                 });
-                return;
             }
-
-            synchronized (stateLock) {
-                state = State.READY_TO_INSTALL;
-                lastError = null;
-            }
-            notifyStateChanged(true, true);
-
-            AndroidUtilities.runOnUIThread(() -> UpdateInstaller.launchPackageInstaller(activity, apkFile));
         });
     }
 
@@ -789,12 +820,20 @@ public final class GitHubUpdateManager {
     }
 
     private void notifyStateChanged(boolean postAvailableEvent, boolean postLoadingEvent) {
-        final State snapshotState = state;
-        final UpdateReleaseInfo snapshotRelease = currentUpdate;
-        final float snapshotProgress = downloadProgress;
-        final long snapshotDownloaded = downloadedBytes;
-        final long snapshotTotal = totalBytes;
-        final String snapshotError = lastError;
+        final State snapshotState;
+        final UpdateReleaseInfo snapshotRelease;
+        final float snapshotProgress;
+        final long snapshotDownloaded;
+        final long snapshotTotal;
+        final String snapshotError;
+        synchronized (stateLock) {
+            snapshotState = state;
+            snapshotRelease = currentUpdate;
+            snapshotProgress = downloadProgress;
+            snapshotDownloaded = downloadedBytes;
+            snapshotTotal = totalBytes;
+            snapshotError = lastError;
+        }
 
         AndroidUtilities.runOnUIThread(() -> {
             for (UpdateStateListener listener : listeners) {

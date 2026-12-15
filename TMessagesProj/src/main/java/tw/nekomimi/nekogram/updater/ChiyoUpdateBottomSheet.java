@@ -50,14 +50,14 @@ public class ChiyoUpdateBottomSheet extends BottomSheet implements GitHubUpdateM
     private AnimatorSet shadowAnimation;
     private int scrollOffsetY;
     private final int[] location = new int[2];
-    private boolean animationInProgress;
-    private CharSequence lastActionButtonText;
 
     private class BottomSheetCell extends FrameLayout {
 
         private final View background;
         private final TextView[] textView = new TextView[2];
         private final boolean hasBackground;
+        private AnimatorSet textAnimator;
+        private CharSequence currentText;
 
         public BottomSheetCell(Context context, boolean withoutBackground) {
             super(context);
@@ -99,22 +99,39 @@ public class ChiyoUpdateBottomSheet extends BottomSheet implements GitHubUpdateM
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(hasBackground ? 80 : 50), MeasureSpec.EXACTLY));
         }
 
+        public void cancelAnimation() {
+            if (textAnimator != null) {
+                AnimatorSet running = textAnimator;
+                textAnimator = null;
+                running.cancel();
+            }
+        }
+
         public void setText(CharSequence text, boolean animated) {
-            if (TextUtils.equals(lastActionButtonText, text) && hasBackground) {
+            if (TextUtils.equals(currentText, text)) {
                 return;
             }
-            if (hasBackground) {
-                lastActionButtonText = text;
+            CharSequence previousText = currentText;
+            currentText = text;
+            boolean interrupted = textAnimator != null;
+            cancelAnimation();
+            if (interrupted && previousText != null) {
+                textView[0].setText(previousText);
             }
-            if (!animated || animationInProgress) {
+            if (!animated) {
                 textView[0].setText(text);
                 textView[0].setAlpha(1.0f);
                 textView[0].setTranslationY(0f);
                 textView[1].setAlpha(0.0f);
+                textView[1].setTranslationY(0f);
             } else {
+                textView[0].setAlpha(1.0f);
+                textView[0].setTranslationY(0f);
                 textView[1].setText(text);
-                animationInProgress = true;
+                textView[1].setAlpha(0.0f);
+                textView[1].setTranslationY(AndroidUtilities.dp(10));
                 AnimatorSet animatorSet = new AnimatorSet();
+                textAnimator = animatorSet;
                 animatorSet.setDuration(180);
                 animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT);
                 animatorSet.playTogether(
@@ -126,7 +143,10 @@ public class ChiyoUpdateBottomSheet extends BottomSheet implements GitHubUpdateM
                 animatorSet.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
-                        animationInProgress = false;
+                        if (textAnimator != animatorSet) {
+                            return;
+                        }
+                        textAnimator = null;
                         TextView temp = textView[0];
                         textView[0] = textView[1];
                         textView[1] = temp;
@@ -408,6 +428,13 @@ public class ChiyoUpdateBottomSheet extends BottomSheet implements GitHubUpdateM
     @Override
     public void dismissInternal() {
         GitHubUpdateManager.getInstance().removeListener(this);
+        if (actionButton != null) {
+            actionButton.cancelAnimation();
+        }
+        if (shadowAnimation != null) {
+            shadowAnimation.cancel();
+            shadowAnimation = null;
+        }
         super.dismissInternal();
     }
 
