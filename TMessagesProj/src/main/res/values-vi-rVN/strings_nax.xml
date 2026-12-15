@@ -326,4 +326,11 @@
     <string name="BotOpenChatByIdHint">Chat ID hoặc @username</string>
     <string name="BotOpenChatByIdNotice">Nhập ID người dùng, ID nhóm/kênh (vd: -100...) hoặc @username. Người dùng phải từng nhắn tin cho bot này hoặc bot phải ở trong cuộc trò chuyện.</string>
     <string name="BotChatNotFound">Không tìm thấy cuộc trò chuyện hoặc bot không có quyền truy cập.</string>
+    <string name="BotStickersEmptyTitle">Chưa có bộ nhãn dán cục bộ</string>
+    <string name="BotStickersEmptyHint">Tài khoản bot có thể lưu và gửi bộ nhãn dán cục bộ. Nhấn vào nhãn dán bất kỳ trong cuộc trò chuyện, mở liên kết t.me/addstickers/... hoặc thêm bên dưới.</string>
+    <string name="BotAddStickerPack">Thêm bộ nhãn dán</string>
+    <string name="BotStickersTrySample">Thử bộ mẫu</string>
+    <string name="BotAddStickerPackHint">Liên kết hoặc tên ngắn bộ nhãn dán</string>
+    <string name="BotAddStickerPackNotice">Nhập liên kết t.me/addstickers/... hoặc tên ngắn bộ nhãn dán để xem trước và lưu cục bộ cho bot này.</string>
+    <string name="BotStickerPackInvalid">Vui lòng nhập liên kết hoặc tên ngắn bộ nhãn dán hợp lệ.</string>
 </resources>

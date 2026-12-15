@@ -374,4 +374,11 @@
     <string name="BotOpenChatByIdHint">Chat ID or @username</string>
     <string name="BotOpenChatByIdNotice">Enter a user ID, group/channel ID (e.g. -100...), or @username. The user must have messaged this bot before, or the bot must be in the chat.</string>
     <string name="BotChatNotFound">Chat not found or inaccessible to this bot.</string>
+    <string name="BotStickersEmptyTitle">No Local Sticker Packs Yet</string>
+    <string name="BotStickersEmptyHint">Bot accounts can save and send sticker packs locally. Tap any sticker in a chat, open a t.me/addstickers/... link, or add one below.</string>
+    <string name="BotAddStickerPack">Add Sticker Pack</string>
+    <string name="BotStickersTrySample">Try Sample Pack</string>
+    <string name="BotAddStickerPackHint">Sticker pack link or short name</string>
+    <string name="BotAddStickerPackNotice">Enter a t.me/addstickers/... link or pack short name to preview and save it locally for this bot.</string>
+    <string name="BotStickerPackInvalid">Please enter a valid sticker pack link or short name.</string>
 </resources>

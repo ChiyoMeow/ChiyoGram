@@ -350,4 +350,11 @@
     <string name="BotOpenChatByIdHint">Chat ID veya @kullanıcıadı</string>
     <string name="BotOpenChatByIdNotice">Bir kullanıcı ID\'si, grup/kanal ID\'si (örn. -100...) veya @kullanıcıadı girin. Kullanıcının daha önce bu bota mesaj göndermiş olması veya botun sohbette bulunması gerekir.</string>
     <string name="BotChatNotFound">Sohbet bulunamadı veya bu bot tarafından erişilemiyor.</string>
+    <string name="BotStickersEmptyTitle">Henüz Yerel Çıkartma Paketi Yok</string>
+    <string name="BotStickersEmptyHint">Bot hesapları çıkartma paketlerini yerel olarak kaydedip gönderebilir. Sohbetteki bir çıkartmaya dokunun, t.me/addstickers/... bağlantısı açın veya aşağıdan ekleyin.</string>
+    <string name="BotAddStickerPack">Paket Ekle</string>
+    <string name="BotStickersTrySample">Örnek Paketi Dene</string>
+    <string name="BotAddStickerPackHint">Çıkartma paketi bağlantısı veya kısa adı</string>
+    <string name="BotAddStickerPackNotice">Önizlemek ve bu bot için yerel olarak kaydetmek üzere bir t.me/addstickers/... bağlantısı veya kısa ad girin.</string>
+    <string name="BotStickerPackInvalid">Lütfen geçerli bir çıkartma paketi bağlantısı veya kısa adı girin.</string>
 </resources>

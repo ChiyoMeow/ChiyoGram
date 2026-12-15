@@ -36083,7 +36083,7 @@ public class ChatActivity extends BaseFragment implements
     Runnable updateReactionRunnable;
 
     private void showMultipleReactionsPromo(View cell, ReactionsLayoutInBubble.VisibleReaction visibleReaction, int currentChosenReactions) {
-        if (SharedConfig.multipleReactionsPromoShowed || cell == null || visibleReaction == null || getUserConfig().isPremium()) {
+        if (SharedConfig.multipleReactionsPromoShowed || cell == null || visibleReaction == null || getUserConfig().isPremium() || getUserConfig().isBot()) {
             return;
         }
         if (currentChosenReactions == 1) {

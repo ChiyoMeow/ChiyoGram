@@ -354,4 +354,11 @@
     <string name="BotOpenChatByIdHint">شناسه گفتگو یا @نام‌کاربری</string>
     <string name="BotOpenChatByIdNotice">شناسه کاربر، شناسه گروه/کانال (مانند -100...) یا @نام‌کاربری را وارد کنید. کاربر باید قبلاً به این ربات پیام داده باشد یا ربات در گفتگو عضو باشد.</string>
     <string name="BotChatNotFound">گفتگو یافت نشد یا برای این ربات قابل دسترس نیست.</string>
+    <string name="BotStickersEmptyTitle">هنوز بسته استیکر محلی اضافه نشده</string>
+    <string name="BotStickersEmptyHint">حساب‌های ربات می‌توانند بسته‌های استیکر را به‌صورت محلی ذخیره و ارسال کنند. روی هر استیکر در گفتگو بزنید، لینک t.me/addstickers/... را باز کنید یا از پایین اضافه کنید.</string>
+    <string name="BotAddStickerPack">افزودن بسته استیکر</string>
+    <string name="BotStickersTrySample">امتحان بسته نمونه</string>
+    <string name="BotAddStickerPackHint">لینک یا نام کوتاه بسته استیکر</string>
+    <string name="BotAddStickerPackNotice">لینک t.me/addstickers/... یا نام کوتاه بسته را وارد کنید تا پیش‌نمایش ببینید و برای این ربات ذخیره کنید.</string>
+    <string name="BotStickerPackInvalid">لطفاً یک لینک یا نام کوتاه معتبر برای بسته استیکر وارد کنید.</string>
 </resources>

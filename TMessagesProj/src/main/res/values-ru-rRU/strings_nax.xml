@@ -358,4 +358,11 @@
     <string name="BotOpenChatByIdHint">Chat ID или @username</string>
     <string name="BotOpenChatByIdNotice">Введите ID пользователя, ID группы/канала (например, -100...) или @username. Пользователь должен был ранее написать боту, либо бот должен состоять в чате.</string>
     <string name="BotChatNotFound">Чат не найден или недоступен этому боту.</string>
+    <string name="BotStickersEmptyTitle">Нет локальных наборов стикеров</string>
+    <string name="BotStickersEmptyHint">Боты могут сохранять и отправлять наборы стикеров локально. Нажмите на любой стикер в чате, откройте ссылку t.me/addstickers/... или добавьте набор ниже.</string>
+    <string name="BotAddStickerPack">Добавить набор</string>
+    <string name="BotStickersTrySample">Попробовать пример</string>
+    <string name="BotAddStickerPackHint">Ссылка или короткое имя набора</string>
+    <string name="BotAddStickerPackNotice">Введите ссылку t.me/addstickers/... или короткое имя набора, чтобы просмотреть и сохранить его локально для этого бота.</string>
+    <string name="BotStickerPackInvalid">Введите корректную ссылку или короткое имя набора стикеров.</string>
 </resources>

@@ -358,4 +358,11 @@
     <string name="BotOpenChatByIdHint">Chat ID або @username</string>
     <string name="BotOpenChatByIdNotice">Введіть ID користувача, ID групи/каналу (напр. -100...) або @username. Користувач мав раніше написати боту, або бот має бути в чаті.</string>
     <string name="BotChatNotFound">Чат не знайдено або він недоступний для цього бота.</string>
+    <string name="BotStickersEmptyTitle">Немає локальних наборів наліпок</string>
+    <string name="BotStickersEmptyHint">Боти можуть зберігати та надсилати набори наліпок локально. Натисніть на будь-яку наліпку в чаті, відкрийте посилання t.me/addstickers/... або додайте нижче.</string>
+    <string name="BotAddStickerPack">Додати набір</string>
+    <string name="BotStickersTrySample">Спробувати приклад</string>
+    <string name="BotAddStickerPackHint">Посилання або коротка назва набору</string>
+    <string name="BotAddStickerPackNotice">Введіть посилання t.me/addstickers/... або коротку назву набору, щоб переглянути та зберегти його локально для цього бота.</string>
+    <string name="BotStickerPackInvalid">Введіть коректне посилання або коротку назву набору наліпок.</string>
 </resources>

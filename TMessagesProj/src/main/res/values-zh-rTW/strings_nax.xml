@@ -359,4 +359,11 @@
     <string name="BotOpenChatByIdHint">Chat ID 或 @使用者名稱</string>
     <string name="BotOpenChatByIdNotice">輸入使用者 ID、群組/頻道 ID（如 -100...）或 @使用者名稱。對方須曾與此機器人對話，或機器人已加入該群組/頻道。</string>
     <string name="BotChatNotFound">找不到該對話，或此機器人無權存取。</string>
+    <string name="BotStickersEmptyTitle">尚未新增本機貼圖包</string>
+    <string name="BotStickersEmptyHint">Bot 帳號支援在本機收藏並傳送貼圖包。你可以點擊聊天中的貼圖、開啟 t.me/addstickers/... 連結，或直接點擊下方新增。</string>
+    <string name="BotAddStickerPack">新增貼圖包</string>
+    <string name="BotStickersTrySample">試用範例貼圖包</string>
+    <string name="BotAddStickerPackHint">貼圖包連結或短名稱</string>
+    <string name="BotAddStickerPackNotice">輸入 t.me/addstickers/... 連結或貼圖包短名稱即可預覽並儲存至目前 Bot 帳號本機。</string>
+    <string name="BotStickerPackInvalid">請輸入有效的貼圖包連結或短名稱。</string>
 </resources>

@@ -362,4 +362,11 @@ Non possiamo aiutarti in questo caso; se hai problemi di accesso, contatta il Su
     <string name="BotOpenChatByIdHint">Chat ID o @username</string>
     <string name="BotOpenChatByIdNotice">Inserisci un ID utente, un ID gruppo/canale (es. -100...) o @username. L\'utente deve aver già scritto a questo bot oppure il bot deve essere nella chat.</string>
     <string name="BotChatNotFound">Chat non trovata o non accessibile a questo bot.</string>
+    <string name="BotStickersEmptyTitle">Nessun pacchetto di sticker locale</string>
+    <string name="BotStickersEmptyHint">Gli account bot possono salvare e inviare pacchetti di sticker localmente. Tocca uno sticker in chat, apri un link t.me/addstickers/... o aggiungine uno qui sotto.</string>
+    <string name="BotAddStickerPack">Aggiungi pacchetto</string>
+    <string name="BotStickersTrySample">Prova esempio</string>
+    <string name="BotAddStickerPackHint">Link o nome breve del pacchetto</string>
+    <string name="BotAddStickerPackNotice">Inserisci un link t.me/addstickers/... o il nome breve del pacchetto per visualizzarlo e salvarlo localmente per questo bot.</string>
+    <string name="BotStickerPackInvalid">Inserisci un link o un nome breve valido per il pacchetto.</string>
 </resources>

@@ -6920,7 +6920,9 @@ public class EmojiView extends FrameLayout implements
                     }
                     return 0;
                 } else if (object instanceof String) {
-                    if ("trend1".equals(object)) {
+                    if ("bot_empty".equals(object)) {
+                        return 8;
+                    } else if ("trend1".equals(object)) {
                         return 5;
                     } else if ("trend2".equals(object)) {
                         return 6;
@@ -6935,7 +6937,7 @@ public class EmojiView extends FrameLayout implements
 
         public int getTabForPosition(int position) {
             Object cacheObject = cache.get(position);
-            if ("search".equals(cacheObject) || "trend1".equals(cacheObject) || "trend2".equals(cacheObject)) {
+            if ("search".equals(cacheObject) || "bot_empty".equals(cacheObject) || "trend1".equals(cacheObject) || "trend2".equals(cacheObject)) {
                 if (favTabNum >= 0) {
                     return favTabNum;
                 }
@@ -7082,7 +7084,9 @@ public class EmojiView extends FrameLayout implements
 
                     ScaleStateListAnimator.apply(containerLayout, .1f, 1.5f);
                     containerLayout.setOnClickListener(v -> {
-                        if (fragment instanceof ChatActivity) {
+                        if (UserConfig.isBot(currentAccount)) {
+                            tw.nekomimi.nekogram.helpers.BotHelper.showAddStickerPackDialog(context, fragment, EmojiView.this.resourcesProvider);
+                        } else if (fragment instanceof ChatActivity) {
                             ((ChatActivity) fragment).openAttachMenuForCreatingSticker();
                         }
                     });
@@ -7102,11 +7106,15 @@ public class EmojiView extends FrameLayout implements
                     ThemeBind.textColor(text, Theme.key_chat_emojiPanelIcon, EmojiView.this.resourcesProvider);
                     text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
                     text.setTypeface(AndroidUtilities.bold());
-                    text.setText(getString(R.string.Create));
+                    text.setText(getString(UserConfig.isBot(currentAccount) ? R.string.Add : R.string.Create));
                     containerLayout.addView(text, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 0, 3, 0, 0));
 
                     layout.addView(containerLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 8, 8, 8, 8));
                     view = layout;
+                    break;
+                case 8:
+                    view = tw.nekomimi.nekogram.helpers.BotHelper.createBotEmptyStickersView(context, fragment, EmojiView.this.resourcesProvider);
+                    view.setLayoutParams(new RecyclerView.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                     break;
             }
             return new RecyclerListView.Holder(view);
@@ -7326,6 +7334,10 @@ public class EmojiView extends FrameLayout implements
                 }
                 totalItems += count * stickersPerRow + 1;
                 startRow += count + 1;
+            }
+            if (UserConfig.isBot(currentAccount) && packs.isEmpty() && recentStickers.isEmpty() && favouriteStickers.isEmpty()) {
+                cache.put(totalItems++, "bot_empty");
+                startRow++;
             }
         }
 

@@ -358,4 +358,11 @@
     <string name="BotOpenChatByIdHint">Chat ID または @ユーザー名</string>
     <string name="BotOpenChatByIdNotice">ユーザー ID、グループ/チャンネル ID（例: -100...）、または @ユーザー名を入力してください。相手がこのボットにメッセージを送ったことがあるか、ボットがチャットに参加している必要があります。</string>
     <string name="BotChatNotFound">チャットが見つからないか、このボットからアクセスできません。</string>
+    <string name="BotStickersEmptyTitle">ローカルスタンプパックがありません</string>
+    <string name="BotStickersEmptyHint">Botアカウントはスタンプパックをローカルに保存して送信できます。チャット内のスタンプや t.me/addstickers/... リンクを開くか、下から追加してください。</string>
+    <string name="BotAddStickerPack">スタンプを追加</string>
+    <string name="BotStickersTrySample">サンプルを試す</string>
+    <string name="BotAddStickerPackHint">スタンプパックのリンクまたは短縮名</string>
+    <string name="BotAddStickerPackNotice">t.me/addstickers/... リンクまたは短縮名を入力すると、プレビューしてこのBotにローカル保存できます。</string>
+    <string name="BotStickerPackInvalid">有効なスタンプパックのリンクまたは短縮名を入力してください。</string>
 </resources>

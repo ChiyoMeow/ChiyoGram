@@ -358,4 +358,11 @@
     <string name="BotOpenChatByIdHint">Chat ID lub @nazwa_użytkownika</string>
     <string name="BotOpenChatByIdNotice">Wpisz ID użytkownika, ID grupy/kanału (np. -100...) lub @nazwę. Użytkownik musi wcześniej napisać do bota lub bot musi należeć do czatu.</string>
     <string name="BotChatNotFound">Nie znaleziono czatu lub brak dostępu dla tego bota.</string>
+    <string name="BotStickersEmptyTitle">Brak lokalnych paczek naklejek</string>
+    <string name="BotStickersEmptyHint">Konta botów mogą lokalnie zapisywać i wysyłać paczki naklejek. Dotknij dowolnej naklejki na czacie, otwórz link t.me/addstickers/... lub dodaj poniżej.</string>
+    <string name="BotAddStickerPack">Dodaj paczkę</string>
+    <string name="BotStickersTrySample">Wypróbuj przykład</string>
+    <string name="BotAddStickerPackHint">Link lub krótka nazwa paczki</string>
+    <string name="BotAddStickerPackNotice">Wpisz link t.me/addstickers/... lub krótką nazwę paczki, aby ją podejrzeć i zapisać lokalnie dla tego bota.</string>
+    <string name="BotStickerPackInvalid">Wpisz prawidłowy link lub krótką nazwę paczki naklejek.</string>
 </resources>

@@ -359,4 +359,11 @@
     <string name="BotOpenChatByIdHint">Chat ID 或 @用户名</string>
     <string name="BotOpenChatByIdNotice">输入用户 ID、群组/频道 ID（如 -100...）或 @用户名。对方需曾与此机器人对话，或机器人已加入该群组/频道。</string>
     <string name="BotChatNotFound">未找到该对话，或此机器人无权访问。</string>
+    <string name="BotStickersEmptyTitle">暂未添加本地贴纸包</string>
+    <string name="BotStickersEmptyHint">Bot 账号支持本地收藏并发送贴纸包。你可以点击聊天中的贴纸、打开 t.me/addstickers/... 链接，或直接点击下方添加。</string>
+    <string name="BotAddStickerPack">添加贴纸包</string>
+    <string name="BotStickersTrySample">试用示例贴纸包</string>
+    <string name="BotAddStickerPackHint">贴纸包链接或短名称</string>
+    <string name="BotAddStickerPackNotice">输入 t.me/addstickers/... 链接或贴纸包短名称即可预览并保存到当前 Bot 账号本地。</string>
+    <string name="BotStickerPackInvalid">请输入有效的贴纸包链接或短名称。</string>
 </resources>

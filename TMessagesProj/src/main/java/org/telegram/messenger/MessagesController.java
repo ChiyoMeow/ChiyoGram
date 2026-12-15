@@ -18125,6 +18125,16 @@ public class MessagesController extends BaseController implements NotificationCe
                     updatesOnMainThread = new ArrayList<>();
                 }
                 updatesOnMainThread.add(baseUpdate);
+            } else if (baseUpdate instanceof org.telegram.tgnet.tl.TL_bot_updates.TL_updateBotMessageReaction || baseUpdate instanceof org.telegram.tgnet.tl.TL_bot_updates.TL_updateBotMessageReactions) {
+                TL_update.TL_updateMessageReactions converted = tw.nekomimi.nekogram.helpers.BotHelper.convertBotReactionUpdate(currentAccount, baseUpdate);
+                if (converted != null) {
+                    long dialogId = MessageObject.getPeerId(converted.peer);
+                    getMessagesStorage().updateMessageReactions(dialogId, converted.msg_id, converted.reactions);
+                    if (updatesOnMainThread == null) {
+                        updatesOnMainThread = new ArrayList<>();
+                    }
+                    updatesOnMainThread.add(converted);
+                }
             } else if (baseUpdate instanceof TL_update.TL_updateMessageExtendedMedia) {
                 TL_update.TL_updateMessageExtendedMedia extendedMedia = (TL_update.TL_updateMessageExtendedMedia) baseUpdate;
                 if (!extendedMedia.extended_media.isEmpty()) {

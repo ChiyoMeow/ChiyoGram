@@ -357,4 +357,11 @@
     <string name="BotOpenChatByIdHint">Chat ID ou @username</string>
     <string name="BotOpenChatByIdNotice">Digite um ID de usuário, ID de grupo/canal (ex.: -100...) ou @username. O usuário precisa ter enviado mensagem ao bot antes ou o bot precisa estar no chat.</string>
     <string name="BotChatNotFound">Chat não encontrado ou inacessível para este bot.</string>
+    <string name="BotStickersEmptyTitle">Nenhum pacote de stickers local</string>
+    <string name="BotStickersEmptyHint">Contas bot podem salvar e enviar pacotes de stickers localmente. Toque em qualquer sticker no chat, abra um link t.me/addstickers/... ou adicione abaixo.</string>
+    <string name="BotAddStickerPack">Adicionar pacote</string>
+    <string name="BotStickersTrySample">Testar exemplo</string>
+    <string name="BotAddStickerPackHint">Link ou nome curto do pacote</string>
+    <string name="BotAddStickerPackNotice">Digite um link t.me/addstickers/... ou nome curto do pacote para visualizar e salvar localmente neste bot.</string>
+    <string name="BotStickerPackInvalid">Digite um link ou nome curto de pacote válido.</string>
 </resources>

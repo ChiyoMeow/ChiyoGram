@@ -358,4 +358,11 @@
     <string name="BotOpenChatByIdHint">Chat ID atau @username</string>
     <string name="BotOpenChatByIdNotice">Masukkan ID pengguna, ID grup/saluran (mis. -100...), atau @username. Pengguna harus pernah mengirim pesan ke bot ini atau bot harus sudah berada di dalam obrolan.</string>
     <string name="BotChatNotFound">Obrolan tidak ditemukan atau tidak dapat diakses bot ini.</string>
+    <string name="BotStickersEmptyTitle">Belum Ada Paket Stiker Lokal</string>
+    <string name="BotStickersEmptyHint">Akun bot dapat menyimpan dan mengirim paket stiker secara lokal. Ketuk stiker apa saja di obrolan, buka tautan t.me/addstickers/..., atau tambahkan di bawah.</string>
+    <string name="BotAddStickerPack">Tambah Paket</string>
+    <string name="BotStickersTrySample">Coba Paket Contoh</string>
+    <string name="BotAddStickerPackHint">Tautan atau nama singkat paket stiker</string>
+    <string name="BotAddStickerPackNotice">Masukkan tautan t.me/addstickers/... atau nama singkat paket untuk melihat pratinjau dan menyimpannya secara lokal untuk bot ini.</string>
+    <string name="BotStickerPackInvalid">Masukkan tautan atau nama singkat paket stiker yang valid.</string>
 </resources>

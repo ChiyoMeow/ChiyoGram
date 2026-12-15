@@ -746,6 +746,9 @@ public class MediaDataController extends BaseController {
     }
 
     public List<TLRPC.TL_availableReaction> getReactionsList() {
+        if (getUserConfig().isBot()) {
+            return tw.nekomimi.nekogram.helpers.BotHelper.getBotAvailableReactions(currentAccount);
+        }
         return reactionsList;
     }
 
@@ -3109,7 +3112,63 @@ public class MediaDataController extends BaseController {
                     }
                 }));
             }
+        } else if (getUserConfig().isClientActivated() && getUserConfig().isBot()) {
+            final int now = (int) (System.currentTimeMillis() / 1000);
+            if (type == TYPE_IMAGE && force && !stickerSets[TYPE_IMAGE].isEmpty()) {
+                final ArrayList<TLRPC.TL_messages_stickerSet> snapshot = new ArrayList<>(stickerSets[TYPE_IMAGE]);
+                final ArrayList<TLRPC.TL_messages_stickerSet> refreshed = new ArrayList<>(Collections.nCopies(snapshot.size(), null));
+                final int[] remaining = new int[]{snapshot.size()};
+                for (int i = 0; i < snapshot.size(); i++) {
+                    final int idx = i;
+                    final TLRPC.TL_messages_stickerSet oldSet = snapshot.get(i);
+                    if (oldSet == null || oldSet.set == null || TextUtils.isEmpty(oldSet.set.short_name)) {
+                        refreshed.set(idx, oldSet);
+                        remaining[0]--;
+                        if (remaining[0] == 0) {
+                            finishBotStickerRefresh(type, refreshed, now, onFinish);
+                        }
+                        continue;
+                    }
+                    TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
+                    TLRPC.TL_inputStickerSetShortName input = new TLRPC.TL_inputStickerSetShortName();
+                    input.short_name = oldSet.set.short_name;
+                    req.stickerset = input;
+                    getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                        if (response instanceof TLRPC.TL_messages_stickerSet) {
+                            refreshed.set(idx, (TLRPC.TL_messages_stickerSet) response);
+                        } else {
+                            refreshed.set(idx, oldSet);
+                        }
+                        remaining[0]--;
+                        if (remaining[0] == 0) {
+                            finishBotStickerRefresh(type, refreshed, now, onFinish);
+                        }
+                    }));
+                }
+            } else {
+                ArrayList<TLRPC.TL_messages_stickerSet> current = new ArrayList<>(stickerSets[type]);
+                processLoadedStickers(type, current, false, now, calcStickersHash(current), () -> {
+                    if (onFinish != null) {
+                        onFinish.run(current);
+                    }
+                });
+            }
         }
+    }
+
+    private void finishBotStickerRefresh(int type, ArrayList<TLRPC.TL_messages_stickerSet> refreshed, int now, Utilities.Callback<ArrayList<TLRPC.TL_messages_stickerSet>> onFinish) {
+        ArrayList<TLRPC.TL_messages_stickerSet> clean = new ArrayList<>();
+        for (int i = 0; i < refreshed.size(); i++) {
+            TLRPC.TL_messages_stickerSet s = refreshed.get(i);
+            if (s != null && s.set != null) {
+                clean.add(s);
+            }
+        }
+        processLoadedStickers(type, clean, false, now, calcStickersHash(clean), () -> {
+            if (onFinish != null) {
+                onFinish.run(clean);
+            }
+        });
     }
 
     private void putStickersToCache(int type, ArrayList<TLRPC.TL_messages_stickerSet> stickers, int date, long hash) {
@@ -3596,6 +3655,69 @@ public class MediaDataController extends BaseController {
     }
 
     private void toggleStickerSetInternal(Context context, int toggle, BaseFragment baseFragment, FrameLayout bulletinContainer, boolean showSettings, TLObject stickerSetObject, TLRPC.StickerSet stickerSet, TLRPC.Document sticker, int type, boolean showTooltip) {
+        if (getUserConfig().isBot()) {
+            final int now = (int) (System.currentTimeMillis() / 1000);
+            removingStickerSetsUndos.remove(stickerSet.id);
+            if (toggle == 2) {
+                Runnable applyAdd = () -> {
+                    if (stickerSetObject instanceof TLRPC.TL_messages_stickerSet) {
+                        TLRPC.TL_messages_stickerSet fullSet = (TLRPC.TL_messages_stickerSet) stickerSetObject;
+                        fullSet.set.archived = false;
+                        ArrayList<TLRPC.TL_messages_stickerSet> updated = new ArrayList<>(stickerSets[type]);
+                        for (int i = 0; i < updated.size(); i++) {
+                            if (updated.get(i).set != null && updated.get(i).set.id == fullSet.set.id) {
+                                updated.remove(i);
+                                break;
+                            }
+                        }
+                        updated.add(0, fullSet);
+                        processLoadedStickers(type, updated, false, now, calcStickersHash(updated), () -> markSetInstalling(stickerSet.id, false));
+                        if (showTooltip && context != null) {
+                            try {
+                                if (bulletinContainer != null) {
+                                    Bulletin.make(bulletinContainer, new StickerSetBulletinLayout(context, fullSet, StickerSetBulletinLayout.TYPE_ADDED, sticker, baseFragment == null ? null : baseFragment.getResourceProvider()), Bulletin.DURATION_SHORT).show();
+                                } else if (baseFragment != null) {
+                                    Bulletin.make(baseFragment, new StickerSetBulletinLayout(context, fullSet, StickerSetBulletinLayout.TYPE_ADDED, sticker, baseFragment.getResourceProvider()), Bulletin.DURATION_SHORT).show();
+                                }
+                            } catch (Exception e) {
+                                FileLog.e(e);
+                            }
+                        }
+                    } else {
+                        markSetInstalling(stickerSet.id, true);
+                        TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
+                        if (!TextUtils.isEmpty(stickerSet.short_name)) {
+                            TLRPC.TL_inputStickerSetShortName input = new TLRPC.TL_inputStickerSetShortName();
+                            input.short_name = stickerSet.short_name;
+                            req.stickerset = input;
+                        } else {
+                            TLRPC.TL_inputStickerSetID input = new TLRPC.TL_inputStickerSetID();
+                            input.id = stickerSet.id;
+                            input.access_hash = stickerSet.access_hash;
+                            req.stickerset = input;
+                        }
+                        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                            if (response instanceof TLRPC.TL_messages_stickerSet) {
+                                toggleStickerSetInternal(context, 2, baseFragment, bulletinContainer, showSettings, response, ((TLRPC.TL_messages_stickerSet) response).set, sticker, type, showTooltip);
+                            } else {
+                                markSetInstalling(stickerSet.id, false);
+                            }
+                        }));
+                    }
+                };
+                applyAdd.run();
+            } else {
+                ArrayList<TLRPC.TL_messages_stickerSet> updated = new ArrayList<>(stickerSets[type]);
+                for (int i = 0; i < updated.size(); i++) {
+                    if (updated.get(i).set != null && updated.get(i).set.id == stickerSet.id) {
+                        updated.remove(i);
+                        break;
+                    }
+                }
+                processLoadedStickers(type, updated, false, now, calcStickersHash(updated), () -> markSetUninstalling(stickerSet.id, false));
+            }
+            return;
+        }
         TLRPC.TL_inputStickerSetID stickerSetID = new TLRPC.TL_inputStickerSetID();
         stickerSetID.access_hash = stickerSet.access_hash;
         stickerSetID.id = stickerSet.id;
@@ -8926,6 +9048,9 @@ public class MediaDataController extends BaseController {
     }
 
     public HashMap<String, TLRPC.TL_availableReaction> getReactionsMap() {
+        if (getUserConfig().isBot()) {
+            return tw.nekomimi.nekogram.helpers.BotHelper.getBotReactionsMap(currentAccount);
+        }
         return reactionsMap;
     }
 
@@ -8950,6 +9075,9 @@ public class MediaDataController extends BaseController {
     }
 
     public List<TLRPC.TL_availableReaction> getEnabledReactionsList() {
+        if (getUserConfig().isBot()) {
+            return tw.nekomimi.nekogram.helpers.BotHelper.getBotAvailableReactions(currentAccount);
+        }
         return enabledReactionsList;
     }
 

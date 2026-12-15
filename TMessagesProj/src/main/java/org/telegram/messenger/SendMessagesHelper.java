@@ -4227,14 +4227,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             req.peer = getMessagesController().getInputPeer(messageObject.getDialogId());
             req.msg_id = messageObject.getId();
         }
-        req.add_to_recent = addToRecent;
-        if (addToRecent && addedReaction != null) {
+        final boolean isBot = getUserConfig().isBot();
+        req.add_to_recent = !isBot && addToRecent;
+        if (!isBot && addToRecent && addedReaction != null) {
             MediaDataController.getInstance(currentAccount).recentReactions.add(0, ReactionsUtils.toTLReaction(addedReaction));
         }
         if (visibleReactions != null && !visibleReactions.isEmpty()) {
             for (int i = 0; i < visibleReactions.size(); i++ ) {
                 ReactionsLayoutInBubble.VisibleReaction visibleReaction = visibleReactions.get(i);
                 if (visibleReaction.documentId != 0) {
+                    if (isBot) {
+                        continue;
+                    }
                     TLRPC.TL_reactionCustomEmoji reactionCustomEmoji = new TLRPC.TL_reactionCustomEmoji();
                     reactionCustomEmoji.document_id = visibleReaction.documentId;
                     req.reaction.add(reactionCustomEmoji);
@@ -4242,6 +4246,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 } else if (visibleReaction.emojicon != null) {
                     TLRPC.TL_reactionEmoji defaultReaction = new TLRPC.TL_reactionEmoji();
                     defaultReaction.emoticon = visibleReaction.emojicon;
+                    if (isBot) {
+                        req.reaction.clear();
+                    }
                     req.reaction.add(defaultReaction);
                     req.flags |= 1;
                 }
@@ -4252,7 +4259,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             req.big = true;
         }
         // --- Ghost Mode ---
-        if (req.msg_id != 0 && NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()) {
+        if (!isBot && req.msg_id != 0 && NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()) {
             if (!AyuGhostPreferences.getGhostModeReadExclusion(AyuGhostUtils.getDialogId(req.peer))) {
                 AyuGhostUtils.markReadOnServer(req.msg_id, req.peer, false);
             }
@@ -4260,6 +4267,56 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         // --- Ghost Mode ---
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (response != null) {
+                if (isBot && response instanceof TLRPC.Updates) {
+                    TLRPC.Updates updates = (TLRPC.Updates) response;
+                    String chosenEmoji = null;
+                    for (int i = 0; i < req.reaction.size(); i++) {
+                        if (req.reaction.get(i) instanceof TLRPC.TL_reactionEmoji) {
+                            chosenEmoji = tw.nekomimi.nekogram.helpers.BotHelper.normalizeReactionEmoji(((TLRPC.TL_reactionEmoji) req.reaction.get(i)).emoticon);
+                            break;
+                        }
+                    }
+                    if (updates.updates != null) {
+                        for (int i = 0; i < updates.updates.size(); i++) {
+                            TLRPC.Update u = updates.updates.get(i);
+                            if (u instanceof org.telegram.tgnet.tl.TL_update.TL_updateMessageReactions) {
+                                org.telegram.tgnet.tl.TL_update.TL_updateMessageReactions ru = (org.telegram.tgnet.tl.TL_update.TL_updateMessageReactions) u;
+                                if (ru.reactions != null && ru.reactions.results != null) {
+                                    for (int j = 0; j < ru.reactions.results.size(); j++) {
+                                        TLRPC.ReactionCount rc = ru.reactions.results.get(j);
+                                        boolean isChosen = chosenEmoji != null
+                                                && rc.reaction instanceof TLRPC.TL_reactionEmoji
+                                                && chosenEmoji.equals(tw.nekomimi.nekogram.helpers.BotHelper.normalizeReactionEmoji(((TLRPC.TL_reactionEmoji) rc.reaction).emoticon));
+                                        rc.chosen = isChosen;
+                                        if (isChosen) {
+                                            rc.flags |= 1;
+                                        } else {
+                                            rc.flags &= ~1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (isBot && messageObject.messageOwner != null && messageObject.messageOwner.reactions != null) {
+                    if (messageObject.messageOwner.reactions.results != null) {
+                        for (int i = 0; i < messageObject.messageOwner.reactions.results.size(); i++) {
+                            TLRPC.ReactionCount rc = messageObject.messageOwner.reactions.results.get(i);
+                            if (rc != null) {
+                                if (rc.chosen) {
+                                    rc.flags |= 1;
+                                } else {
+                                    rc.flags &= ~1;
+                                }
+                            }
+                        }
+                    }
+                    long dialogId = messageObject.messageOwner.isThreadMessage && messageObject.messageOwner.fwd_from != null
+                            ? messageObject.getFromChatId()
+                            : messageObject.getDialogId();
+                    getMessagesStorage().updateMessageReactions(dialogId, req.msg_id, messageObject.messageOwner.reactions);
+                }
                 getMessagesController().processUpdates((TLRPC.Updates) response, false);
                 if (callback != null) {
                     AndroidUtilities.runOnUIThread(callback);
