@@ -6,7 +6,7 @@
     <string name="ChiyoGramCiChannel">CI ビルド</string>
     <string name="ChiyoGramReleases">リリース</string>
     <string name="ChiyoGramLicense">ライセンス</string>
-    <string name="ChiyoGramUpstreamCredits">ChiyoGram は NagramX をベースにしており、Nagram、Nekogram、Telegram の貢献者の成果の上に構築されています。</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram は NagramX をベースにしており、Nagram、Nekogram、Telegram の貢献者の成果の上に構築されています。ボットログイン機能の実装にあたり、Nekogram X および Momogram に深く感謝します。</string>
     <string name="ChiyoUpdateChecking">アップデートを確認中…</string>
     <string name="ChiyoUpdateVerifying">APK を検証中…</string>
     <string name="ChiyoUpdatePreRelease">プレリリース</string>

@@ -6,7 +6,7 @@
     <string name="ChiyoGramCiChannel">Bản dựng CI</string>
     <string name="ChiyoGramReleases">Bản phát hành</string>
     <string name="ChiyoGramLicense">Giấy phép</string>
-    <string name="ChiyoGramUpstreamCredits">ChiyoGram được phát triển dựa trên NagramX và công sức của các đóng góp viên Nagram, Nekogram và Telegram.</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram được phát triển dựa trên NagramX và công sức của các đóng góp viên Nagram, Nekogram và Telegram. Đặc biệt cảm ơn Nekogram X và Momogram vì tính năng đăng nhập bằng bot.</string>
     <string name="ChiyoUpdateChecking">Đang kiểm tra cập nhật…</string>
     <string name="ChiyoUpdateVerifying">Đang xác minh APK…</string>
     <string name="ChiyoUpdatePreRelease">Bản phát hành thử</string>

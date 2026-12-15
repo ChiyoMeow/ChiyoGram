@@ -6,7 +6,7 @@
     <string name="ChiyoGramCiChannel">Сборки CI</string>
     <string name="ChiyoGramReleases">Релизы</string>
     <string name="ChiyoGramLicense">Лицензия</string>
-    <string name="ChiyoGramUpstreamCredits">ChiyoGram основан на NagramX и опирается на работу разработчиков Nagram, Nekogram и Telegram.</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram основан на NagramX и опирается на работу разработчиков Nagram, Nekogram и Telegram. Отдельная благодарность Nekogram X и Momogram за вход через бота.</string>
     <string name="ChiyoUpdateChecking">Проверка обновлений…</string>
     <string name="ChiyoUpdateVerifying">Проверка APK…</string>
     <string name="ChiyoUpdatePreRelease">Предварительный выпуск</string>

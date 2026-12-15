@@ -6,7 +6,7 @@
     <string name="ChiyoGramCiChannel">نسخه‌های CI</string>
     <string name="ChiyoGramReleases">نسخه‌های منتشرشده</string>
     <string name="ChiyoGramLicense">مجوز</string>
-    <string name="ChiyoGramUpstreamCredits">ChiyoGram بر پایه NagramX ساخته شده و از تلاش مشارکت‌کنندگان Nagram، Nekogram و Telegram بهره می‌برد.</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram بر پایه NagramX ساخته شده و از تلاش مشارکت‌کنندگان Nagram، Nekogram و Telegram بهره می‌برد. با تشکر ویژه از Nekogram X و Momogram برای قابلیت ورود با ربات.</string>
     <string name="ChiyoUpdateChecking">در حال بررسی به‌روزرسانی…</string>
     <string name="ChiyoUpdateVerifying">در حال راستی‌آزمایی APK…</string>
     <string name="ChiyoUpdatePreRelease">پیش‌انتشار</string>

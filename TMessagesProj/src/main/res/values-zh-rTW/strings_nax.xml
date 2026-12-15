@@ -6,7 +6,7 @@
     <string name="ChiyoGramCiChannel">CI 建置頻道</string>
     <string name="ChiyoGramReleases">正式發行</string>
     <string name="ChiyoGramLicense">授權條款</string>
-    <string name="ChiyoGramUpstreamCredits">ChiyoGram 源自 NagramX，感謝 Nagram、Nekogram 和 Telegram 的上游貢獻者。</string>
+    <string name="ChiyoGramUpstreamCredits">ChiyoGram 源自 NagramX，感謝 Nagram、Nekogram 和 Telegram 的上游貢獻者，並特別感謝 Nekogram X 與 Momogram 對機器人登入功能的開源貢獻。</string>
     <string name="ChiyoUpdateChecking">正在檢查更新…</string>
     <string name="ChiyoUpdateVerifying">正在驗證安裝檔…</string>
     <string name="ChiyoUpdatePreRelease">預發布版</string>

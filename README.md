@@ -21,6 +21,7 @@ It keeps the rich feature set of NagramX while removing crash telemetry and upst
 - **De-Google Friendly** — Works smoothly on standard Android as well as de-Googled setups (GrapheneOS, LineageOS without GApps, microG). Switching push to **In-App** or **UnifiedPush** automatically disables Firebase Messaging auto-init, paired with **OSMDroid (OpenStreetMap)** for maps.
 - **100% Open-Source & Verifiable Releases** — Licensed under GPL-3.0 with zero closed-source binaries or plugin runtimes. Built in public via least-privilege GitHub Actions with automated privacy guards, `SHA256SUMS.txt`, and `update-metadata.json`. The built-in GitHub Releases updater verifies HTTPS host allowlists, SHA-256 digest, package name, anti-downgrade `versionCode`, and signing certificate match before handing off to Android's standard Package Installer.
 - **Full NagramX Feature Set** — Inherits all features and customizations from NagramX (`N-Settings`), including multi-engine & AI translation, local `.ttf` emoji management, offline JSON settings backup/import, and extensive UI/chat customization.
+- **Bot Token Login & Multi-Account Support** — Log in directly with a Telegram Bot Token, open conversations by Chat ID or `@username`, use a streamlined bot UI with local short-circuiting of user-only RPCs, and keep logged-in bot accounts synced in foreground alongside normal accounts or when main accounts wake from push notifications.
 
 ---
 
@@ -192,4 +193,5 @@ ChiyoGram is based on [NagramX](https://github.com/risin42/NagramX) and builds u
 - [Cherrygram](https://github.com/arsLan4k1390/Cherrygram)
 - [Dr4iv3rNope](https://github.com/Dr4iv3rNope/NotSoAndroidAyuGram)
 - [exteraGram](https://github.com/exteraSquad/exteraGram)
+- [Momogram](https://github.com/im030/Momogram) & [Nekogram X](https://github.com/NekoX-Dev/NekoX) *(Bot Login implementation and bot-mode RPC guards)*
 - [OctoGram](https://github.com/OctoGramApp/OctoGram)
