@@ -32050,7 +32050,7 @@ public class TLRPC {
                 case TL_update.TL_updateWalletTonConnectPendingDisconnect.constructor:
                     return new TL_update.TL_updateWalletTonConnectPendingDisconnect();
                 default:
-                    return null;
+                    return org.telegram.tgnet.tl.TL_bot_updates.fromConstructor(constructor);
             }
         }
 

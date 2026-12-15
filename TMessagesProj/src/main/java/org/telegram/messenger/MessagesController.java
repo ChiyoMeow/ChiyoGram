@@ -15374,6 +15374,16 @@ public class MessagesController extends BaseController implements NotificationCe
             if (error == null) {
                 TLRPC.updates_Difference res = (TLRPC.updates_Difference) response;
                 if (res instanceof TLRPC.TL_updates_differenceTooLong) {
+                    if (getUserConfig().isBot()) {
+                        gettingDifference = false;
+                        getMessagesStorage().setLastPtsValue(res.pts);
+                        getMessagesStorage().saveDiffParams(getMessagesStorage().getLastSeqValue(), getMessagesStorage().getLastPtsValue(), getMessagesStorage().getLastDateValue(), getMessagesStorage().getLastQtsValue());
+                        getConnectionsManager().setIsUpdating(false);
+                        for (int a = 0; a < 3; a++) {
+                            processUpdatesQueue(a, 1);
+                        }
+                        return;
+                    }
                     AndroidUtilities.runOnUIThread(() -> {
                         loadedFullUsers.clear();
                         loadedFullChats.clear();

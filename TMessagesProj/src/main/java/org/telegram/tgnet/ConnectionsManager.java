@@ -495,7 +495,13 @@ public class ConnectionsManager extends BaseController {
                                 throw e2;
                             }
                             FileLog.fatal(e2);
-                            return;
+                            if (UserConfig.isBot(currentAccount) && (onComplete != null || onCompleteTimestamp != null)) {
+                                error = new TLRPC.TL_error();
+                                error.code = -500;
+                                error.text = "TL_PARSE_ERROR";
+                            } else {
+                                return;
+                            }
                         }
                     } else if (errorText != null) {
                         error = new TLRPC.TL_error();
