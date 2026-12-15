@@ -942,7 +942,7 @@ public class ReactionsLayoutInBubble {
                         Drawable thumb = svgThumb != null ? svgThumb : Emoji.getEmojiDrawable(visibleReaction.emojicon);
                         imageReceiver.setImage(ImageLocation.getForDocument(r.center_icon), "40_40_lastreactframe", thumb, "webp", r, 1);
                     } else {
-                        imageReceiver.setImageBitmap(Emoji.getEmojiBigDrawable(visibleReaction.emojicon));
+                        imageReceiver.setImageBitmap(tw.nekomimi.nekogram.helpers.BotHelper.getReactionEmojiDrawable(visibleReaction.emojicon, 1));
                     }
                 } else if (visibleReaction.documentId != 0) {
                     animatedEmojiDrawable = new AnimatedEmojiDrawable(getCacheType(), currentAccount, visibleReaction.documentId);

@@ -5,6 +5,8 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
 import android.graphics.PorterDuff;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.InputType;
@@ -614,6 +616,20 @@ public class BotHelper {
     public static HashMap<String, TLRPC.TL_availableReaction> getBotReactionsMap(int botAccount) {
         ensureFallbackBotReactions();
         return fallbackBotReactionsMap;
+    }
+
+    public static Drawable getReactionEmojiDrawable(String emoticon, int insetDp) {
+        if (TextUtils.isEmpty(emoticon)) {
+            return null;
+        }
+        Drawable d = org.telegram.messenger.Emoji.getEmojiBigDrawable(emoticon);
+        if (d instanceof org.telegram.messenger.Emoji.EmojiDrawable) {
+            ((org.telegram.messenger.Emoji.EmojiDrawable) d).fullSize = false;
+        }
+        if (d != null && insetDp > 0) {
+            return new InsetDrawable(d, dp(insetDp));
+        }
+        return d;
     }
 
     private static boolean sameReaction(TLRPC.Reaction a, TLRPC.Reaction b) {

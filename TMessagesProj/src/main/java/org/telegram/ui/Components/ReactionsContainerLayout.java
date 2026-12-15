@@ -2265,7 +2265,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     preloadImageReceiver.setAllowStartLottieAnimation(false);
                     MediaDataController.getInstance(currentAccount).preloadImage(preloadImageReceiver, ImageLocation.getForDocument(defaultReaction.around_animation), ReactionsEffectOverlay.getFilterForAroundAnimation());
                 } else {
-                    Drawable emojiDrawable = Emoji.getEmojiBigDrawable(currentReaction.emojicon);
+                    Drawable emojiDrawable = tw.nekomimi.nekogram.helpers.BotHelper.getReactionEmojiDrawable(currentReaction.emojicon, 3);
                     hasEnterAnimation = false;
                     enterImageView.setVisibility(View.GONE);
                     loopImageView.setVisibility(View.VISIBLE);
