@@ -347,4 +347,11 @@
     <string name="DeepLTranslateKey">DeepL API 키</string>
     <string name="DeepLTranslateKeyNotice">DeepL API 키를 구성하세요. 비워 두면 내장 자격 증명을 사용합니다.</string>
     <string name="DefaultScheduleDelay">기본 지연</string>
+    <string name="BotLogin">봇 로그인</string>
+    <string name="BotLoginNotice">봇은 서버에서 대화 목록이나 이전 메시지를 가져올 수 없으며 로그인 후 수신한 새 메시지만 표시됩니다. Webhook이나 서버 봇이 실행 중이면 충돌이 발생할 수 있습니다. 토큰을 절대 공유하지 마세요.</string>
+    <string name="InvalidAccessToken">유효하지 않은 봇 토큰</string>
+    <string name="BotOpenChatById">ID로 대화 열기</string>
+    <string name="BotOpenChatByIdHint">Chat ID 또는 @사용자명</string>
+    <string name="BotOpenChatByIdNotice">사용자 ID, 그룹/채널 ID(예: -100...) 또는 @사용자명을 입력하세요. 상대가 이 봇에 메시지를 보낸 적이 있거나 봇이 해당 대화에 참여 중이어야 합니다.</string>
+    <string name="BotChatNotFound">대화를 찾을 수 없거나 이 봇이 접근할 수 없습니다.</string>
 </resources>

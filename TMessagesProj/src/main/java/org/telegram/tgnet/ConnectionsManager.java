@@ -443,6 +443,21 @@ public class ConnectionsManager extends BaseController {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
 
+        if (getUserConfig().isBot() && tw.nekomimi.nekogram.helpers.BotHelper.isBlockedForBot(object)) {
+            if (BuildVars.LOGS_ENABLED) {
+                FileLog.d("BotMode: blocked user-only RPC " + object.getClass().getSimpleName());
+            }
+            TLRPC.TL_error botError = new TLRPC.TL_error();
+            botError.code = 400;
+            botError.text = "BOT_METHOD_INVALID";
+            if (onCompleteOrig != null) {
+                Utilities.stageQueue.postRunnable(() -> onCompleteOrig.run(null, botError));
+            } else if (onCompleteTimestamp != null) {
+                Utilities.stageQueue.postRunnable(() -> onCompleteTimestamp.run(null, botError, 0L));
+            }
+            return;
+        }
+
         // --- Ghost Mode ---
         AyuGhostUtils.InterceptResult interceptResult = AyuGhostUtils.interceptRequest(object, onCompleteOrig);
         if (interceptResult.blockRequest()) {

@@ -83,7 +83,7 @@ public class SimBindController extends BaseController {
 
     /** Timer tick of the account (stage queue): retries of the diagnostics upload. */
     public void onTimerTick() {
-        if (!getUserConfig().isClientActivated()) {
+        if (!getUserConfig().isClientActivated() || getUserConfig().isBot()) {
             return;
         }
         if (diagnostics.isEnabled()) {
@@ -94,6 +94,9 @@ public class SimBindController extends BaseController {
 
     /** A new authorization of this account (the controller was just cleaned up for it). */
     public void onLogin() {
+        if (getUserConfig().isBot()) {
+            return;
+        }
         Utilities.stageQueue.postRunnable(() -> diagnostics.setPendingLogin(diagEvent(SimBindDiagnostics.TRIGGER_LOGIN)));
     }
 

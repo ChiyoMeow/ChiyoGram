@@ -347,4 +347,11 @@
     <string name="DeepLTranslateKey">Clave de API de DeepL</string>
     <string name="DeepLTranslateKeyNotice">Configura la clave de la API de DeepL, deja en blanco para usar las credenciales integradas.</string>
     <string name="DefaultScheduleDelay">Retraso predeterminado</string>
+    <string name="BotLogin">Iniciar sesión como bot</string>
+    <string name="BotLoginNotice">Los bots no pueden obtener la lista de chats ni el historial desde el servidor; solo aparecerán los mensajes nuevos recibidos tras iniciar sesión. Esto puede entrar en conflicto con un Webhook o backend activo. Nunca compartas tu token.</string>
+    <string name="InvalidAccessToken">Token de bot no válido</string>
+    <string name="BotOpenChatById">Abrir chat por ID</string>
+    <string name="BotOpenChatByIdHint">Chat ID o @usuario</string>
+    <string name="BotOpenChatByIdNotice">Introduce un ID de usuario, ID de grupo/canal (p. ej. -100...) o @usuario. El usuario debe haber escrito antes a este bot o el bot debe estar en el chat.</string>
+    <string name="BotChatNotFound">Chat no encontrado o inaccesible para este bot.</string>
 </resources>

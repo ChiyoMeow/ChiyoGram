@@ -444,6 +444,10 @@ public class MessagesController extends BaseController implements NotificationCe
     private final CacheFetcher<Integer, TLRPC.TL_help_appConfig> appConfigFetcher = new CacheFetcher<Integer, TLRPC.TL_help_appConfig>() {
         @Override
         protected void getRemote(int currentAccount, Integer arguments, long hash, Utilities.Callback4<Boolean, TLRPC.TL_help_appConfig, Long, Boolean> onResult) {
+            if (getUserConfig().isBot()) {
+                onResult.run(true, null, 0L, true);
+                return;
+            }
             TLRPC.TL_help_getAppConfig req = new TLRPC.TL_help_getAppConfig();
             req.hash = (int) hash;
             getConnectionsManager().sendRequest(req, (res, err) -> {
@@ -2333,7 +2337,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (whenDone != null) {
             onLoadedRemoteFilters = whenDone;
         }
-        if (loadingRemoteFilters || !getUserConfig().isClientActivated() || !force && getUserConfig().filtersLoaded) {
+        if (loadingRemoteFilters || !getUserConfig().isClientActivated() || getUserConfig().isBot() || !force && getUserConfig().filtersLoaded) {
             return;
         }
         if (force) {
@@ -7993,6 +7997,9 @@ public class MessagesController extends BaseController implements NotificationCe
     public void putDialogsEndReachedAfterRegistration() {
         dialogsEndReached.put(0, true);
         serverDialogsEndReached.put(0, true);
+        if (getUserConfig().isBot()) {
+            dialogsLoadedTillDate = 0;
+        }
     }
 
     public boolean isDialogsEndReached(int folderId) {
@@ -9179,7 +9186,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void checkTosUpdate() {
-        if (nextTosCheckTime > getConnectionsManager().getCurrentTime() || checkingTosUpdate || !getUserConfig().isClientActivated()) {
+        if (nextTosCheckTime > getConnectionsManager().getCurrentTime() || checkingTosUpdate || !getUserConfig().isClientActivated() || getUserConfig().isBot()) {
             return;
         }
         checkingTosUpdate = true;
@@ -9210,7 +9217,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (reset && checkingPromoInfo) {
             checkingPromoInfo = false;
         }
-        if (!reset && nextPromoInfoCheckTime > getConnectionsManager().getCurrentTime() || checkingPromoInfo) {
+        if (!reset && nextPromoInfoCheckTime > getConnectionsManager().getCurrentTime() || checkingPromoInfo || getUserConfig().isBot()) {
             return;
         }
         if (checkingPromoInfoRequestId != 0) {
@@ -10102,6 +10109,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 });
                 getConnectionsManager().bindRequestToGuid(reqId, classGuid);
             } else {
+                if (getUserConfig().isBot()) {
+                    TLRPC.TL_messages_messages emptyRes = new TLRPC.TL_messages_messages();
+                    processLoadedMessages(emptyRes, 0, dialogId, mergeDialogId, count, max_id, offset_date, false, classGuid, first_unread, last_message_id, unread_count, last_date, load_type, false, mode, threadMessageId, loadIndex, queryFromServer, mentionsCount, processMessages, isTopic, null);
+                    return;
+                }
                 final boolean skipPeerDialog = skipPeerDialogOnLoadGuids.contains(classGuid) && dialogs_dict.get(dialogId) == null;
                 if (!ChatObject.isMonoForum(chat) && loadDialog && !skipPeerDialog && (load_type == LOAD_AROUND_MESSAGE || load_type == LOAD_FROM_UNREAD) && last_message_id == 0) {
                     TLRPC.TL_messages_getPeerDialogs req = new TLRPC.TL_messages_getPeerDialogs();
@@ -10870,6 +10882,19 @@ public class MessagesController extends BaseController implements NotificationCe
         if (fromCache) {
             getMessagesStorage().getDialogs(folderId, offset == 0 ? 0 : nextDialogsCacheOffset.get(folderId, 0), count, folderId == 0 && offset == 0);
         } else {
+            if (getUserConfig().isBot()) {
+                if (folderId == 0) {
+                    dialogsLoadedTillDate = 0;
+                }
+                dialogsEndReached.put(folderId, true);
+                serverDialogsEndReached.put(folderId, true);
+                loadingDialogs.put(folderId, false);
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+                if (onEmptyCallback != null && getDialogs(folderId).isEmpty()) {
+                    AndroidUtilities.runOnUIThread(onEmptyCallback);
+                }
+                return;
+            }
             TLRPC.TL_messages_getDialogs req = new TLRPC.TL_messages_getDialogs();
             req.limit = count;
             req.exclude_pinned = true;
@@ -14613,7 +14638,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void registerForPush(@PushListenerController.PushType int pushType, String regid) {
-        if (TextUtils.isEmpty(regid) || getUserConfig().getClientUserId() == 0) {
+        if (TextUtils.isEmpty(regid) || getUserConfig().getClientUserId() == 0 || getUserConfig().isBot()) {
             return;
         }
         if (registeringForPush) {
@@ -20672,7 +20697,11 @@ public class MessagesController extends BaseController implements NotificationCe
                         getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload, true);
                     }
                 } else if (mid > 0) {
-                    if (!DialogObject.isEncryptedDialog(dialogId)) {
+                    if (getUserConfig().isBot()) {
+                        dialogsLoadedTillDate = 0;
+                        sortDialogs(null);
+                        getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload, true);
+                    } else if (!DialogObject.isEncryptedDialog(dialogId)) {
                         loadUnknownDialog(getInputPeer(dialogId), 0);
                     }
                 }
@@ -22382,7 +22411,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean storiesEnabled() {
-        if (NaConfig.INSTANCE.getDisableStories().Bool()) return false;
+        if (NaConfig.INSTANCE.getDisableStories().Bool() || getUserConfig().isBot()) return false;
         switch (storiesPosting) {
             case "premium":
                 return getUserConfig().isPremium();
@@ -22402,7 +22431,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean richEditorAllowed() {
         switch (config.richMessagePosting.get()) {
             case "premium":
-                return getUserConfig().isPremium();
+                return getUserConfig().isPremium() || getUserConfig().isBot();
             case "enabled":
                 return true;
             default:
@@ -22888,7 +22917,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     private boolean loadingPeerColors, loadingProfilePeerColors;
     public void checkPeerColors(boolean force) {
-        if (getUserConfig().getCurrentUser() == null) {
+        if (getUserConfig().getCurrentUser() == null || getUserConfig().isBot()) {
             return;
         }
         if (!loadingPeerColors && (peerColors == null || peerColors.needUpdate() || force)) {
@@ -24010,6 +24039,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void loadWebBrowserConfig(boolean force) {
+        if (getUserConfig().isBot()) {
+            return;
+        }
         AndroidUtilities.cancelRunOnUIThread(loadWebConfigRunnable);
 
         if (webBrowserSettings == null) {

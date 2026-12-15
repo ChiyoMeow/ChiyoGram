@@ -352,4 +352,11 @@
     <string name="ImportAyuDB">匯入資料庫</string>
     <string name="ImportAyuDBAlert">目前的訊息資料庫將被取代。匯入後應用程式將重新啟動。</string>
     <string name="DisableSwipeToNext">停用滑動到下一個</string>
+    <string name="BotLogin">機器人登入</string>
+    <string name="BotLoginNotice">機器人無法從伺服器拉取對話列表或歷史訊息，僅顯示登入後收到的新訊息。若該機器人正在伺服器執行 Webhook 或輪詢程式，在此登入會產生衝突。請勿洩露令牌。</string>
+    <string name="InvalidAccessToken">無效的機器人令牌</string>
+    <string name="BotOpenChatById">依 ID 開啟對話</string>
+    <string name="BotOpenChatByIdHint">Chat ID 或 @使用者名稱</string>
+    <string name="BotOpenChatByIdNotice">輸入使用者 ID、群組/頻道 ID（如 -100...）或 @使用者名稱。對方須曾與此機器人對話，或機器人已加入該群組/頻道。</string>
+    <string name="BotChatNotFound">找不到該對話，或此機器人無權存取。</string>
 </resources>

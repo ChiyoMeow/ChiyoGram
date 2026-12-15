@@ -113,6 +113,7 @@ public class PushListenerController {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d(tag + " START PROCESSING");
                 }
+                tw.nekomimi.nekogram.helpers.BotHelper.wakeBotAccountsForPush();
                 int currentAccount = -1;
                 String loc_key = null;
                 String jsonString = null;

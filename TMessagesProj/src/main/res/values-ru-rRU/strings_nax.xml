@@ -351,4 +351,11 @@
     <string name="ImportAyuDB">Импорт базы данных</string>
     <string name="ImportAyuDBAlert">Текущая база данных сообщений будет заменена. После импорта приложение перезапустится.</string>
     <string name="DisableSwipeToNext">Отключить переход к следующему</string>
+    <string name="BotLogin">Вход через бота</string>
+    <string name="BotLoginNotice">Боты не могут загружать список чатов и историю сообщений с сервера — отображаются только новые сообщения после входа. Вход здесь может конфликтовать с активным Webhook или бэкендом бота. Никому не передавайте токен.</string>
+    <string name="InvalidAccessToken">Неверный токен бота</string>
+    <string name="BotOpenChatById">Открыть чат по ID</string>
+    <string name="BotOpenChatByIdHint">Chat ID или @username</string>
+    <string name="BotOpenChatByIdNotice">Введите ID пользователя, ID группы/канала (например, -100...) или @username. Пользователь должен был ранее написать боту, либо бот должен состоять в чате.</string>
+    <string name="BotChatNotFound">Чат не найден или недоступен этому боту.</string>
 </resources>

@@ -351,4 +351,11 @@
     <string name="ImportAyuDB">Impor Basis Data</string>
     <string name="ImportAyuDBAlert">Basis data pesan saat ini akan diganti. Aplikasi akan dimulai ulang setelah proses impor selesai.</string>
     <string name="DisableSwipeToNext">Nonaktifkan Geser ke Berikutnya</string>
+    <string name="BotLogin">Masuk sebagai Bot</string>
+    <string name="BotLoginNotice">Bot tidak dapat mengambil daftar obrolan atau riwayat pesan dari server; hanya pesan baru setelah masuk yang akan muncul. Masuk di sini dapat bentrok dengan Webhook atau backend bot yang aktif. Jangan pernah bagikan token Anda.</string>
+    <string name="InvalidAccessToken">Token bot tidak valid</string>
+    <string name="BotOpenChatById">Buka Obrolan dengan ID</string>
+    <string name="BotOpenChatByIdHint">Chat ID atau @username</string>
+    <string name="BotOpenChatByIdNotice">Masukkan ID pengguna, ID grup/saluran (mis. -100...), atau @username. Pengguna harus pernah mengirim pesan ke bot ini atau bot harus sudah berada di dalam obrolan.</string>
+    <string name="BotChatNotFound">Obrolan tidak ditemukan atau tidak dapat diakses bot ini.</string>
 </resources>

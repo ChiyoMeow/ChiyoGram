@@ -350,4 +350,11 @@
     <string name="ImportAyuDB">Importar banco de dados</string>
     <string name="ImportAyuDBAlert">O banco de dados de mensagens atual será substituído. O aplicativo será reiniciado após a importação.</string>
     <string name="DisableSwipeToNext">Desativar deslizar para o próximo</string>
+    <string name="BotLogin">Entrar como bot</string>
+    <string name="BotLoginNotice">Bots não conseguem buscar listas de chats ou histórico no servidor; apenas novas mensagens recebidas após o login aparecerão. Entrar aqui pode conflitar com um Webhook ou backend ativo. Nunca compartilhe seu token.</string>
+    <string name="InvalidAccessToken">Token de bot inválido</string>
+    <string name="BotOpenChatById">Abrir chat por ID</string>
+    <string name="BotOpenChatByIdHint">Chat ID ou @username</string>
+    <string name="BotOpenChatByIdNotice">Digite um ID de usuário, ID de grupo/canal (ex.: -100...) ou @username. O usuário precisa ter enviado mensagem ao bot antes ou o bot precisa estar no chat.</string>
+    <string name="BotChatNotFound">Chat não encontrado ou inacessível para este bot.</string>
 </resources>

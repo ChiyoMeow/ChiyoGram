@@ -351,4 +351,11 @@
     <string name="ImportAyuDB">データベースをインポート</string>
     <string name="ImportAyuDBAlert">現在のメッセージデータベースは置き換えられます。インポート後、アプリが再起動します。</string>
     <string name="DisableSwipeToNext">「スワイプして次へ」を無効化</string>
+    <string name="BotLogin">ボットログイン</string>
+    <string name="BotLoginNotice">ボットはサーバーからチャット一覧や履歴を取得できず、ログイン後に受信した新しいメッセージのみが表示されます。Webhook やサーバー上のボットが稼働中の場合、ここでログインすると競合が発生します。トークンは絶対に共有しないでください。</string>
+    <string name="InvalidAccessToken">無効なボットトークン</string>
+    <string name="BotOpenChatById">ID でチャットを開く</string>
+    <string name="BotOpenChatByIdHint">Chat ID または @ユーザー名</string>
+    <string name="BotOpenChatByIdNotice">ユーザー ID、グループ/チャンネル ID（例: -100...）、または @ユーザー名を入力してください。相手がこのボットにメッセージを送ったことがあるか、ボットがチャットに参加している必要があります。</string>
+    <string name="BotChatNotFound">チャットが見つからないか、このボットからアクセスできません。</string>
 </resources>

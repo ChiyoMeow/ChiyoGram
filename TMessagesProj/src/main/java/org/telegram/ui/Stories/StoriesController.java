@@ -378,6 +378,9 @@ public class StoriesController {
     }
 
     private void loadFromServer(boolean hidden) {
+        if (UserConfig.isBot(currentAccount)) {
+            return;
+        }
         if ((hidden && loadingFromServerHidden) || (!hidden && loadingFromServer) || loadingFromDatabase) {
             return;
         }

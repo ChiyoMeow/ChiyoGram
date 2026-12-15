@@ -343,4 +343,11 @@
     <string name="TabletModeOn">Açık</string>
     <string name="TabletModeOff">Kapalı</string>
     <string name="HideDialogsSearchField">Arama Kutusunu Gizle</string>
+    <string name="BotLogin">Bot ile Giriş Yap</string>
+    <string name="BotLoginNotice">Botlar sunucudan sohbet listesini veya mesaj geçmişini alamaz; yalnızca giriş yaptıktan sonra gelen yeni mesajlar görünür. Burada giriş yapmak etkin bir Webhook veya bot sunucusuyla çakışabilir. Tokeninizi asla paylaşmayın.</string>
+    <string name="InvalidAccessToken">Geçersiz bot tokeni</string>
+    <string name="BotOpenChatById">ID ile Sohbet Aç</string>
+    <string name="BotOpenChatByIdHint">Chat ID veya @kullanıcıadı</string>
+    <string name="BotOpenChatByIdNotice">Bir kullanıcı ID\'si, grup/kanal ID\'si (örn. -100...) veya @kullanıcıadı girin. Kullanıcının daha önce bu bota mesaj göndermiş olması veya botun sohbette bulunması gerekir.</string>
+    <string name="BotChatNotFound">Sohbet bulunamadı veya bu bot tarafından erişilemiyor.</string>
 </resources>

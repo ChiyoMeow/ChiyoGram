@@ -754,6 +754,7 @@ void ConnectionsManager::cleanUp(bool resetKeys, int32_t datacenterId) {
             sessionsToDestroy.clear();
             currentUserId = 0;
             currentUserPremium = false;
+            isBot = false;
             registeredForInternalPush = false;
         }
         saveConfig();
@@ -1211,9 +1212,14 @@ bool ConnectionsManager::processRequestResult(Request *request, std::unique_ptr<
             static std::string workerBusy = "WORKER_BUSY_TOO_LONG_RETRY";
             static std::string integrityCheckClassic = "INTEGRITY_CHECK_CLASSIC_";
             static std::string captchaCheck = "RECAPTCHA_CHECK_";
+            static std::string botMethodInvalid = "BOT_METHOD_INVALID";
             bool processEvenFailed = error->error_code == 500 && error->error_message.find(authRestart) != std::string::npos;
             bool isWorkerBusy = error->error_code == 500 && error->error_message.find(workerBusy) != std::string::npos;
             if (LOGS_ENABLED) DEBUG_E("request %p rpc error %d: %s", request, error->error_code, error->error_message.c_str());
+
+            if (!isBot && error->error_code == 400 && error->error_message.find(botMethodInvalid) != std::string::npos) {
+                isBot = true;
+            }
 
             if (error->error_code == 401 && error->error_message.find(authKeyPermEmpty) != std::string::npos) {
                 discardResponse = true;
@@ -1410,6 +1416,7 @@ bool ConnectionsManager::processRequestResult(Request *request, std::unique_ptr<
                     if (request->connectionType & ConnectionTypeGeneric && currentUserId) {
                         currentUserId = 0;
                         currentUserPremium = false;
+                        isBot = false;
                         if (delegate != nullptr) {
                             delegate->onLogout(instanceNum);
                         }
@@ -2547,7 +2554,7 @@ void ConnectionsManager::clearRequestsForDatacenter(Datacenter *datacenter, Hand
 
 void ConnectionsManager::registerForInternalPushUpdates() {
     // No push connection in engine mode yet: the session would never be kept alive.
-    if (registeringForPush || !currentUserId || engineMode) {
+    if (isBot || registeringForPush || !currentUserId || engineMode) {
         return;
     }
     registeredForInternalPush = false;

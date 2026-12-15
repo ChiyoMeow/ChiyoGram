@@ -827,6 +827,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         moreButtonView.addSubItem(0, R.drawable.msg_policy_solar, getString(R.string.Proxy));
         moreButtonView.addSubItem(1, R.drawable.msg_qrcode_solar, getString(R.string.ImportLogin));
         if (BuildVars.SUPPORTS_PASSKEYS) moreButtonView.addSubItem(4, R.drawable.menu_passkey_add, getString(R.string.PasskeyLogin));
+        moreButtonView.addSubItem(5, R.drawable.msg_bots_solar, getString(R.string.BotLogin));
         moreButtonView.addSubItem(2, R.drawable.msg_permissions_solar, getString(R.string.CustomApi)).setContentDescription(getString(R.string.CustomApi));
         moreButtonView.addSubItem(3, R.drawable.msg_retry_solar, getString(R.string.TestBackend));
         moreButtonView.setDelegate(id -> {
@@ -850,6 +851,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 if (phoneView != null) {
                     phoneView.requestPasskey(true, true);
                 }
+            } else if (id == 5) {
+                doBotLogin(context);
             }
         });
         moreButtonView.setSubMenuOpenSide(1);
@@ -10999,6 +11002,122 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
         clearSheets();
         parentLayout = null;
+    }
+
+    private void doBotLogin(Context context) {
+        if (getParentActivity() == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+        builder.setTitle(getString(R.string.BotLogin));
+
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.VERTICAL);
+
+        final EditTextBoldCursor editText = new EditTextBoldCursor(context) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(52), MeasureSpec.EXACTLY));
+            }
+        };
+        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        editText.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        editText.setHintColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText));
+        editText.setHeaderHintColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
+        editText.setHintText(getString(R.string.BotToken));
+        editText.setSingleLine(true);
+        editText.setFocusable(true);
+        editText.setTransformHintToHeader(true);
+        editText.setLineColors(
+                Theme.getColor(Theme.key_windowBackgroundWhiteInputField),
+                Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated),
+                Theme.getColor(Theme.key_text_RedRegular)
+        );
+        editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editText.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        editText.setBackground(null);
+        editText.setPadding(0, 0, 0, 0);
+        layout.addView(editText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 52, 24, 4, 24, 0));
+
+        TextView noticeView = new TextView(context);
+        noticeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        noticeView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        noticeView.setText(getString(R.string.BotLoginNotice));
+        noticeView.setLineSpacing(dp(2), 1.0f);
+        layout.addView(noticeView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 10, 24, 4));
+
+        builder.setView(layout);
+
+        Runnable submit = () -> {
+            if (getParentActivity() == null) {
+                return;
+            }
+            String token = editText.getText() != null ? editText.getText().toString().trim() : "";
+            if (TextUtils.isEmpty(token)) {
+                needShowAlert(getString(R.string.AppName), getString(R.string.InvalidAccessToken));
+                return;
+            }
+
+            ConnectionsManager.getInstance(currentAccount).cleanup(false);
+            final TLRPC.TL_auth_importBotAuthorization req = new TLRPC.TL_auth_importBotAuthorization();
+            req.flags = 0;
+            req.api_id = NekoXConfig.currentAppId();
+            req.api_hash = NekoXConfig.currentAppHash();
+            req.bot_auth_token = token;
+            int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                if (error == null && response instanceof TLRPC.TL_auth_authorization) {
+                    TLRPC.TL_auth_authorization res = (TLRPC.TL_auth_authorization) response;
+                    BackButtonMenuRecent.clearRecentDialogs(currentAccount);
+                    PasscodeHelper.removePasscodeForAccount(currentAccount);
+                    ConnectionsManager.getInstance(currentAccount).setUserId(res.user.id);
+                    UserConfig.getInstance(currentAccount).clearConfig();
+                    MessagesController.getInstance(currentAccount).cleanup();
+                    UserConfig.getInstance(currentAccount).syncContacts = false;
+                    UserConfig.getInstance(currentAccount).setCurrentUser(res.user);
+                    UserConfig.getInstance(currentAccount).saveConfig(true);
+                    MessagesStorage.getInstance(currentAccount).cleanup(true);
+                    ArrayList<TLRPC.User> users = new ArrayList<>();
+                    users.add(res.user);
+                    MessagesStorage.getInstance(currentAccount).putUsersAndChats(users, null, true, true);
+                    MessagesController.getInstance(currentAccount).putUser(res.user, false);
+                    ConnectionsManager.getInstance(currentAccount).updateDcSettings();
+                    MessagesController.getInstance(currentAccount).putDialogsEndReachedAfterRegistration();
+                    needFinishActivity(false, res.setup_password_required, res.otherwise_relogin_days);
+                } else if (error != null) {
+                    if (error.code == 401) {
+                        ConnectionsManager.native_cleanUp(currentAccount, true);
+                    }
+                    if (error.text != null) {
+                        if (error.text.contains("ACCESS_TOKEN_INVALID")) {
+                            needShowAlert(getString(R.string.AppName), getString(R.string.InvalidAccessToken));
+                        } else if (error.text.startsWith("FLOOD_WAIT")) {
+                            needShowAlert(getString(R.string.AppName), getString(R.string.FloodWait));
+                        } else if (error.code != -1000) {
+                            needShowAlert(getString(R.string.AppName), error.code + ": " + error.text);
+                        }
+                    }
+                }
+                needHideProgress(false);
+            }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin | ConnectionsManager.RequestFlagTryDifferentDc | ConnectionsManager.RequestFlagEnableUnauthorized);
+            needShowProgress(reqId);
+        };
+
+        builder.setPositiveButton(getString(R.string.OK), (dialogInterface, i) -> submit.run());
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        AlertDialog alertDialog = builder.create();
+        editText.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                alertDialog.dismiss();
+                submit.run();
+                return true;
+            }
+            return false;
+        });
+        alertDialog.setOnShowListener(dialog -> {
+            editText.requestFocus();
+            AndroidUtilities.showKeyboard(editText);
+        });
+        showDialog(alertDialog);
     }
 
     @Override

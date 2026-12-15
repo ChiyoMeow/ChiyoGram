@@ -1526,6 +1526,10 @@ public class ContactsController extends BaseController {
                 FileLog.d("load contacts from cache");
             }
             getMessagesStorage().getContacts();
+        } else if (getUserConfig().isBot()) {
+            synchronized (loadContactsSync) {
+                loadingContacts = false;
+            }
         } else {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("load contacts from server");

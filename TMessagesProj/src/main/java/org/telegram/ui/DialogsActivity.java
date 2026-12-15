@@ -4830,6 +4830,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         floatingButtonStories.setImageResource(R.drawable.outline_fab_story_24);
         floatingButtonStories.setOnClickListener(v -> openStoriesRecorder());
         contentView.addView(floatingButtonStories, FragmentFloatingButton.createSubButtonLayoutParams());
+        if (getUserConfig().isBot()) {
+            floatingButtonStories.setButtonVisible(false, false);
+        }
 
         floatingButton3 = new FragmentFloatingButton(context, resourceProvider);
         contentView.addView(floatingButton3, FragmentFloatingButton.createDefaultLayoutParams());
@@ -4856,7 +4859,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         });
 
-        if (!isArchive() && initialDialogsType == DIALOGS_TYPE_DEFAULT) {
+        if (!isArchive() && initialDialogsType == DIALOGS_TYPE_DEFAULT && !getUserConfig().isBot()) {
             if (MessagesController.getInstance(currentAccount).getMainSettings().getBoolean("storyhint", true)) {
                 storyHint = new HintView2(context, HintView2.DIRECTION_RIGHT)
                         .setRounding(8)
@@ -9084,7 +9087,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             floatingButton3.setButtonVisible(isVisible, animated);
         }
         if (floatingButtonStories != null) {
-            floatingButtonStories.setButtonVisible(isVisible && !NaConfig.INSTANCE.getDisableStories().Bool(), animated);
+            floatingButtonStories.setButtonVisible(isVisible && !NaConfig.INSTANCE.getDisableStories().Bool() && !getUserConfig().isBot(), animated);
         }
     }
 
@@ -13678,6 +13681,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void openWriteContacts() {
+        if (getUserConfig().isBot()) {
+            tw.nekomimi.nekogram.helpers.BotHelper.showOpenChatByIdDialog(this);
+            return;
+        }
         Bundle args = new Bundle();
         args.putBoolean("destroyAfterSelect", true);
         presentFragment(new ContactsActivity(args));
@@ -13906,6 +13913,41 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     });
                 });
         io.addGap();
+        if (getUserConfig().isBot()) {
+            io.add(R.drawable.msg_bots_solar, getString(R.string.BotOpenChatById), () -> {
+                tw.nekomimi.nekogram.helpers.BotHelper.showOpenChatByIdDialog(this);
+            });
+            if (hideBottomNavigationBar) {
+                io.addGap();
+                io.add(R.drawable.left_status_profile, getString(R.string.MyProfile), () -> {
+                    Bundle args = new Bundle();
+                    args.putLong("user_id", getUserConfig().getClientUserId());
+                    args.putBoolean("my_profile", true);
+                    presentFragment(new ProfileActivity(args));
+                });
+                io.add(R.drawable.menu_recent, getString(R.string.RecentChats), () -> {
+                    io.dismiss();
+                    BackButtonMenuRecent.show(currentAccount, this, optionsItem);
+                });
+            }
+            if (getMessagesController().callsTabShown() || hideBottomNavigationBar) {
+                io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
+                    presentFragment(new SettingsActivity());
+                });
+            }
+            if (proxyMenuSubItem != null && !SharedConfig.proxyList.isEmpty()) {
+                ThemeBind.textColor(proxyMenuSubItem.subtextView, Theme.key_groupcreate_sectionText, getResourceProvider());
+                proxyMenuSubItem.setOnClickListener(v -> {
+                    io.dismiss();
+                    presentFragment(new ProxyListActivity());
+                });
+                io.addGap();
+                io.add(proxyMenuSubItem);
+            }
+            io.show();
+            io.setTranslationY(-dp(64));
+            return;
+        }
         if (hideBottomNavigationBar) {
             io.add(R.drawable.left_status_profile, getString(R.string.MyProfile), () -> {
                 Bundle args = new Bundle();

@@ -1298,6 +1298,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (!ApplicationLoader.mainInterfacePaused) {
             ConnectionsManager.getInstance(currentAccount).setAppPaused(false, false);
         }
+        tw.nekomimi.nekogram.helpers.BotHelper.syncBotForegroundConnections(!ApplicationLoader.mainInterfacePaused, currentAccount);
         if (UserConfig.getInstance(account).unacceptedTermsOfService != null) {
             showTosActivity(account, UserConfig.getInstance(account).unacceptedTermsOfService);
         }
@@ -7096,6 +7097,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             doNotPause = ApplicationLoader.applicationLoaderInstance.onPause();
         }
         ConnectionsManager.getInstance(currentAccount).setAppPaused(!doNotPause, false);
+        tw.nekomimi.nekogram.helpers.BotHelper.syncBotForegroundConnections(doNotPause, currentAccount);
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().onPause();
         }
@@ -7446,6 +7448,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
 
         ConnectionsManager.getInstance(currentAccount).setAppPaused(false, false);
+        tw.nekomimi.nekogram.helpers.BotHelper.syncBotForegroundConnections(true, currentAccount);
         updateCurrentConnectionState(currentAccount);
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().onResume();

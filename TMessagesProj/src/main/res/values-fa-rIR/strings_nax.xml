@@ -347,4 +347,11 @@
     <string name="DeepLTranslateKey">کلید API سرویس DeepL</string>
     <string name="DeepLTranslateKeyNotice">کلید رابط برنامه‌نویسی DeepL را پیکربندی کنید، برای استفاده از اعتبارنامه‌های داخلی آن را خالی بگذارید.</string>
     <string name="DefaultScheduleDelay">تاخیر پیش‌فرض</string>
+    <string name="BotLogin">ورود با ربات</string>
+    <string name="BotLoginNotice">ربات‌ها نمی‌توانند فهرست گفتگوها یا تاریخچه پیام‌ها را از سرور دریافت کنند؛ تنها پیام‌های جدید پس از ورود نمایش داده می‌شوند. ورود در اینجا ممکن است با Webhook یا سرور فعال ربات تداخل داشته باشد. هرگز توکن خود را به اشتراک نگذارید.</string>
+    <string name="InvalidAccessToken">توکن ربات نامعتبر است</string>
+    <string name="BotOpenChatById">باز کردن گفتگو با شناسه</string>
+    <string name="BotOpenChatByIdHint">شناسه گفتگو یا @نام‌کاربری</string>
+    <string name="BotOpenChatByIdNotice">شناسه کاربر، شناسه گروه/کانال (مانند -100...) یا @نام‌کاربری را وارد کنید. کاربر باید قبلاً به این ربات پیام داده باشد یا ربات در گفتگو عضو باشد.</string>
+    <string name="BotChatNotFound">گفتگو یافت نشد یا برای این ربات قابل دسترس نیست.</string>
 </resources>

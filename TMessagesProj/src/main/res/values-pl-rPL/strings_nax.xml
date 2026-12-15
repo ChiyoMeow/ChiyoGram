@@ -351,4 +351,11 @@
     <string name="ImportAyuDB">Importuj bazę danych</string>
     <string name="ImportAyuDBAlert">Obecna baza danych wiadomości zostanie zastąpiona. Po zaimportowaniu aplikacja uruchomi się ponownie.</string>
     <string name="DisableSwipeToNext">Wyłącz gest przechodzenia</string>
+    <string name="BotLogin">Logowanie bota</string>
+    <string name="BotLoginNotice">Boty nie mogą pobierać listy czatów ani historii z serwera — widoczne będą tylko nowe wiadomości otrzymane po zalogowaniu. Logowanie tutaj może powodować konflikt z aktywnym Webhookiem lub backendem bota. Nigdy nie udostępniaj tokenu.</string>
+    <string name="InvalidAccessToken">Nieprawidłowy token bota</string>
+    <string name="BotOpenChatById">Otwórz czat po ID</string>
+    <string name="BotOpenChatByIdHint">Chat ID lub @nazwa_użytkownika</string>
+    <string name="BotOpenChatByIdNotice">Wpisz ID użytkownika, ID grupy/kanału (np. -100...) lub @nazwę. Użytkownik musi wcześniej napisać do bota lub bot musi należeć do czatu.</string>
+    <string name="BotChatNotFound">Nie znaleziono czatu lub brak dostępu dla tego bota.</string>
 </resources>

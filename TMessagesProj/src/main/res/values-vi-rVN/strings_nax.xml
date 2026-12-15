@@ -319,4 +319,11 @@
     <string name="TabletModeOff">Tắt</string>
     <string name="DefaultScheduleDelay">Độ trể mặc định</string>
     <string name="DisableSwipeToNext">Tắt tính năng vuốt để chuyển sang mục tiếp theo</string>
+    <string name="BotLogin">Đăng nhập bằng Bot</string>
+    <string name="BotLoginNotice">Bot không thể tải danh sách trò chuyện hay lịch sử tin nhắn từ máy chủ; chỉ tin nhắn mới sau khi đăng nhập mới hiển thị. Đăng nhập tại đây có thể xung đột với Webhook hoặc máy chủ bot đang chạy. Không bao giờ chia sẻ token.</string>
+    <string name="InvalidAccessToken">Token bot không hợp lệ</string>
+    <string name="BotOpenChatById">Mở cuộc trò chuyện theo ID</string>
+    <string name="BotOpenChatByIdHint">Chat ID hoặc @username</string>
+    <string name="BotOpenChatByIdNotice">Nhập ID người dùng, ID nhóm/kênh (vd: -100...) hoặc @username. Người dùng phải từng nhắn tin cho bot này hoặc bot phải ở trong cuộc trò chuyện.</string>
+    <string name="BotChatNotFound">Không tìm thấy cuộc trò chuyện hoặc bot không có quyền truy cập.</string>
 </resources>

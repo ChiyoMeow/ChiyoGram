@@ -367,4 +367,11 @@
     <string name="ImportAyuDBAlert">The current message database will be replaced. The app will restart after the import.</string>
     <string name="DisableSwipeToNext">Disable Swipe to Next</string>
     <string name="ForceFontWeightFallback">Force Font Weight Fallback</string>
+    <string name="BotLogin">Bot Login</string>
+    <string name="BotLoginNotice">Bots cannot fetch chat lists or message history from the server; only new messages received after login will appear. Logging in here may conflict with an active Webhook or bot backend. Never share your token.</string>
+    <string name="InvalidAccessToken">Invalid bot token</string>
+    <string name="BotOpenChatById">Open Chat by ID</string>
+    <string name="BotOpenChatByIdHint">Chat ID or @username</string>
+    <string name="BotOpenChatByIdNotice">Enter a user ID, group/channel ID (e.g. -100...), or @username. The user must have messaged this bot before, or the bot must be in the chat.</string>
+    <string name="BotChatNotFound">Chat not found or inaccessible to this bot.</string>
 </resources>
