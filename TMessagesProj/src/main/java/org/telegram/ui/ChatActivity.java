@@ -30494,11 +30494,13 @@ public class ChatActivity extends BaseFragment implements
         if (Build.VERSION.SDK_INT >= 23) {
             menu.removeItem(android.R.id.shareText);
         }
-        menu.clear();
         final AtomicInteger order = new AtomicInteger(0);
-        menu.add(android.R.id.cut, android.R.id.cut, order.getAndIncrement(), android.R.string.cut);
-        menu.add(android.R.id.copy, android.R.id.copy, order.getAndIncrement(), android.R.string.copy);
-        menu.add(android.R.id.paste, android.R.id.paste, order.getAndIncrement(), android.R.string.paste);
+        if (!(menu instanceof org.telegram.ui.Components.MenuToItemOptions)) {
+            menu.clear();
+            menu.add(android.R.id.cut, android.R.id.cut, order.getAndIncrement(), android.R.string.cut);
+            menu.add(android.R.id.copy, android.R.id.copy, order.getAndIncrement(), android.R.string.copy);
+            menu.add(android.R.id.paste, android.R.id.paste, order.getAndIncrement(), android.R.string.paste);
+        }
 
         SpannableStringBuilder stringBuilder;
         Map<String, java.lang.Runnable> addActions = new HashMap<>();
