@@ -9021,11 +9021,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (playerCaptionsQualityUri == null && currentPlayingVideoFile == null && currentPlayingVideoQualityFiles != null) {
             updatePlayerCaptionsVideo(); // which quality is played is known now: the captions hear that one
         }
+        final boolean hasDownloadQualities = currentMessageObject != null && currentMessageObject.hasVideoQualities();
         if (videoPlayer == null || videoPlayer.getQualitiesCount() <= 1) {
             videoQualityLayout.setVisibility(View.GONE);
             chooseSpeedLayout.setVisibility(View.VISIBLE);
 //            videoItem.setVisibility(View.GONE);
-            galleryButton.setRightIcon(0);
+            galleryButton.setRightIcon(hasDownloadQualities ? R.drawable.msg_arrowright : 0);
             videoItemIcon.bottomText.setText("", true);
             lastQualityIndexSelected = -1;
             return;
@@ -21253,7 +21254,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 } else {
                     original = currentMessageObject.getDocument();
                 }
-                if ((original != null ? 1 : 0) + alt_documents.size() <= 1) {
+                final boolean hasSingleSource = (original != null ? 1 : 0) + alt_documents.size() <= 1;
+                if (hasSingleSource) {
                     if (original != null) {
                         file = FileLoader.getInstance(currentAccount).getPathToAttach(original, false);
                     } else if (alt_documents.size() == 1) {
@@ -21270,7 +21272,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         }
                     }
                 }
-                if (file == null || !file.exists()) {
+                if ((file == null || !file.exists()) && (hasSingleSource || currentMessageObject.isAyuDeleted() || !currentMessageObject.hasVideoQualities())) {
                     String p = MessageHelper.getPathToMessage(currentMessageObject);
                     if (!TextUtils.isEmpty(p)) {
                         File f = new File(p);
@@ -21288,6 +21290,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         videoUrises.addAll(VideoPlayer.getQualities(currentAccount, original, alt_documents, reference, false));
                         isStreaming = true;
                         checkProgress(0, false, false);
+                    } else {
+                        String p = MessageHelper.getPathToMessage(currentMessageObject);
+                        if (!TextUtils.isEmpty(p)) {
+                            File f = new File(p);
+                            if (f.exists()) {
+                                file = f;
+                            }
+                        }
                     }
                 }
             }
