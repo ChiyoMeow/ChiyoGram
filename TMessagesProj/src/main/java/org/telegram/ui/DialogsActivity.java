@@ -2957,8 +2957,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private Drawable premiumStar;
     private Drawable ghostDrawable;
 
+    private void updateOptionsItemIcon(boolean animated) {
+        if (optionsItem == null || initialDialogsType != DIALOGS_TYPE_DEFAULT) {
+            return;
+        }
+        final boolean ghostActive = !getUserConfig().isBot() && NekoConfig.isGhostModeActive();
+        optionsItem.setIcon(ghostActive ? R.drawable.ayu_ghost : R.drawable.ic_ab_other, animated);
+        optionsItem.setContentDescription(ghostActive
+                ? LocaleController.getString(R.string.AccDescrMoreOptions) + ", " + LocaleController.getString(R.string.GhostModeEnabled)
+                : LocaleController.getString(R.string.AccDescrMoreOptions));
+    }
+
     @SuppressLint("UseCompatLoadingForDrawables")
     public void updateStatus(TLRPC.User user, boolean animated) {
+        updateOptionsItemIcon(animated);
         if (dialogStoriesCell != null) {
             dialogStoriesCell.updateStatus(user, animated);
         }
@@ -3450,7 +3462,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (initialDialogsType == DIALOGS_TYPE_DEFAULT) {
             optionsItem = menu.addItem(4, R.drawable.ic_ab_other);
-            optionsItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
+            updateOptionsItemIcon(false);
             optionsItem.setOnClickListener(v -> {
                 getContactsController().loadGlobalPrivacySetting();
                 showItemOptions();
@@ -7221,6 +7233,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        updateOptionsItemIcon(false);
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
