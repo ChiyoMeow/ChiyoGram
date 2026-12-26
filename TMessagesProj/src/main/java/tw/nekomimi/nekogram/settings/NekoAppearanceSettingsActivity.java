@@ -33,6 +33,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellDivider;
 import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.config.cell.ConfigCellSelectBox;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
+import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheckIcon;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.ui.cells.AvatarRadiusPreviewCell;
 import tw.nekomimi.nekogram.ui.cells.DialogsHeaderPreviewCell;
@@ -180,12 +181,12 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell hideArchiveRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHideArchive()));
     private final AbstractConfigCell dividerFolder = cellGroup.appendCell(new ConfigCellDivider());
 
-    // Main Tabs
-    private final AbstractConfigCell headerMainTabs = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.MainTabsSettingsHeader)));
-    private final AbstractConfigCell hideTitlesRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getMainTabsHideTitles()));
-    private final AbstractConfigCell hideContactsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getMainTabsHideContacts()));
-    private final AbstractConfigCell hideBottomNavigationBarRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHideBottomNavigationBar()));
-    private final AbstractConfigCell dividerMainTabs = cellGroup.appendCell(new ConfigCellDivider());
+    // App Navigation
+    private final AbstractConfigCell headerAppNavigation = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.AppNavigation)));
+    private final AbstractConfigCell customizeBottomBarRow = cellGroup.appendCell(new ConfigCellTextCheckIcon(
+            null, "CustomizeBottomBar", null, R.drawable.ic_bottom_bar_customize, false,
+            () -> presentFragment(new NekoBottomBarSettingsActivity())));
+    private final AbstractConfigCell dividerAppNavigation = cellGroup.appendCell(new ConfigCellDivider());
 
     // Blur
     private final AbstractConfigCell headerBlur = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.LiteOptionsBlur2)));
@@ -202,7 +203,6 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
 
         checkCustomTitleRows();
         checkOpenArchiveOnPullRows();
-        checkMainTabsRows();
         addRowsToMap(cellGroup);
     }
 
@@ -284,13 +284,6 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
             } else if (key.equals(NaConfig.INSTANCE.getShowStickersRowToplevel().getKey())) {
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
-            } else if (key.equals(NaConfig.INSTANCE.getMainTabsHideTitles().getKey())) {
-                parentLayout.rebuildFragments(0);
-            } else if (key.equals(NaConfig.INSTANCE.getMainTabsHideContacts().getKey())) {
-                parentLayout.rebuildFragments(0);
-            } else if (key.equals(NaConfig.INSTANCE.getHideBottomNavigationBar().getKey())) {
-                checkMainTabsRows();
-                parentLayout.rebuildFragments(0);
             } else if (key.equals(NaConfig.INSTANCE.getHideDialogsSearchField().getKey())) {
                 parentLayout.rebuildFragments(0);
             }
@@ -434,48 +427,6 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
             }
         }
         addRowsToMap(cellGroup);
-    }
-
-    private void checkMainTabsRows() {
-        boolean hideBottomNavigationBar = NaConfig.INSTANCE.getHideBottomNavigationBar().Bool();
-        if (listAdapter == null) {
-            if (hideBottomNavigationBar) {
-                cellGroup.rows.remove(hideTitlesRow);
-                cellGroup.rows.remove(hideContactsRow);
-            }
-            return;
-        }
-        boolean changed = false;
-        if (!hideBottomNavigationBar) {
-            if (!cellGroup.rows.contains(hideContactsRow)) {
-                int index = cellGroup.rows.indexOf(hideBottomNavigationBarRow);
-                cellGroup.rows.add(index, hideContactsRow);
-                listAdapter.notifyItemInserted(index);
-                changed = true;
-            }
-            if (!cellGroup.rows.contains(hideTitlesRow)) {
-                int index = cellGroup.rows.indexOf(hideContactsRow);
-                cellGroup.rows.add(index, hideTitlesRow);
-                listAdapter.notifyItemInserted(index);
-                changed = true;
-            }
-        } else {
-            int rowIndex = cellGroup.rows.indexOf(hideContactsRow);
-            if (rowIndex != -1) {
-                cellGroup.rows.remove(hideContactsRow);
-                listAdapter.notifyItemRemoved(rowIndex);
-                changed = true;
-            }
-            rowIndex = cellGroup.rows.indexOf(hideTitlesRow);
-            if (rowIndex != -1) {
-                cellGroup.rows.remove(hideTitlesRow);
-                listAdapter.notifyItemRemoved(rowIndex);
-                changed = true;
-            }
-        }
-        if (changed) {
-            addRowsToMap(cellGroup);
-        }
     }
 
     private boolean isCentered() {

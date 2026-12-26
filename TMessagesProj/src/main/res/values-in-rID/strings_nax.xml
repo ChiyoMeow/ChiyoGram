@@ -417,4 +417,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">Sesuaikan lebar latar kaca bilah atas secara otomatis sesuai panjang nama obrolan atau saluran.</string>
     <string name="ShowAvatarInMessagePreview">Tampilkan Avatar Pengguna di Pratinjau Pesan</string>
     <string name="FolderTabIndicatorStroke">Garis Tepi Indikator Tab</string>
+    <string name="AppNavigation">Navigasi Aplikasi</string>
+    <string name="CustomizeBottomBar">Sesuaikan Bilah Bawah</string>
+    <string name="CustomizeBottomBarHint">Ketuk tab untuk menampilkan atau menyembunyikan. Tekan lama lalu seret untuk mengubah urutan.</string>
+    <string name="BottomBarOtherSettings">Pengaturan Lainnya</string>
+    <string name="ShowTabLabels">Tampilkan Label Tab</string>
+    <string name="BottomBarDisplayMode">Tampilan Bilah Bawah</string>
+    <string name="BottomBarDisplayShow">Tampilkan</string>
+    <string name="BottomBarDisplayHideOnScroll">Sembunyikan Saat Menggulir</string>
+    <string name="BottomBarDisplayHide">Sembunyikan</string>
+    <string name="BottomBarChatsCannotHide">Tab Obrolan tidak dapat disembunyikan.</string>
 </resources>

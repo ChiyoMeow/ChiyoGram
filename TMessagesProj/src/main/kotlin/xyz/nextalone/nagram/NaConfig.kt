@@ -1541,6 +1541,24 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val mainTabsOrder =
+        addConfig(
+            "MainTabsOrder",
+            ConfigItem.configTypeString,
+            "chats,contacts,settings,profile,calls"
+        )
+    val mainTabsHidden =
+        addConfig(
+            "MainTabsHidden",
+            ConfigItem.configTypeString,
+            "calls"
+        )
+    val mainTabsDisplayMode =
+        addConfig(
+            "MainTabsDisplayMode",
+            ConfigItem.configTypeInt,
+            0 // 0: show, 1: hide on scroll, 2: hide
+        )
 
     val preferredTranslateTargetLangList = ArrayList<String>()
     fun updatePreferredTranslateTargetLangList() {
@@ -1618,6 +1636,16 @@ object NaConfig {
             getPreferences().getBoolean(silentMessageByDefault.key, false)
         ) {
             silentMessageByDefaultMode.setConfigInt(SILENT_SEND_ALWAYS)
+        }
+        if (!getPreferences().contains(mainTabsHidden.key) &&
+            getPreferences().getBoolean(mainTabsHideContacts.key, false)
+        ) {
+            mainTabsHidden.setConfigString("contacts,calls")
+        }
+        if (!getPreferences().contains(mainTabsDisplayMode.key) &&
+            getPreferences().getBoolean(hideBottomNavigationBar.key, false)
+        ) {
+            mainTabsDisplayMode.setConfigInt(2)
         }
 
         val mainPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)

@@ -413,4 +413,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">تنظیم خودکار عرض پس‌زمینه شیشه‌ای نوار بالا بر اساس طول نام گفتگو یا کانال.</string>
     <string name="ShowAvatarInMessagePreview">نمایش آواتار کاربر در پیش‌نمایش پیام</string>
     <string name="FolderTabIndicatorStroke">حاشیه نشانگر تب</string>
+    <string name="AppNavigation">ناوبری برنامه</string>
+    <string name="CustomizeBottomBar">سفارشی‌سازی نوار پایین</string>
+    <string name="CustomizeBottomBarHint">برای نمایش یا پنهان کردن روی تب ضربه بزنید. برای تغییر ترتیب نگه دارید و بکشید.</string>
+    <string name="BottomBarOtherSettings">سایر تنظیمات</string>
+    <string name="ShowTabLabels">نمایش برچسب تب‌ها</string>
+    <string name="BottomBarDisplayMode">حالت نمایش نوار پایین</string>
+    <string name="BottomBarDisplayShow">نمایش</string>
+    <string name="BottomBarDisplayHideOnScroll">پنهان هنگام پیمایش</string>
+    <string name="BottomBarDisplayHide">پنهان</string>
+    <string name="BottomBarChatsCannotHide">تب گفتگوها را نمی‌توان پنهان کرد.</string>
 </resources>

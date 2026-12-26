@@ -417,4 +417,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">Автоматично підлаштовувати ширину скляного фону за довжиною назви чату чи каналу.</string>
     <string name="ShowAvatarInMessagePreview">Аватар користувача у перегляді повідомлення</string>
     <string name="FolderTabIndicatorStroke">Обведення індикатора вкладки</string>
+    <string name="AppNavigation">Навігація</string>
+    <string name="CustomizeBottomBar">Налаштування нижньої панелі</string>
+    <string name="CustomizeBottomBarHint">Торкніться вкладки, щоб показати або приховати її. Утримуйте та перетягуйте для зміни порядку.</string>
+    <string name="BottomBarOtherSettings">Інші налаштування</string>
+    <string name="ShowTabLabels">Показувати підписи вкладок</string>
+    <string name="BottomBarDisplayMode">Відображення нижньої панелі</string>
+    <string name="BottomBarDisplayShow">Показувати</string>
+    <string name="BottomBarDisplayHideOnScroll">Ховати під час прокручування</string>
+    <string name="BottomBarDisplayHide">Приховати</string>
+    <string name="BottomBarChatsCannotHide">Вкладку «Чати» не можна приховати.</string>
 </resources>

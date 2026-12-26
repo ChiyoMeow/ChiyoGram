@@ -21,6 +21,7 @@ import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import tw.nekomimi.nekogram.settings.NekoAboutActivity;
 import tw.nekomimi.nekogram.settings.NekoAppearanceSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoAyuSettingsActivity;
+import tw.nekomimi.nekogram.settings.NekoBottomBarSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoEmojiSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity;
@@ -66,6 +67,9 @@ public class SettingsHelper {
                 case "appearance":
                 case "a":
                     fragment = nekox_fragment = new NekoAppearanceSettingsActivity();
+                    break;
+                case "bottombar":
+                    fragment = nekox_fragment = new NekoBottomBarSettingsActivity();
                     break;
                 case "ayu":
                 case "ayumoments":
@@ -161,6 +165,7 @@ public class SettingsHelper {
         ArrayList<BaseNekoXSettingsActivity> fragments = new ArrayList<>();
         fragments.add(new NekoGeneralSettingsActivity());
         fragments.add(new NekoAppearanceSettingsActivity());
+        fragments.add(new NekoBottomBarSettingsActivity());
         fragments.add(new NekoAyuSettingsActivity());
         fragments.add(new NekoSpySettingsActivity());
         fragments.add(new NekoChatSettingsActivity());

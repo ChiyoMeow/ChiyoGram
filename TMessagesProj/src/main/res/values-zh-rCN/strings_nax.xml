@@ -418,4 +418,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">根据聊天或频道名称长度自动调整顶栏玻璃背景宽度。</string>
     <string name="ShowAvatarInMessagePreview">在消息预览中显示用户头像</string>
     <string name="FolderTabIndicatorStroke">标签指示器描边</string>
+    <string name="AppNavigation">应用导航</string>
+    <string name="CustomizeBottomBar">自定义底边栏</string>
+    <string name="CustomizeBottomBarHint">点按标签可显示或隐藏。长按并拖动可调整顺序。</string>
+    <string name="BottomBarOtherSettings">其他设置</string>
+    <string name="ShowTabLabels">显示标签名称</string>
+    <string name="BottomBarDisplayMode">底栏显示效果</string>
+    <string name="BottomBarDisplayShow">显示</string>
+    <string name="BottomBarDisplayHideOnScroll">滚动时隐藏</string>
+    <string name="BottomBarDisplayHide">隐藏</string>
+    <string name="BottomBarChatsCannotHide">无法隐藏“聊天”标签页。</string>
 </resources>

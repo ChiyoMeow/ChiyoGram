@@ -409,4 +409,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">Üst çubuk cam arka plan genişliğini sohbet veya kanal adı uzunluğuna göre otomatik ayarla.</string>
     <string name="ShowAvatarInMessagePreview">Mesaj Önizlemesinde Kullanıcı Avatarını Göster</string>
     <string name="FolderTabIndicatorStroke">Sekme Göstergesi Kenarlığı</string>
+    <string name="AppNavigation">Uygulama Gezinmesi</string>
+    <string name="CustomizeBottomBar">Alt Çubuğu Özelleştir</string>
+    <string name="CustomizeBottomBarHint">Göstermek veya gizlemek için bir sekmeye dokunun. Sıralamak için basılı tutup sürükleyin.</string>
+    <string name="BottomBarOtherSettings">Diğer Ayarlar</string>
+    <string name="ShowTabLabels">Sekme Etiketlerini Göster</string>
+    <string name="BottomBarDisplayMode">Alt Çubuk Görünümü</string>
+    <string name="BottomBarDisplayShow">Göster</string>
+    <string name="BottomBarDisplayHideOnScroll">Kaydırırken Gizle</string>
+    <string name="BottomBarDisplayHide">Gizle</string>
+    <string name="BottomBarChatsCannotHide">Sohbetler sekmesi gizlenemez.</string>
 </resources>

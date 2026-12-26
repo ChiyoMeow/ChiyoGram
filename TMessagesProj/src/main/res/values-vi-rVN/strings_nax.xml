@@ -385,4 +385,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">Tự động điều chỉnh chiều rộng nền kính thanh trên theo độ dài tên nhóm hoặc kênh.</string>
     <string name="ShowAvatarInMessagePreview">Hiển thị ảnh đại diện trong xem trước tin nhắn</string>
     <string name="FolderTabIndicatorStroke">Viền chỉ báo thẻ</string>
+    <string name="AppNavigation">Điều hướng ứng dụng</string>
+    <string name="CustomizeBottomBar">Tùy chỉnh thanh dưới</string>
+    <string name="CustomizeBottomBarHint">Nhấn vào thẻ để hiện hoặc ẩn. Nhấn giữ và kéo để sắp xếp lại.</string>
+    <string name="BottomBarOtherSettings">Cài đặt khác</string>
+    <string name="ShowTabLabels">Hiển thị tên thẻ</string>
+    <string name="BottomBarDisplayMode">Hiển thị thanh dưới</string>
+    <string name="BottomBarDisplayShow">Hiển thị</string>
+    <string name="BottomBarDisplayHideOnScroll">Ẩn khi cuộn</string>
+    <string name="BottomBarDisplayHide">Ẩn</string>
+    <string name="BottomBarChatsCannotHide">Không thể ẩn thẻ Trò chuyện.</string>
 </resources>

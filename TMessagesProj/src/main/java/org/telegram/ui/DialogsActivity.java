@@ -4640,6 +4640,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 }
                                 if (changed && scrollUpdated && (goingDown || scrollingManually)) {
                                     hideFloatingButton(goingDown);
+                                    if (hasMainTabs && MainTabsHelper.isHideOnScroll() && tabsHiddenByScroll != goingDown) {
+                                        tabsHiddenByScroll = goingDown;
+                                        checkUi_mainTabsVisible();
+                                    }
                                 }
                                 prevPosition = firstVisiblePosition;
                                 prevTop = firstViewTop;
@@ -10107,6 +10111,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     public void scrollToTop(boolean animated, boolean expandStories) {
+        if (tabsHiddenByScroll) {
+            tabsHiddenByScroll = false;
+            checkUi_mainTabsVisible();
+        }
         if (rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment()) {
             return;
         }
@@ -14328,8 +14336,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         updateContextViewPosition();
     }
 
+    private boolean tabsHiddenByScroll;
+
     private void checkUi_mainTabsVisible() {
-        final boolean mainTabsVisible = !searching && (blurredView == null || blurredView.getBackground() == null || blurredView.getAlpha() < 0.01f || blurredView.getVisibility() == View.GONE);
+        final boolean mainTabsVisible = !searching
+                && !(MainTabsHelper.isHideOnScroll() && tabsHiddenByScroll)
+                && (blurredView == null || blurredView.getBackground() == null || blurredView.getAlpha() < 0.01f || blurredView.getVisibility() == View.GONE);
         if (mainTabsActivityController != null) {
             mainTabsActivityController.setTabsVisible(mainTabsVisible);
         }

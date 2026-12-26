@@ -434,4 +434,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">Automatically adjust top bar glass background width based on chat or channel name length.</string>
     <string name="ShowAvatarInMessagePreview">Show User Avatar in Message Preview</string>
     <string name="FolderTabIndicatorStroke">Tab Indicator Stroke</string>
+    <string name="AppNavigation">App Navigation</string>
+    <string name="CustomizeBottomBar">Customize Bottom Bar</string>
+    <string name="CustomizeBottomBarHint">Tap a tab to show or hide it. Press and hold to drag and reorder.</string>
+    <string name="BottomBarOtherSettings">Other Settings</string>
+    <string name="ShowTabLabels">Show Tab Labels</string>
+    <string name="BottomBarDisplayMode">Bottom Bar Display</string>
+    <string name="BottomBarDisplayShow">Show</string>
+    <string name="BottomBarDisplayHideOnScroll">Hide on Scroll</string>
+    <string name="BottomBarDisplayHide">Hide</string>
+    <string name="BottomBarChatsCannotHide">The Chats tab cannot be hidden.</string>
 </resources>

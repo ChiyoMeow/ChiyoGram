@@ -421,4 +421,14 @@ Non possiamo aiutarti in questo caso; se hai problemi di accesso, contatta il Su
     <string name="AdaptiveTitleGlassWidthAbout">Adatta automaticamente la larghezza dello sfondo vetro in base alla lunghezza del nome.</string>
     <string name="ShowAvatarInMessagePreview">Mostra avatar nell\'anteprima messaggi</string>
     <string name="FolderTabIndicatorStroke">Bordo indicatore scheda</string>
+    <string name="AppNavigation">Navigazione app</string>
+    <string name="CustomizeBottomBar">Personalizza barra inferiore</string>
+    <string name="CustomizeBottomBarHint">Tocca una scheda per mostrarla o nasconderla. Tieni premuto e trascina per riordinare.</string>
+    <string name="BottomBarOtherSettings">Altre impostazioni</string>
+    <string name="ShowTabLabels">Mostra etichette schede</string>
+    <string name="BottomBarDisplayMode">Visualizzazione barra inferiore</string>
+    <string name="BottomBarDisplayShow">Mostra</string>
+    <string name="BottomBarDisplayHideOnScroll">Nascondi allo scorrimento</string>
+    <string name="BottomBarDisplayHide">Nascondi</string>
+    <string name="BottomBarChatsCannotHide">La scheda Chat non può essere nascosta.</string>
 </resources>

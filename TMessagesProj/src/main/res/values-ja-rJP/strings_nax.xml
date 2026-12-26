@@ -417,4 +417,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">チャットやチャンネル名の長さに合わせて上部ガラス背景の幅を調整します。</string>
     <string name="ShowAvatarInMessagePreview">メッセージプレビューにアバターを表示</string>
     <string name="FolderTabIndicatorStroke">タブインジケーター枠線</string>
+    <string name="AppNavigation">アプリナビゲーション</string>
+    <string name="CustomizeBottomBar">ボトムバーをカスタマイズ</string>
+    <string name="CustomizeBottomBarHint">タブをタップして表示/非表示を切り替え、長押しドラッグで並べ替えます。</string>
+    <string name="BottomBarOtherSettings">その他の設定</string>
+    <string name="ShowTabLabels">タブラベルを表示</string>
+    <string name="BottomBarDisplayMode">ボトムバーの表示</string>
+    <string name="BottomBarDisplayShow">表示</string>
+    <string name="BottomBarDisplayHideOnScroll">スクロール時に非表示</string>
+    <string name="BottomBarDisplayHide">非表示</string>
+    <string name="BottomBarChatsCannotHide">チャットタブは非表示にできません。</string>
 </resources>

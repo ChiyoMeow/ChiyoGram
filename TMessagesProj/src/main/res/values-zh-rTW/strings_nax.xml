@@ -418,4 +418,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">依據聊天或頻道名稱長度自動調整頂欄玻璃背景寬度。</string>
     <string name="ShowAvatarInMessagePreview">在訊息預覽中顯示使用者頭像</string>
     <string name="FolderTabIndicatorStroke">標籤指示器描邊</string>
+    <string name="AppNavigation">應用程式導覽</string>
+    <string name="CustomizeBottomBar">自訂底部列</string>
+    <string name="CustomizeBottomBarHint">點按分頁可顯示或隱藏。長按並拖動可調整順序。</string>
+    <string name="BottomBarOtherSettings">其他設定</string>
+    <string name="ShowTabLabels">顯示分頁名稱</string>
+    <string name="BottomBarDisplayMode">底部列顯示效果</string>
+    <string name="BottomBarDisplayShow">顯示</string>
+    <string name="BottomBarDisplayHideOnScroll">捲動時隱藏</string>
+    <string name="BottomBarDisplayHide">隱藏</string>
+    <string name="BottomBarChatsCannotHide">無法隱藏「聊天」分頁。</string>
 </resources>

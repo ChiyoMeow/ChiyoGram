@@ -413,4 +413,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">Ajustar automáticamente el ancho del fondo cristalino según el largo del nombre del chat o canal.</string>
     <string name="ShowAvatarInMessagePreview">Mostrar avatar en vista previa de mensajes</string>
     <string name="FolderTabIndicatorStroke">Contorno del indicador de pestaña</string>
+    <string name="AppNavigation">Navegación de la app</string>
+    <string name="CustomizeBottomBar">Personalizar barra inferior</string>
+    <string name="CustomizeBottomBarHint">Toca una pestaña para mostrarla u ocultarla. Mantén pulsado y arrastra para reordenar.</string>
+    <string name="BottomBarOtherSettings">Otros ajustes</string>
+    <string name="ShowTabLabels">Mostrar etiquetas de pestañas</string>
+    <string name="BottomBarDisplayMode">Visualización de la barra inferior</string>
+    <string name="BottomBarDisplayShow">Mostrar</string>
+    <string name="BottomBarDisplayHideOnScroll">Ocultar al desplazarse</string>
+    <string name="BottomBarDisplayHide">Ocultar</string>
+    <string name="BottomBarChatsCannotHide">La pestaña Chats no se puede ocultar.</string>
 </resources>

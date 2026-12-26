@@ -413,4 +413,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">채팅 또는 채널 이름 길이에 따라 상단 유리 배경 너비를 자동 조절합니다.</string>
     <string name="ShowAvatarInMessagePreview">메시지 미리보기에 사용자 아바타 표시</string>
     <string name="FolderTabIndicatorStroke">탭 표시기 테두리</string>
+    <string name="AppNavigation">앱 탐색</string>
+    <string name="CustomizeBottomBar">하단 바 사용자 지정</string>
+    <string name="CustomizeBottomBarHint">탭을 눌러 표시하거나 숨기세요. 길게 누르고 드래그하여 순서를 변경할 수 있습니다.</string>
+    <string name="BottomBarOtherSettings">기타 설정</string>
+    <string name="ShowTabLabels">탭 이름 표시</string>
+    <string name="BottomBarDisplayMode">하단 바 표시 방식</string>
+    <string name="BottomBarDisplayShow">표시</string>
+    <string name="BottomBarDisplayHideOnScroll">스크롤 시 숨김</string>
+    <string name="BottomBarDisplayHide">숨김</string>
+    <string name="BottomBarChatsCannotHide">채팅 탭은 숨길 수 없습니다.</string>
 </resources>

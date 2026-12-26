@@ -11,6 +11,8 @@ public class ConfigCellCustom extends AbstractConfigCell implements WithKey {
     public static final int CUSTOM_ITEM_DialogsPreview = 993;
     public static final int CUSTOM_ITEM_FabStyle = 992;
     public static final int CUSTOM_ITEM_FolderPreview = 991;
+    public static final int CUSTOM_ITEM_BottomBarPreview = 990;
+    public static final int CUSTOM_ITEM_BottomBarShowLabels = 989;
 
     public final int type;
     public boolean enabled;

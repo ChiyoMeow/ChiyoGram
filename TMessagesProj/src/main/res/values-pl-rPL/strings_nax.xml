@@ -417,4 +417,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">Automatycznie dopasowuj szerokość szklanego tła do długości nazwy czatu lub kanału.</string>
     <string name="ShowAvatarInMessagePreview">Pokaż awatar w podglądzie wiadomości</string>
     <string name="FolderTabIndicatorStroke">Obrys wskaźnika karty</string>
+    <string name="AppNavigation">Nawigacja aplikacji</string>
+    <string name="CustomizeBottomBar">Dostosuj dolny pasek</string>
+    <string name="CustomizeBottomBarHint">Dotknij karty, aby ją pokazać lub ukryć. Przytrzymaj i przeciągnij, aby zmienić kolejność.</string>
+    <string name="BottomBarOtherSettings">Inne ustawienia</string>
+    <string name="ShowTabLabels">Pokaż etykiety kart</string>
+    <string name="BottomBarDisplayMode">Wyświetlanie dolnego paska</string>
+    <string name="BottomBarDisplayShow">Pokaż</string>
+    <string name="BottomBarDisplayHideOnScroll">Ukryj przy przewijaniu</string>
+    <string name="BottomBarDisplayHide">Ukryj</string>
+    <string name="BottomBarChatsCannotHide">Nie można ukryć karty Czaty.</string>
 </resources>

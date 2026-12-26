@@ -416,4 +416,14 @@
     <string name="AdaptiveTitleGlassWidthAbout">Ajustar automaticamente a largura do fundo de vidro conforme o nome do chat ou canal.</string>
     <string name="ShowAvatarInMessagePreview">Mostrar avatar na prévia de mensagem</string>
     <string name="FolderTabIndicatorStroke">Contorno do indicador de aba</string>
+    <string name="AppNavigation">Navegação do app</string>
+    <string name="CustomizeBottomBar">Personalizar barra inferior</string>
+    <string name="CustomizeBottomBarHint">Toque em uma aba para mostrar ou ocultar. Pressione e arraste para reordenar.</string>
+    <string name="BottomBarOtherSettings">Outras configurações</string>
+    <string name="ShowTabLabels">Mostrar rótulos das abas</string>
+    <string name="BottomBarDisplayMode">Exibição da barra inferior</string>
+    <string name="BottomBarDisplayShow">Mostrar</string>
+    <string name="BottomBarDisplayHideOnScroll">Ocultar ao rolar</string>
+    <string name="BottomBarDisplayHide">Ocultar</string>
+    <string name="BottomBarChatsCannotHide">A aba Conversas não pode ser ocultada.</string>
 </resources>
