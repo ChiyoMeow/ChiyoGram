@@ -339,7 +339,7 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
                 });
                 return avatarRadiusPreviewCell;
             } else if (viewType == ConfigCellCustom.CUSTOM_ITEM_DialogsPreview) {
-                dialogsHeaderPreviewCell = new DialogsHeaderPreviewCell(mContext, () -> {
+                dialogsHeaderPreviewCell = new DialogsHeaderPreviewCell(mContext, getResourceProvider(), () -> {
                     if (!NaConfig.INSTANCE.getCustomTitleUserName().Bool()) {
                         customTitleRow.onClick();
                     }

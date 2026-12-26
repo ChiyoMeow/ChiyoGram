@@ -14,6 +14,8 @@ import static org.telegram.messenger.AndroidUtilities.dpf2;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.view.View;
 
 import androidx.core.graphics.ColorUtils;
@@ -21,9 +23,12 @@ import androidx.core.graphics.ColorUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
+
+import xyz.nextalone.nagram.NaConfig;
 
 public class SnowflakesEffect {
     private final BatchParticlesDrawHelper.BatchParticlesBuffer batchParticlesBuffer;
@@ -121,11 +126,15 @@ public class SnowflakesEffect {
     }
 
     public void updateColors() {
-        final int color = forcedColor != 0 ? forcedColor : Theme.getColor(colorKey) & 0xffe6e6e6;
+        int color = forcedColor != 0 ? forcedColor : Theme.getColor(colorKey) & 0xffe6e6e6;
+        if (forcedColor == 0 && viewType == 0 && !Theme.isCurrentThemeDark() && ColorUtils.calculateLuminance(color) > 0.75) {
+            color = ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader), 205);
+        }
         if (this.color != color) {
             this.color = color;
             particlePaint.setColor(color);
             particleThinPaint.setColor(color);
+            bitmapPaint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
         }
     }
 
@@ -162,7 +171,7 @@ public class SnowflakesEffect {
     }
 
     public void onDraw(View parent, Canvas canvas) {
-        if (parent == null || canvas == null || !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
+        if (parent == null || canvas == null || (!NaConfig.INSTANCE.getForceSnowEffect().Bool() && !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND))) {
             return;
         }
         updateColors(); // cheap (cached), follows theme switches: owners never call it
@@ -198,7 +207,11 @@ public class SnowflakesEffect {
                     float cx = Utilities.random.nextFloat() * parent.getMeasuredWidth();
                     float cy;
                     if (viewType == 0) {
-                        cy = statusBarHeight + Utilities.random.nextFloat() * (parent.getMeasuredHeight() - dp(20) - statusBarHeight);
+                        int topOffset = (parent instanceof ActionBar && !((ActionBar) parent).getOccupyStatusBar()) ? 0 : statusBarHeight;
+                        if (parent.getMeasuredHeight() <= topOffset + dp(20)) {
+                            topOffset = 0;
+                        }
+                        cy = topOffset + Utilities.random.nextFloat() * Math.max(dp(10), parent.getMeasuredHeight() - dp(12) - topOffset);
                     } else {
                         cy = Utilities.random.nextFloat() * (parent.getMeasuredHeight());
                     }
