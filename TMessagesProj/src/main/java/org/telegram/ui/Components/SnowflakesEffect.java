@@ -28,6 +28,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
 
+import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 
 public class SnowflakesEffect {
@@ -171,7 +172,8 @@ public class SnowflakesEffect {
     }
 
     public void onDraw(View parent, Canvas canvas) {
-        if (parent == null || canvas == null || (!NaConfig.INSTANCE.getForceSnowEffect().Bool() && !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND))) {
+        final boolean forcedSnow = NekoConfig.actionBarDecoration.Int() == 1 || NaConfig.INSTANCE.getChatDecoration().Int() == 1;
+        if (parent == null || canvas == null || (!forcedSnow && !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND))) {
             return;
         }
         updateColors(); // cheap (cached), follows theme switches: owners never call it

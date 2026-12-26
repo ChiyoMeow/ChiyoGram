@@ -64,6 +64,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     private boolean animationInProgress;
     private boolean skipBackgroundDrawing;
     SnowflakesEffect snowflakesEffect;
+    FireworksEffect fireworksEffect;
     public View backgroundView;
     private GiftContainer giftContainer;
     private GiftView giftView;
@@ -529,7 +530,8 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             && ((MotionBackgroundDrawable) backgroundDrawable).isStatic()
             && parallaxEffect == null
             && oldBackgroundDrawable == null
-            && snowflakesEffect == null;
+            && snowflakesEffect == null
+            && fireworksEffect == null;
         final int type = cache ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
         if (backgroundView.getLayerType() != type) {
             backgroundView.setLayerType(type, null);
@@ -666,12 +668,23 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     private void checkSnowflake(Canvas canvas) {
-        if (NaConfig.INSTANCE.getForceSnowEffect().Bool() || (((backgroundView != null && Theme.canStartHolidayAnimation() && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) || NaConfig.INSTANCE.getChatDecoration().Int() == 1) && NaConfig.INSTANCE.getChatDecoration().Int() != 2)) {
+        final int chatDec = NaConfig.INSTANCE.getChatDecoration().Int();
+        if (chatDec == 2 && backgroundView != null) {
+            snowflakesEffect = null;
+            if (fireworksEffect == null) {
+                fireworksEffect = new FireworksEffect();
+            }
+            fireworksEffect.onDraw(backgroundView, canvas);
+        } else if (chatDec == 1 || (chatDec == 0 && backgroundView != null && Theme.canStartHolidayAnimation() && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND))) {
+            fireworksEffect = null;
             if (snowflakesEffect == null) {
                 snowflakesEffect = new SnowflakesEffect(1);
                 snowflakesEffect.setForcedColor(0xFFFFFFFF);
             }
             snowflakesEffect.onDraw(backgroundView, canvas);
+        } else {
+            snowflakesEffect = null;
+            fireworksEffect = null;
         }
     }
 

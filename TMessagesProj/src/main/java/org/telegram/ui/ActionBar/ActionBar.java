@@ -564,14 +564,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     }
                 }
             }
-            if (NaConfig.INSTANCE.getForceSnowEffect().Bool()) {
-                if (snowflakesEffect == null) {
-                    snowflakesEffect = new SnowflakesEffect(0);
-                }
-                if (fireworksEffect != null) {
-                    fireworksEffect = null;
-                }
-            } else if (NekoConfig.actionBarDecoration.Int() == 3) {
+            if (NekoConfig.actionBarDecoration.Int() == 3) {
                 if (snowflakesEffect != null) {
                     snowflakesEffect = null;
                 }
@@ -579,10 +572,16 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     fireworksEffect = null;
                 }
             } else if (NekoConfig.actionBarDecoration.Int() == 2) {
+                if (snowflakesEffect != null) {
+                    snowflakesEffect = null;
+                }
                 if (fireworksEffect == null) {
                     fireworksEffect = new FireworksEffect();
                 }
             } else if (NekoConfig.actionBarDecoration.Int() == 1 || Theme.canStartHolidayAnimation()) {
+                if (fireworksEffect != null) {
+                    fireworksEffect = null;
+                }
                 if (snowflakesEffect == null) {
                     snowflakesEffect = new SnowflakesEffect(0);
                 }

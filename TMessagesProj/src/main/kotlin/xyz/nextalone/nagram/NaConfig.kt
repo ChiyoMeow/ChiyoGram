@@ -1565,6 +1565,12 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val chatDecorationFireworksMigrated =
+        addConfig(
+            "ChatDecorationFireworksMigrated",
+            ConfigItem.configTypeBool,
+            false
+        )
 
     val preferredTranslateTargetLangList = ArrayList<String>()
     fun updatePreferredTranslateTargetLangList() {
@@ -1652,6 +1658,17 @@ object NaConfig {
             getPreferences().getBoolean(hideBottomNavigationBar.key, false)
         ) {
             mainTabsDisplayMode.setConfigInt(2)
+        }
+        if (!chatDecorationFireworksMigrated.Bool()) {
+            if (getPreferences().contains(chatDecoration.key) && chatDecoration.Int() == 2) {
+                chatDecoration.setConfigInt(3)
+            }
+            if (forceSnowEffect.Bool()) {
+                NekoConfig.actionBarDecoration.setConfigInt(1)
+                chatDecoration.setConfigInt(1)
+                forceSnowEffect.setConfigBool(false)
+            }
+            chatDecorationFireworksMigrated.setConfigBool(true)
         }
 
         val mainPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)

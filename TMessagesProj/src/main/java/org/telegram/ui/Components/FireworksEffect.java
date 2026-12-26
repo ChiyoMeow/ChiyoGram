@@ -15,6 +15,7 @@ import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
@@ -104,8 +105,12 @@ public class FireworksEffect {
 
         if (Utilities.random.nextBoolean() && particles.size() + 8 < 150) {
             int statusBarHeight = (Build.VERSION.SDK_INT >= 21 ? AndroidUtilities.statusBarHeight : 0);
+            int topOffset = (parent instanceof ActionBar && !((ActionBar) parent).getOccupyStatusBar()) ? 0 : statusBarHeight;
+            if (parent.getMeasuredHeight() <= topOffset + AndroidUtilities.dp(20)) {
+                topOffset = 0;
+            }
             float cx = Utilities.random.nextFloat() * parent.getMeasuredWidth();
-            float cy = statusBarHeight + Utilities.random.nextFloat() * (parent.getMeasuredHeight() - AndroidUtilities.dp(20) - statusBarHeight);
+            float cy = topOffset + Utilities.random.nextFloat() * Math.max(AndroidUtilities.dp(10), parent.getMeasuredHeight() - AndroidUtilities.dp(12) - topOffset);
             int color;
 
             switch (Utilities.random.nextInt(4)) {
