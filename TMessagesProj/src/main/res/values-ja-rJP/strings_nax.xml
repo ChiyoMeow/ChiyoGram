@@ -143,7 +143,7 @@
     <string name="DisableGhostMode">ゴースト OFF</string>
     <string name="GhostModeEnabled">ゴーストモードが有効です</string>
     <string name="GhostModeDisabled">ゴーストモードが無効です</string>
-    <string name="GhostModeInDrawer">ショートカット</string>
+    <string name="GhostModeInDrawer">ホームメニューに表示</string>
     <string name="GhostModeStatusIndicator">ゴーストモード標識</string>
     <string name="DontSendReadMessagePackets">メッセージの既読を送信しない</string>
     <string name="DontReadStoriesPackets">ストーリーの既読を送信しない</string>

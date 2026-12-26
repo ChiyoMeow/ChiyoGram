@@ -143,7 +143,7 @@
     <string name="DisableGhostMode">Deshabilitar Fantasma</string>
     <string name="GhostModeEnabled">Modo fantasma activado</string>
     <string name="GhostModeDisabled">Modo fantasma desactivado</string>
-    <string name="GhostModeInDrawer">Atajos</string>
+    <string name="GhostModeInDrawer">Mostrar en el menú principal</string>
     <string name="GhostModeStatusIndicator">Indicador del Modo Fantasma</string>
     <string name="DontSendReadMessagePackets">No leer mensajes</string>
     <string name="DontReadStoriesPackets">No leer historias</string>

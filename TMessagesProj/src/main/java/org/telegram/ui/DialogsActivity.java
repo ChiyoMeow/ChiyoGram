@@ -13930,6 +13930,26 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_NIGHT));
                     });
                 });
+        if (!getUserConfig().isBot() && NekoConfig.showGhostInDrawer.Bool()) {
+            final boolean ghostActive = NekoConfig.isGhostModeActive();
+            final String ghostModeText = ghostActive
+                    ? getString(R.string.DisableGhostMode)
+                    : getString(R.string.EnableGhostMode);
+            final int ghostIconColor = ghostActive
+                    ? Theme.key_windowBackgroundWhiteBlueText4
+                    : Theme.key_actionBarDefaultSubmenuItemIcon;
+            final int ghostTextColor = ghostActive
+                    ? Theme.key_windowBackgroundWhiteBlueText4
+                    : Theme.key_actionBarDefaultSubmenuItem;
+            io.add(R.drawable.ayu_ghost, ghostModeText, ghostIconColor, ghostTextColor, () -> presentFragment(new GhostModeActivity()), () -> {
+                final String toggleMsg = NekoConfig.isGhostModeActive()
+                        ? getString(R.string.GhostModeDisabled)
+                        : getString(R.string.GhostModeEnabled);
+                NekoConfig.toggleGhostMode();
+                BulletinFactory.of(this).createSuccessBulletin(toggleMsg).show();
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
+            });
+        }
         io.addGap();
         if (getUserConfig().isBot()) {
             io.add(R.drawable.msg_bots_solar, getString(R.string.BotOpenChatById), () -> {
@@ -14026,19 +14046,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         });
         if (hideBottomNavigationBar && NaConfig.INSTANCE.getShowAddToBookmark().Bool()) {
             io.add(R.drawable.msg_fave, getString(R.string.BookmarksManager), () -> presentFragment(new BookmarkManagerActivity()));
-        }
-        if (NekoConfig.showGhostInDrawer.Bool()) {
-            final String ghostModeText = NekoConfig.isGhostModeActive()
-                    ? getString(R.string.DisableGhostMode)
-                    : getString(R.string.EnableGhostMode);
-            io.add(R.drawable.ayu_ghost, ghostModeText, () -> presentFragment(new GhostModeActivity()), () -> {
-                final String toggleMsg = NekoConfig.isGhostModeActive()
-                        ? getString(R.string.GhostModeDisabled)
-                        : getString(R.string.GhostModeEnabled);
-                NekoConfig.toggleGhostMode();
-                BulletinFactory.of(this).createSuccessBulletin(toggleMsg).show();
-                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
-            });
         }
         io.addGapIf(hideBottomNavigationBar);
         if (ApplicationLoader.applicationLoaderInstance != null) {

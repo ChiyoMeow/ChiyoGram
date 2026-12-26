@@ -143,7 +143,7 @@
     <string name="DisableGhostMode">غیرفعال کردن حالت روح</string>
     <string name="GhostModeEnabled">حالت روح فعال شد</string>
     <string name="GhostModeDisabled">حالت روح غیرفعال شد</string>
-    <string name="GhostModeInDrawer">میانبر‌ها</string>
+    <string name="GhostModeInDrawer">نمایش در منوی اصلی</string>
     <string name="GhostModeStatusIndicator">نشانگر حالت روح</string>
     <string name="DontSendReadMessagePackets">پیام‌ها خوانده نشود</string>
     <string name="DontReadStoriesPackets">استوری‌ها خوانده نشود</string>

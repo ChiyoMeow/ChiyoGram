@@ -143,7 +143,7 @@
     <string name="DisableGhostMode">Disabilita Ghost</string>
     <string name="GhostModeEnabled">Modalità Ghost attivata</string>
     <string name="GhostModeDisabled">Modalità Ghost disattivata</string>
-    <string name="GhostModeInDrawer">Scorciatoia</string>
+    <string name="GhostModeInDrawer">Mostra nel menu principale</string>
     <string name="GhostModeStatusIndicator">Indicatore Modalità Fantasma</string>
     <string name="DontSendReadMessagePackets">Non Leggere Messaggi</string>
     <string name="DontReadStoriesPackets">Non Leggere Storie</string>

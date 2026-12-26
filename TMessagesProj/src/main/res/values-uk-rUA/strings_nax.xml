@@ -143,7 +143,7 @@
     <string name="DisableGhostMode">Вимкнути привида</string>
     <string name="GhostModeEnabled">Режим \"привид\" увімкнено</string>
     <string name="GhostModeDisabled">Режим \"привид\" вимкнено</string>
-    <string name="GhostModeInDrawer">Швидкий доступ</string>
+    <string name="GhostModeInDrawer">Показувати в меню</string>
     <string name="GhostModeStatusIndicator">Індикатор режиму «привид»</string>
     <string name="DontSendReadMessagePackets">Не читати повідомлення</string>
     <string name="DontReadStoriesPackets">Не читати історії</string>

@@ -143,7 +143,7 @@
     <string name="DisableGhostMode">Wyłącz tryb ducha</string>
     <string name="GhostModeEnabled">Włączono tryb ducha</string>
     <string name="GhostModeDisabled">Wyłączono tryb ducha</string>
-    <string name="GhostModeInDrawer">Skróty</string>
+    <string name="GhostModeInDrawer">Pokaż w menu głównym</string>
     <string name="GhostModeStatusIndicator">Wskaźnik trybu ducha</string>
     <string name="DontSendReadMessagePackets">Nie odczytuj wiadomości</string>
     <string name="DontReadStoriesPackets">Nie odczytuj relacji</string>

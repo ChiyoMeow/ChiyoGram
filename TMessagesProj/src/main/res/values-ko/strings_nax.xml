@@ -143,7 +143,7 @@
     <string name="DisableGhostMode">고스트 끄기</string>
     <string name="GhostModeEnabled">고스트 모드가 켜졌습니다</string>
     <string name="GhostModeDisabled">고스트 모드가 꺼졌습니다</string>
-    <string name="GhostModeInDrawer">바로가기</string>
+    <string name="GhostModeInDrawer">홈 메뉴에 표시</string>
     <string name="GhostModeStatusIndicator">고스트 모드 표시기</string>
     <string name="DontSendReadMessagePackets">메시지 읽음 처리 안 함</string>
     <string name="DontReadStoriesPackets">스토리 읽음 처리 안 함</string>
