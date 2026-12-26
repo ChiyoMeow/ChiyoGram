@@ -16,6 +16,7 @@ import android.widget.LinearLayout;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
@@ -63,6 +64,7 @@ public class DeletedMessagePreviewCell extends LinearLayout {
         message.from_id.user_id = selfId != 0 ? selfId : 1;
 
         messageObject = new MessageObject(currentAccount, message, true, false);
+        messageObject.forceAvatar = true;
 
         messageCell = new ChatMessageCell(context, currentAccount, false, null, resourcesProvider);
         messageCell.setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {
@@ -83,6 +85,29 @@ public class DeletedMessagePreviewCell extends LinearLayout {
         messageCell.setMessageObject(messageObject, null, false, false, false);
         messageCell.invalidate();
         invalidate();
+    }
+
+    @Override
+    protected void dispatchDraw(@NonNull Canvas canvas) {
+        super.dispatchDraw(canvas);
+        ImageReceiver avatarImage = messageCell.getAvatarImage();
+        if (avatarImage != null) {
+            int size = avatarImage.getImageWidth() > 0 ? (int) avatarImage.getImageWidth() : dp(42);
+            int y = messageCell.getTop() + messageCell.getPaddingTop() + messageCell.getLayoutHeight() - dp(44);
+            int minY = messageCell.getTop() + dp(4);
+            if (y < minY) {
+                y = minY;
+            }
+            if (avatarImage.getImageWidth() <= 0) {
+                avatarImage.setImageCoords(dp(6), y, size, size);
+                avatarImage.setRoundRadius(size / 2);
+            } else {
+                avatarImage.setImageY(y);
+            }
+            avatarImage.setVisible(true, false);
+            avatarImage.setAlpha(1f);
+            avatarImage.draw(canvas);
+        }
     }
 
     @Override
