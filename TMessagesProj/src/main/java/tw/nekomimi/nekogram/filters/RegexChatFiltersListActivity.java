@@ -23,7 +23,7 @@ import org.telegram.ui.Cells.TextCheckCell;
 
 import tw.nekomimi.nekogram.filters.popup.RegexChatFilterPopup;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
-import tw.nekomimi.nekogram.ui.cells.HeaderCell;
+import org.telegram.ui.Cells.HeaderCell;
 
 public class RegexChatFiltersListActivity extends BaseNekoSettingsActivity {
 

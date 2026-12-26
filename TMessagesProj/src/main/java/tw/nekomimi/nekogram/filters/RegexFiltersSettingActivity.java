@@ -41,7 +41,7 @@ import java.util.HashSet;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.FiltersChatCell;
-import tw.nekomimi.nekogram.ui.cells.HeaderCell;
+import org.telegram.ui.Cells.HeaderCell;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import xyz.nextalone.nagram.NaConfig;
 

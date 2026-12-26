@@ -36,7 +36,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import java.util.Locale;
 
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
-import tw.nekomimi.nekogram.ui.cells.HeaderCell;
+import org.telegram.ui.Cells.HeaderCell;
 
 public class DatacenterActivity extends BaseNekoSettingsActivity implements NotificationCenter.NotificationCenterDelegate {
 
