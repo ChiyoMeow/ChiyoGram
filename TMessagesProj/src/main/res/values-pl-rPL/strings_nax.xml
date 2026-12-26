@@ -428,4 +428,6 @@
     <string name="BottomBarDisplayHide">Ukryj</string>
     <string name="BottomBarChatsCannotHide">Nie można ukryć karty Czaty.</string>
     <string name="FolderTabsAtBottom">Przenieś pasek folderów na dół</string>
+    <string name="DisableNewsFeed">Wyłącz kanał Wiadomości</string>
+    <string name="DisableNewsFeedNotice">Wyłącz oficjalny kanał Wiadomości Telegrama dla wszystkich kont: przywróć kartę Kontakty na dolnym pasku i standardowy przycisk Dołącz/Wycisz w kanałach.</string>
 </resources>

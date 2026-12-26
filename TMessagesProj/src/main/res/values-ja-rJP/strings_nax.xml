@@ -428,4 +428,6 @@
     <string name="BottomBarDisplayHide">非表示</string>
     <string name="BottomBarChatsCannotHide">チャットタブは非表示にできません。</string>
     <string name="FolderTabsAtBottom">フォルダバーを下部に移動</string>
+    <string name="DisableNewsFeed">ニュースフィードを無効にする</string>
+    <string name="DisableNewsFeedNotice">すべてのアカウントで Telegram 公式ニュースフィードを無効にします。下部バーに通常の連絡先タブが戻り、チャンネルには通常の参加/ミュートボタンが表示されます。</string>
 </resources>

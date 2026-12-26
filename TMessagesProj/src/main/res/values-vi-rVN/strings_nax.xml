@@ -397,4 +397,6 @@
     <string name="BottomBarChatsCannotHide">Không thể ẩn thẻ Trò chuyện.</string>
     <string name="FolderTabsAtBottom">Chuyển thanh thư mục xuống dưới</string>
     <string name="GhostModeInDrawer">Hiển thị trong menu chính</string>
+    <string name="DisableNewsFeed">Tắt bảng tin Tin tức</string>
+    <string name="DisableNewsFeedNotice">Tắt bảng tin Tin tức chính thức của Telegram cho tất cả tài khoản: khôi phục thẻ Danh bạ ở thanh dưới và nút Tham gia/Tắt tiếng tiêu chuẩn trong các kênh.</string>
 </resources>

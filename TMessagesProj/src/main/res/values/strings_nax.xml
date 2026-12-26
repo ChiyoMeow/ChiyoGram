@@ -445,4 +445,6 @@
     <string name="BottomBarDisplayHide">Hide</string>
     <string name="BottomBarChatsCannotHide">The Chats tab cannot be hidden.</string>
     <string name="FolderTabsAtBottom">Move Folder Bar to Bottom</string>
+    <string name="DisableNewsFeed">Disable News Feed</string>
+    <string name="DisableNewsFeedNotice">Turn off Telegram\'s official News feed for all accounts: restore the regular Contacts tab in the bottom bar and the standard Join/Mute button in channels.</string>
 </resources>

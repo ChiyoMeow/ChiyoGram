@@ -125,6 +125,8 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 
+import tw.nekomimi.nekogram.helpers.MainTabsHelper;
+
 public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFragmentDelegate, NotificationCenter.NotificationCenterDelegate, WindowAnimatedInsetsProvider.Listener {
 
     private GlassSourceColor saveInterestsBlurSource;
@@ -566,7 +568,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         loadCategories();
         Bulletin.addDelegate(this, new Bulletin.Delegate() {
             @Override public int getBottomOffset(int tag) {
-                return navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + (isInterestsButtonVisible() ? 60 : 0));
+                int mainTabsHeight = MainTabsHelper.isBottomBarHidden() ? 0 : MainTabsHelper.getMainTabsHeightWithMargins();
+                return navigationBarHeight + dp(mainTabsHeight + (isInterestsButtonVisible() ? 60 : 0));
             }
         });
         // [NEWS-SETTINGS] the tab the user left News on
@@ -1368,7 +1371,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private int getListBottomPadding(int page) {
-        int padding = navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS + (isInterestsButtonVisible() ? 60 : 0));
+        int mainTabsHeight = MainTabsHelper.isBottomBarHidden() ? 0 : MainTabsHelper.getMainTabsHeightWithMargins();
+        int padding = navigationBarHeight + dp(mainTabsHeight + (isInterestsButtonVisible() ? 60 : 0));
         return page == SEARCH ? Math.max(padding, imeHeight) : padding;
     }
 
@@ -1432,7 +1436,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             saveInterestsButton.setCount(count, animated);
             saveInterestsPill.setContentDescription(label + ", " + count);
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) saveInterestsPill.getLayoutParams();
-            params.bottomMargin = navigationBarHeight + dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS);
+            int mainTabsHeight = MainTabsHelper.isBottomBarHidden() ? 0 : MainTabsHelper.getMainTabsHeightWithMargins();
+            params.bottomMargin = navigationBarHeight + dp(mainTabsHeight);
             saveInterestsPill.setLayoutParams(params);
         }
         for (int i = 0; i < feeds.length; i++) {

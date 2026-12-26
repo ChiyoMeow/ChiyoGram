@@ -429,4 +429,6 @@
     <string name="BottomBarDisplayHide">隱藏</string>
     <string name="BottomBarChatsCannotHide">無法隱藏「聊天」分頁。</string>
     <string name="FolderTabsAtBottom">將資料夾列移動至底部</string>
+    <string name="DisableNewsFeed">停用新聞訂閱</string>
+    <string name="DisableNewsFeedNotice">為所有帳號關閉 Telegram 官方新聞訂閱：底欄恢復常規聯絡人標籤，頻道恢復常規的加入/靜音按鈕。</string>
 </resources>

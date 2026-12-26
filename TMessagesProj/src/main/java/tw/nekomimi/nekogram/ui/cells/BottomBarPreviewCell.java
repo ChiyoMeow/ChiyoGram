@@ -18,6 +18,7 @@ import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
 
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.Theme;
@@ -77,6 +78,8 @@ public class BottomBarPreviewCell extends FrameLayout {
         private final GlassSourceColor glassSourceColor;
         private final BlurredBackgroundDrawable glassBackground;
         private final Map<String, GlassTabView> tabViews = new HashMap<>();
+        private final GlassTabView contactsTabView;
+        private final GlassTabView newsTabView;
         private final Paint dragHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF haloRect = new RectF();
 
@@ -106,7 +109,9 @@ public class BottomBarPreviewCell extends FrameLayout {
 
             int currentAccount = UserConfig.selectedAccount;
             tabViews.put(MainTabsHelper.TAB_CHATS, GlassTabView.createMainTab(context, resourcesProvider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats));
-            tabViews.put(MainTabsHelper.TAB_CONTACTS, GlassTabView.createMainTab(context, resourcesProvider, GlassTabView.TabAnimation.CONTACTS, R.string.MainTabsContacts));
+            contactsTabView = GlassTabView.createMainTab(context, resourcesProvider, GlassTabView.TabAnimation.CONTACTS, R.string.MainTabsContacts);
+            newsTabView = GlassTabView.createMainTab(context, resourcesProvider, GlassTabView.TabAnimation.NEWS, R.string.NewsTitle);
+            tabViews.put(MainTabsHelper.TAB_CONTACTS, contactsTabView);
             tabViews.put(MainTabsHelper.TAB_SETTINGS, GlassTabView.createMainTab(context, resourcesProvider, GlassTabView.TabAnimation.SETTINGS, R.string.Settings));
             tabViews.put(MainTabsHelper.TAB_PROFILE, GlassTabView.createAvatar(context, resourcesProvider, currentAccount, R.string.MainTabsProfile));
             tabViews.put(MainTabsHelper.TAB_CALLS, GlassTabView.createMainTab(context, resourcesProvider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls));
@@ -115,6 +120,9 @@ public class BottomBarPreviewCell extends FrameLayout {
                 tabView.setSkipDrawSelector(true);
                 addView(tabView);
             }
+            newsTabView.setSkipDrawSelector(true);
+            newsTabView.setVisibility(View.GONE);
+            addView(newsTabView);
 
             longPressRunnable = () -> {
                 if (touchedIndex >= 0 && touchedIndex < tabKeys.size()) {
@@ -144,6 +152,11 @@ public class BottomBarPreviewCell extends FrameLayout {
 
         void reloadFromConfig() {
             tabKeys = new ArrayList<>(MainTabsHelper.getOrderedAllTabs());
+            boolean newsSlotActive = MessagesController.getInstance(UserConfig.selectedAccount).newsFeedAllowed();
+            tabViews.put(MainTabsHelper.TAB_CONTACTS, newsSlotActive ? newsTabView : contactsTabView);
+            newsTabView.setVisibility(newsSlotActive ? View.VISIBLE : View.GONE);
+            contactsTabView.setVisibility(newsSlotActive ? View.GONE : View.VISIBLE);
+
             boolean compact = MainTabsHelper.isMainTabsHideTitleStyle();
             int margin = MainTabsHelper.getMainTabsMargin();
             int pad = dp(margin + 4);

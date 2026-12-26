@@ -424,4 +424,6 @@
     <string name="BottomBarDisplayHide">Ocultar</string>
     <string name="BottomBarChatsCannotHide">La pestaña Chats no se puede ocultar.</string>
     <string name="FolderTabsAtBottom">Mover barra de carpetas abajo</string>
+    <string name="DisableNewsFeed">Desactivar sección de Noticias</string>
+    <string name="DisableNewsFeedNotice">Desactiva la sección oficial de Noticias de Telegram en todas las cuentas: restaura la pestaña Contactos en la barra inferior y el botón estándar Unirse/Silenciar en los canales.</string>
 </resources>

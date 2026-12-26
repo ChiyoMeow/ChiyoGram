@@ -432,4 +432,6 @@ Non possiamo aiutarti in questo caso; se hai problemi di accesso, contatta il Su
     <string name="BottomBarDisplayHide">Nascondi</string>
     <string name="BottomBarChatsCannotHide">La scheda Chat non può essere nascosta.</string>
     <string name="FolderTabsAtBottom">Sposta barra cartelle in basso</string>
+    <string name="DisableNewsFeed">Disattiva feed Notizie</string>
+    <string name="DisableNewsFeedNotice">Disattiva il feed ufficiale Notizie di Telegram per tutti gli account: ripristina la scheda Contatti nella barra inferiore e il pulsante standard Unisciti/Silenzia nei canali.</string>
 </resources>

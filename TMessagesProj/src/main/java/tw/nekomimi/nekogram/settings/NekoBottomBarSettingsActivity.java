@@ -10,7 +10,9 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.BulletinFactory;
@@ -19,8 +21,10 @@ import org.telegram.ui.Components.RecyclerListView;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
 import tw.nekomimi.nekogram.config.cell.ConfigCellCustom;
+import tw.nekomimi.nekogram.config.cell.ConfigCellDivider;
 import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.config.cell.ConfigCellSelectBox;
+import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.helpers.MainTabsHelper;
 import tw.nekomimi.nekogram.ui.cells.BottomBarPreviewCell;
 import xyz.nextalone.nagram.NaConfig;
@@ -50,6 +54,11 @@ public class NekoBottomBarSettingsActivity extends BaseNekoXSettingsActivity {
                     getString(R.string.BottomBarDisplayHideOnScroll),
                     getString(R.string.BottomBarDisplayHide)
             }, null));
+    private final AbstractConfigCell dividerNews = cellGroup.appendCell(new ConfigCellDivider());
+    private final AbstractConfigCell disableNewsFeedRow = cellGroup.appendCell(
+            new ConfigCellTextCheck(NaConfig.INSTANCE.getDisableNewsFeed()));
+    private final AbstractConfigCell disableNewsFeedNoticeRow = cellGroup.appendCell(
+            new ConfigCellCustom(null, CellGroup.ITEM_TYPE_TEXT, false));
 
     public NekoBottomBarSettingsActivity() {
         addRowsToMap(cellGroup);
@@ -98,6 +107,16 @@ public class NekoBottomBarSettingsActivity extends BaseNekoXSettingsActivity {
             if (key.equals(NaConfig.INSTANCE.getMainTabsDisplayMode().getKey())) {
                 int mode = newValue instanceof Integer ? (int) newValue : MainTabsHelper.getDisplayMode();
                 MainTabsHelper.setDisplayMode(mode);
+                rebuildMainTabs();
+            } else if (key.equals(NaConfig.INSTANCE.getDisableNewsFeed().getKey())) {
+                if (previewCell != null) {
+                    previewCell.updatePreview();
+                }
+                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    if (UserConfig.getInstance(a).isClientActivated()) {
+                        NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.appConfigUpdated);
+                    }
+                }
                 rebuildMainTabs();
             }
         };
@@ -162,6 +181,8 @@ public class NekoBottomBarSettingsActivity extends BaseNekoXSettingsActivity {
                 infoCell.setBackground(null);
                 if (row == hintInfoRow) {
                     infoCell.setText(getString(R.string.CustomizeBottomBarHint));
+                } else if (row == disableNewsFeedNoticeRow) {
+                    infoCell.setText(getString(R.string.DisableNewsFeedNotice));
                 }
             } else if (holder.itemView instanceof TextCheckCell checkCell && row == showTabLabelsRow) {
                 boolean showLabels = !NaConfig.INSTANCE.getMainTabsHideTitles().Bool();

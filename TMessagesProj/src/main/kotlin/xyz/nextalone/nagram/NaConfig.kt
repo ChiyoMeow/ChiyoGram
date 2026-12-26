@@ -1559,6 +1559,12 @@ object NaConfig {
             ConfigItem.configTypeInt,
             0 // 0: show, 1: hide on scroll, 2: hide
         )
+    val disableNewsFeed =
+        addConfig(
+            "DisableNewsFeed",
+            ConfigItem.configTypeBool,
+            false
+        )
     val folderTabsAtBottom =
         addConfig(
             "FolderTabsAtBottom",

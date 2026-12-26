@@ -428,4 +428,6 @@
     <string name="BottomBarDisplayHide">Приховати</string>
     <string name="BottomBarChatsCannotHide">Вкладку «Чати» не можна приховати.</string>
     <string name="FolderTabsAtBottom">Перемістити панель папок униз</string>
+    <string name="DisableNewsFeed">Вимкнути стрічку новин</string>
+    <string name="DisableNewsFeedNotice">Вимкнути офіційну стрічку новин Telegram для всіх акаунтів: повернути вкладку «Контакти» на нижню панель і стандартну кнопку «Приєднатися/Без звуку» в каналах.</string>
 </resources>
