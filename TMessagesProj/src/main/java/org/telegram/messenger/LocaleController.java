@@ -73,6 +73,7 @@ import java.util.TimeZone;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.shamsicalendar.PersianDate;
 import com.radolyn.ayugram.utils.LastSeenHelper;
+import xyz.nextalone.nagram.NaConfig;
 
 public class LocaleController {
 
@@ -2676,6 +2677,9 @@ public class LocaleController {
     }
 
     public static String formatDateOnline(long date, boolean[] madeShorter) {
+        if (NaConfig.INSTANCE.getSaveLocalLastSeenRelative().Bool()) {
+            return LastSeenHelper.formatRelativeLastSeen(date);
+        }
         try {
             date *= 1000;
             Calendar rightNow = Calendar.getInstance();

@@ -35,9 +35,10 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
-import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.ActionBarMenu;
+import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.SimpleActionBarMenu;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.BasePermissionsActivity;
 import org.telegram.ui.Cells.SettingsSearchCell;
@@ -66,20 +67,20 @@ import tw.nekomimi.nekogram.utils.AlertUtil;
 public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
     private static final int MENU_SEARCH = 1;
+    private static final int MENU_MORE = 2;
+    private static final int MENU_RESTART = 10;
+    private static final int MENU_IMPORT = 11;
+    private static final int MENU_EXPORT = 12;
+    private static final int MENU_RESET = 13;
 
     private int generalRow;
+    private int appearanceRow;
+    private int ayuRow;
     private int translatorRow;
     private int chatRow;
     private int passcodeRow;
     private int experimentRow;
     private int categoriesEndRow;
-
-    private int importSettingsRow;
-    private int exportSettingsRow;
-    private int resetSettingsRow;
-    private int appRestartRow;
-    private int nSettingsEndRow;
-
 
     private int aboutRow;
 
@@ -88,6 +89,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         super.updateRows();
 
         generalRow = addRow();
+        appearanceRow = addRow();
+        ayuRow = addRow();
         translatorRow = addRow();
         chatRow = addRow();
         if (!PasscodeHelper.isSettingsHidden()) {
@@ -98,12 +101,6 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         experimentRow = addRow();
         categoriesEndRow = addRow();
 
-        exportSettingsRow = addRow();
-        importSettingsRow = addRow();
-        resetSettingsRow = addRow();
-        appRestartRow = addRow();
-        nSettingsEndRow = addRow();
-
         aboutRow = addRow();
     }
 
@@ -111,21 +108,54 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     public View createView(Context context) {
         View view = super.createView(context);
 
-        ActionBarMenu menu = actionBar.createMenu();
+        SimpleActionBarMenu menu = simpleActionBar.createMenu();
         menu.addItem(MENU_SEARCH, R.drawable.outline_header_search, resourcesProvider);
-
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
-            @Override
-            public void onItemClick(int id) {
-                if (id == -1) {
-                    finishFragment();
-                } else if (id == MENU_SEARCH) {
-                    showSettingsSearchDialog();
-                }
-            }
-        });
+        SimpleActionBarMenuItem moreItem = menu.addItem(MENU_MORE, R.drawable.ic_ab_other, resourcesProvider);
+        moreItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
+        moreItem.addSubItem(MENU_RESTART, R.drawable.msg_retry_solar, getString(R.string.RestartApp));
+        moreItem.addColoredGap();
+        moreItem.addSubItem(MENU_IMPORT, R.drawable.import_solar, getString(R.string.ImportSettings));
+        moreItem.addSubItem(MENU_EXPORT, R.drawable.export_solar, getString(R.string.BackupSettings));
+        moreItem.addColoredGap();
+        ActionBarMenuSubItem resetItem = moreItem.addSubItem(MENU_RESET, R.drawable.msg_reset_solar, getString(R.string.ResetSettings));
+        int red = Theme.getColor(Theme.key_text_RedRegular, resourcesProvider);
+        resetItem.setColors(red, red);
+        resetItem.setSelectorColor(Theme.multAlpha(red, .12f));
 
         return view;
+    }
+
+    @SuppressLint("ApplySharedPref")
+    @Override
+    protected void onActionBarItemClick(int id) {
+        if (id == MENU_SEARCH) {
+            showSettingsSearchDialog();
+        } else if (id == MENU_RESTART) {
+            AppRestartHelper.triggerRebirth(getParentActivity(), new Intent(getParentActivity(), LaunchActivity.class));
+        } else if (id == MENU_IMPORT) {
+            if (Build.VERSION.SDK_INT >= 33) {
+                openFilePicker();
+            } else {
+                DocumentSelectActivity activity = getDocumentSelectActivity(getParentActivity());
+                if (activity != null) {
+                    presentFragment(activity);
+                }
+            }
+        } else if (id == MENU_EXPORT) {
+            SettingsBackupHelper.backupSettings(getParentActivity(), resourceProvider);
+        } else if (id == MENU_RESET) {
+            AlertUtil.showConfirm(getParentActivity(),
+                    getString(R.string.ResetSettingsAlert),
+                    R.drawable.msg_reset,
+                    getString(R.string.Reset),
+                    true,
+                    () -> {
+                        ApplicationLoader.applicationContext.getSharedPreferences("nekocloud", Activity.MODE_PRIVATE).edit().clear().commit();
+                        ApplicationLoader.applicationContext.getSharedPreferences("nekox_config", Activity.MODE_PRIVATE).edit().clear().commit();
+                        NekoConfig.getPreferences().edit().clear().commit();
+                        AppRestartHelper.triggerRebirth(getParentActivity(), new Intent(getParentActivity(), LaunchActivity.class));
+                    });
+        }
     }
 
     /**
@@ -323,46 +353,24 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         return getString(R.string.NekoSettings);
     }
 
-    @SuppressLint("ApplySharedPref")
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
-        if (position == chatRow) {
-            presentFragment(new NekoChatSettingsActivity());
-        } else if (position == generalRow) {
+        if (position == generalRow) {
             presentFragment(new NekoGeneralSettingsActivity());
+        } else if (position == appearanceRow) {
+            presentFragment(new NekoAppearanceSettingsActivity());
+        } else if (position == ayuRow) {
+            presentFragment(new NekoAyuSettingsActivity());
+        } else if (position == translatorRow) {
+            presentFragment(new NekoTranslatorSettingsActivity());
+        } else if (position == chatRow) {
+            presentFragment(new NekoChatSettingsActivity());
         } else if (position == passcodeRow) {
             presentFragment(new NekoPasscodeSettingsActivity());
         } else if (position == experimentRow) {
             presentFragment(new NekoExperimentalSettingsActivity());
-        } else if (position == translatorRow) {
-            presentFragment(new NekoTranslatorSettingsActivity());
         } else if (position == aboutRow) {
             presentFragment(new NekoAboutActivity());
-        } else if (position == importSettingsRow) {
-            if (Build.VERSION.SDK_INT >= 33) {
-                openFilePicker();
-            } else {
-                DocumentSelectActivity activity = getDocumentSelectActivity(getParentActivity());
-                if (activity != null) {
-                    presentFragment(activity);
-                }
-            }
-        } else if (position == resetSettingsRow) {
-            AlertUtil.showConfirm(getParentActivity(),
-                    getString(R.string.ResetSettingsAlert),
-                    R.drawable.msg_reset,
-                    getString(R.string.Reset),
-                    true,
-                    () -> {
-                        ApplicationLoader.applicationContext.getSharedPreferences("nekocloud", Activity.MODE_PRIVATE).edit().clear().commit();
-                        ApplicationLoader.applicationContext.getSharedPreferences("nekox_config", Activity.MODE_PRIVATE).edit().clear().commit();
-                        NekoConfig.getPreferences().edit().clear().commit();
-                        AppRestartHelper.triggerRebirth(getParentActivity(), new Intent(getParentActivity(), LaunchActivity.class));
-                    });
-        } else if (position == exportSettingsRow) {
-            SettingsBackupHelper.backupSettings(getParentActivity(), resourceProvider);
-        } else if (position == appRestartRow) {
-            AppRestartHelper.triggerRebirth(getParentActivity(), new Intent(getParentActivity(), LaunchActivity.class));
         }
     }
 
@@ -382,48 +390,43 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             int viewType = holder.getItemViewType();
             switch (viewType) {
                 case TYPE_SHADOW: {
-                    holder.itemView.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
+                    if (!useSimpleActionBar()) {
+                        holder.itemView.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
+                    } else {
+                        holder.itemView.setBackground(null);
+                    }
                     break;
                 }
                 case TYPE_TEXT: {
                     TextCell textCell = (TextCell) holder.itemView;
-                    if (position == chatRow) {
-                        textCell.setTextAndIcon(getString(R.string.Chat), R.drawable.msg_discussion, true);
-                    } else if (position == generalRow) {
-                        textCell.setTextAndIcon(getString(R.string.General), R.drawable.msg_theme, true);
+                    if (position == generalRow) {
+                        textCell.setTextAndIcon(getString(R.string.General), R.drawable.msg_media, true);
+                    } else if (position == appearanceRow) {
+                        textCell.setTextAndIcon(getString(R.string.Appearance), R.drawable.msg_theme, true);
+                    } else if (position == ayuRow) {
+                        textCell.setTextAndIcon("AyuMoments", R.drawable.msg_reactions2, true);
                     } else if (position == translatorRow) {
                         textCell.setTextAndIcon(getString(R.string.TranslatorSettings), R.drawable.ic_translate, true);
+                    } else if (position == chatRow) {
+                        textCell.setTextAndIcon(getString(R.string.Chat), R.drawable.msg_discussion, true);
                     } else if (position == passcodeRow) {
                         textCell.setTextAndIcon(getString(R.string.PasscodeNeko), R.drawable.msg_permissions, true);
                     } else if (position == experimentRow) {
-                        textCell.setTextAndIcon(getString(R.string.Experimental), R.drawable.msg_fave, true);
-                    } else if (position == importSettingsRow) {
-                        textCell.setTextAndIcon(getString(R.string.ImportSettings), R.drawable.import_solar, true);
-                    } else if (position == exportSettingsRow) {
-                        textCell.setTextAndIcon(getString(R.string.BackupSettings), R.drawable.export_solar, true);
-                    } else if (position == resetSettingsRow) {
-                        textCell.setTextAndIcon(getString(R.string.ResetSettings), R.drawable.msg_reset_solar, true);
-                    } else if (position == appRestartRow) {
-                        textCell.setTextAndIcon(getString(R.string.RestartApp), R.drawable.msg_retry_solar, true);
+                        textCell.setTextAndIcon(getString(R.string.Experimental), R.drawable.msg_fave, false);
                     } else if (position == aboutRow) {
-                        textCell.setTextAndIcon(getString(R.string.About), R.drawable.msg_info, true);
+                        textCell.setTextAndIcon(getString(R.string.About), R.drawable.msg_info, false);
                     }
                     break;
                 }
-
             }
         }
 
         @Override
         public int getItemViewType(int position) {
-            if (position == categoriesEndRow || position == nSettingsEndRow) {
+            if (position == categoriesEndRow) {
                 return TYPE_SHADOW;
-            } else if (position == chatRow || position == generalRow || position == passcodeRow || position == experimentRow || position == translatorRow ||
-                    position == importSettingsRow || position == exportSettingsRow || position == resetSettingsRow || position == appRestartRow ||
-                    position == aboutRow) {
-                return TYPE_TEXT;
             }
-            return TYPE_SHADOW;
+            return TYPE_TEXT;
         }
     }
 

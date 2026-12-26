@@ -19,6 +19,9 @@ import org.telegram.tgnet.TLRPC;
 
 import tw.nekomimi.nekogram.NekoConfig;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -117,8 +120,56 @@ public class AyuSavePreferences {
     }
 
     public static void setSaveDeletedExclusion(long chatId, boolean value) {
-        saveDeletedExclusions.put(Math.abs(chatId), value);
-        NekoConfig.getPreferences().edit().putBoolean(saveExclusionPrefix + Math.abs(chatId), value).apply();
+        long absId = Math.abs(chatId);
+        if (value) {
+            saveDeletedExclusions.put(absId, true);
+            NekoConfig.getPreferences().edit().putBoolean(saveExclusionPrefix + absId, true).apply();
+        } else {
+            saveDeletedExclusions.put(absId, false);
+            NekoConfig.getPreferences().edit().remove(saveExclusionPrefix + absId).apply();
+        }
+    }
+
+    public static void ensureExclusionsLoadedSync() {
+        if (isSaveDeletedExclusionsLoaded) {
+            return;
+        }
+        Map<String, ?> allEntries = NekoConfig.getPreferences().getAll();
+        for (Map.Entry<String, ?> entry : allEntries.entrySet()) {
+            if (entry.getKey().startsWith(saveExclusionPrefix)) {
+                try {
+                    long chatId = Long.parseLong(entry.getKey().substring(saveExclusionPrefix.length()));
+                    if (entry.getValue() instanceof Boolean) {
+                        saveDeletedExclusions.put(chatId, (Boolean) entry.getValue());
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        isSaveDeletedExclusionsLoaded = true;
+    }
+
+    public static List<Long> getExcludedChatIds() {
+        ensureExclusionsLoadedSync();
+        ArrayList<Long> ids = new ArrayList<>();
+        for (Map.Entry<Long, Boolean> entry : saveDeletedExclusions.entrySet()) {
+            if (Boolean.TRUE.equals(entry.getValue()) && entry.getKey() != null && entry.getKey() != 0L) {
+                ids.add(entry.getKey());
+            }
+        }
+        Collections.sort(ids);
+        return ids;
+    }
+
+    public static int getExcludedCount() {
+        ensureExclusionsLoadedSync();
+        int count = 0;
+        for (Boolean value : saveDeletedExclusions.values()) {
+            if (Boolean.TRUE.equals(value)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public static boolean getSaveDeletedExclusion(long chatId) {

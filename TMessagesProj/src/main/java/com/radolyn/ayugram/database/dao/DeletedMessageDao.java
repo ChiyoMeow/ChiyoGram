@@ -77,6 +77,12 @@ public interface DeletedMessageDao {
     @Query("SELECT COUNT(*) FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId")
     int countByDialog(long userId, long dialogId);
 
+    @Query("SELECT COUNT(*) FROM deletedmessage WHERE userId = :userId")
+    int countAll(long userId);
+
+    @Query("SELECT COUNT(DISTINCT dialogId) FROM deletedmessage WHERE userId = :userId")
+    int countDialogs(long userId);
+
     @Query("SELECT EXISTS(SELECT * FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND topicId = :topicId AND messageId = :msgId)")
     boolean exists(long userId, long dialogId, long topicId, int msgId);
 

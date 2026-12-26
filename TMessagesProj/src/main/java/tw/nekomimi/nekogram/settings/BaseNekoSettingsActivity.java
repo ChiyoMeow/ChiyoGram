@@ -12,6 +12,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
@@ -50,6 +51,7 @@ import org.telegram.ui.Components.URLSpanNoUnderline;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
+import java.util.Objects;
 
 import tw.nekomimi.nekogram.ui.cells.AccountCell;
 import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
@@ -97,10 +99,40 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
     }
 
     @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    @Override
+    protected RecyclerListView getListViewForSimpleGlass() {
+        return useSimpleActionBar() ? listView : null;
+    }
+
+    @Override
     public View createView(Context context) {
-        fragmentView = new BlurContentView(context);
-        fragmentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
-        SizeNotifierFrameLayout frameLayout = (SizeNotifierFrameLayout) fragmentView;
+        if (useSimpleActionBar()) {
+            setHasOwnBackground(true);
+            simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+            simpleActionBar.setTitle(getActionBarTitle());
+            if (AndroidUtilities.isTablet()) {
+                simpleActionBar.setOccupyStatusBar(false);
+            }
+            simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+                @Override
+                public void onItemClick(int id) {
+                    if (id == -1) {
+                        finishFragment();
+                    } else {
+                        onActionBarItemClick(id);
+                    }
+                }
+            });
+            fragmentView = new FrameLayout(context);
+        } else {
+            fragmentView = new BlurContentView(context);
+            fragmentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+        }
+        FrameLayout frameLayout = (FrameLayout) fragmentView;
 
         listView = new BlurredRecyclerView(context);
         listView.additionalClipBottom = dp(200);
@@ -135,9 +167,24 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
             return false;
         });
 
-        listView.setSections(true);
-        actionBar.setAdaptiveBackground(listView);
+        if (useSimpleActionBar()) {
+            listView.setSections(
+                    view -> !(view instanceof TextInfoPrivacyCell
+                            || view instanceof ShadowSectionCell
+                            || view instanceof HeaderCell
+                            || view instanceof org.telegram.ui.Cells.HeaderCell)
+                            && !Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION),
+                    dp(12), dp(16), false
+            );
+            listView.setSectionsDrawBackground(true);
+        } else {
+            listView.setSections(true);
+            actionBar.setAdaptiveBackground(listView);
+        }
         return fragmentView;
+    }
+
+    protected void onActionBarItemClick(int id) {
     }
 
     // @Override
@@ -264,8 +311,10 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
-        listView.setPadding(0, 0, 0, bottom);
-        listView.setClipToPadding(false);
+        if (!useSimpleActionBar()) {
+            listView.setPadding(0, 0, 0, bottom);
+            listView.setClipToPadding(false);
+        }
     }
 
     private class BlurContentView extends SizeNotifierFrameLayout {
@@ -334,8 +383,11 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                     view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_HEADER:
-                    view = new HeaderCell(mContext, resourcesProvider);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    HeaderCell headerCell = new HeaderCell(mContext, Theme.key_windowBackgroundWhiteBlueHeader, 20, 12, 6, false, resourcesProvider);
+                    if (!useSimpleActionBar()) {
+                        headerCell.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    }
+                    view = headerCell;
                     break;
                 case TYPE_NOTIFICATION_CHECK:
                     view = new NotificationsCheckCell(mContext, resourcesProvider);
@@ -347,7 +399,9 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                     break;
                 case TYPE_INFO_PRIVACY:
                     view = new TextInfoPrivacyCell(mContext, resourcesProvider);
-                    view.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, getThemedColor(Theme.key_windowBackgroundGrayShadow)));
+                    if (!useSimpleActionBar()) {
+                        view.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, getThemedColor(Theme.key_windowBackgroundGrayShadow)));
+                    }
                     break;
                 case TYPE_TEXT:
                     view = new TextCell(mContext, resourcesProvider);

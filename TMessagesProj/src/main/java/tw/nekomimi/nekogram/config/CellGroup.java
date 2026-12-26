@@ -8,6 +8,7 @@ import java.util.ArrayList;
 
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
 import tw.nekomimi.nekogram.config.cell.ConfigCellDivider;
+import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 
 public class CellGroup {
     public static final int ITEM_TYPE_DIVIDER = 1;
@@ -61,7 +62,14 @@ public class CellGroup {
     }
 
     public boolean needSetDivider(AbstractConfigCell cell) {
-        return !(rows.get(rows.indexOf(cell) + 1) instanceof ConfigCellDivider);
+        int idx = rows.indexOf(cell);
+        if (idx < 0 || idx + 1 >= rows.size()) {
+            return false;
+        }
+        AbstractConfigCell next = rows.get(idx + 1);
+        return !(next instanceof ConfigCellDivider)
+                && !(next instanceof ConfigCellHeader)
+                && next.getType() != ITEM_TYPE_TEXT;
     }
 
 }

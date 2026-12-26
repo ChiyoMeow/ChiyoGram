@@ -185,7 +185,11 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
                 }
             } else if (holder.getItemViewType() == TYPE_INFO_PRIVACY) {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
-                cell.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow));
+                if (!useSimpleActionBar()) {
+                    cell.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow));
+                } else {
+                    cell.setBackground(null);
+                }
                 cell.setText(getString(R.string.ChiyoGramUpstreamCredits));
             }
         }

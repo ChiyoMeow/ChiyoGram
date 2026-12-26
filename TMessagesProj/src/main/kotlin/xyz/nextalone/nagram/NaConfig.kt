@@ -1428,6 +1428,42 @@ object NaConfig {
             ConfigItem.configTypeString,
             ""
         )
+    val disableAds =
+        addConfig(
+            "DisableAds",
+            ConfigItem.configTypeBool,
+            true
+        )
+    val deletedMarkColor =
+        addConfig(
+            "DeletedMarkColor",
+            ConfigItem.configTypeInt,
+            0
+        )
+    val saveLocalLastSeenRelative =
+        addConfig(
+            "SaveLocalLastSeenRelative",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val ayuAttachmentsSubfolder =
+        addConfig(
+            "AyuAttachmentsSubfolder",
+            ConfigItem.configTypeString,
+            "Saved Attachments"
+        )
+    val ayuAttachmentsMaxSizeMb =
+        addConfig(
+            "AyuAttachmentsMaxSizeMb",
+            ConfigItem.configTypeInt,
+            5120
+        )
+    val ayuSaveMediaMaxFileMb =
+        addConfig(
+            "AyuSaveMediaMaxFileMb",
+            ConfigItem.configTypeInt,
+            0
+        )
 
     val preferredTranslateTargetLangList = ArrayList<String>()
     fun updatePreferredTranslateTargetLangList() {

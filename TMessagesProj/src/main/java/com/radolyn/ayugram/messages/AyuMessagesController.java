@@ -31,23 +31,109 @@ import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.Callable;
 
 import tw.nekomimi.nekogram.utils.FileUtil;
+import xyz.nextalone.nagram.NaConfig;
 
 public class AyuMessagesController {
-    public static final String attachmentsSubfolder = "Saved Attachments";
-    public static final File attachmentsPath = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), AyuConstants.APP_NAME), attachmentsSubfolder);
+    public static final String DEFAULT_ATTACHMENTS_SUBFOLDER = "Saved Attachments";
+    private static volatile boolean lruCleanupScheduled;
     private static AyuMessagesController instance;
     private EditedMessageDao editedMessageDao;
     private DeletedMessageDao deletedMessageDao;
+
+    public static String sanitizeAttachmentsSubfolder(String raw) {
+        if (TextUtils.isEmpty(raw)) {
+            return DEFAULT_ATTACHMENTS_SUBFOLDER;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty() || trimmed.equals(".") || trimmed.equals("..")
+                || trimmed.contains("/") || trimmed.contains("\\") || trimmed.contains("\0")) {
+            return DEFAULT_ATTACHMENTS_SUBFOLDER;
+        }
+        return trimmed;
+    }
+
+    public static String getAttachmentsSubfolder() {
+        return sanitizeAttachmentsSubfolder(NaConfig.INSTANCE.getAyuAttachmentsSubfolder().String());
+    }
+
+    public static File getAttachmentsPath() {
+        String appFolder = TextUtils.isEmpty(AyuConstants.APP_NAME) ? "ChiyoGram" : AyuConstants.APP_NAME;
+        return new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), appFolder), getAttachmentsSubfolder());
+    }
+
+    public static void enforceAttachmentsSizeLimitAsync() {
+        if (lruCleanupScheduled) {
+            return;
+        }
+        lruCleanupScheduled = true;
+        Utilities.globalQueue.postRunnable(() -> {
+            lruCleanupScheduled = false;
+            enforceAttachmentsSizeLimit();
+        }, 1000);
+    }
+
+    public static void enforceAttachmentsSizeLimit() {
+        int maxMb = NaConfig.INSTANCE.getAyuAttachmentsMaxSizeMb().Int();
+        if (maxMb <= 0) {
+            return;
+        }
+        long maxBytes = maxMb * 1024L * 1024L;
+        File dir = getAttachmentsPath();
+        if (!dir.exists() || !dir.isDirectory()) {
+            return;
+        }
+        try {
+            ArrayList<File> files = new ArrayList<>();
+            long totalBytes = collectFiles(dir, files);
+            if (totalBytes <= maxBytes) {
+                return;
+            }
+            files.sort(Comparator.comparingLong(File::lastModified));
+            for (File f : files) {
+                if (totalBytes <= maxBytes) {
+                    break;
+                }
+                long len = f.length();
+                if (f.delete()) {
+                    totalBytes -= len;
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e("enforceAttachmentsSizeLimit", e);
+        }
+    }
+
+    private static long collectFiles(File dir, List<File> out) {
+        long total = 0;
+        File[] children = dir.listFiles();
+        if (children == null) {
+            return 0;
+        }
+        for (File child : children) {
+            if (child == null) {
+                continue;
+            }
+            if (child.isDirectory()) {
+                total += collectFiles(child, out);
+            } else if (!".nomedia".equals(child.getName())) {
+                out.add(child);
+                total += child.length();
+            }
+        }
+        return total;
+    }
 
     private AyuMessagesController() {
         initializeAttachmentsFolder();
         AyuSavePreferences.loadAllExclusions();
 
         refreshDaos();
+        enforceAttachmentsSizeLimitAsync();
     }
 
     public void refreshDaos() {
@@ -72,8 +158,9 @@ public class AyuMessagesController {
         return null;
     }
 
-    private static void initializeAttachmentsFolder() {
+    public static void initializeAttachmentsFolder() {
         try {
+            File attachmentsPath = getAttachmentsPath();
             File nomediaFile = new File(attachmentsPath, ".nomedia");
             if (attachmentsPath.exists() || attachmentsPath.mkdirs()) {
                 AndroidUtilities.createEmptyFile(nomediaFile);
@@ -125,6 +212,12 @@ public class AyuMessagesController {
     }
 
     private void onMessageEditedInner(AyuSavePreferences prefs, TLRPC.Message newMessage, boolean force) {
+        if (!force) {
+            if (AyuSavePreferences.getSaveDeletedExclusion(prefs.getDialogId())
+                    || (prefs.getFromUserId() != 0 && AyuSavePreferences.getSaveDeletedExclusion(prefs.getFromUserId()))) {
+                return;
+            }
+        }
         var oldMessage = prefs.getMessage();
 
         boolean sameMedia = isSameMedia(newMessage, force, oldMessage);
@@ -143,7 +236,7 @@ public class AyuMessagesController {
                     () -> editedMessageDao.getLastRevision(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId())
             );
 
-            if (lastRevision != null && !TextUtils.equals(revision.mediaPath, lastRevision.mediaPath) && lastRevision.mediaPath != null && !lastRevision.mediaPath.contains(attachmentsSubfolder)) {
+            if (lastRevision != null && !TextUtils.equals(revision.mediaPath, lastRevision.mediaPath) && lastRevision.mediaPath != null && !lastRevision.mediaPath.contains(getAttachmentsSubfolder())) {
                 // update previous revisions to reflect media change
                 // like, there's no previous file, so replace it with one we copied before...
                 withDaoRetry(
@@ -458,7 +551,7 @@ public class AyuMessagesController {
     }
 
     private void cleanAttachmentsFolder() {
-        FileUtil.deleteDirectory(attachmentsPath);
+        FileUtil.deleteDirectory(getAttachmentsPath());
         initializeAttachmentsFolder();
     }
 }

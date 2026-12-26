@@ -121,7 +121,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     }
 
     private void cacheAttachmentFileNames() {
-        File attachmentsDir = AyuMessagesController.attachmentsPath;
+        File attachmentsDir = AyuMessagesController.getAttachmentsPath();
         if (attachmentsDir.exists()) {
             cachedAttachmentFileNames = attachmentsDir.list();
         } else {
@@ -755,7 +755,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     }
 
     private File findSavedMedia(EditedMessage editedMessage) {
-        File attachmentsDir = AyuMessagesController.attachmentsPath;
+        File attachmentsDir = AyuMessagesController.getAttachmentsPath();
         if (!attachmentsDir.exists() && !attachmentsDir.mkdirs()) {
             return null;
         }

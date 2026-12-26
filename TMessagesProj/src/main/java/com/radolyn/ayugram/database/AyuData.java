@@ -15,6 +15,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.net.Uri;
 import android.system.Os;
 
 import androidx.room.Room;
@@ -38,10 +39,14 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.UUID;
 
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
-import tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 
 public class AyuData {
@@ -189,6 +194,90 @@ public class AyuData {
         });
     }
 
+    public static void importAyuDatabase(BaseFragment fragment, Uri sourceUri) {
+        if (fragment == null || fragment.getParentActivity() == null || sourceUri == null) {
+            return;
+        }
+        AlertDialog progressDialog = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER, fragment.getResourceProvider());
+        progressDialog.setCanCancel(false);
+        progressDialog.show();
+        Utilities.globalQueue.postRunnable(() -> {
+            File tempFile = new File(AndroidUtilities.getCacheDir(), "ayu-import-" + UUID.randomUUID().toString().replace("-", "") + ".db");
+            try {
+                try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(sourceUri);
+                     OutputStream out = new FileOutputStream(tempFile)) {
+                    if (in == null) {
+                        throw new IOException("Unable to open input stream for Ayu database");
+                    }
+                    byte[] buffer = new byte[8 * 1024];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                    }
+                    out.flush();
+                }
+                importDatabase(tempFile);
+                AndroidUtilities.runOnUIThread(() -> {
+                    Context context = ApplicationLoader.applicationContext;
+                    AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class));
+                });
+            } catch (Exception e) {
+                FileLog.e(e);
+                AndroidUtilities.runOnUIThread(() -> {
+                    progressDialog.dismiss();
+                    if (fragment.getParentActivity() != null) {
+                        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, getString(R.string.ErrorOccurred)).show();
+                    }
+                });
+            } finally {
+                if (tempFile.exists() && !tempFile.delete()) {
+                    tempFile.deleteOnExit();
+                }
+            }
+        });
+    }
+
+    public static void exportAyuDatabase(BaseFragment fragment, Uri destinationUri) {
+        if (fragment == null || fragment.getParentActivity() == null || destinationUri == null) {
+            return;
+        }
+        AlertDialog progressDialog = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER, fragment.getResourceProvider());
+        progressDialog.setCanCancel(false);
+        progressDialog.show();
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                File dbFile = ApplicationLoader.applicationContext.getDatabasePath(AyuConstants.AYU_DATABASE);
+                checkpointDatabase();
+                try (InputStream in = new FileInputStream(dbFile);
+                     OutputStream out = ApplicationLoader.applicationContext.getContentResolver().openOutputStream(destinationUri)) {
+                    if (out == null) {
+                        throw new IOException("Unable to open output stream for Ayu database");
+                    }
+                    byte[] buffer = new byte[8 * 1024];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                    }
+                    out.flush();
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    progressDialog.dismiss();
+                    if (fragment.getParentActivity() != null) {
+                        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.done, getString(R.string.ExportAyuDBSuccess)).show();
+                    }
+                });
+            } catch (Exception e) {
+                FileLog.e(e);
+                AndroidUtilities.runOnUIThread(() -> {
+                    progressDialog.dismiss();
+                    if (fragment.getParentActivity() != null) {
+                        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, getString(R.string.ErrorOccurred)).show();
+                    }
+                });
+            }
+        });
+    }
+
     private static synchronized void importDatabase(File sourceFile) throws Exception {
         if (!sourceFile.isFile()) {
             throw new IOException("Ayu database import file does not exist");
@@ -296,8 +385,9 @@ public class AyuData {
     public static long getAttachmentsDirSize() {
         long size = 0;
         try {
-            if (AyuMessagesController.attachmentsPath.exists()) {
-                size = AndroidUtil.getDirectorySize(AyuMessagesController.attachmentsPath);
+            File attachmentsPath = AyuMessagesController.getAttachmentsPath();
+            if (attachmentsPath.exists()) {
+                size = AndroidUtil.getDirectorySize(attachmentsPath);
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -305,12 +395,47 @@ public class AyuData {
         return size;
     }
 
-    public static void loadSizes(NekoExperimentalSettingsActivity bf) {
+    public static class AyuStats {
+        public final int deletedMessagesCount;
+        public final int deletedDialogsCount;
+        public final int lastSeenCount;
+        public final long dbSize;
+        public final long attachmentsSize;
+        public final long totalSize;
+
+        public AyuStats(int deletedMessagesCount, int deletedDialogsCount, int lastSeenCount, long dbSize, long attachmentsSize) {
+            this.deletedMessagesCount = deletedMessagesCount;
+            this.deletedDialogsCount = deletedDialogsCount;
+            this.lastSeenCount = lastSeenCount;
+            this.dbSize = dbSize;
+            this.attachmentsSize = attachmentsSize;
+            this.totalSize = dbSize + attachmentsSize;
+        }
+    }
+
+    public static void loadStats(long userId, Utilities.Callback<AyuStats> callback) {
         Utilities.globalQueue.postRunnable(() -> {
+            int deletedMessagesCount = 0;
+            int deletedDialogsCount = 0;
+            int lastSeenCount = 0;
+            try {
+                if (deletedMessageDao != null) {
+                    deletedMessagesCount = deletedMessageDao.countAll(userId);
+                    deletedDialogsCount = deletedMessageDao.countDialogs(userId);
+                }
+                if (lastSeenDao != null) {
+                    lastSeenCount = lastSeenDao.countAll();
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
             dbSize = getDatabaseSize();
             attachmentsSize = getAttachmentsDirSize();
             totalSize = dbSize + attachmentsSize;
-            AndroidUtilities.runOnUIThread(bf::refreshAyuDataSize, 500);
+            AyuStats stats = new AyuStats(deletedMessagesCount, deletedDialogsCount, lastSeenCount, dbSize, attachmentsSize);
+            if (callback != null) {
+                AndroidUtilities.runOnUIThread(() -> callback.run(stats));
+            }
         });
     }
 }

@@ -84,6 +84,11 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
     private AlertDialog progressDialog;
 
     @Override
+    protected boolean useSimpleActionBar() {
+        return false;
+    }
+
+    @Override
     public View createView(Context context) {
         View view = super.createView(context);
         actionBar.setBackButtonDrawable(new BackDrawable(false));

@@ -7,6 +7,7 @@ import com.radolyn.ayugram.database.entities.LastSeenEntity;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.R;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ChatActivity;
@@ -152,6 +153,26 @@ public class LastSeenHelper {
             return LocaleController.formatDateOnline(savedLastSeen, madeShorter);
         }
         return defaultValue;
+    }
+
+    public static String formatRelativeLastSeen(long dateSeconds) {
+        long nowSeconds = System.currentTimeMillis() / 1000L;
+        long diff = Math.max(0L, nowSeconds - dateSeconds);
+        String relative;
+        if (diff < 60) {
+            relative = LocaleController.getString(R.string.LessMinuteAgo);
+        } else if (diff < 3600) {
+            relative = LocaleController.formatPluralString("MinutesAgo", Math.max(1, (int) (diff / 60)));
+        } else if (diff < 86400) {
+            relative = LocaleController.formatPluralString("HoursAgo", Math.max(1, (int) (diff / 3600)));
+        } else if (diff < 30L * 86400) {
+            relative = LocaleController.formatPluralString("DaysAgo", Math.max(1, (int) (diff / 86400)));
+        } else if (diff < 365L * 86400) {
+            relative = LocaleController.formatPluralString("MonthsAgo", Math.max(1, (int) (diff / (30L * 86400))));
+        } else {
+            relative = LocaleController.formatPluralString("YearsAgo", Math.max(1, (int) (diff / (365L * 86400))));
+        }
+        return LocaleController.formatString(R.string.LastSeenFormatted, relative);
     }
 
     private static long getPeerId(TLRPC.Peer peer) {

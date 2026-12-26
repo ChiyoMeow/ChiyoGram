@@ -4,7 +4,9 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.graphics.drawable.Drawable;
 import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 
 import androidx.core.content.ContextCompat;
 
@@ -28,6 +30,7 @@ import xyz.nextalone.nagram.NaConfig;
 public class TimeStringHelper {
     public static SpannableStringBuilder deletedSpan;
     public static Drawable deletedDrawable;
+    private static int cachedDeletedMarkColor = Integer.MIN_VALUE;
     public static SpannableStringBuilder editedSpan;
     public static Drawable editedDrawable;
     public static SpannableStringBuilder channelLabelSpan;
@@ -69,10 +72,18 @@ public class TimeStringHelper {
 
         createSpan();
         SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
+        int markColor = NaConfig.INSTANCE.getDeletedMarkColor().Int();
 
-        spannableStringBuilder
-                .append(messageObject.messageOwner.post_author != null ? " " : "")
-                .append(NaConfig.INSTANCE.getUseDeletedIcon().Bool() ? deletedSpan : deletedStrFin);
+        spannableStringBuilder.append(messageObject.messageOwner.post_author != null ? " " : "");
+        if (NaConfig.INSTANCE.getUseDeletedIcon().Bool()) {
+            spannableStringBuilder.append(deletedSpan);
+        } else if (markColor != 0) {
+            int start = spannableStringBuilder.length();
+            spannableStringBuilder.append(deletedStrFin);
+            spannableStringBuilder.setSpan(new ForegroundColorSpan(markColor), start, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } else {
+            spannableStringBuilder.append(deletedStrFin);
+        }
         if (isEdited) {
             spannableStringBuilder
                     .append("  ")
@@ -197,9 +208,15 @@ public class TimeStringHelper {
         if (deletedDrawable == null) {
             deletedDrawable = Objects.requireNonNull(ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_delete_solar)).mutate();
         }
-        if (deletedSpan == null) {
+        int markColor = NaConfig.INSTANCE.getDeletedMarkColor().Int();
+        if (deletedSpan == null || cachedDeletedMarkColor != markColor) {
+            cachedDeletedMarkColor = markColor;
             deletedSpan = new SpannableStringBuilder("\u200B");
-            deletedSpan.setSpan(new ColoredImageSpan(deletedDrawable, true), 0, 1, 0);
+            ColoredImageSpan imageSpan = new ColoredImageSpan(deletedDrawable, true);
+            if (markColor != 0) {
+                imageSpan.setOverrideColor(markColor);
+            }
+            deletedSpan.setSpan(imageSpan, 0, 1, 0);
         }
 
         if (translatedDrawable == null) {
@@ -245,6 +262,11 @@ public class TimeStringHelper {
         imageSpan.setOverrideColor(senderNameColor);
         spannableStringBuilder.setSpan(imageSpan, 0, 1, 0);
         return spannableStringBuilder;
+    }
+
+    public static void resetDeletedSpan() {
+        deletedSpan = null;
+        cachedDeletedMarkColor = Integer.MIN_VALUE;
     }
 
     public static SpannableStringBuilder getChannelLabelSpan() {

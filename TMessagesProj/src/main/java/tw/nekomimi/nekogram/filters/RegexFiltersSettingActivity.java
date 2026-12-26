@@ -22,10 +22,10 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.ActionBarMenu;
-import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.SimpleActionBarMenu;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextCheckCell;
@@ -48,6 +48,7 @@ import xyz.nextalone.nagram.NaConfig;
 public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
 
     private int filtersOptionHeaderRow;
+    private int regexFiltersEnabledRow;
     private int regexFiltersEnableInChatsRow;
     private int ignoreBlockedRow;
     private int filtersOptionDividerRow;
@@ -68,6 +69,7 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
         super.updateRows();
 
         filtersOptionHeaderRow = -1;
+        regexFiltersEnabledRow = -1;
         regexFiltersEnableInChatsRow = -1;
         ignoreBlockedRow = -1;
         filtersOptionDividerRow = -1;
@@ -81,6 +83,7 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
         addChatFilterBtnRow = -1;
 
         filtersOptionHeaderRow = rowCount++;
+        regexFiltersEnabledRow = rowCount++;
         regexFiltersEnableInChatsRow = rowCount++;
         ignoreBlockedRow = rowCount++;
         filtersOptionDividerRow = rowCount++;
@@ -115,8 +118,8 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
     public View createView(Context context) {
         View v = super.createView(context);
 
-        ActionBarMenu menu = actionBar.createMenu();
-        ActionBarMenuItem menuItem = menu.addItem(0, R.drawable.ic_ab_other);
+        SimpleActionBarMenu menu = simpleActionBar.createMenu();
+        SimpleActionBarMenuItem menuItem = menu.addItem(0, R.drawable.ic_ab_other);
         menuItem.addSubItem(1, R.drawable.msg_photo_settings_solar, getString(R.string.RegexFiltersImport));
         menuItem.addSubItem(2, R.drawable.msg_instant_link_solar, getString(R.string.RegexFiltersExport));
         menuItem.addColoredGap();
@@ -125,7 +128,7 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
         clearSub.setColors(red, red);
         clearSub.setSelectorColor(Theme.multAlpha(red, .12f));
 
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @SuppressLint("NotifyDataSetChanged")
             @Override
             public void onItemClick(int id) {
@@ -372,7 +375,13 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
-        if (position == regexFiltersEnableInChatsRow) {
+        if (position == regexFiltersEnabledRow) {
+            TextCheckCell cell = (TextCheckCell) view;
+            boolean enabled = !cell.isChecked();
+            cell.setChecked(enabled);
+            NaConfig.INSTANCE.getRegexFiltersEnabled().setConfigBool(enabled);
+            AyuFilter.invalidateFilteredCache();
+        } else if (position == regexFiltersEnableInChatsRow) {
             TextCheckCell cell = (TextCheckCell) view;
             boolean enabled = !cell.isChecked();
             cell.setChecked(enabled);
@@ -491,14 +500,20 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, boolean payload) {
             switch (holder.getItemViewType()) {
                 case TYPE_SHADOW:
-                    holder.itemView.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
+                    if (!useSimpleActionBar()) {
+                        holder.itemView.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
+                    } else {
+                        holder.itemView.setBackground(null);
+                    }
                     break;
                 case TYPE_CHECK:
                     TextCheckCell textCheckCell = (TextCheckCell) holder.itemView;
-                    if (position == regexFiltersEnableInChatsRow) {
+                    if (position == regexFiltersEnabledRow) {
+                        textCheckCell.setTextAndCheck(getString(R.string.RegexFilters), NaConfig.INSTANCE.getRegexFiltersEnabled().Bool(), true);
+                    } else if (position == regexFiltersEnableInChatsRow) {
                         textCheckCell.setTextAndCheck(getString(R.string.RegexFiltersEnableInChats), NaConfig.INSTANCE.getRegexFiltersEnableInChats().Bool(), true);
                     } else if (position == ignoreBlockedRow) {
-                        textCheckCell.setTextAndCheck(getString(R.string.IgnoreBlocked), NekoConfig.ignoreBlocked.Bool(), true);
+                        textCheckCell.setTextAndCheck(getString(R.string.IgnoreBlocked), NekoConfig.ignoreBlocked.Bool(), false);
                     }
                     break;
                 case TYPE_TEXT:

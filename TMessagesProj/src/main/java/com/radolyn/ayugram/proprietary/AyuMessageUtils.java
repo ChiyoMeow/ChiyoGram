@@ -565,7 +565,7 @@ public abstract class AyuMessageUtils {
                 pathToAttach = pathToAttach2;
             }
         }
-        return processAttachment(pathToAttach, new File(AyuMessagesController.attachmentsPath, AyuUtils.getFilename(object, pathToAttach)));
+        return processAttachment(pathToAttach, new File(AyuMessagesController.getAttachmentsPath(), AyuUtils.getFilename(object, pathToAttach)));
     }
 
     private static File processAttachment(AyuSavePreferences prefs) {
@@ -585,7 +585,7 @@ public abstract class AyuMessageUtils {
         }
         if (pathToMessage.exists() || message.media.document == null) {
             if (pathToMessage.exists() || message.media.photo == null) {
-                return processAttachment(pathToMessage, new File(AyuMessagesController.attachmentsPath, AyuUtils.getFilename(message, pathToMessage)));
+                return processAttachment(pathToMessage, new File(AyuMessagesController.getAttachmentsPath(), AyuUtils.getFilename(message, pathToMessage)));
             }
             return processAttachment(prefs.getAccountId(), message.media.photo);
         }
@@ -593,10 +593,22 @@ public abstract class AyuMessageUtils {
     }
 
     private static File processAttachment(File source, File target) {
+        int maxFileMb = NaConfig.INSTANCE.getAyuSaveMediaMaxFileMb().Int();
+        long maxFileBytes = maxFileMb > 0 ? maxFileMb * 1024L * 1024L : 0L;
         if (source.exists()) {
+            if (maxFileBytes > 0 && source.length() > maxFileBytes) {
+                FileLog.d("Skipping attachment larger than max file size limit: " + source.length());
+                return new File("/");
+            }
+            File parent = target.getParentFile();
+            if (parent != null && !parent.exists()) {
+                AyuMessagesController.initializeAttachmentsFolder();
+            }
             boolean success = AyuUtils.moveOrCopyFile(source, target);
             if (!success) {
                 FileLog.e("Failed to move/copy media file from " + source.getAbsolutePath() + " to " + target.getAbsolutePath());
+            } else {
+                AyuMessagesController.enforceAttachmentsSizeLimitAsync();
             }
             return success ? new File(target.getAbsolutePath()) : new File("/");
         }
@@ -604,10 +616,18 @@ public abstract class AyuMessageUtils {
         File directory = FileLoader.getDirectory(4);
         File encryptedFile = new File(directory, source.getName() + ".enc");
         if (encryptedFile.exists()) {
+            if (maxFileBytes > 0 && encryptedFile.length() > maxFileBytes) {
+                FileLog.d("Skipping encrypted attachment larger than max file size limit: " + encryptedFile.length());
+                return new File("/");
+            }
             File internalCacheDir = FileLoader.getInternalCacheDir();
             File keyFile = new File(internalCacheDir, encryptedFile.getName() + ".key");
             FileLog.d("Found encrypted file, checking for key: " + keyFile.getAbsolutePath() + " exists=" + keyFile.exists());
             if (keyFile.exists()) {
+                File parent = target.getParentFile();
+                if (parent != null && !parent.exists()) {
+                    AyuMessagesController.initializeAttachmentsFolder();
+                }
                 try (EncryptedFileInputStream inputStream = new EncryptedFileInputStream(encryptedFile, keyFile); FileOutputStream outputStream = new FileOutputStream(target)) {
                     byte[] buffer = new byte[4 * 1024];
                     int read;
@@ -615,6 +635,7 @@ public abstract class AyuMessageUtils {
                         outputStream.write(buffer, 0, read);
                     }
                     FileLog.d("Successfully decrypted and saved media to " + target.getAbsolutePath());
+                    AyuMessagesController.enforceAttachmentsSizeLimitAsync();
                     return target;
                 } catch (Exception e) {
                     FileLog.e("encrypted media copy failed", e);
@@ -715,7 +736,7 @@ public abstract class AyuMessageUtils {
         if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
             return null;
         }
-        File AttachmentsDir = AyuMessagesController.attachmentsPath;
+        File AttachmentsDir = AyuMessagesController.getAttachmentsPath();
         if (!AttachmentsDir.exists() && !AttachmentsDir.mkdirs()) {
             return null;
         }
@@ -731,7 +752,7 @@ public abstract class AyuMessageUtils {
         long dialogId = messageObject != null ? messageObject.getDialogId() : 0;
         int messageId = messageObject != null ? messageObject.getId() : 0;
         String outputFileName = "ttl_" + dialogId + "_" + messageId + "_" + fileName;
-        File outputFile = new File(AyuMessagesController.attachmentsPath, outputFileName);
+        File outputFile = new File(AttachmentsDir, outputFileName);
         // check if already exists
         if (outputFile.exists() && outputFile.length() > 0) {
             FileLog.d("Decrypted file already exists: " + outputFile.getAbsolutePath());
@@ -772,7 +793,7 @@ public abstract class AyuMessageUtils {
     }
 
     public static File findExistingFileByBaseNameFast(String baseName) {
-        File attachmentsDir = AyuMessagesController.attachmentsPath;
+        File attachmentsDir = AyuMessagesController.getAttachmentsPath();
         if (!attachmentsDir.exists() && !attachmentsDir.mkdirs()) {
             return null;
         }
@@ -807,7 +828,7 @@ public abstract class AyuMessageUtils {
             return null;
         }
         String filename = downloadedFile.getName();
-        File outputFile = new File(AyuMessagesController.attachmentsPath, filename);
+        File outputFile = new File(AyuMessagesController.getAttachmentsPath(), filename);
         if (outputFile.exists()) {
             return outputFile;
         }
@@ -837,7 +858,7 @@ public abstract class AyuMessageUtils {
             // check if the file exists in the telegram cache folder (successfully downloaded after deserialization and saved by DELETED_MEDIA_LOADED_NOTIFICATION)
             if (!TextUtils.isEmpty(filePath)) {
                 File from = new File(filePath);
-                String attachmentsPath = AyuMessagesController.attachmentsPath.getAbsolutePath();
+                String attachmentsPath = AyuMessagesController.getAttachmentsPath().getAbsolutePath();
                 if (from.exists() && !from.getAbsolutePath().startsWith(attachmentsPath)) {
                     File to = new File(attachmentsPath, baseName);
                     Utilities.globalQueue.postRunnable(() -> {

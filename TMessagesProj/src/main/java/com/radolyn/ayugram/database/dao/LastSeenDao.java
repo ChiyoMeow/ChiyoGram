@@ -14,6 +14,9 @@ public interface LastSeenDao {
     @Query("SELECT * FROM LastSeenEntity")
     List<LastSeenEntity> getAll();
 
+    @Query("SELECT COUNT(*) FROM LastSeenEntity")
+    int countAll();
+
     @Query("DELETE FROM LastSeenEntity WHERE lastSeen < :cutoff")
     void deleteOlderThan(int cutoff);
 

@@ -14,15 +14,20 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import java.util.ArrayList;
 import java.util.Map;
 
+import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
+import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import tw.nekomimi.nekogram.settings.NekoAboutActivity;
+import tw.nekomimi.nekogram.settings.NekoAppearanceSettingsActivity;
+import tw.nekomimi.nekogram.settings.NekoAyuSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoEmojiSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoPasscodeSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
+import tw.nekomimi.nekogram.settings.NekoSpySettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoTranslatorSettingsActivity;
 
 public class SettingsHelper {
@@ -37,6 +42,15 @@ public class SettingsHelper {
             unknown.run();
             return;
         }
+        var row = uri.getQueryParameter("r");
+        if (TextUtils.isEmpty(row)) {
+            row = uri.getQueryParameter("row");
+        }
+        var value = uri.getQueryParameter("v");
+        if (TextUtils.isEmpty(value)) {
+            value = uri.getQueryParameter("value");
+        }
+
         BaseFragment fragment;
         BaseNekoSettingsActivity neko_fragment = null;
         BaseNekoXSettingsActivity nekox_fragment = null;
@@ -49,22 +63,64 @@ public class SettingsHelper {
                 case "about":
                     fragment = new NekoAboutActivity();
                     break;
+                case "appearance":
+                case "a":
+                    fragment = nekox_fragment = new NekoAppearanceSettingsActivity();
+                    break;
+                case "ayu":
+                case "ayumoments":
+                    fragment = nekox_fragment = new NekoAyuSettingsActivity();
+                    break;
+                case "spy":
+                    fragment = nekox_fragment = new NekoSpySettingsActivity();
+                    break;
+                case "ghost":
+                    fragment = neko_fragment = new GhostModeActivity();
+                    break;
+                case "filters":
+                    fragment = neko_fragment = new RegexFiltersSettingActivity();
+                    break;
                 case "chat":
                 case "chats":
                 case "c":
                     fragment = nekox_fragment = new NekoChatSettingsActivity();
                     break;
                 case "experimental":
-                case "e":
-                    fragment = nekox_fragment = new NekoExperimentalSettingsActivity();
+                case "e": {
+                    NekoExperimentalSettingsActivity exp = new NekoExperimentalSettingsActivity();
+                    if (!TextUtils.isEmpty(row) && !exp.hasRowKey(row)) {
+                        NekoAyuSettingsActivity ayu = new NekoAyuSettingsActivity();
+                        NekoSpySettingsActivity spy = new NekoSpySettingsActivity();
+                        if (ayu.hasRowKey(row)) {
+                            fragment = nekox_fragment = ayu;
+                        } else if (spy.hasRowKey(row)) {
+                            fragment = nekox_fragment = spy;
+                        } else {
+                            fragment = nekox_fragment = exp;
+                        }
+                    } else {
+                        fragment = nekox_fragment = exp;
+                    }
                     break;
+                }
                 case "emoji":
                     fragment = neko_fragment = new NekoEmojiSettingsActivity();
                     break;
                 case "general":
-                case "g":
-                    fragment = nekox_fragment = new NekoGeneralSettingsActivity();
+                case "g": {
+                    NekoGeneralSettingsActivity gen = new NekoGeneralSettingsActivity();
+                    if (!TextUtils.isEmpty(row) && !gen.hasRowKey(row)) {
+                        NekoAppearanceSettingsActivity app = new NekoAppearanceSettingsActivity();
+                        if (app.hasRowKey(row)) {
+                            fragment = nekox_fragment = app;
+                        } else {
+                            fragment = nekox_fragment = gen;
+                        }
+                    } else {
+                        fragment = nekox_fragment = gen;
+                    }
                     break;
+                }
                 case "translator":
                 case "translate":
                 case "t":
@@ -79,14 +135,6 @@ public class SettingsHelper {
             }
         }
         callback.presentFragment(fragment);
-        var row = uri.getQueryParameter("r");
-        if (TextUtils.isEmpty(row)) {
-            row = uri.getQueryParameter("row");
-        }
-        var value = uri.getQueryParameter("v");
-        if (TextUtils.isEmpty(value)) {
-            value = uri.getQueryParameter("value");
-        }
         if (!TextUtils.isEmpty(row)) {
             var rowFinal = row;
             if (neko_fragment != null) {
@@ -112,12 +160,15 @@ public class SettingsHelper {
         ArrayList<SettingsSearchResult> items = new ArrayList<>();
         ArrayList<BaseNekoXSettingsActivity> fragments = new ArrayList<>();
         fragments.add(new NekoGeneralSettingsActivity());
+        fragments.add(new NekoAppearanceSettingsActivity());
+        fragments.add(new NekoAyuSettingsActivity());
+        fragments.add(new NekoSpySettingsActivity());
         fragments.add(new NekoChatSettingsActivity());
         fragments.add(new NekoExperimentalSettingsActivity());
         fragments.add(new NekoTranslatorSettingsActivity());
 
         String n_title = getString(R.string.NekoSettings);
-        for (BaseNekoXSettingsActivity fragment: fragments) {
+        for (BaseNekoXSettingsActivity fragment : fragments) {
             int uid = fragment.getBaseGuid();
             int drawable = fragment.getDrawable();
             String f_title = fragment.getTitle();
@@ -129,7 +180,10 @@ public class SettingsHelper {
                 }
                 int guid = uid + i;
                 String title = getString(key);
-                if (title == null || title.isEmpty()) {
+                if (title == null || title.isEmpty() || title.startsWith("LOC_ERR:")) {
+                    title = fragment.getRowTitle(i);
+                }
+                if (title == null || title.isEmpty() || title.startsWith("LOC_ERR:")) {
                     continue;
                 }
                 Runnable open = () -> {
