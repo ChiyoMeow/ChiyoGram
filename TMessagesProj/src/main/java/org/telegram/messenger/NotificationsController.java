@@ -6693,6 +6693,8 @@ public class NotificationsController extends BaseController implements Notificat
                 return R.drawable.nagram_notification;
             case 3:
                 return R.drawable.neko_notification;
+            case 4:
+                return R.drawable.chiyogram_notification;
         }
 
         return R.drawable.notification;

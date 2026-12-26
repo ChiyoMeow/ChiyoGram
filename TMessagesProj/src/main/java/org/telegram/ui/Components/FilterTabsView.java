@@ -22,6 +22,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -1786,9 +1787,23 @@ public class FilterTabsView extends FrameLayout {
             selectorDrawable.setBounds((int) (indicatorX - dp(internalPadding) - add), y, (int) (indicatorX + indicatorWidth + dp(internalPadding) + add), y + dp(28));
             selectorDrawable.setAlpha(31);
             selectorDrawable.draw(canvas);
+            if (xyz.nextalone.nagram.NaConfig.INSTANCE.getFolderTabIndicatorStroke().Bool()) {
+                if (selectorStrokePaint == null) {
+                    selectorStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    selectorStrokePaint.setStyle(Paint.Style.STROKE);
+                    selectorStrokePaint.setStrokeWidth(dp(1.2f));
+                }
+                int strokeColor = Theme.getColor(activeTextColorKey, resourcesProvider);
+                selectorStrokePaint.setColor(ColorUtils.setAlphaComponent(strokeColor, (int) (100 * listView.getAlpha())));
+                Rect b = selectorDrawable.getBounds();
+                AndroidUtilities.rectTmp.set(b.left + dp(0.6f), b.top + dp(0.6f), b.right - dp(0.6f), b.bottom - dp(0.6f));
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(14), dp(14), selectorStrokePaint);
+            }
             canvas.restore();
         }
     }
+
+    private Paint selectorStrokePaint;
 
     private final Path clipPath = new Path();
 

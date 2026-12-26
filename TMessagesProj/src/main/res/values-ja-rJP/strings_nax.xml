@@ -406,4 +406,15 @@
     <string name="SaveReadReceipts">既読時刻を保存</string>
     <string name="SaveReadReceiptsInfo">メッセージの既読時刻をローカルに記録し、Telegram が既読時刻を提供しない場合に表示します。</string>
     <string name="AyuStatsReadReceipts">既読記録</string>
+    <string name="AvatarRadius">アバターの角丸</string>
+    <string name="AvatarRadiusSquarer">より四角</string>
+    <string name="AvatarRadiusRounder">より丸く</string>
+    <string name="UnifiedAvatarRadius">角丸半径を統一</string>
+    <string name="UnifiedAvatarRadiusInfo">フォーラムグループのアバターをチャットメッセージと同じ形状にします。</string>
+    <string name="ForceSnowEffect">降雪エフェクトを強制</string>
+    <string name="ForceSnowEffectAbout">日付に関係なく、タイトルバー・ドロワー・チャット背景に常に降雪を表示します。</string>
+    <string name="AdaptiveTitleGlassWidth">タイトル背景幅の自動調整</string>
+    <string name="AdaptiveTitleGlassWidthAbout">チャットやチャンネル名の長さに合わせて上部ガラス背景の幅を調整します。</string>
+    <string name="ShowAvatarInMessagePreview">メッセージプレビューにアバターを表示</string>
+    <string name="FolderTabIndicatorStroke">タブインジケーター枠線</string>
 </resources>

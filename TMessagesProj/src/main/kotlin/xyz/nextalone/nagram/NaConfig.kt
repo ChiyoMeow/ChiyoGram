@@ -1499,6 +1499,48 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val avatarRadius =
+        addConfig(
+            "AvatarRadius",
+            ConfigItem.configTypeInt,
+            28
+        )
+    val unifiedAvatarRadius =
+        addConfig(
+            "UnifiedAvatarRadius",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val forceSnowEffect =
+        addConfig(
+            "ForceSnowEffect",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val adaptiveTitleGlassWidth =
+        addConfig(
+            "AdaptiveTitleGlassWidth",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val showAvatarInMessagePreview =
+        addConfig(
+            "ShowAvatarInMessagePreview",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val fabStyleSquare =
+        addConfig(
+            "FabStyleSquare",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val folderTabIndicatorStroke =
+        addConfig(
+            "FolderTabIndicatorStroke",
+            ConfigItem.configTypeBool,
+            false
+        )
 
     val preferredTranslateTargetLangList = ArrayList<String>()
     fun updatePreferredTranslateTargetLangList() {

@@ -405,4 +405,15 @@
     <string name="SaveReadReceipts">Salvar confirmações de leitura</string>
     <string name="SaveReadReceiptsInfo">Registra localmente o horário de leitura das mensagens e exibe quando o Telegram não fornece.</string>
     <string name="AyuStatsReadReceipts">Registros de leitura</string>
+    <string name="AvatarRadius">Raio dos cantos do avatar</string>
+    <string name="AvatarRadiusSquarer">Mais quadrado</string>
+    <string name="AvatarRadiusRounder">Mais redondo</string>
+    <string name="UnifiedAvatarRadius">Raio de canto unificado</string>
+    <string name="UnifiedAvatarRadiusInfo">Grupos de fórum usarão o mesmo formato de avatar das mensagens.</string>
+    <string name="ForceSnowEffect">Forçar efeito de neve</string>
+    <string name="ForceSnowEffectAbout">Sempre exibir neve na barra de título, gaveta e fundo do chat independentemente da data.</string>
+    <string name="AdaptiveTitleGlassWidth">Largura adaptável do título</string>
+    <string name="AdaptiveTitleGlassWidthAbout">Ajustar automaticamente a largura do fundo de vidro conforme o nome do chat ou canal.</string>
+    <string name="ShowAvatarInMessagePreview">Mostrar avatar na prévia de mensagem</string>
+    <string name="FolderTabIndicatorStroke">Contorno do indicador de aba</string>
 </resources>

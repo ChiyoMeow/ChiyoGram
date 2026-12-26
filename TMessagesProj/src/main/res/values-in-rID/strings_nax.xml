@@ -406,4 +406,15 @@
     <string name="SaveReadReceipts">Simpan Tanda Dibaca</string>
     <string name="SaveReadReceiptsInfo">Mencatat waktu pesan dibaca secara lokal dan menampilkannya saat Telegram tidak menyediakannya.</string>
     <string name="AyuStatsReadReceipts">Catatan Dibaca</string>
+    <string name="AvatarRadius">Radius Sudut Avatar</string>
+    <string name="AvatarRadiusSquarer">Lebih Kotak</string>
+    <string name="AvatarRadiusRounder">Lebih Bulat</string>
+    <string name="UnifiedAvatarRadius">Radius Sudut Seragam</string>
+    <string name="UnifiedAvatarRadiusInfo">Grup forum akan menggunakan bentuk avatar yang sama dengan pesan obrolan.</string>
+    <string name="ForceSnowEffect">Paksa Efek Salju</string>
+    <string name="ForceSnowEffectAbout">Selalu tampilkan efek salju di bilah judul, laci, dan latar belakang obrolan tanpa memandang tanggal.</string>
+    <string name="AdaptiveTitleGlassWidth">Lebar Kaca Judul Adaptif</string>
+    <string name="AdaptiveTitleGlassWidthAbout">Sesuaikan lebar latar kaca bilah atas secara otomatis sesuai panjang nama obrolan atau saluran.</string>
+    <string name="ShowAvatarInMessagePreview">Tampilkan Avatar Pengguna di Pratinjau Pesan</string>
+    <string name="FolderTabIndicatorStroke">Garis Tepi Indikator Tab</string>
 </resources>

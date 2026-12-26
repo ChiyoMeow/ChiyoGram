@@ -5145,6 +5145,9 @@ public class ChatActivity extends BaseFragment implements
             actionBar.setChatAvatarContainer(avatarContainer);
             actionBar.setForcedMenuMinWidth(dp(46));
             avatarContainer.setActionBar(actionBar);
+        } else if (NaConfig.INSTANCE.getAdaptiveTitleGlassWidth().Bool() && !inPreviewMode && avatarContainer != null && !isTitleCentered()) {
+            actionBar.setChatAvatarContainer(avatarContainer);
+            avatarContainer.setActionBar(actionBar);
         }
 
         chatInputViewsContainer = new ChatInputViewsContainer(context);

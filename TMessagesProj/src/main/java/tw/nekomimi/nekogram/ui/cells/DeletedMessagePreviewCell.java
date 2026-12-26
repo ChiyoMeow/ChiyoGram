@@ -28,6 +28,7 @@ import org.telegram.ui.Components.BackgroundGradientDrawable;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
+import tw.nekomimi.nekogram.helpers.AvatarRadiusHelper;
 import tw.nekomimi.nekogram.helpers.TimeStringHelper;
 
 @SuppressLint("ViewConstructor")
@@ -100,10 +101,10 @@ public class DeletedMessagePreviewCell extends LinearLayout {
             }
             if (avatarImage.getImageWidth() <= 0) {
                 avatarImage.setImageCoords(dp(6), y, size, size);
-                avatarImage.setRoundRadius(size / 2);
             } else {
                 avatarImage.setImageY(y);
             }
+            avatarImage.setRoundRadius(AvatarRadiusHelper.getRadiusPx(size, false, 16));
             avatarImage.setVisible(true, false);
             avatarImage.setAlpha(1f);
             avatarImage.draw(canvas);

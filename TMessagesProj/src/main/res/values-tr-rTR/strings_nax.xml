@@ -398,4 +398,15 @@
     <string name="SaveReadReceipts">Okundu Bilgisini Kaydet</string>
     <string name="SaveReadReceiptsInfo">Mesajların okunma zamanını yerel olarak kaydeder ve Telegram sağlamadığında gösterir.</string>
     <string name="AyuStatsReadReceipts">Okunma Kayıtları</string>
+    <string name="AvatarRadius">Avatar Köşe Yarıçapı</string>
+    <string name="AvatarRadiusSquarer">Daha Kare</string>
+    <string name="AvatarRadiusRounder">Daha Yuvarlak</string>
+    <string name="UnifiedAvatarRadius">Birleşik Köşe Yarıçapı</string>
+    <string name="UnifiedAvatarRadiusInfo">Forum grupları sohbet mesajlarıyla aynı avatar şeklini kullanır.</string>
+    <string name="ForceSnowEffect">Kar Efektini Zorla</string>
+    <string name="ForceSnowEffectAbout">Tarihe bakılmaksızın başlık çubuğunda, çekmecede ve sohbet arka planında her zaman kar yağışı göster.</string>
+    <string name="AdaptiveTitleGlassWidth">Uyarlanabilir Başlık Cam Genişliği</string>
+    <string name="AdaptiveTitleGlassWidthAbout">Üst çubuk cam arka plan genişliğini sohbet veya kanal adı uzunluğuna göre otomatik ayarla.</string>
+    <string name="ShowAvatarInMessagePreview">Mesaj Önizlemesinde Kullanıcı Avatarını Göster</string>
+    <string name="FolderTabIndicatorStroke">Sekme Göstergesi Kenarlığı</string>
 </resources>

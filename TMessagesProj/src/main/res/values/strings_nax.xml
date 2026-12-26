@@ -422,4 +422,16 @@
     <string name="SaveReadReceipts">Save Read Receipts</string>
     <string name="SaveReadReceiptsInfo">Records message read times locally and shows them when Telegram does not provide a read date.</string>
     <string name="AyuStatsReadReceipts">Read Records</string>
+    <string name="NotificationIconNagramX" translatable="false">Nagram X</string>
+    <string name="AvatarRadius">Avatar Corner Radius</string>
+    <string name="AvatarRadiusSquarer">Squarer</string>
+    <string name="AvatarRadiusRounder">Rounder</string>
+    <string name="UnifiedAvatarRadius">Unified Corner Radius</string>
+    <string name="UnifiedAvatarRadiusInfo">Forum groups will use the same avatar shape as chat messages.</string>
+    <string name="ForceSnowEffect">Force Snow Effect</string>
+    <string name="ForceSnowEffectAbout">Always show snowfall effect on the title bar, drawer, and chat background regardless of date.</string>
+    <string name="AdaptiveTitleGlassWidth">Adaptive Title Glass Width</string>
+    <string name="AdaptiveTitleGlassWidthAbout">Automatically adjust top bar glass background width based on chat or channel name length.</string>
+    <string name="ShowAvatarInMessagePreview">Show User Avatar in Message Preview</string>
+    <string name="FolderTabIndicatorStroke">Tab Indicator Stroke</string>
 </resources>

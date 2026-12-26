@@ -9,7 +9,9 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.os.Parcelable;
 import android.view.View;
+import android.view.ViewGroup;
 
+import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -18,6 +20,7 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.SimpleTextView;
+import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UndoView;
 import org.telegram.ui.LaunchActivity;
@@ -25,11 +28,16 @@ import org.telegram.ui.LaunchActivity;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
+import tw.nekomimi.nekogram.config.cell.ConfigCellCustom;
 import tw.nekomimi.nekogram.config.cell.ConfigCellDivider;
 import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.config.cell.ConfigCellSelectBox;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
+import tw.nekomimi.nekogram.ui.cells.AvatarRadiusPreviewCell;
+import tw.nekomimi.nekogram.ui.cells.DialogsHeaderPreviewCell;
+import tw.nekomimi.nekogram.ui.cells.FabStylePreviewCell;
+import tw.nekomimi.nekogram.ui.cells.FolderTabsPreviewCell;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("RtlHardcoded")
@@ -42,6 +50,11 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     private boolean wasCentered = false;
     private boolean wasCenteredAtBeginning = false;
     private float centeredMeasure = -1;
+
+    private AvatarRadiusPreviewCell avatarRadiusPreviewCell;
+    private DialogsHeaderPreviewCell dialogsHeaderPreviewCell;
+    private FabStylePreviewCell fabStylePreviewCell;
+    private FolderTabsPreviewCell folderTabsPreviewCell;
 
     @Override
     protected RecyclerListView.SelectionAdapter getListAdapter() {
@@ -60,11 +73,31 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
 
     private final CellGroup cellGroup = new CellGroup(this);
 
+    // Avatar Radius Card
+    private final AbstractConfigCell avatarRadiusPreviewRow = cellGroup.appendCell(
+            new ConfigCellCustom("AvatarRadius", ConfigCellCustom.CUSTOM_ITEM_AvatarRadius, false));
+    private final AbstractConfigCell unifiedAvatarRadiusRow = cellGroup.appendCell(
+            new ConfigCellTextCheck(NaConfig.INSTANCE.getUnifiedAvatarRadius()));
+    private final AbstractConfigCell unifiedAvatarRadiusInfoRow = cellGroup.appendCell(
+            new ConfigCellCustom(null, CellGroup.ITEM_TYPE_TEXT, false));
+
     // Dialogs
     private final AbstractConfigCell headerDialogs = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.DialogsSettings)));
-    private final AbstractConfigCell customTitleRow = cellGroup.appendCell(new ConfigCellTextInput(null, NaConfig.INSTANCE.getCustomTitle(),
+    private final AbstractConfigCell dialogsPreviewRow = cellGroup.appendCell(
+            new ConfigCellCustom("DialogsHeaderPreview", ConfigCellCustom.CUSTOM_ITEM_DialogsPreview, false));
+    private final ConfigCellTextInput customTitleRow = (ConfigCellTextInput) cellGroup.appendCell(new ConfigCellTextInput(null, NaConfig.INSTANCE.getCustomTitle(),
             getString(R.string.CustomTitleHint), null,
             (input) -> input.isEmpty() ? (String) NaConfig.INSTANCE.getCustomTitle().defaultValue : input));
+    private final AbstractConfigCell forceSnowEffectRow = cellGroup.appendCell(
+            new ConfigCellTextCheck(NaConfig.INSTANCE.getForceSnowEffect(), getString(R.string.ForceSnowEffectAbout)));
+    private final AbstractConfigCell centerActionBarTitleRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getCenterActionBarTitleType(), new String[]{
+            getString(R.string.CenterActionBarTitleOff),
+            getString(R.string.CenterActionBarTitleOn),
+            getString(R.string.SettingsOnly),
+            getString(R.string.ChatsOnly)
+    }, null));
+    private final AbstractConfigCell adaptiveTitleGlassWidthRow = cellGroup.appendCell(
+            new ConfigCellTextCheck(NaConfig.INSTANCE.getAdaptiveTitleGlassWidth(), getString(R.string.AdaptiveTitleGlassWidthAbout)));
     private final AbstractConfigCell folderNameAsTitleRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getFolderNameAsTitle()));
     private final AbstractConfigCell customTitleUserNameRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getCustomTitleUserName()));
     private final AbstractConfigCell sortByUnreadRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getSortByUnread()));
@@ -72,10 +105,14 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell disableDialogsFloatingButtonRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getDisableDialogsFloatingButton()));
     private final AbstractConfigCell disableBotOpenButtonRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getDisableBotOpenButton()));
     private final AbstractConfigCell mediaPreviewRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.mediaPreview));
+    private final AbstractConfigCell showAvatarInMessagePreviewRow = cellGroup.appendCell(
+            new ConfigCellTextCheck(NaConfig.INSTANCE.getShowAvatarInMessagePreview()));
     private final AbstractConfigCell dividerDialogs = cellGroup.appendCell(new ConfigCellDivider());
 
     // Appearance
     private final AbstractConfigCell headerAppearance = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.Appearance)));
+    private final AbstractConfigCell fabStylePreviewRow = cellGroup.appendCell(
+            new ConfigCellCustom("FabStyleSquare", ConfigCellCustom.CUSTOM_ITEM_FabStyle, false));
     private final AbstractConfigCell typefaceRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.typeface));
     private final AbstractConfigCell hideDividers = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHideDividers()));
     private final AbstractConfigCell alwaysShowDownloadIconRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getAlwaysShowDownloadIcon()));
@@ -109,39 +146,38 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     }, null));
     private final AbstractConfigCell notificationIconRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getNotificationIcon(), new String[]{
             getString(R.string.MapPreviewProviderTelegram),
-            getString(R.string.NagramX),
+            getString(R.string.NotificationIconNagramX),
             getString(R.string.Nagram),
-            getString(R.string.NekoX)
+            getString(R.string.NekoX),
+            getString(R.string.NagramX)
     }, null));
     private final AbstractConfigCell tabletModeRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NekoConfig.tabletMode, new String[]{
             getString(R.string.TabletModeDefault),
             getString(R.string.TabletModeOn),
             getString(R.string.TabletModeOff)
     }, null));
-    private final AbstractConfigCell centerActionBarTitleRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getCenterActionBarTitleType(), new String[]{
-            getString(R.string.CenterActionBarTitleOff),
-            getString(R.string.CenterActionBarTitleOn),
-            getString(R.string.SettingsOnly),
-            getString(R.string.ChatsOnly)
-    }, null));
     private final AbstractConfigCell dividerAppearance = cellGroup.appendCell(new ConfigCellDivider());
 
     // Folder
     private final AbstractConfigCell headerFolder = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.Folder)));
-    private final AbstractConfigCell hideAllTabRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.hideAllTab, getString(R.string.HideAllTabAbout)));
-    private final AbstractConfigCell doNotUnarchiveBySwipeRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getDoNotUnarchiveBySwipe()));
-    private final AbstractConfigCell openArchiveOnPullRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.openArchiveOnPull));
-    private final AbstractConfigCell hideArchiveRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHideArchive()));
-    private final AbstractConfigCell ignoreUnreadCountRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getIgnoreUnreadCount(), new String[]{
-            getString(R.string.Disable),
-            getString(R.string.FilterMuted),
-            getString(R.string.FilterAllChatsShort)
-    }, null));
+    private final AbstractConfigCell folderPreviewRow = cellGroup.appendCell(
+            new ConfigCellCustom("FolderTabsPreview", ConfigCellCustom.CUSTOM_ITEM_FolderPreview, false));
     private final AbstractConfigCell tabsTitleTypeRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NekoConfig.tabsTitleType, new String[]{
             getString(R.string.TabTitleTypeText),
             getString(R.string.TabTitleTypeIcon),
             getString(R.string.TabTitleTypeMix)
     }, null));
+    private final AbstractConfigCell folderTabIndicatorStrokeRow = cellGroup.appendCell(
+            new ConfigCellTextCheck(NaConfig.INSTANCE.getFolderTabIndicatorStroke()));
+    private final AbstractConfigCell ignoreUnreadCountRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getIgnoreUnreadCount(), new String[]{
+            getString(R.string.Disable),
+            getString(R.string.FilterMuted),
+            getString(R.string.FilterAllChatsShort)
+    }, null));
+    private final AbstractConfigCell hideAllTabRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.hideAllTab, getString(R.string.HideAllTabAbout)));
+    private final AbstractConfigCell doNotUnarchiveBySwipeRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getDoNotUnarchiveBySwipe()));
+    private final AbstractConfigCell openArchiveOnPullRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.openArchiveOnPull));
+    private final AbstractConfigCell hideArchiveRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHideArchive()));
     private final AbstractConfigCell dividerFolder = cellGroup.appendCell(new ConfigCellDivider());
 
     // Main Tabs
@@ -181,7 +217,17 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
         setupDefaultListeners();
 
         cellGroup.callBackSettingsChanged = (key, newValue) -> {
-            if (key.equals(NekoConfig.actionBarDecoration.getKey())) {
+            if (key.equals(NaConfig.INSTANCE.getUnifiedAvatarRadius().getKey())) {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload, true);
+            } else if (key.equals(NaConfig.INSTANCE.getCustomTitle().getKey())) {
+                refreshDialogsPreview();
+                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+            } else if (key.equals(NaConfig.INSTANCE.getForceSnowEffect().getKey())) {
+                refreshDialogsPreview();
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+            } else if (key.equals(NekoConfig.actionBarDecoration.getKey())) {
+                refreshDialogsPreview();
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
             } else if (key.equals(NaConfig.INSTANCE.getNotificationIcon().getKey())) {
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
@@ -189,17 +235,31 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
             } else if (key.equals(NaConfig.INSTANCE.getCustomTitleUserName().getKey())) {
                 checkCustomTitleRows();
+                refreshDialogsPreview();
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+            } else if (key.equals(NaConfig.INSTANCE.getAdaptiveTitleGlassWidth().getKey())) {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+            } else if (key.equals(NaConfig.INSTANCE.getShowAvatarInMessagePreview().getKey())) {
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload, true);
             } else if (key.equals(NaConfig.INSTANCE.getSortByUnread().getKey())) {
                 getMessagesController().sortDialogs(null);
                 getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload, true);
+            } else if (key.equals(NekoConfig.tabsTitleType.getKey())) {
+                refreshFolderPreview();
+                parentLayout.rebuildFragments(0);
+            } else if (key.equals(NaConfig.INSTANCE.getFolderTabIndicatorStroke().getKey())) {
+                refreshFolderPreview();
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
             } else if (key.equals(NaConfig.INSTANCE.getIgnoreUnreadCount().getKey())) {
+                refreshFolderPreview();
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
             } else if (key.equals(NekoConfig.hideAllTab.getKey())) {
+                refreshFolderPreview();
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
             } else if (key.equals(NaConfig.INSTANCE.getCenterActionBarTitleType().getKey())) {
                 int value = (int) newValue;
                 NaConfig.INSTANCE.getCenterActionBarTitle().setConfigBool(value != 0);
+                refreshDialogsPreview();
                 animateActionBarUpdate(this);
             } else if (key.equals(NaConfig.INSTANCE.getHideArchive().getKey())) {
                 checkOpenArchiveOnPullRows();
@@ -239,6 +299,18 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
         return superView;
     }
 
+    private void refreshDialogsPreview() {
+        if (dialogsHeaderPreviewCell != null) {
+            dialogsHeaderPreviewCell.updatePreview();
+        }
+    }
+
+    private void refreshFolderPreview() {
+        if (folderTabsPreviewCell != null) {
+            folderTabsPreviewCell.updatePreview();
+        }
+    }
+
     @Override
     public int getBaseGuid() {
         return 16000;
@@ -258,6 +330,62 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
         public ListAdapter(Context context) {
             super(context);
         }
+
+        @Override
+        protected View onCreateCustomViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == ConfigCellCustom.CUSTOM_ITEM_AvatarRadius) {
+                avatarRadiusPreviewCell = new AvatarRadiusPreviewCell(mContext, () -> {
+                    if (fabStylePreviewCell != null) {
+                        fabStylePreviewCell.updateSelection();
+                    }
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                    getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload, true);
+                });
+                return avatarRadiusPreviewCell;
+            } else if (viewType == ConfigCellCustom.CUSTOM_ITEM_DialogsPreview) {
+                dialogsHeaderPreviewCell = new DialogsHeaderPreviewCell(mContext, () -> {
+                    if (!NaConfig.INSTANCE.getCustomTitleUserName().Bool()) {
+                        customTitleRow.onClick();
+                    }
+                });
+                return dialogsHeaderPreviewCell;
+            } else if (viewType == ConfigCellCustom.CUSTOM_ITEM_FabStyle) {
+                fabStylePreviewCell = new FabStylePreviewCell(mContext, () -> {
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                    if (parentLayout != null) {
+                        parentLayout.rebuildFragments(0);
+                    }
+                });
+                return fabStylePreviewCell;
+            } else if (viewType == ConfigCellCustom.CUSTOM_ITEM_FolderPreview) {
+                folderTabsPreviewCell = new FolderTabsPreviewCell(mContext);
+                return folderTabsPreviewCell;
+            }
+            return null;
+        }
+
+        @Override
+        protected void onBindCustomViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            AbstractConfigCell row = cellGroup.rows.get(position);
+            if (holder.itemView instanceof AvatarRadiusPreviewCell cell) {
+                cell.updateVisualState();
+                cell.setNeedDivider(cellGroup.needSetDivider(row));
+            } else if (holder.itemView instanceof DialogsHeaderPreviewCell cell) {
+                cell.updatePreview();
+                cell.setNeedDivider(cellGroup.needSetDivider(row));
+            } else if (holder.itemView instanceof FabStylePreviewCell cell) {
+                cell.updateSelection();
+                cell.setNeedDivider(cellGroup.needSetDivider(row));
+            } else if (holder.itemView instanceof FolderTabsPreviewCell cell) {
+                cell.updatePreview();
+                cell.setNeedDivider(cellGroup.needSetDivider(row));
+            } else if (holder.itemView instanceof TextInfoPrivacyCell infoCell) {
+                infoCell.setBackground(null);
+                if (row == unifiedAvatarRadiusInfoRow) {
+                    infoCell.setText(getString(R.string.UnifiedAvatarRadiusInfo));
+                }
+            }
+        }
     }
 
     private void checkCustomTitleRows() {
@@ -269,8 +397,8 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
             return;
         }
         if (!useUserName) {
-            final int index = cellGroup.rows.indexOf(headerDialogs);
-            if (!cellGroup.rows.contains(customTitleRow)) {
+            final int index = cellGroup.rows.indexOf(dialogsPreviewRow);
+            if (index != -1 && !cellGroup.rows.contains(customTitleRow)) {
                 cellGroup.rows.add(index + 1, customTitleRow);
                 listAdapter.notifyItemInserted(index + 1);
             }

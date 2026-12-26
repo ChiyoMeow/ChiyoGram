@@ -402,4 +402,15 @@
     <string name="SaveReadReceipts">ذخیره رسید خوانده‌شدن</string>
     <string name="SaveReadReceiptsInfo">زمان خوانده‌شدن پیام‌ها را به‌صورت محلی ثبت می‌کند و هنگامی که تلگرام آن را ارائه نمی‌دهد نمایش می‌دهد.</string>
     <string name="AyuStatsReadReceipts">سوابق خوانده‌شدن</string>
+    <string name="AvatarRadius">گردی گوشه آواتار</string>
+    <string name="AvatarRadiusSquarer">مربعی‌تر</string>
+    <string name="AvatarRadiusRounder">گردتر</string>
+    <string name="UnifiedAvatarRadius">شعاع گوشه یکپارچه</string>
+    <string name="UnifiedAvatarRadiusInfo">گروه‌های انجمن از همان شکل آواتار پیام‌های گفتگو استفاده خواهند کرد.</string>
+    <string name="ForceSnowEffect">فعال‌سازی دائمی افکت برف</string>
+    <string name="ForceSnowEffectAbout">نمایش همیشگی ریزش برف در نوار عنوان، منو و پس‌زمینه گفتگو بدون محدودیت تاریخ.</string>
+    <string name="AdaptiveTitleGlassWidth">عرض خودکار پس‌زمینه شیشه‌ای عنوان</string>
+    <string name="AdaptiveTitleGlassWidthAbout">تنظیم خودکار عرض پس‌زمینه شیشه‌ای نوار بالا بر اساس طول نام گفتگو یا کانال.</string>
+    <string name="ShowAvatarInMessagePreview">نمایش آواتار کاربر در پیش‌نمایش پیام</string>
+    <string name="FolderTabIndicatorStroke">حاشیه نشانگر تب</string>
 </resources>

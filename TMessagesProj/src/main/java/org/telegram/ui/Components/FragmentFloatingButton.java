@@ -7,10 +7,12 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Outline;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
@@ -30,6 +32,7 @@ import java.util.ArrayList;
 
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
+import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("ViewConstructor")
 public class FragmentFloatingButton extends FrameLayout implements FactorAnimator.Target, Theme.Colorable {
@@ -152,6 +155,14 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
     private int themedIconColor;
     private boolean themedIconColorSet;
     private int themedBackgroundColor, themedBackgroundPressedColor;
+    private boolean themedStyleSquare;
+
+    private static final ViewOutlineProvider BOUNDS_ROUNDED_SQUARE = new ViewOutlineProvider() {
+        @Override
+        public void getOutline(View view, Outline outline) {
+            outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(16));
+        }
+    };
 
     @Override
     public void updateColors() {
@@ -199,7 +210,9 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             progressView.setProgressColor(Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider));
             final int color = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
             final int pressedColor = Theme.getColor(Theme.key_featuredStickers_addButtonPressed, resourcesProvider);
-            if (recolorBackground) {
+            final boolean squareStyle = NaConfig.INSTANCE.getFabStyleSquare().Bool();
+            setOutlineProvider(squareStyle ? BOUNDS_ROUNDED_SQUARE : ViewOutlineProviderImpl.BOUNDS_OVAL);
+            if (recolorBackground && themedStyleSquare == squareStyle) {
                 if (color != themedBackgroundColor || pressedColor != themedBackgroundPressedColor) {
                     themedBackgroundColor = color;
                     themedBackgroundPressedColor = pressedColor;
@@ -208,9 +221,12 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
                     themedBackground.invalidateSelf();
                 }
             } else {
+                themedStyleSquare = squareStyle;
                 themedBackgroundColor = color;
                 themedBackgroundPressedColor = pressedColor;
-                setBackground(themedBackground = Theme.createSimpleSelectorCircleDrawable(dp(48), color, pressedColor));
+                setBackground(themedBackground = squareStyle
+                        ? Theme.createSimpleSelectorRoundRectDrawable(dp(16), color, pressedColor)
+                        : Theme.createSimpleSelectorCircleDrawable(dp(48), color, pressedColor));
             }
         }
     }

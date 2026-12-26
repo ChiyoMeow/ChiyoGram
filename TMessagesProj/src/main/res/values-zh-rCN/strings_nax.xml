@@ -407,4 +407,15 @@
     <string name="SaveReadReceipts">保存已读回执</string>
     <string name="SaveReadReceiptsInfo">本地记录消息的阅读时间；当 Telegram 不提供已读时间时会显示它。</string>
     <string name="AyuStatsReadReceipts">已读记录</string>
+    <string name="AvatarRadius">头像圆角</string>
+    <string name="AvatarRadiusSquarer">更方</string>
+    <string name="AvatarRadiusRounder">更圆</string>
+    <string name="UnifiedAvatarRadius">统一圆角半径</string>
+    <string name="UnifiedAvatarRadiusInfo">话题群组会采用与聊天消息相同的头像形状。</string>
+    <string name="ForceSnowEffect">强制飘雪动效</string>
+    <string name="ForceSnowEffectAbout">在标题栏、侧边栏和聊天背景上始终显示飘雪动效，不受日期限制。</string>
+    <string name="AdaptiveTitleGlassWidth">标题背景自适应宽度</string>
+    <string name="AdaptiveTitleGlassWidthAbout">根据聊天或频道名称长度自动调整顶栏玻璃背景宽度。</string>
+    <string name="ShowAvatarInMessagePreview">在消息预览中显示用户头像</string>
+    <string name="FolderTabIndicatorStroke">标签指示器描边</string>
 </resources>

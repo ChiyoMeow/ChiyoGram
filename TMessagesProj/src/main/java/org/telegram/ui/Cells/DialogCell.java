@@ -158,6 +158,7 @@ import tw.nekomimi.nekogram.filters.ReactionFilter;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
+import tw.nekomimi.nekogram.helpers.AvatarRadiusHelper;
 
 public class DialogCell extends BaseCell implements StoriesListPlaceProvider.AvatarOverlaysView, Theme.Colorable {
 
@@ -551,6 +552,26 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private boolean[] drawSpoiler = new boolean[3];
 
     public ImageReceiver avatarImage = new ImageReceiver(this);
+    private ImageReceiver messageAvatarImage;
+    private AvatarDrawable messageAvatarDrawable;
+    private boolean drawMessageAvatar;
+
+    private static final class MessageAvatarSpacerSpan extends android.text.style.ReplacementSpan {
+        private final int width;
+
+        MessageAvatarSpacerSpan(int width) {
+            this.width = width;
+        }
+
+        @Override
+        public int getSize(@NonNull Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+            return width;
+        }
+
+        @Override
+        public void draw(@NonNull Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, @NonNull Paint paint) {
+        }
+    }
     private PhotoBubbleClip bubbleClip;
     private AvatarDrawable avatarDrawable = new AvatarDrawable();
     private boolean animatingArchiveAvatar;
@@ -769,7 +790,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         Theme.createDialogsResources(context);
         drawMonoforumAvatar = false;
         drawCommunityAvatar = false;
-        avatarImage.setRoundRadius(dp(26));
+        avatarImage.setRoundRadius(AvatarRadiusHelper.getRadiusDpPx(26, false, 16));
         for (int i = 0; i < thumbImage.length; ++i) {
             thumbImage[i] = new ImageReceiver(this);
             thumbImage[i].ignoreNotifications = true;
@@ -993,6 +1014,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         attachedToWindow = false;
         reorderIconProgress = getIsPinned() && drawReorder ? 1.0f : 0.0f;
         avatarImage.onDetachedFromWindow();
+        if (messageAvatarImage != null) {
+            messageAvatarImage.onDetachedFromWindow();
+        }
         for (int i = 0; i < thumbImage.length; ++i) {
             thumbImage[i].onDetachedFromWindow();
         }
@@ -1024,6 +1048,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         avatarImage.onAttachedToWindow();
+        if (messageAvatarImage != null) {
+            messageAvatarImage.onAttachedToWindow();
+        }
         for (int i = 0; i < thumbImage.length; ++i) {
             thumbImage[i].onAttachedToWindow();
         }
@@ -1634,6 +1661,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 draftMessage = null;
                 draftVoice = false;
             }
+            drawMessageAvatar = false;
 
             if (isForumCell()) {
                 draftMessage = null;
@@ -1896,6 +1924,30 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                 }
                                 messageNameString = MessageHelper.zalgoFilter(messageNameString);
                                 messageNameString = AndroidUtil.sanitizeString(messageNameString);
+                                boolean addMsgAvatar = NaConfig.INSTANCE.getShowAvatarInMessagePreview().Bool()
+                                        && !isForumCell() && !isTopic && !useFromUserAsAvatar && draftMessage == null
+                                        && (fromUser != null || fromChat != null);
+                                if (addMsgAvatar) {
+                                    if (messageAvatarImage == null) {
+                                        messageAvatarImage = new ImageReceiver(this);
+                                        messageAvatarImage.setAllowLoadingOnAttachedOnly(true);
+                                        if (attachedToWindow) {
+                                            messageAvatarImage.onAttachedToWindow();
+                                        }
+                                    }
+                                    if (messageAvatarDrawable == null) {
+                                        messageAvatarDrawable = new AvatarDrawable();
+                                    }
+                                    messageAvatarImage.setRoundRadius(AvatarRadiusHelper.getRadiusPx(dp(16), false, 6));
+                                    if (fromUser != null) {
+                                        messageAvatarDrawable.setInfo(currentAccount, fromUser);
+                                        messageAvatarImage.setForUserOrChat(fromUser, messageAvatarDrawable);
+                                    } else {
+                                        messageAvatarDrawable.setInfo(currentAccount, fromChat);
+                                        messageAvatarImage.setForUserOrChat(fromChat, messageAvatarDrawable);
+                                    }
+                                    drawMessageAvatar = true;
+                                }
                                 checkMessage = false;
                                 SpannableStringBuilder stringBuilder = getMessageStringFormatted(messageFormatType, restrictionReason, messageNameString, false);
 
@@ -1906,6 +1958,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                         offsetName = thumbInsertIndex;
                                     } catch (Exception e) {
                                         FileLog.e(e);
+                                    }
+                                }
+                                if (drawMessageAvatar && (!useForceThreeLines && !SharedConfig.useThreeLinesLayout || hasTags())) {
+                                    stringBuilder.insert(0, " ");
+                                    stringBuilder.setSpan(new MessageAvatarSpacerSpan(dp(20)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                                    if (thumbInsertIndex > 0) {
+                                        thumbInsertIndex += 1;
+                                        offsetName = thumbInsertIndex;
                                     }
                                 }
                                 messageString = Emoji.replaceEmoji(stringBuilder, Theme.dialogs_messagePaint[paintIndex].getFontMetricsInt(), false);
@@ -2795,6 +2855,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 }
                 messageNameString = Emoji.replaceEmoji(messageNameString, Theme.dialogs_messageNamePaint.getFontMetricsInt(), false);
+                if (drawMessageAvatar) {
+                    SpannableStringBuilder avatarNameBuilder = new SpannableStringBuilder(messageNameString);
+                    avatarNameBuilder.insert(0, " ");
+                    avatarNameBuilder.setSpan(new MessageAvatarSpacerSpan(dp(20)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    messageNameString = avatarNameBuilder;
+                }
                 messageNameLayout = StaticLayoutEx.createStaticLayout(messageNameString, Theme.dialogs_messageNamePaint, messageWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0, false, TextUtils.TruncateAt.END, messageWidth, 1);
             } catch (Exception e) {
                 FileLog.e(e);
@@ -3359,7 +3425,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             drawMonoforumAvatar = false;
             drawCommunityAvatar = false;
-            avatarImage.setRoundRadius(dp(26));
+            avatarImage.setRoundRadius(AvatarRadiusHelper.getRadiusDpPx(26, false, 16));
             drawUnmute = false;
         } else {
             int oldUnreadCount = unreadCount;
@@ -3886,11 +3952,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (drawMonoforumAvatar) {
                 avatarRadius = 1;
             } else if (drawCommunityAvatar) {
-                avatarRadius = dp(12);
+                avatarRadius = AvatarRadiusHelper.getRadiusDpPx(28, true, 12);
             } else if (chat != null && chat.forum && currentDialogFolderId == 0 && !useFromUserAsAvatar || !isSavedDialog && user != null && user.self && MessagesController.getInstance(currentAccount).savedViewAsChats) {
-                avatarRadius = dp(16);
+                avatarRadius = AvatarRadiusHelper.getRadiusDpPx(28, true, 16);
             } else {
-                avatarRadius = dp(28);
+                avatarRadius = AvatarRadiusHelper.getRadiusDpPx(28, false, 16);
             }
 
             avatarImage.setRoundRadius(avatarRadius);
@@ -4410,6 +4476,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     FileLog.e(e);
                 }
                 canvas.restore();
+                if (drawMessageAvatar && messageAvatarImage != null) {
+                    int avSize = dp(16);
+                    float avX = LocaleController.isRTL ? (messageNameLeft + messageNameLayout.getWidth() - avSize) : messageNameLeft;
+                    float avY = messageNameTop + dp(1.5f);
+                    messageAvatarImage.setImageCoords(avX, avY, avSize, avSize);
+                    messageAvatarImage.setAlpha(1f);
+                    messageAvatarImage.draw(canvas);
+                }
             }
 
             if (messageLayout != null) {
@@ -4459,6 +4533,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                     messageLayout.getPaint().setAlpha(oldAlpha);
                     canvas.restore();
+                    if (drawMessageAvatar && messageNameLayout == null && messageAvatarImage != null) {
+                        int avSize = dp(16);
+                        float avX = LocaleController.isRTL ? (messageLeft + messageLayout.getWidth() - avSize) : messageLeft;
+                        float avY = top + dp(2f);
+                        messageAvatarImage.setImageCoords(avX, avY, avSize, avSize);
+                        messageAvatarImage.setAlpha(1f - updateHelper.typingProgres);
+                        messageAvatarImage.draw(canvas);
+                    }
                 }
 
                 canvas.save();

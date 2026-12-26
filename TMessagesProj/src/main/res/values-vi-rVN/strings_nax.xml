@@ -374,4 +374,15 @@
     <string name="SaveReadReceipts">Lưu thời gian đã đọc</string>
     <string name="SaveReadReceiptsInfo">Ghi lại thời gian đọc tin nhắn cục bộ và hiển thị khi Telegram không cung cấp.</string>
     <string name="AyuStatsReadReceipts">Bản ghi đã đọc</string>
+    <string name="AvatarRadius">Bo góc ảnh đại diện</string>
+    <string name="AvatarRadiusSquarer">Vuông hơn</string>
+    <string name="AvatarRadiusRounder">Tròn hơn</string>
+    <string name="UnifiedAvatarRadius">Thống nhất bán kính góc</string>
+    <string name="UnifiedAvatarRadiusInfo">Nhóm chủ đề sẽ dùng cùng hình dạng ảnh đại diện với tin nhắn trò chuyện.</string>
+    <string name="ForceSnowEffect">Bắt buộc hiệu ứng tuyết rơi</string>
+    <string name="ForceSnowEffectAbout">Luôn hiển thị hiệu ứng tuyết rơi trên thanh tiêu đề, ngăn kéo và nền trò chuyện bất kể ngày tháng.</string>
+    <string name="AdaptiveTitleGlassWidth">Chiều rộng nền kính tiêu đề thích ứng</string>
+    <string name="AdaptiveTitleGlassWidthAbout">Tự động điều chỉnh chiều rộng nền kính thanh trên theo độ dài tên nhóm hoặc kênh.</string>
+    <string name="ShowAvatarInMessagePreview">Hiển thị ảnh đại diện trong xem trước tin nhắn</string>
+    <string name="FolderTabIndicatorStroke">Viền chỉ báo thẻ</string>
 </resources>

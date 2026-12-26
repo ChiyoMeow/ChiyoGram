@@ -406,4 +406,15 @@
     <string name="SaveReadReceipts">Сохранять время прочтения</string>
     <string name="SaveReadReceiptsInfo">Локально записывает время прочтения сообщений и показывает его, когда Telegram его не предоставляет.</string>
     <string name="AyuStatsReadReceipts">Записи прочтений</string>
+    <string name="AvatarRadius">Скругление аватаров</string>
+    <string name="AvatarRadiusSquarer">Квадратнее</string>
+    <string name="AvatarRadiusRounder">Круглее</string>
+    <string name="UnifiedAvatarRadius">Единый радиус скругления</string>
+    <string name="UnifiedAvatarRadiusInfo">Аватары форум-групп будут использовать ту же форму, что и сообщения.</string>
+    <string name="ForceSnowEffect">Принудительный снегопад</string>
+    <string name="ForceSnowEffectAbout">Всегда показывать снег на панели заголовка, в меню и на фоне чатов независимо от даты.</string>
+    <string name="AdaptiveTitleGlassWidth">Адаптивная ширина заголовка</string>
+    <string name="AdaptiveTitleGlassWidthAbout">Автоматически подстраивать ширину стеклянного фона по длине названия чата или канала.</string>
+    <string name="ShowAvatarInMessagePreview">Аватар отправителя в превью сообщения</string>
+    <string name="FolderTabIndicatorStroke">Обводка индикатора вкладки</string>
 </resources>
