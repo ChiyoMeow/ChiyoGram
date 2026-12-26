@@ -391,4 +391,16 @@
     <string name="AyuStatsLastSeenRecords">Записи активності</string>
     <string name="AyuStatsClearFormat">Очистити: %1$s</string>
     <string name="ExportAyuDBSuccess">Базу даних експортовано.</string>
+    <string name="UseScheduledMessages">Відкладене надсилання</string>
+    <string name="UseScheduledMessagesNotice">У режимі привида автоматично затримує надсилання повідомлень приблизно на 12 секунд (для медіа довше), щоб ви не відображалися в мережі. Не використовуйте за нестабільного з\'єднання.</string>
+    <string name="SilentMessageNever">Ніколи</string>
+    <string name="SilentMessageInGhostMode">Лише в режимі привида</string>
+    <string name="SilentMessageAlways">Завжди</string>
+    <string name="SilentMessageByDefaultNotice">Оберіть, коли надсилати повідомлення без звуку за замовчуванням.</string>
+    <string name="PromptGhostBeforeStory">Запитувати про режим привида перед Story</string>
+    <string name="PromptGhostBeforeStoryNotice">Показувати запит на увімкнення режиму привида перед переглядом історії.</string>
+    <string name="PromptGhostBeforeStoryTitle">Режим привида вимкнено</string>
+    <string name="PromptGhostBeforeStoryAlert">Режим привида зараз вимкнено. Перегляд цієї історії повідомить автора. Увімкнути режим привида перед відкриттям?</string>
+    <string name="PromptGhostBeforeStoryEnable">Увімкнути й відкрити</string>
+    <string name="PromptGhostBeforeStoryViewAnyway">Відкрити так</string>
 </resources>

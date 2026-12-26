@@ -43,6 +43,10 @@ object NaConfig {
         }
     }
 
+    const val SILENT_SEND_NEVER = 0
+    const val SILENT_SEND_IN_GHOST_MODE = 1
+    const val SILENT_SEND_ALWAYS = 2
+
     val sync = Any()
     private var configLoaded = false
     private val configs = ArrayList<ConfigItem>()
@@ -906,12 +910,19 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val silentMessageByDefault =
-        addConfig(
-            "SilentMessageByDefault",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val silentMessageByDefault: ConfigItem = object : ConfigItem(
+        "SilentMessageByDefault",
+        configTypeBool,
+        false
+    ) {
+        override fun Bool(): Boolean {
+            return when (silentMessageByDefaultMode.Int()) {
+                SILENT_SEND_ALWAYS -> true
+                SILENT_SEND_IN_GHOST_MODE -> NekoConfig.isGhostModeActive()
+                else -> false
+            }
+        }
+    }.also { configs.add(it) }
     val folderNameAsTitle =
         addConfig(
             "FolderNameAsTitle",
@@ -1464,6 +1475,24 @@ object NaConfig {
             ConfigItem.configTypeInt,
             0
         )
+    val silentMessageByDefaultMode =
+        addConfig(
+            "SilentMessageByDefaultMode",
+            ConfigItem.configTypeInt,
+            SILENT_SEND_NEVER
+        )
+    val useScheduledMessages =
+        addConfig(
+            "UseScheduledMessages",
+            ConfigItem.configTypeBool,
+            false
+        )
+    val promptGhostBeforeStory =
+        addConfig(
+            "PromptGhostBeforeStory",
+            ConfigItem.configTypeBool,
+            false
+        )
 
     val preferredTranslateTargetLangList = ArrayList<String>()
     fun updatePreferredTranslateTargetLangList() {
@@ -1536,6 +1565,11 @@ object NaConfig {
         }
         if (!getPreferences().contains(strokeOnViews.key)) {
             strokeOnViews.changed(SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW)
+        }
+        if (!getPreferences().contains(silentMessageByDefaultMode.key) &&
+            getPreferences().getBoolean(silentMessageByDefault.key, false)
+        ) {
+            silentMessageByDefaultMode.setConfigInt(SILENT_SEND_ALWAYS)
         }
 
         val mainPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)

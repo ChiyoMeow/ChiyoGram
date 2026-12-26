@@ -89,6 +89,8 @@ import org.telegram.ui.Stories.recorder.LivePlayerView;
 
 import java.util.ArrayList;
 
+import com.radolyn.ayugram.utils.AyuGhostUtils;
+
 import tw.nekomimi.nekogram.NekoConfig;
 
 public class StoryViewer implements NotificationCenter.NotificationCenterDelegate, BaseFragment.AttachedSheet {
@@ -379,6 +381,31 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
             openCloseAnimator = null;
         }
         if (isShowing) {
+            doOnAnimationReadyRunnables.clear();
+            return;
+        }
+        long promptDialogId = 0;
+        if (peerIds != null && position >= 0 && position < peerIds.size()) {
+            promptDialogId = peerIds.get(position);
+        } else if (storyItem != null) {
+            promptDialogId = storyItem.dialogId;
+        } else if (userStories != null && userStories.peer != null) {
+            promptDialogId = DialogObject.getPeerDialogId(userStories.peer);
+        }
+        if (AyuGhostUtils.shouldPromptBeforeStory(account, promptDialogId, storyItem)) {
+            AyuGhostUtils.showStoryGhostPrompt(
+                    context,
+                    account,
+                    () -> openInternal(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed),
+                    doOnAnimationReadyRunnables::clear
+            );
+            return;
+        }
+        openInternal(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
+    }
+
+    private void openInternal(int account, Context context, TL_stories.StoryItem storyItem, ArrayList<Long> peerIds, int position, StoriesController.StoriesList storiesList, TL_stories.PeerStories userStories, PlaceProvider placeProvider, boolean reversed) {
+        if (!isContextSafe(context) || isShowing) {
             doOnAnimationReadyRunnables.clear();
             return;
         }

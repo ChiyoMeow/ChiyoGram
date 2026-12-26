@@ -1,11 +1,19 @@
 package com.radolyn.ayugram.utils;
 
+import android.app.Activity;
+import android.content.Context;
+
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
@@ -13,12 +21,108 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.ui.ActionBar.AlertDialog;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import tw.nekomimi.nekogram.NekoConfig;
+import xyz.nextalone.nagram.NaConfig;
 
 public class AyuGhostUtils {
 
     private static final int OFFLINE_DELAY_MS = 1000;
+    private static final int STEALTH_SCHEDULE_TEXT_DELAY_SECONDS = 12;
+    private static final int STEALTH_SCHEDULE_MEDIA_DELAY_SECONDS = 20;
+
+    public static int getStealthScheduleDate(int account, long peer, boolean hasMedia) {
+        if (!NaConfig.INSTANCE.getUseScheduledMessages().Bool()) {
+            return 0;
+        }
+        if (NekoConfig.sendOnlinePackets.Bool()) {
+            return 0;
+        }
+        if (UserConfig.isBot(account) || peer == 0 || DialogObject.isEncryptedDialog(peer)) {
+            return 0;
+        }
+        if (peer == UserConfig.getInstance(account).getClientUserId()) {
+            return 0;
+        }
+        if (AyuGhostPreferences.getGhostModeTypingExclusion(peer)) {
+            return 0;
+        }
+        if (DialogObject.isUserDialog(peer)) {
+            TLRPC.User target = MessagesController.getInstance(account).getUser(peer);
+            if (target != null && (target.bot || target.support || UserObject.isReplyUser(target) || UserObject.isService(target.id))) {
+                return 0;
+            }
+        }
+        return ConnectionsManager.getInstance(account).getCurrentTime()
+                + (hasMedia ? STEALTH_SCHEDULE_MEDIA_DELAY_SECONDS : STEALTH_SCHEDULE_TEXT_DELAY_SECONDS);
+    }
+
+    public static boolean shouldPromptBeforeStory(int account, long targetDialogId, TL_stories.StoryItem storyItem) {
+        if (!NaConfig.INSTANCE.getPromptGhostBeforeStory().Bool()) {
+            return false;
+        }
+        if (!NekoConfig.sendReadStoriesPackets.Bool()) {
+            return false;
+        }
+        if (UserConfig.isBot(account)) {
+            return false;
+        }
+        if (storyItem != null && storyItem.out) {
+            return false;
+        }
+        if (targetDialogId == 0 || targetDialogId == UserConfig.getInstance(account).getClientUserId()) {
+            return false;
+        }
+        return !AyuGhostPreferences.getGhostModeReadExclusion(targetDialogId);
+    }
+
+    public static void showStoryGhostPrompt(Context context, int account, Runnable onProceed, Runnable onCancel) {
+        Activity activity = AndroidUtilities.findActivity(context);
+        if (activity == null || activity.isFinishing()) {
+            if (onProceed != null) {
+                onProceed.run();
+            }
+            return;
+        }
+        AtomicBoolean handled = new AtomicBoolean(false);
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle(LocaleController.getString(R.string.PromptGhostBeforeStoryTitle))
+                .setMessage(LocaleController.getString(R.string.PromptGhostBeforeStoryAlert))
+                .setPositiveButton(LocaleController.getString(R.string.PromptGhostBeforeStoryEnable), (d, w) -> {
+                    if (handled.compareAndSet(false, true)) {
+                        if (!NekoConfig.isGhostModeActive()) {
+                            NekoConfig.toggleGhostMode();
+                        }
+                        if (NekoConfig.sendReadStoriesPackets.Bool()) {
+                            NekoConfig.sendReadStoriesPackets.setConfigBool(false);
+                        }
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.mainUserInfoChanged);
+                        if (onProceed != null) {
+                            onProceed.run();
+                        }
+                    }
+                })
+                .setNeutralButton(LocaleController.getString(R.string.PromptGhostBeforeStoryViewAnyway), (d, w) -> {
+                    if (handled.compareAndSet(false, true) && onProceed != null) {
+                        onProceed.run();
+                    }
+                })
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), (d, w) -> {
+                    if (handled.compareAndSet(false, true) && onCancel != null) {
+                        onCancel.run();
+                    }
+                })
+                .create();
+        dialog.setOnDismissListener(d -> {
+            if (handled.compareAndSet(false, true) && onCancel != null) {
+                onCancel.run();
+            }
+        });
+        dialog.show();
+    }
 
     public static Long getDialogId(TLRPC.InputPeer peer) {
         long dialogId;

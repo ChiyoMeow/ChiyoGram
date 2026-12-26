@@ -391,4 +391,16 @@
     <string name="AyuStatsLastSeenRecords">Записи визитов</string>
     <string name="AyuStatsClearFormat">Очистить: %1$s</string>
     <string name="ExportAyuDBSuccess">База данных экспортирована.</string>
+    <string name="UseScheduledMessages">Отложенная отправка</string>
+    <string name="UseScheduledMessagesNotice">В режиме призрака автоматически задерживает отправку сообщений примерно на 12 секунд (для медиа дольше), чтобы вы не отображались в сети. Не используйте при нестабильном соединении.</string>
+    <string name="SilentMessageNever">Никогда</string>
+    <string name="SilentMessageInGhostMode">Только в режиме призрака</string>
+    <string name="SilentMessageAlways">Всегда</string>
+    <string name="SilentMessageByDefaultNotice">Выберите, когда отправлять сообщения без звука по умолчанию.</string>
+    <string name="PromptGhostBeforeStory">Спрашивать о режиме призрака перед Story</string>
+    <string name="PromptGhostBeforeStoryNotice">Показывать предупреждение с предложением включить режим призрака перед просмотром истории.</string>
+    <string name="PromptGhostBeforeStoryTitle">Режим призрака выключен</string>
+    <string name="PromptGhostBeforeStoryAlert">Режим призрака сейчас выключен. Просмотр этой истории уведомит автора. Включить режим призрака перед открытием?</string>
+    <string name="PromptGhostBeforeStoryEnable">Включить и открыть</string>
+    <string name="PromptGhostBeforeStoryViewAnyway">Открыть так</string>
 </resources>

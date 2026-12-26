@@ -359,4 +359,16 @@
     <string name="AyuStatsLastSeenRecords">Bản ghi trực tuyến</string>
     <string name="AyuStatsClearFormat">Xóa: %1$s</string>
     <string name="ExportAyuDBSuccess">Đã xuất cơ sở dữ liệu.</string>
+    <string name="UseScheduledMessages">Tin nhắn hẹn giờ</string>
+    <string name="UseScheduledMessagesNotice">Trong chế độ ẩn danh, tự động trì hoãn tin nhắn gửi đi khoảng 12 giây (lâu hơn với tệp phương tiện) để bạn không hiện trực tuyến. Tránh dùng khi mạng không ổn định.</string>
+    <string name="SilentMessageNever">Không bao giờ</string>
+    <string name="SilentMessageInGhostMode">Chỉ trong chế độ ẩn danh</string>
+    <string name="SilentMessageAlways">Luôn luôn</string>
+    <string name="SilentMessageByDefaultNotice">Chọn thời điểm gửi tin nhắn không có âm thanh theo mặc định.</string>
+    <string name="PromptGhostBeforeStory">Hỏi bật chế độ ẩn danh trước khi xem Tin</string>
+    <string name="PromptGhostBeforeStoryNotice">Hiển thị thông báo gợi ý bật chế độ ẩn danh trước khi mở Tin của người khác.</string>
+    <string name="PromptGhostBeforeStoryTitle">Chế độ ẩn danh đang tắt</string>
+    <string name="PromptGhostBeforeStoryAlert">Chế độ ẩn danh đang tắt. Xem Tin này sẽ báo cho tác giả biết. Bật chế độ ẩn danh trước khi mở?</string>
+    <string name="PromptGhostBeforeStoryEnable">Bật &amp; Xem</string>
+    <string name="PromptGhostBeforeStoryViewAnyway">Vẫn xem</string>
 </resources>

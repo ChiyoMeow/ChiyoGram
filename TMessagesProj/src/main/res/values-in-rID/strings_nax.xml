@@ -391,4 +391,16 @@
     <string name="AyuStatsLastSeenRecords">Catatan Terakhir Dilihat</string>
     <string name="AyuStatsClearFormat">Bersihkan: %1$s</string>
     <string name="ExportAyuDBSuccess">Database diekspor.</string>
+    <string name="UseScheduledMessages">Pesan Terjadwal</string>
+    <string name="UseScheduledMessagesNotice">Dalam Mode Hantu, otomatis menunda pesan keluar sekitar 12 detik (lebih lama untuk media) agar Anda tidak terlihat online. Hindari pada jaringan tidak stabil.</string>
+    <string name="SilentMessageNever">Tidak pernah</string>
+    <string name="SilentMessageInGhostMode">Hanya di Mode Hantu</string>
+    <string name="SilentMessageAlways">Selalu</string>
+    <string name="SilentMessageByDefaultNotice">Pilih kapan pesan keluar dikirim tanpa suara secara default.</string>
+    <string name="PromptGhostBeforeStory">Tanya Mode Hantu Sebelum Lihat Cerita</string>
+    <string name="PromptGhostBeforeStoryNotice">Tampilkan konfirmasi untuk mengaktifkan Mode Hantu sebelum membuka Cerita orang lain.</string>
+    <string name="PromptGhostBeforeStoryTitle">Mode Hantu Nonaktif</string>
+    <string name="PromptGhostBeforeStoryAlert">Mode Hantu sedang nonaktif. Melihat Cerita ini akan memberi tahu pembuatnya. Aktifkan Mode Hantu sebelum membuka?</string>
+    <string name="PromptGhostBeforeStoryEnable">Aktifkan &amp; Lihat</string>
+    <string name="PromptGhostBeforeStoryViewAnyway">Tetap Lihat</string>
 </resources>

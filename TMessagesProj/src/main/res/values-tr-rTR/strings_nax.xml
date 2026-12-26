@@ -383,4 +383,16 @@
     <string name="AyuStatsLastSeenRecords">Son Görülme Kayıtları</string>
     <string name="AyuStatsClearFormat">Temizle: %1$s</string>
     <string name="ExportAyuDBSuccess">Veritabanı dışa aktarıldı.</string>
+    <string name="UseScheduledMessages">Zamanlanmış Mesajlar</string>
+    <string name="UseScheduledMessagesNotice">Hayalet Modunda giden mesajları otomatik olarak yaklaşık 12 saniye geciktirir (medya için daha uzun), böylece çevrimiçi görünmezsiniz. Kararsız ağlarda kullanmayın.</string>
+    <string name="SilentMessageNever">Asla</string>
+    <string name="SilentMessageInGhostMode">Sadece Hayalet Modunda</string>
+    <string name="SilentMessageAlways">Her zaman</string>
+    <string name="SilentMessageByDefaultNotice">Giden mesajların ne zaman sessiz gönderileceğini seçin.</string>
+    <string name="PromptGhostBeforeStory">Hikayeden Önce Hayalet Modu Sor</string>
+    <string name="PromptGhostBeforeStoryNotice">Bir hikayeyi açmadan önce Hayalet Modunu açmak için uyarı göster.</string>
+    <string name="PromptGhostBeforeStoryTitle">Hayalet Modu Kapalı</string>
+    <string name="PromptGhostBeforeStoryAlert">Hayalet Modu şu anda kapalı. Bu hikayeyi görüntülemek sahibine bildirilir. Açmadan önce Hayalet Modu etkinleştirilsin mi?</string>
+    <string name="PromptGhostBeforeStoryEnable">Etkinleştir ve Gör</string>
+    <string name="PromptGhostBeforeStoryViewAnyway">Yine de Gör</string>
 </resources>

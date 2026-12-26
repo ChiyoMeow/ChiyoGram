@@ -395,4 +395,16 @@ Non possiamo aiutarti in questo caso; se hai problemi di accesso, contatta il Su
     <string name="AyuStatsLastSeenRecords">Record ultimo accesso</string>
     <string name="AyuStatsClearFormat">Svuota: %1$s</string>
     <string name="ExportAyuDBSuccess">Database esportato.</string>
+    <string name="UseScheduledMessages">Messaggi programmati</string>
+    <string name="UseScheduledMessagesNotice">In modalità fantasma, ritarda automaticamente i messaggi in uscita di circa 12 secondi (di più per i media) per non risultare online. Evita su reti instabili.</string>
+    <string name="SilentMessageNever">Mai</string>
+    <string name="SilentMessageInGhostMode">Solo in modalità fantasma</string>
+    <string name="SilentMessageAlways">Sempre</string>
+    <string name="SilentMessageByDefaultNotice">Scegli quando inviare i messaggi senza suono per impostazione predefinita.</string>
+    <string name="PromptGhostBeforeStory">Avvisa modalità fantasma prima delle Storie</string>
+    <string name="PromptGhostBeforeStoryNotice">Mostra un avviso per attivare la modalità fantasma prima di aprire una Storia.</string>
+    <string name="PromptGhostBeforeStoryTitle">Modalità fantasma disattivata</string>
+    <string name="PromptGhostBeforeStoryAlert">La modalità fantasma è disattivata. Guardare questa Storia avviserà l\'autore. Attivare la modalità fantasma prima di aprirla?</string>
+    <string name="PromptGhostBeforeStoryEnable">Attiva e guarda</string>
+    <string name="PromptGhostBeforeStoryViewAnyway">Guarda comunque</string>
 </resources>

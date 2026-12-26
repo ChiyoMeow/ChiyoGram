@@ -391,4 +391,16 @@
     <string name="AyuStatsLastSeenRecords">最終オンライン記録</string>
     <string name="AyuStatsClearFormat">クリア: %1$s</string>
     <string name="ExportAyuDBSuccess">データベースをエクスポートしました。</string>
+    <string name="UseScheduledMessages">予約送信メッセージ</string>
+    <string name="UseScheduledMessagesNotice">ゴーストモード時、送信メッセージを約 12 秒遅延させます（メディアを含む場合はさらに長くなります）。オンライン表示されません。不安定なネットワークでは使用しないでください。</string>
+    <string name="SilentMessageNever">なし</string>
+    <string name="SilentMessageInGhostMode">ゴーストモード時のみ</string>
+    <string name="SilentMessageAlways">常に</string>
+    <string name="SilentMessageByDefaultNotice">メッセージを無音で送信するタイミングを選択します。</string>
+    <string name="PromptGhostBeforeStory">ストーリーを見る前にゴーストモードを確認</string>
+    <string name="PromptGhostBeforeStoryNotice">ストーリーを開く前にゴーストモードを有効にするか確認します。</string>
+    <string name="PromptGhostBeforeStoryTitle">ゴーストモードがオフです</string>
+    <string name="PromptGhostBeforeStoryAlert">現在ゴーストモードがオフのため、ストーリーを見ると相手に既読が通知されます。ゴーストモードを有効にしてから開きますか？</string>
+    <string name="PromptGhostBeforeStoryEnable">有効にして見る</string>
+    <string name="PromptGhostBeforeStoryViewAnyway">そのまま見る</string>
 </resources>

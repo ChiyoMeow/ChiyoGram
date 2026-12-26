@@ -136,6 +136,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import com.radolyn.ayugram.utils.AyuGhostUtils;
+
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.utils.StringUtils;
 import tw.nekomimi.nekogram.NekoConfig;
@@ -2273,6 +2275,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         if (hasAyuDeleted) {
             return sendMessagesWithAyuDeleted(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+        }
+        if (scheduleDate == 0 && payStars <= 0 && suggestionParams == null) {
+            int stealthScheduleDate = AyuGhostUtils.getStealthScheduleDate(currentAccount, peer, false);
+            if (stealthScheduleDate != 0) {
+                return sendMessage(messages, peer, forwardFromMyName, hideCaption, notify, stealthScheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+            }
         }
         int sendResult = 0;
         long myId = getUserConfig().getClientUserId();
@@ -4801,6 +4809,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         final boolean isGroup = params != null && params.containsKey("groupId") && !"0".equalsIgnoreCase(params.get("groupId"));
 
         final boolean isWelcomeMessageTemplate = sendMessageChatArguments.welcomeMessageChatId != 0;
+        if (scheduleDate == 0 && retryMessageObject == null && !isWelcomeMessageTemplate && quick_reply_shortcut == null && sendMessageParams.suggestionParams == null && _payStars <= 0) {
+            boolean hasMedia = photo != null || videoEditedInfo != null || document != null || !TextUtils.isEmpty(path);
+            scheduleDate = AyuGhostUtils.getStealthScheduleDate(currentAccount, peer, hasMedia);
+        }
         final long ephemeralReceiverBotId;
         if (isWelcomeMessageTemplate) {
             ephemeralReceiverBotId = -1; // input user empty;
@@ -11246,6 +11258,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public static void prepareSendingMedia(AccountInstance accountInstance, ArrayList<SendingMediaInfo> media, long dialogId, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, boolean forceDocument, boolean groupMedia, MessageObject editingMessageObject, TLRPC.TL_inputPollAnswer pollToAddOptionMessageObject, boolean notify, int scheduleDate, int scheduleRepeatPeriod, int mode, boolean updateStikcersOrder, InputContentInfoCompat inputContent, SendMessageChatArguments sendMessageChatArguments, long effectId, boolean invertMedia, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams, PollSendParams pollSendParams, boolean forcedPollDoNotSendFinal) {
         if (media.isEmpty()) {
             return;
+        }
+        if (scheduleDate == 0 && editingMessageObject == null && pollToAddOptionMessageObject == null && mode == 0 && payStars <= 0 && suggestionParams == null && (sendMessageChatArguments == null || (sendMessageChatArguments.welcomeMessageChatId == 0 && sendMessageChatArguments.quickReplyShortcut == null))) {
+            int stealthScheduleDate = AyuGhostUtils.getStealthScheduleDate(accountInstance.getCurrentAccount(), dialogId, true);
+            if (stealthScheduleDate != 0) {
+                prepareSendingMedia(accountInstance, media, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, forceDocument, groupMedia, editingMessageObject, pollToAddOptionMessageObject, notify, stealthScheduleDate, scheduleRepeatPeriod, mode, updateStikcersOrder, inputContent, sendMessageChatArguments, effectId, invertMedia, payStars, monoForumPeerId, suggestionParams, pollSendParams, forcedPollDoNotSendFinal);
+                return;
+            }
         }
         for (int a = 0, N = media.size(); a < N; a++) {
             if (media.get(a).ttl > 0) {

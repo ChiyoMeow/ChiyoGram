@@ -391,4 +391,16 @@
     <string name="AyuStatsLastSeenRecords">Zapisy aktywności</string>
     <string name="AyuStatsClearFormat">Wyczyść: %1$s</string>
     <string name="ExportAyuDBSuccess">Baza danych wyeksportowana.</string>
+    <string name="UseScheduledMessages">Zaplanowane wiadomości</string>
+    <string name="UseScheduledMessagesNotice">W trybie ducha automatycznie opóźnia wysyłane wiadomości o ok. 12 sekund (dłużej dla mediów), aby nie pokazywać statusu online. Unikaj przy niestabilnej sieci.</string>
+    <string name="SilentMessageNever">Nigdy</string>
+    <string name="SilentMessageInGhostMode">Tylko w trybie ducha</string>
+    <string name="SilentMessageAlways">Zawsze</string>
+    <string name="SilentMessageByDefaultNotice">Wybierz, kiedy domyślnie wysyłać wiadomości bez dźwięku.</string>
+    <string name="PromptGhostBeforeStory">Pytaj o tryb ducha przed Story</string>
+    <string name="PromptGhostBeforeStoryNotice">Pokaż monit o włączenie trybu ducha przed otwarciem relacji.</string>
+    <string name="PromptGhostBeforeStoryTitle">Tryb ducha jest wyłączony</string>
+    <string name="PromptGhostBeforeStoryAlert">Tryb ducha jest obecnie wyłączony. Obejrzenie tej relacji powiadomi autora. Włączyć tryb ducha przed otwarciem?</string>
+    <string name="PromptGhostBeforeStoryEnable">Włącz i obejrzyj</string>
+    <string name="PromptGhostBeforeStoryViewAnyway">Obejrzyj mimo to</string>
 </resources>

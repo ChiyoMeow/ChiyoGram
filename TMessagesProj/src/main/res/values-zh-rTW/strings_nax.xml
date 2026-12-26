@@ -392,4 +392,16 @@
     <string name="AyuStatsLastSeenRecords">上線記錄</string>
     <string name="AyuStatsClearFormat">清除：%1$s</string>
     <string name="ExportAyuDBSuccess">資料庫已匯出。</string>
+    <string name="UseScheduledMessages">排程傳送訊息</string>
+    <string name="UseScheduledMessagesNotice">在幽靈模式下自動將發出的訊息延遲約 12 秒後傳送（含媒體的訊息會更久）。使用此功能時您不會顯示為在線。請勿在網路不穩定時使用。</string>
+    <string name="SilentMessageNever">永不</string>
+    <string name="SilentMessageInGhostMode">僅幽靈模式</string>
+    <string name="SilentMessageAlways">一律</string>
+    <string name="SilentMessageByDefaultNotice">選擇何時將發出的訊息以無聲方式傳送。</string>
+    <string name="PromptGhostBeforeStory">檢視 Story 前提示開啟幽靈模式</string>
+    <string name="PromptGhostBeforeStoryNotice">開啟 Story 前先彈出視窗，提示開啟幽靈模式。</string>
+    <string name="PromptGhostBeforeStoryTitle">幽靈模式未開啟</string>
+    <string name="PromptGhostBeforeStoryAlert">目前未開啟幽靈模式，檢視此 Story 將向對方傳送瀏覽紀錄。是否先開啟幽靈模式再觀看？</string>
+    <string name="PromptGhostBeforeStoryEnable">開啟並觀看</string>
+    <string name="PromptGhostBeforeStoryViewAnyway">直接觀看</string>
 </resources>

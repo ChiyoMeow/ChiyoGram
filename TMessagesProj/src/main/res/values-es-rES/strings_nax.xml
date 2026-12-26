@@ -387,4 +387,16 @@
     <string name="AyuStatsLastSeenRecords">Registros de conexión</string>
     <string name="AyuStatsClearFormat">Borrar: %1$s</string>
     <string name="ExportAyuDBSuccess">Base de datos exportada.</string>
+    <string name="UseScheduledMessages">Mensajes programados</string>
+    <string name="UseScheduledMessagesNotice">En modo fantasma, retrasa automáticamente los mensajes salientes unos 12 segundos (más si llevan multimedia) para no aparecer en línea. Evita usarlo en redes inestables.</string>
+    <string name="SilentMessageNever">Nunca</string>
+    <string name="SilentMessageInGhostMode">Solo en modo fantasma</string>
+    <string name="SilentMessageAlways">Siempre</string>
+    <string name="SilentMessageByDefaultNotice">Elige cuándo enviar los mensajes en silencio por defecto.</string>
+    <string name="PromptGhostBeforeStory">Avisar sobre modo fantasma antes de ver Story</string>
+    <string name="PromptGhostBeforeStoryNotice">Muestra un aviso para activar el modo fantasma antes de abrir una historia.</string>
+    <string name="PromptGhostBeforeStoryTitle">Modo fantasma desactivado</string>
+    <string name="PromptGhostBeforeStoryAlert">El modo fantasma está desactivado. Ver esta historia notificará al autor. ¿Activar el modo fantasma antes de abrirla?</string>
+    <string name="PromptGhostBeforeStoryEnable">Activar y ver</string>
+    <string name="PromptGhostBeforeStoryViewAnyway">Ver de todos modos</string>
 </resources>
