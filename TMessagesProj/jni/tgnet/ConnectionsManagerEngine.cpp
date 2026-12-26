@@ -900,8 +900,10 @@ static const int64_t ENGINE_PROXY_CHECK_TIMEOUT = 10000;
 
 void ConnectionsManager::engineCheckProxy(ProxyCheckInfo *proxyCheckInfo) {
     std::unique_ptr<ProxyCheckInfo> info(proxyCheckInfo);
-    Datacenter *datacenter = getDatacenterWithId(DEFAULT_DATACENTER_ID);
-    if (datacenter == nullptr || !datacenter->hasPermanentAuthKey()) {
+    const bool isDcPing = (info->address == "ping.neko");
+    uint32_t targetDcId = isDcPing ? (uint32_t) info->port : DEFAULT_DATACENTER_ID;
+    Datacenter *datacenter = getDatacenterWithId(targetDcId);
+    if (datacenter == nullptr || (!isDcPing && !datacenter->hasPermanentAuthKey())) {
         info->onRequestTime(-1);
         return;
     }
@@ -919,13 +921,22 @@ void ConnectionsManager::engineCheckProxy(ProxyCheckInfo *proxyCheckInfo) {
     setup.framing = MTFramingAbridged;
     setup.addresses = storage.addresses.data();
     setup.address_count = storage.addresses.size();
-    engineFillProxy(setup.proxy, info->address, info->port, info->username, info->password, info->secret, storage);
-    ByteArray *authKey = datacenter->authKeyPerm;
-    setup.auth_key = MTBytes{authKey->bytes, authKey->length};
+    if (isDcPing) {
+        engineFillProxy(setup.proxy, proxyAddress, proxyPort, proxyUser, proxyPassword, proxySecret, storage);
+    } else {
+        engineFillProxy(setup.proxy, info->address, info->port, info->username, info->password, info->secret, storage);
+    }
     storage.publicKeys.push_back(storage.keep(testBackend ? ENGINE_TEST_KEY : ENGINE_PRODUCTION_KEY));
     setup.public_keys_pem = storage.publicKeys.data();
     setup.public_key_count = storage.publicKeys.size();
-    setup.pfs_lifetime = ENGINE_TEMP_KEY_LIFETIME;
+    if (datacenter->hasPermanentAuthKey()) {
+        ByteArray *authKey = datacenter->authKeyPerm;
+        setup.auth_key = MTBytes{authKey->bytes, authKey->length};
+        setup.pfs_lifetime = ENGINE_TEMP_KEY_LIFETIME;
+    } else {
+        setup.generate_key = 1;
+        setup.pfs_lifetime = 0;
+    }
     engineFillEnvironment(storage.environment, storage.environmentStrings, &storage.params, false);
     setup.environment = &storage.environment;
     setup.time_difference = timeDifference;
