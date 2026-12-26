@@ -428,4 +428,5 @@
     <string name="BottomBarDisplayHideOnScroll">捲動時隱藏</string>
     <string name="BottomBarDisplayHide">隱藏</string>
     <string name="BottomBarChatsCannotHide">無法隱藏「聊天」分頁。</string>
+    <string name="FolderTabsAtBottom">將資料夾列移動至底部</string>
 </resources>

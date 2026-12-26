@@ -444,4 +444,5 @@
     <string name="BottomBarDisplayHideOnScroll">Hide on Scroll</string>
     <string name="BottomBarDisplayHide">Hide</string>
     <string name="BottomBarChatsCannotHide">The Chats tab cannot be hidden.</string>
+    <string name="FolderTabsAtBottom">Move Folder Bar to Bottom</string>
 </resources>

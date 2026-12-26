@@ -419,4 +419,5 @@
     <string name="BottomBarDisplayHideOnScroll">Kaydırırken Gizle</string>
     <string name="BottomBarDisplayHide">Gizle</string>
     <string name="BottomBarChatsCannotHide">Sohbetler sekmesi gizlenemez.</string>
+    <string name="FolderTabsAtBottom">Klasör Çubuğunu Alta Taşı</string>
 </resources>

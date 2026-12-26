@@ -1040,7 +1040,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         drawBlurRect(canvas, 0, blurBounds, actionBarSearchPaint);
                     }
                     if (fragmentSearchField != null) {
-                        fragmentSearchField.setTranslationY(top + actionBarHeight - (actionBar.getHeight() + (filterTabsView != null ? filterTabsView.getMeasuredHeight() : 0)) + getSearchFieldAdditionOffset());
+                        fragmentSearchField.setTranslationY(top + actionBarHeight - (actionBar.getHeight() + (filterTabsView != null && !isFolderTabsAtBottom() ? filterTabsView.getMeasuredHeight() : 0)) + getSearchFieldAdditionOffset());
                     }
                 }
             } else if (!inPreviewMode) {
@@ -1068,7 +1068,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (dialogStoriesCellVisible) {
                     storiesAlpha = 1f - Utilities.clamp(rightSlidingProgress / 0.5f, 1f, 0f);
                 }
-                if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE) {
+                if (filterTabsView != null && !isFolderTabsAtBottom() && filterTabsView.getVisibility() == View.VISIBLE) {
                     tabsYOffset -= (1f - animatorFilterTabsVisible.getFloatValue()) * filterTabsView.getMeasuredHeight();
                 }
                 if (fragmentSearchField != null) {
@@ -1314,7 +1314,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     childTop = actionBar.getMeasuredHeight();
                 } else if (child instanceof ViewPage) {
                     childTop = 0;
-                } else if (child == topPanelLayout || child == topBubblesFadeView || child == filterTabsView) {
+                } else if (child == topPanelLayout || child == topBubblesFadeView || (child == filterTabsView && !isFolderTabsAtBottom())) {
                     childTop += actionBar.getMeasuredHeight();
                     childTop += getIdleSearchFieldHeight();
                 } else if (dialogStoriesCell != null && dialogStoriesCell.getPremiumHint() == child) {
@@ -2082,7 +2082,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             additionalPadding = 0;
 
-            final float filterTabsVisibility = getFilterTabsVisibilityFactor(false);
+            final float filterTabsVisibility = isFolderTabsAtBottom() ? 0f : getFilterTabsVisibilityFactor(false);
             final float topPanelsVisibility = topPanelLayout != null ? topPanelLayout.getMetadata().getTotalVisibility() : 0f;
 
             final float filterTabsHeight = dp(36 + 14) + (filterTabsView != null ? filterTabsView.getUnreadOnlyBannerHeight() : 0);
@@ -5266,7 +5266,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     fragmentView.invalidate();
                 }
             });
-            contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 4, 0, 4, 0));
+            final boolean tabsAtBottom = NaConfig.INSTANCE.getFolderTabsAtBottom().Bool();
+            contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, tabsAtBottom ? Gravity.BOTTOM : Gravity.TOP, 4, 0, 4, 0));
         }
 
         if (fragmentSearchField != null) {
@@ -6726,10 +6727,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         float fadeViewT = totalOffset;
 
         if (filterTabsView != null) {
-            filterTabsView.setTranslationY(totalOffset - searchOffset);
-            filtersTabVisibility = filterTabsView.getAlpha();
-            filtersTabHeight = (dp(36 + 7) + filterTabsView.getUnreadOnlyBannerHeight()) * filtersTabVisibility;
-            totalOffset += filtersTabHeight;
+            if (isFolderTabsAtBottom()) {
+                final float bottomBase = -(navigationBarHeight + additionNavigationBarHeight);
+                final float vis = getFilterTabsVisibilityFactor(true);
+                filterTabsView.setTranslationY(bottomBase + (1f - vis) * dp(56));
+                filtersTabVisibility = 0;
+                filtersTabHeight = 0;
+            } else {
+                filterTabsView.setTranslationY(totalOffset - searchOffset);
+                filtersTabVisibility = filterTabsView.getAlpha();
+                filtersTabHeight = (dp(36 + 7) + filterTabsView.getUnreadOnlyBannerHeight()) * filtersTabVisibility;
+                totalOffset += filtersTabHeight;
+            }
         }
 
         if (topPanelLayout != null) {
@@ -9096,7 +9105,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void updateFloatingButtonOffset() {
-        final float top = -navigationBarHeight - additionFloatingButtonOffset - additionalFloatingTranslation;
+        final float bottomFilterOffset = getBottomFilterTabsHeight();
+        final float top = -navigationBarHeight - additionFloatingButtonOffset - additionalFloatingTranslation - bottomFilterOffset;
         final float baseTranslationY = top
             - floatingButtonPanOffset;
 
@@ -14331,9 +14341,30 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             if (alphaChanged && viewPages[0] != null) {
                 viewPages[0].listView.requestLayout();
+                if (isFolderTabsAtBottom()) {
+                    checkUi_chatListViewPaddingsBottom();
+                }
+            }
+            if (isFolderTabsAtBottom()) {
+                updateFloatingButtonOffset();
             }
         }
         updateContextViewPosition();
+    }
+
+    private boolean isFolderTabsAtBottom() {
+        return filterTabsView != null && NaConfig.INSTANCE.getFolderTabsAtBottom().Bool();
+    }
+
+    private float getBottomFilterTabsHeight() {
+        if (!isFolderTabsAtBottom()) {
+            return 0;
+        }
+        final float factor = getFilterTabsVisibilityFactor(true);
+        if (factor <= 0) {
+            return 0;
+        }
+        return (dp(36 + 14) + filterTabsView.getUnreadOnlyBannerHeight()) * factor;
     }
 
     private boolean tabsHiddenByScroll;
@@ -14489,10 +14520,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final int mainTabBottom = fragmentView.getMeasuredHeight() - navigationBarHeight - dp(MainTabsHelper.getMainTabsMargin());
             final int mainTabTop = mainTabBottom - dp(MainTabsHelper.getMainTabsHeight());
 
+            final boolean bottomFolders = isFolderTabsAtBottom() && filterTabsView.getVisibility() == View.VISIBLE;
+            final int bottomFilterH = bottomFolders ? filterTabsView.getMeasuredHeight() : 0;
+
             final int actionBarHeight = actionBar.getMeasuredHeight()
                 + getIdleSearchFieldHeight()
                 + dp(hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0)
-                + (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE ? filterTabsView.getMeasuredHeight() : 0)
+                + (!bottomFolders && filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE ? filterTabsView.getMeasuredHeight() : 0)
                 + (topPanelLayout != null && topPanelLayout.getVisibility() == View.VISIBLE ? topPanelLayout.getSumHeightOfAllVisibleChild() : 0)
                 + ((int) scrollYOffset);
 
@@ -14503,8 +14537,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             iBlur3PositionActionBar.set(0, -additionalList, fragmentView.getMeasuredWidth(), lerp(actionBarHeight, actionBarHeightSearch, animatorSearchVisible.getFloatValue()) + additionalList );
 
             boolean hasBottomBlur = false;
-            if (hasMainTabs && !NaConfig.INSTANCE.getHideBottomNavigationBar().Bool()) {
-                iBlur3PositionMainTabs.set(0, mainTabTop, fragmentView.getMeasuredWidth(), mainTabBottom);
+            if (hasMainTabs && !MainTabsHelper.isBottomBarHidden()) {
+                iBlur3PositionMainTabs.set(0, mainTabTop - (bottomFilterH > 0 ? bottomFilterH + dp(8) : 0), fragmentView.getMeasuredWidth(), mainTabBottom);
                 iBlur3PositionMainTabs.inset(0, LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0 : -dp(48));
 
                 hasBottomBlur = true;
@@ -14512,6 +14546,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 iBlur3PositionMainTabs.set(0,
                     fragmentView.getMeasuredHeight() - calculateListViewPaddingBottom(),
                     fragmentView.getMeasuredWidth(), fragmentView.getMeasuredHeight());
+                iBlur3PositionMainTabs.inset(0, LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0 : -dp(48));
+
+                hasBottomBlur = true;
+            } else if (bottomFilterH > 0) {
+                iBlur3PositionMainTabs.set(0,
+                    fragmentView.getMeasuredHeight() - navigationBarHeight - bottomFilterH - dp(8),
+                    fragmentView.getMeasuredWidth(), fragmentView.getMeasuredHeight() - navigationBarHeight);
                 iBlur3PositionMainTabs.inset(0, LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0 : -dp(48));
 
                 hasBottomBlur = true;
@@ -14528,7 +14569,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else if (communityId != 0) {
             return navigationBarHeight + dp(12 + 48 + 12);
         } else {
-            return navigationBarHeight + additionNavigationBarHeight;
+            return navigationBarHeight + additionNavigationBarHeight + (int) getBottomFilterTabsHeight();
         }
     }
 

@@ -428,4 +428,5 @@
     <string name="BottomBarDisplayHideOnScroll">滚动时隐藏</string>
     <string name="BottomBarDisplayHide">隐藏</string>
     <string name="BottomBarChatsCannotHide">无法隐藏“聊天”标签页。</string>
+    <string name="FolderTabsAtBottom">将文件夹栏移动到底部</string>
 </resources>

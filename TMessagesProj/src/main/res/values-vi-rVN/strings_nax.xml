@@ -395,4 +395,5 @@
     <string name="BottomBarDisplayHideOnScroll">Ẩn khi cuộn</string>
     <string name="BottomBarDisplayHide">Ẩn</string>
     <string name="BottomBarChatsCannotHide">Không thể ẩn thẻ Trò chuyện.</string>
+    <string name="FolderTabsAtBottom">Chuyển thanh thư mục xuống dưới</string>
 </resources>

@@ -427,4 +427,5 @@
     <string name="BottomBarDisplayHideOnScroll">Ховати під час прокручування</string>
     <string name="BottomBarDisplayHide">Приховати</string>
     <string name="BottomBarChatsCannotHide">Вкладку «Чати» не можна приховати.</string>
+    <string name="FolderTabsAtBottom">Перемістити панель папок униз</string>
 </resources>

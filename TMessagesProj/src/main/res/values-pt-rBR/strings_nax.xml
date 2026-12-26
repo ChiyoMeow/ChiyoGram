@@ -426,4 +426,5 @@
     <string name="BottomBarDisplayHideOnScroll">Ocultar ao rolar</string>
     <string name="BottomBarDisplayHide">Ocultar</string>
     <string name="BottomBarChatsCannotHide">A aba Conversas não pode ser ocultada.</string>
+    <string name="FolderTabsAtBottom">Mover barra de pastas para baixo</string>
 </resources>

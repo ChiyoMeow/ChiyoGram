@@ -423,4 +423,5 @@
     <string name="BottomBarDisplayHideOnScroll">스크롤 시 숨김</string>
     <string name="BottomBarDisplayHide">숨김</string>
     <string name="BottomBarChatsCannotHide">채팅 탭은 숨길 수 없습니다.</string>
+    <string name="FolderTabsAtBottom">폴더 바를 하단으로 이동</string>
 </resources>

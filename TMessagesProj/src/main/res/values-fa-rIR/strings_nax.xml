@@ -423,4 +423,5 @@
     <string name="BottomBarDisplayHideOnScroll">پنهان هنگام پیمایش</string>
     <string name="BottomBarDisplayHide">پنهان</string>
     <string name="BottomBarChatsCannotHide">تب گفتگوها را نمی‌توان پنهان کرد.</string>
+    <string name="FolderTabsAtBottom">انتقال نوار پوشه‌ها به پایین</string>
 </resources>

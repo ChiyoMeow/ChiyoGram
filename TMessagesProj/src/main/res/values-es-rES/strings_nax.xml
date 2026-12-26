@@ -423,4 +423,5 @@
     <string name="BottomBarDisplayHideOnScroll">Ocultar al desplazarse</string>
     <string name="BottomBarDisplayHide">Ocultar</string>
     <string name="BottomBarChatsCannotHide">La pestaña Chats no se puede ocultar.</string>
+    <string name="FolderTabsAtBottom">Mover barra de carpetas abajo</string>
 </resources>
