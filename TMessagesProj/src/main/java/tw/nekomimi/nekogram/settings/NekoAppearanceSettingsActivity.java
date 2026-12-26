@@ -354,7 +354,7 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
                 });
                 return fabStylePreviewCell;
             } else if (viewType == ConfigCellCustom.CUSTOM_ITEM_FolderPreview) {
-                folderTabsPreviewCell = new FolderTabsPreviewCell(mContext);
+                folderTabsPreviewCell = new FolderTabsPreviewCell(mContext, getResourceProvider());
                 return folderTabsPreviewCell;
             }
             return null;

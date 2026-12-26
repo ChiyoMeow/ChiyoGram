@@ -1,19 +1,14 @@
 package tw.nekomimi.nekogram.ui.cells;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
-import static org.telegram.messenger.LocaleController.getString;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
-import android.graphics.drawable.Drawable;
-import android.text.TextPaint;
-import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -21,21 +16,22 @@ import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 
-import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
+import org.telegram.ui.Components.glass.GlassTabView;
+import org.telegram.utils.glass.source.GlassSourceColor;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import tw.nekomimi.nekogram.helpers.AvatarRadiusHelper;
 import tw.nekomimi.nekogram.helpers.MainTabsHelper;
@@ -48,35 +44,43 @@ public class BottomBarPreviewCell extends FrameLayout {
         void onChatsTabProtected();
     }
 
-    private final CapsuleView capsuleView;
+    private final CapsuleLayout capsuleLayout;
 
-    public BottomBarPreviewCell(Context context, Callback callback) {
+    public BottomBarPreviewCell(Context context, Theme.ResourcesProvider resourcesProvider, Callback callback) {
         super(context);
         setBackgroundColor(Color.TRANSPARENT);
-        setPadding(dp(16), dp(14), dp(16), dp(14));
+        setClipChildren(false);
+        setClipToPadding(false);
+        setPadding(dp(12), dp(12), dp(12), dp(12));
 
-        capsuleView = new CapsuleView(context, callback);
-        addView(capsuleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 72));
+        capsuleLayout = new CapsuleLayout(context, resourcesProvider, callback);
+        addView(capsuleLayout, LayoutHelper.createFrame(
+                LayoutHelper.MATCH_PARENT,
+                MainTabsHelper.getMainTabsHeightWithMargins(),
+                Gravity.CENTER
+        ));
     }
 
     public void updatePreview() {
-        capsuleView.reloadFromConfig();
+        capsuleLayout.reloadFromConfig();
+        LayoutParams lp = (LayoutParams) capsuleLayout.getLayoutParams();
+        int targetHeight = dp(MainTabsHelper.getMainTabsHeightWithMargins());
+        if (lp != null && lp.height != targetHeight) {
+            lp.height = targetHeight;
+            capsuleLayout.setLayoutParams(lp);
+        }
     }
 
-    private static class CapsuleView extends View {
+    private static class CapsuleLayout extends FrameLayout {
         private final Callback callback;
-        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Theme.ResourcesProvider resourcesProvider;
+        private final GlassSourceColor glassSourceColor;
+        private final BlurredBackgroundDrawable glassBackground;
+        private final Map<String, GlassTabView> tabViews = new HashMap<>();
         private final Paint dragHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final TextPaint labelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rect = new RectF();
-
-        private final ImageReceiver profileAvatar = new ImageReceiver(this);
-        private final AvatarDrawable profileAvatarDrawable = new AvatarDrawable();
+        private final RectF haloRect = new RectF();
 
         private List<String> tabKeys = new ArrayList<>();
-        private boolean showLabels = true;
-
         private int touchedIndex = -1;
         private int draggingIndex = -1;
         private float downX;
@@ -86,27 +90,31 @@ public class BottomBarPreviewCell extends FrameLayout {
         private final int touchSlop;
         private final Runnable longPressRunnable;
 
-        CapsuleView(Context context, Callback callback) {
+        CapsuleLayout(Context context, Theme.ResourcesProvider resourcesProvider, Callback callback) {
             super(context);
+            this.resourcesProvider = resourcesProvider;
             this.callback = callback;
-            touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+            this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+            setClipChildren(false);
+            setClipToPadding(false);
 
-            borderPaint.setStyle(Paint.Style.STROKE);
-            borderPaint.setStrokeWidth(dp(1));
-            labelPaint.setTextSize(dp(11.5f));
-            labelPaint.setTypeface(AndroidUtilities.bold());
+            glassSourceColor = new GlassSourceColor();
+            glassSourceColor.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            glassBackground = new BlurredBackgroundDrawable(glassSourceColor);
+            glassBackground.setColorProvider(BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
+            setBackground(glassBackground);
 
             int currentAccount = UserConfig.selectedAccount;
-            TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
-            profileAvatar.setCurrentAccount(currentAccount);
-            if (self != null) {
-                profileAvatarDrawable.setInfo(currentAccount, self);
-                profileAvatar.setForUserOrChat(self, profileAvatarDrawable);
-            } else {
-                profileAvatarDrawable.setInfo(0, "U", null);
-                profileAvatar.setImage(null, null, profileAvatarDrawable, null, null, 0);
+            tabViews.put(MainTabsHelper.TAB_CHATS, GlassTabView.createMainTab(context, resourcesProvider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats));
+            tabViews.put(MainTabsHelper.TAB_CONTACTS, GlassTabView.createMainTab(context, resourcesProvider, GlassTabView.TabAnimation.CONTACTS, R.string.MainTabsContacts));
+            tabViews.put(MainTabsHelper.TAB_SETTINGS, GlassTabView.createMainTab(context, resourcesProvider, GlassTabView.TabAnimation.SETTINGS, R.string.Settings));
+            tabViews.put(MainTabsHelper.TAB_PROFILE, GlassTabView.createAvatar(context, resourcesProvider, currentAccount, R.string.MainTabsProfile));
+            tabViews.put(MainTabsHelper.TAB_CALLS, GlassTabView.createMainTab(context, resourcesProvider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls));
+
+            for (GlassTabView tabView : tabViews.values()) {
+                tabView.setSkipDrawSelector(true);
+                addView(tabView);
             }
-            profileAvatar.setRoundRadius(AvatarRadiusHelper.getRadiusPx(dp(24), false, 8));
 
             longPressRunnable = () -> {
                 if (touchedIndex >= 0 && touchedIndex < tabKeys.size()) {
@@ -116,6 +124,11 @@ public class BottomBarPreviewCell extends FrameLayout {
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
                     performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    GlassTabView dragged = tabViews.get(tabKeys.get(draggingIndex));
+                    if (dragged != null) {
+                        dragged.bringToFront();
+                        dragged.animate().scaleX(1.08f).scaleY(1.08f).setDuration(140).start();
+                    }
                     invalidate();
                 }
             };
@@ -124,41 +137,110 @@ public class BottomBarPreviewCell extends FrameLayout {
         }
 
         @Override
-        protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            profileAvatar.onAttachedToWindow();
-        }
-
-        @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
             removeCallbacks(longPressRunnable);
-            profileAvatar.onDetachedFromWindow();
         }
 
         void reloadFromConfig() {
             tabKeys = new ArrayList<>(MainTabsHelper.getOrderedAllTabs());
-            showLabels = !MainTabsHelper.isMainTabsHideTitleStyle();
-            profileAvatar.setRoundRadius(AvatarRadiusHelper.getRadiusPx(dp(24), false, 8));
+            boolean compact = MainTabsHelper.isMainTabsHideTitleStyle();
+            int margin = MainTabsHelper.getMainTabsMargin();
+            int pad = dp(margin + 4);
+            setPadding(pad, pad, pad, pad);
+
+            glassSourceColor.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            glassBackground.setRadius(dp(MainTabsHelper.getMainTabsHeight() / 2f));
+            glassBackground.setPadding(dp(margin - 0.334f));
+            glassBackground.updateColors();
+
+            for (Map.Entry<String, GlassTabView> entry : tabViews.entrySet()) {
+                GlassTabView tab = entry.getValue();
+                tab.setMainTabsCompact(compact);
+                tab.setAlpha(MainTabsHelper.isTabVisible(entry.getKey()) ? 1f : 0.34f);
+                tab.updateColorsLottie();
+                if (MainTabsHelper.TAB_PROFILE.equals(entry.getKey()) && tab.getBackupImageView() != null) {
+                    tab.getBackupImageView().setRoundRadius(AvatarRadiusHelper.getRadiusDpPx(11, false, 6));
+                }
+            }
+            requestLayout();
             invalidate();
         }
 
         private float getInnerLeft() {
-            return dp(12);
+            return getPaddingLeft();
         }
 
         private float getSlotWidth() {
             int count = Math.max(1, tabKeys.size());
-            return (getMeasuredWidth() - dp(24)) / (float) count;
+            return Math.max(1f, (getMeasuredWidth() - getPaddingLeft() - getPaddingRight()) / (float) count);
         }
 
         private int findIndexForX(float x) {
             float slotW = getSlotWidth();
-            if (slotW <= 0) return -1;
             int idx = (int) ((x - getInnerLeft()) / slotW);
             if (idx < 0) idx = 0;
             if (idx >= tabKeys.size()) idx = tabKeys.size() - 1;
             return idx;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int totalWidth = MeasureSpec.getSize(widthMeasureSpec);
+            int totalHeight = dp(MainTabsHelper.getMainTabsHeightWithMargins());
+            int innerW = Math.max(0, totalWidth - getPaddingLeft() - getPaddingRight());
+            int innerH = Math.max(0, totalHeight - getPaddingTop() - getPaddingBottom());
+            int count = Math.max(1, tabKeys.size());
+            int slotW = innerW / count;
+
+            int childWSpec = MeasureSpec.makeMeasureSpec(slotW, MeasureSpec.EXACTLY);
+            int childHSpec = MeasureSpec.makeMeasureSpec(innerH, MeasureSpec.EXACTLY);
+            for (GlassTabView tab : tabViews.values()) {
+                tab.measure(childWSpec, childHSpec);
+            }
+            setMeasuredDimension(totalWidth, totalHeight);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            int innerLeft = getPaddingLeft();
+            int innerTop = getPaddingTop();
+            int innerW = Math.max(0, (right - left) - getPaddingLeft() - getPaddingRight());
+            int innerH = Math.max(0, (bottom - top) - getPaddingTop() - getPaddingBottom());
+            int count = Math.max(1, tabKeys.size());
+            float slotW = innerW / (float) count;
+
+            for (int i = 0; i < tabKeys.size(); i++) {
+                GlassTabView tab = tabViews.get(tabKeys.get(i));
+                if (tab == null) continue;
+                int l = Math.round(innerLeft + i * slotW);
+                int r = Math.round(innerLeft + (i + 1) * slotW);
+                tab.layout(l, innerTop, r, innerTop + innerH);
+                if (!isDragging || i != draggingIndex) {
+                    tab.setTranslationX(0f);
+                }
+            }
+        }
+
+        @Override
+        protected void dispatchDraw(@NonNull Canvas canvas) {
+            if (isDragging && draggingIndex >= 0 && draggingIndex < tabKeys.size()) {
+                float slotW = getSlotWidth();
+                int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4, resourcesProvider);
+                dragHaloPaint.setColor(ColorUtils.setAlphaComponent(accent, 34));
+                float pillW = Math.max(dp(46), slotW - dp(4));
+                float pillTop = getPaddingTop();
+                float pillBottom = getMeasuredHeight() - getPaddingBottom();
+                float pillH = Math.max(dp(24), pillBottom - pillTop);
+                haloRect.set(dragCenterX - pillW / 2f, pillTop, dragCenterX + pillW / 2f, pillTop + pillH);
+                canvas.drawRoundRect(haloRect, pillH / 2f, pillH / 2f, dragHaloPaint);
+            }
+            super.dispatchDraw(canvas);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            return true;
         }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -180,14 +262,23 @@ public class BottomBarPreviewCell extends FrameLayout {
                 return true;
             } else if (action == MotionEvent.ACTION_MOVE) {
                 if (isDragging && draggingIndex >= 0 && draggingIndex < tabKeys.size()) {
-                    float minX = getInnerLeft() + getSlotWidth() / 2f;
-                    float maxX = getMeasuredWidth() - getInnerLeft() - getSlotWidth() / 2f;
+                    float slotW = getSlotWidth();
+                    float minX = getInnerLeft() + slotW / 2f;
+                    float maxX = getMeasuredWidth() - getPaddingRight() - slotW / 2f;
                     dragCenterX = Math.max(minX, Math.min(maxX, x));
+
                     int targetIndex = findIndexForX(dragCenterX);
                     if (targetIndex != draggingIndex && targetIndex >= 0 && targetIndex < tabKeys.size()) {
                         Collections.swap(tabKeys, draggingIndex, targetIndex);
                         draggingIndex = targetIndex;
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        requestLayout();
+                    }
+
+                    GlassTabView dragged = tabViews.get(tabKeys.get(draggingIndex));
+                    if (dragged != null) {
+                        float baseCenterX = getInnerLeft() + slotW * (draggingIndex + 0.5f);
+                        dragged.setTranslationX(dragCenterX - baseCenterX);
                     }
                     invalidate();
                     return true;
@@ -201,25 +292,34 @@ public class BottomBarPreviewCell extends FrameLayout {
                     getParent().requestDisallowInterceptTouchEvent(false);
                 }
                 if (isDragging) {
+                    GlassTabView dragged = (draggingIndex >= 0 && draggingIndex < tabKeys.size())
+                            ? tabViews.get(tabKeys.get(draggingIndex)) : null;
                     isDragging = false;
                     draggingIndex = -1;
+                    if (dragged != null) {
+                        dragged.animate().translationX(0f).scaleX(1f).scaleY(1f).setDuration(150).start();
+                    }
                     MainTabsHelper.setOrderedAllTabs(tabKeys);
+                    requestLayout();
                     invalidate();
                     if (callback != null) {
                         callback.onTabsChanged();
                     }
                 } else if (action == MotionEvent.ACTION_UP && touchedIndex >= 0 && touchedIndex < tabKeys.size()) {
                     String key = tabKeys.get(touchedIndex);
+                    GlassTabView tab = tabViews.get(key);
                     if (MainTabsHelper.TAB_CHATS.equals(key)) {
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         if (callback != null) {
                             callback.onChatsTabProtected();
                         }
                     } else {
-                        boolean currentlyVisible = MainTabsHelper.isTabVisible(key);
-                        MainTabsHelper.setTabVisible(key, !currentlyVisible);
+                        boolean newVisible = !MainTabsHelper.isTabVisible(key);
+                        MainTabsHelper.setTabVisible(key, newVisible);
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                        invalidate();
+                        if (tab != null) {
+                            tab.animate().alpha(newVisible ? 1f : 0.34f).setDuration(160).start();
+                        }
                         if (callback != null) {
                             callback.onTabsChanged();
                         }
@@ -229,111 +329,6 @@ public class BottomBarPreviewCell extends FrameLayout {
                 return true;
             }
             return super.onTouchEvent(event);
-        }
-
-        private String getTabTitle(String key) {
-            return switch (key) {
-                case MainTabsHelper.TAB_CHATS -> getString(R.string.MainTabsChats);
-                case MainTabsHelper.TAB_CONTACTS -> getString(R.string.MainTabsContacts);
-                case MainTabsHelper.TAB_SETTINGS -> getString(R.string.Settings);
-                case MainTabsHelper.TAB_PROFILE -> getString(R.string.MainTabsProfile);
-                case MainTabsHelper.TAB_CALLS -> getString(R.string.MainTabsCalls);
-                default -> "";
-            };
-        }
-
-        private int getTabIconRes(String key) {
-            return switch (key) {
-                case MainTabsHelper.TAB_CHATS -> R.drawable.msg_discussion;
-                case MainTabsHelper.TAB_CONTACTS -> R.drawable.msg_contacts;
-                case MainTabsHelper.TAB_SETTINGS -> R.drawable.msg_settings;
-                case MainTabsHelper.TAB_CALLS -> R.drawable.msg_calls;
-                default -> 0;
-            };
-        }
-
-        @Override
-        protected void onDraw(@NonNull Canvas canvas) {
-            int w = getMeasuredWidth();
-            int h = getMeasuredHeight();
-            if (w <= 0 || h <= 0 || tabKeys.isEmpty()) return;
-
-            int bg = Theme.getColor(Theme.key_windowBackgroundWhite);
-            int grayBg = Theme.getColor(Theme.key_windowBackgroundGray);
-            int capsuleBg = ColorUtils.blendARGB(bg, grayBg, 0.55f);
-            int activeFg = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-            int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4);
-            int borderColor = ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText), 40);
-
-            bgPaint.setColor(capsuleBg);
-            borderPaint.setColor(borderColor);
-            dragHaloPaint.setColor(ColorUtils.setAlphaComponent(accent, 34));
-
-            float radius = h / 2f;
-            rect.set(dp(0.5f), dp(0.5f), w - dp(0.5f), h - dp(0.5f));
-            canvas.drawRoundRect(rect, radius, radius, bgPaint);
-            canvas.drawRoundRect(rect, radius, radius, borderPaint);
-
-            float slotW = getSlotWidth();
-            float innerLeft = getInnerLeft();
-
-            // Draw non-dragged tabs first
-            for (int i = 0; i < tabKeys.size(); i++) {
-                if (isDragging && i == draggingIndex) continue;
-                float cx = innerLeft + slotW * (i + 0.5f);
-                drawTabItem(canvas, tabKeys.get(i), cx, h / 2f, slotW, activeFg, false);
-            }
-
-            // Draw dragged tab on top
-            if (isDragging && draggingIndex >= 0 && draggingIndex < tabKeys.size()) {
-                drawTabItem(canvas, tabKeys.get(draggingIndex), dragCenterX, h / 2f, slotW, activeFg, true);
-            }
-        }
-
-        private void drawTabItem(Canvas canvas, String key, float cx, float cy, float slotW, int activeFg, boolean dragging) {
-            boolean visible = MainTabsHelper.isTabVisible(key);
-            float alpha = visible ? 1.0f : 0.34f;
-            int iconSize = dp(24);
-
-            canvas.save();
-            if (dragging) {
-                float pillW = Math.max(dp(48), slotW - dp(4));
-                float pillH = getMeasuredHeight() - dp(12);
-                rect.set(cx - pillW / 2f, cy - pillH / 2f, cx + pillW / 2f, cy + pillH / 2f);
-                canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, dragHaloPaint);
-                canvas.scale(1.08f, 1.08f, cx, cy);
-            }
-
-            float iconCy = showLabels ? (cy - dp(8)) : cy;
-            if (MainTabsHelper.TAB_PROFILE.equals(key)) {
-                profileAvatar.setImageCoords(cx - iconSize / 2f, iconCy - iconSize / 2f, iconSize, iconSize);
-                profileAvatar.setAlpha(alpha);
-                profileAvatar.draw(canvas);
-            } else {
-                int iconRes = getTabIconRes(key);
-                Drawable d = iconRes != 0 ? ContextCompat.getDrawable(getContext(), iconRes) : null;
-                if (d != null) {
-                    d = d.mutate();
-                    d.setColorFilter(new PorterDuffColorFilter(ColorUtils.setAlphaComponent(activeFg, (int) (255 * alpha)), PorterDuff.Mode.SRC_IN));
-                    int l = Math.round(cx - iconSize / 2f);
-                    int t = Math.round(iconCy - iconSize / 2f);
-                    d.setBounds(l, t, l + iconSize, t + iconSize);
-                    d.draw(canvas);
-                }
-            }
-
-            if (showLabels) {
-                String label = getTabTitle(key);
-                labelPaint.setColor(ColorUtils.setAlphaComponent(activeFg, (int) (255 * alpha)));
-                CharSequence ellipsized = TextUtils.ellipsize(label, labelPaint, Math.max(dp(20), slotW - dp(6)), TextUtils.TruncateAt.END);
-                float tw = labelPaint.measureText(ellipsized, 0, ellipsized.length());
-                Paint.FontMetrics fm = labelPaint.getFontMetrics();
-                float labelCy = cy + dp(15);
-                float baseline = labelCy - (fm.ascent + fm.descent) / 2f;
-                canvas.drawText(ellipsized, 0, ellipsized.length(), cx - tw / 2f, baseline, labelPaint);
-            }
-
-            canvas.restore();
         }
     }
 }

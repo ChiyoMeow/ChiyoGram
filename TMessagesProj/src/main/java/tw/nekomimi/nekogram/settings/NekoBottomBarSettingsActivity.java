@@ -133,7 +133,7 @@ public class NekoBottomBarSettingsActivity extends BaseNekoXSettingsActivity {
         @Override
         protected View onCreateCustomViewHolder(@NonNull ViewGroup parent, int viewType) {
             if (viewType == ConfigCellCustom.CUSTOM_ITEM_BottomBarPreview) {
-                previewCell = new BottomBarPreviewCell(mContext, new BottomBarPreviewCell.Callback() {
+                previewCell = new BottomBarPreviewCell(mContext, getResourceProvider(), new BottomBarPreviewCell.Callback() {
                     @Override
                     public void onTabsChanged() {
                         rebuildMainTabs();
