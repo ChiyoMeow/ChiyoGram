@@ -29,7 +29,7 @@ import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.ui.PopupBuilder;
-import tw.nekomimi.nekogram.ui.cells.HeaderCell;
+import org.telegram.ui.Cells.HeaderCell;
 import xyz.nextalone.nagram.NaConfig;
 
 public class GhostModeActivity extends BaseNekoSettingsActivity {

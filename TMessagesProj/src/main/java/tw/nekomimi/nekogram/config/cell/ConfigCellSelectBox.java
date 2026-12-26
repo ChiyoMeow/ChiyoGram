@@ -89,6 +89,7 @@ public class ConfigCellSelectBox extends AbstractConfigCell implements WithBindC
         }
 
         PopupBuilder builder = new PopupBuilder(view);
+        builder.setSelectedIndex(getSelectedIndex(bindConfig.Int()));
 
         builder.setItems(this.selectList, (i, __) -> {
             int selectedValue = getSelectedValue(i);

@@ -22,7 +22,6 @@ import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.UndoView;
 import org.telegram.ui.LaunchActivity;
 
 import tw.nekomimi.nekogram.NekoConfig;
@@ -222,20 +221,20 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
                 getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload, true);
             } else if (key.equals(NaConfig.INSTANCE.getCustomTitle().getKey())) {
                 refreshDialogsPreview();
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NekoConfig.actionBarDecoration.getKey())) {
                 refreshDialogsPreview();
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
             } else if (key.equals(NaConfig.INSTANCE.getChatDecoration().getKey())) {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
             } else if (key.equals(NaConfig.INSTANCE.getNotificationIcon().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NekoConfig.tabletMode.getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getCustomTitleUserName().getKey())) {
                 checkCustomTitleRows();
                 refreshDialogsPreview();
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getAdaptiveTitleGlassWidth().getKey())) {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
             } else if (key.equals(NaConfig.INSTANCE.getShowAvatarInMessagePreview().getKey())) {
@@ -251,10 +250,10 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
             } else if (key.equals(NaConfig.INSTANCE.getIgnoreUnreadCount().getKey())) {
                 refreshFolderPreview();
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NekoConfig.hideAllTab.getKey())) {
                 refreshFolderPreview();
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getFolderTabsAtBottom().getKey())) {
                 parentLayout.rebuildFragments(0);
             } else if (key.equals(NaConfig.INSTANCE.getCenterActionBarTitleType().getKey())) {
@@ -264,27 +263,27 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
                 animateActionBarUpdate(this);
             } else if (key.equals(NaConfig.INSTANCE.getHideArchive().getKey())) {
                 checkOpenArchiveOnPullRows();
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getDisableBotOpenButton().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getHideDividers().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getIconReplacements().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getSwitchStyle().getKey()) || key.equals(NaConfig.INSTANCE.getSliderStyle().getKey())) {
                 reloadUI(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
             } else if (key.equals(NekoConfig.typeface.getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getDisableDialogsFloatingButton().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getHidePremiumSection().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getHideHelpSection().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getAlwaysShowDownloadIcon().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getShowStickersRowToplevel().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getHideDialogsSearchField().getKey())) {
                 parentLayout.rebuildFragments(0);
             }

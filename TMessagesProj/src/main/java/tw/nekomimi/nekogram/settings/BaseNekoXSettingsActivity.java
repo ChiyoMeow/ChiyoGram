@@ -5,6 +5,7 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
@@ -24,8 +25,10 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.EmptyCell;
+import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.NotificationsCheckCell;
 import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.TextCell;
@@ -33,13 +36,13 @@ import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextDetailSettingsCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
-import org.telegram.ui.Components.BlurredRecyclerView;
+import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.UndoView;
+import org.telegram.ui.LaunchActivity;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,18 +64,17 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput2;
 import tw.nekomimi.nekogram.config.cell.WithBindConfig;
 import tw.nekomimi.nekogram.config.cell.WithKey;
 import tw.nekomimi.nekogram.config.cell.WithOnClick;
-import tw.nekomimi.nekogram.ui.cells.HeaderCell;
+import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 
 public class BaseNekoXSettingsActivity extends BaseFragment {
-    protected BlurredRecyclerView listView;
+    protected RecyclerListView listView;
     protected LinearLayoutManager layoutManager;
-    protected UndoView tooltip;
     protected HashMap<String, Integer> rowMap = new HashMap<>(20);
     protected HashMap<Integer, String> rowMapReverse = new HashMap<>(20);
     protected HashMap<Integer, ConfigItem> rowConfigMapReverse = new HashMap<>(20);
 
-    protected BlurredRecyclerView createListView(Context context) {
-        return new BlurredRecyclerView(context);
+    protected RecyclerListView createListView(Context context) {
+        return new RecyclerListView(context);
     }
 
     @Override
@@ -114,6 +116,7 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
         });
 
         fragmentView = new FrameLayout(context);
+        ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
         listView = createListView(context);
@@ -129,19 +132,29 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
         listView.setItemAnimator(itemAnimator);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
 
-        tooltip = new UndoView(context);
-        frameLayout.addView(tooltip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT, 8, 0, 8, 8));
-
         listView.setSections(
                 view -> !(view instanceof TextInfoPrivacyCell
                         || view instanceof ShadowSectionCell
-                        || view instanceof HeaderCell
-                        || view instanceof org.telegram.ui.Cells.HeaderCell)
+                        || view instanceof HeaderCell)
                         && !Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION),
                 dp(12), dp(16), false
         );
         listView.setSectionsDrawBackground(true);
         return fragmentView;
+    }
+
+    protected void showRestartBulletin() {
+        Context context = getParentActivity();
+        if (context == null) {
+            return;
+        }
+        BulletinFactory.of(this).createSimpleBulletin(
+                R.raw.chats_infotip,
+                getString(R.string.RestartAppToTakeEffect),
+                getString(R.string.RestartApp),
+                Bulletin.DURATION_PROLONG,
+                () -> AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class))
+        ).show();
     }
 
     protected void onActionBarItemClick(int id) {
@@ -159,15 +172,6 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
     @Override
     public boolean isSupportEdgeToEdge() {
         return true;
-    }
-
-    @Override
-    public void onInsets(int left, int top, int right, int bottom) {
-        if (tooltip != null) {
-            FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) tooltip.getLayoutParams();
-            layoutParams.setMargins(dp(8), 0, dp(8), dp(8) + bottom);
-            tooltip.setLayoutParams(layoutParams);
-        }
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -537,7 +541,7 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
                 case CellGroup.ITEM_TYPE_DIVIDER -> new ShadowSectionCell(mContext);
                 case CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL -> new TextSettingsCell(mContext);
                 case CellGroup.ITEM_TYPE_TEXT_CHECK -> new TextCheckCell(mContext);
-                case CellGroup.ITEM_TYPE_HEADER -> new HeaderCell(mContext, Theme.key_windowBackgroundWhiteBlueHeader, 20, 12, 6, false, null);
+                case CellGroup.ITEM_TYPE_HEADER -> new HeaderCell(mContext, Theme.key_windowBackgroundWhiteBlueHeader, 20, 7, 6, false, getResourceProvider());
                 case CellGroup.ITEM_TYPE_TEXT_DETAIL -> new TextDetailSettingsCell(mContext);
                 case CellGroup.ITEM_TYPE_TEXT -> new TextInfoPrivacyCell(mContext);
                 case CellGroup.ITEM_TYPE_TEXT_CHECK_ICON -> new TextCell(mContext);

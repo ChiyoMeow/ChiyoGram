@@ -19,7 +19,6 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.UndoView;
 
 import java.io.File;
 import java.util.Locale;
@@ -188,16 +187,16 @@ public class NekoGeneralSettingsActivity extends BaseNekoXSettingsActivity {
                     NaConfig.INSTANCE.getPushServiceTypeInAppDialog().setConfigBool(false);
                 }
                 checkPushServiceTypeRows();
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getPushServiceTypeInAppDialog().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getPushServiceTypeUnifiedGateway().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NekoConfig.usePersianCalendar.getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NekoConfig.dnsType.getKey())) {
                 checkCustomDoHRows();
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getSaveToChatSubfolder().getKey())) {
                 listAdapter.notifyItemChanged(cellGroup.rows.indexOf(customSavePathRow));
             }

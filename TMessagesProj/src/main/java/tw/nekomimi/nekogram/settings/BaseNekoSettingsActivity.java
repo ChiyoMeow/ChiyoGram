@@ -5,6 +5,7 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
@@ -24,11 +25,12 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarLayout;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Cells.CreationTextCell;
+import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.NotificationsCheckCell;
 import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.TextCell;
@@ -40,22 +42,25 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextRadioCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.BlurredRecyclerView;
+import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FlickerLoadingView;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.URLSpanNoUnderline;
+import org.telegram.ui.LaunchActivity;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Objects;
 
+import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.ui.cells.AccountCell;
 import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
-import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
 public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
@@ -79,7 +84,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
     public static final int TYPE_CHECK2 = 16;
     public static final int TYPE_CHECKBOX2 = 17;
 
-    protected BlurredRecyclerView listView;
+    protected RecyclerListView listView;
     protected BaseListAdapter listAdapter;
     protected LinearLayoutManager layoutManager;
     protected Theme.ResourcesProvider resourcesProvider;
@@ -128,14 +133,20 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                 }
             });
             fragmentView = new FrameLayout(context);
+            ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray);
         } else {
             fragmentView = new BlurContentView(context);
             fragmentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         }
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new BlurredRecyclerView(context);
-        listView.additionalClipBottom = dp(200);
+        if (useSimpleActionBar()) {
+            listView = new RecyclerListView(context);
+        } else {
+            BlurredRecyclerView blurredListView = new BlurredRecyclerView(context);
+            blurredListView.additionalClipBottom = dp(200);
+            listView = blurredListView;
+        }
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setVerticalScrollBarEnabled(false);
 
@@ -158,10 +169,15 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
             var holder = listView.findViewHolderForAdapterPosition(position);
             var key = getKey();
             if (key != null && holder != null && listAdapter.isEnabled(holder) && rowMapReverse.containsKey(position)) {
-                showDialog(new AlertDialog.Builder(context).setItems(new CharSequence[]{getString(R.string.CopyLink)}, (dialogInterface, i) -> {
+                ItemOptions options = ItemOptions.makeOptions(this, view);
+                if (listView != null) {
+                    options.setScrimViewBackground(listView.getClipBackground(view));
+                }
+                options.add(R.drawable.msg_link2, getString(R.string.CopyLink), () -> {
                     AndroidUtilities.addToClipboard(String.format(Locale.getDefault(), "https://%s/nasettings/%s?r=%s", getMessagesController().linkPrefix, getKey(), rowMapReverse.get(position)));
                     BulletinFactory.of(BaseNekoSettingsActivity.this).createCopyLinkBulletin().show();
-                }).create());
+                });
+                options.show();
                 return true;
             }
             return false;
@@ -171,8 +187,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
             listView.setSections(
                     view -> !(view instanceof TextInfoPrivacyCell
                             || view instanceof ShadowSectionCell
-                            || view instanceof HeaderCell
-                            || view instanceof org.telegram.ui.Cells.HeaderCell)
+                            || view instanceof HeaderCell)
                             && !Objects.equals(view.getTag(), RecyclerListView.TAG_NOT_SECTION),
                     dp(12), dp(16), false
             );
@@ -182,6 +197,20 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
             actionBar.setAdaptiveBackground(listView);
         }
         return fragmentView;
+    }
+
+    protected void showRestartBulletin() {
+        Context context = getParentActivity();
+        if (context == null) {
+            return;
+        }
+        BulletinFactory.of(this).createSimpleBulletin(
+                R.raw.chats_infotip,
+                getString(R.string.RestartAppToTakeEffect),
+                getString(R.string.RestartApp),
+                Bulletin.DURATION_PROLONG,
+                () -> AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class))
+        ).show();
     }
 
     protected void onActionBarItemClick(int id) {
@@ -370,73 +399,74 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view = null;
+            final boolean legacyBg = !useSimpleActionBar();
             switch (viewType) {
                 case TYPE_SHADOW:
                     view = new ShadowSectionCell(mContext, resourcesProvider);
                     break;
                 case TYPE_SETTINGS:
                     view = new TextSettingsCell(mContext, resourcesProvider);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_CHECK:
                     view = new TextCheckCell(mContext, resourcesProvider);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_HEADER:
-                    HeaderCell headerCell = new HeaderCell(mContext, Theme.key_windowBackgroundWhiteBlueHeader, 20, 12, 6, false, resourcesProvider);
-                    if (!useSimpleActionBar()) {
+                    HeaderCell headerCell = new HeaderCell(mContext, Theme.key_windowBackgroundWhiteBlueHeader, 20, 7, 6, false, resourcesProvider);
+                    if (legacyBg) {
                         headerCell.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     }
                     view = headerCell;
                     break;
                 case TYPE_NOTIFICATION_CHECK:
                     view = new NotificationsCheckCell(mContext, resourcesProvider);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_DETAIL_SETTINGS:
                     view = new TextDetailSettingsCell(mContext);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_INFO_PRIVACY:
                     view = new TextInfoPrivacyCell(mContext, resourcesProvider);
-                    if (!useSimpleActionBar()) {
+                    if (legacyBg) {
                         view.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, getThemedColor(Theme.key_windowBackgroundGrayShadow)));
                     }
                     break;
                 case TYPE_TEXT:
                     view = new TextCell(mContext, resourcesProvider);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_CHECKBOX:
                     view = new TextCheckbox2Cell(mContext);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_RADIO:
                     view = new TextRadioCell(mContext);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_ACCOUNT:
                     view = new AccountCell(mContext);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_EMOJI:
                 case TYPE_EMOJI_SELECTION:
                     view = new EmojiSetCell(mContext, viewType == TYPE_EMOJI_SELECTION);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_CREATION:
                     CreationTextCell creationTextCell = new CreationTextCell(mContext, 70, resourcesProvider);
                     creationTextCell.startPadding = 61;
                     view = creationTextCell;
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_FLICKER:
                     view = new FlickerLoadingView(mContext, resourcesProvider);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_CHECK2:
                     view = new TextCheckCell2(mContext);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_CHECKBOX2:
                     CheckBoxCell checkBoxCell = new CheckBoxCell(mContext, CheckBoxCell.TYPE_CHECK_BOX_ROUND, 21, getResourceProvider());
@@ -444,7 +474,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                     checkBoxCell.getCheckBoxRound().setColor(Theme.key_switch2TrackChecked, Theme.key_radioBackground, Theme.key_checkboxCheck);
                     checkBoxCell.setEnabled(true);
                     view = checkBoxCell;
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    if (legacyBg) view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
             }
             // noinspection ConstantConditions

@@ -25,7 +25,6 @@ import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.UndoView;
 
 import java.util.ArrayList;
 
@@ -151,7 +150,7 @@ public class NekoExperimentalSettingsActivity extends BaseNekoXSettingsActivity 
         cellGroup.callBackSettingsChanged = (key, newValue) -> {
             if (key.equals(NaConfig.INSTANCE.getDisableStories().getKey())) {
                 checkStoriesRows();
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getBackAnimationStyle().getKey())) {
                 final int style = (int) newValue;
                 if (style != ActionBarLayout.BACK_ANIMATION_SPRING) {
@@ -167,17 +166,17 @@ public class NekoExperimentalSettingsActivity extends BaseNekoXSettingsActivity 
                         listAdapter.notifyItemInserted(index);
                     }
                 }
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getSpringAnimationCrossfade().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getPerformanceClass().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getPlayerDecoder().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NekoConfig.forceFontWeightFallback.getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getHideStoriesFromHeader().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
+                showRestartBulletin();
             }
         };
 
