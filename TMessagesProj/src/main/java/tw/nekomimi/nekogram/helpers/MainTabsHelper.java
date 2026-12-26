@@ -26,7 +26,7 @@ public final class MainTabsHelper {
     public static final String TAB_CALLS = "calls";
 
     public static final List<String> ALL_TABS = Collections.unmodifiableList(Arrays.asList(
-            TAB_CHATS, TAB_CONTACTS, TAB_SETTINGS, TAB_PROFILE, TAB_CALLS
+            TAB_CHATS, TAB_CONTACTS, TAB_CALLS, TAB_SETTINGS, TAB_PROFILE
     ));
 
     public static final int DISPLAY_MODE_SHOW = 0;
@@ -92,7 +92,30 @@ public final class MainTabsHelper {
                 result.add(key);
             }
         }
+        normalizeSettingsPosition(result, getHiddenTabs());
         return result;
+    }
+
+    public static void normalizeSettingsPosition(List<String> list) {
+        normalizeSettingsPosition(list, getHiddenTabs());
+    }
+
+    public static void normalizeSettingsPosition(List<String> list, Set<String> hidden) {
+        int settingsIdx = list.indexOf(TAB_SETTINGS);
+        if (settingsIdx < 0 || list.size() < 2) {
+            return;
+        }
+        list.remove(settingsIdx);
+        int lastVisibleIdx = -1;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            String key = list.get(i);
+            if (TAB_CHATS.equals(key) || !hidden.contains(key)) {
+                lastVisibleIdx = i;
+                break;
+            }
+        }
+        int targetIdx = lastVisibleIdx >= 0 ? lastVisibleIdx : (list.size() - 1);
+        list.add(targetIdx, TAB_SETTINGS);
     }
 
     public static void setOrderedAllTabs(List<String> ordered) {
@@ -109,6 +132,7 @@ public final class MainTabsHelper {
                 sanitized.add(key);
             }
         }
+        normalizeSettingsPosition(sanitized, getHiddenTabs());
         NaConfig.INSTANCE.getMainTabsOrder().setConfigString(TextUtils.join(",", sanitized));
     }
 

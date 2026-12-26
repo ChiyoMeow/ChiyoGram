@@ -429,4 +429,5 @@
     <string name="FolderTabsAtBottom">Mover barra de pastas para baixo</string>
     <string name="DisableNewsFeed">Desativar feed de Notícias</string>
     <string name="DisableNewsFeedNotice">Desativa o feed oficial de Notícias do Telegram em todas as contas: restaura a aba Contatos na barra inferior e o botão padrão Entrar/Silenciar nos canais.</string>
+    <string name="BottomBarSettingsPinnedPosition">Configurações sempre permanece na penúltima posição</string>
 </resources>

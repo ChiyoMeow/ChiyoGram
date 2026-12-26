@@ -430,4 +430,5 @@
     <string name="FolderTabsAtBottom">Переместить панель папок вниз</string>
     <string name="DisableNewsFeed">Отключить ленту новостей</string>
     <string name="DisableNewsFeedNotice">Отключить официальную ленту новостей Telegram для всех аккаунтов: вернуть вкладку «Контакты» в нижнюю панель и стандартную кнопку «Присоединиться/Без звука» в каналах.</string>
+    <string name="BottomBarSettingsPinnedPosition">Вкладка «Настройки» всегда закреплена на предпоследней позиции</string>
 </resources>

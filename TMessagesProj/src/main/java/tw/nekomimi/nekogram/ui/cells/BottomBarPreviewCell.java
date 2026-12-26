@@ -43,6 +43,7 @@ public class BottomBarPreviewCell extends FrameLayout {
     public interface Callback {
         void onTabsChanged();
         void onChatsTabProtected();
+        default void onSettingsTabPinned() {}
     }
 
     private final CapsuleLayout capsuleLayout;
@@ -126,6 +127,14 @@ public class BottomBarPreviewCell extends FrameLayout {
 
             longPressRunnable = () -> {
                 if (touchedIndex >= 0 && touchedIndex < tabKeys.size()) {
+                    if (MainTabsHelper.TAB_SETTINGS.equals(tabKeys.get(touchedIndex))) {
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        touchedIndex = -1;
+                        if (callback != null) {
+                            callback.onSettingsTabPinned();
+                        }
+                        return;
+                    }
                     isDragging = true;
                     draggingIndex = touchedIndex;
                     if (getParent() != null) {
@@ -281,9 +290,12 @@ public class BottomBarPreviewCell extends FrameLayout {
                     dragCenterX = Math.max(minX, Math.min(maxX, x));
 
                     int targetIndex = findIndexForX(dragCenterX);
-                    if (targetIndex != draggingIndex && targetIndex >= 0 && targetIndex < tabKeys.size()) {
-                        Collections.swap(tabKeys, draggingIndex, targetIndex);
-                        draggingIndex = targetIndex;
+                    if (targetIndex != draggingIndex && targetIndex >= 0 && targetIndex < tabKeys.size()
+                            && !MainTabsHelper.TAB_SETTINGS.equals(tabKeys.get(targetIndex))) {
+                        String draggedKey = tabKeys.remove(draggingIndex);
+                        tabKeys.add(targetIndex, draggedKey);
+                        MainTabsHelper.normalizeSettingsPosition(tabKeys);
+                        draggingIndex = tabKeys.indexOf(draggedKey);
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                         requestLayout();
                     }
@@ -313,14 +325,12 @@ public class BottomBarPreviewCell extends FrameLayout {
                         dragged.animate().translationX(0f).scaleX(1f).scaleY(1f).setDuration(150).start();
                     }
                     MainTabsHelper.setOrderedAllTabs(tabKeys);
-                    requestLayout();
-                    invalidate();
+                    reloadFromConfig();
                     if (callback != null) {
                         callback.onTabsChanged();
                     }
                 } else if (action == MotionEvent.ACTION_UP && touchedIndex >= 0 && touchedIndex < tabKeys.size()) {
                     String key = tabKeys.get(touchedIndex);
-                    GlassTabView tab = tabViews.get(key);
                     if (MainTabsHelper.TAB_CHATS.equals(key)) {
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         if (callback != null) {
@@ -330,9 +340,7 @@ public class BottomBarPreviewCell extends FrameLayout {
                         boolean newVisible = !MainTabsHelper.isTabVisible(key);
                         MainTabsHelper.setTabVisible(key, newVisible);
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                        if (tab != null) {
-                            tab.animate().alpha(newVisible ? 1f : 0.34f).setDuration(160).start();
-                        }
+                        reloadFromConfig();
                         if (callback != null) {
                             callback.onTabsChanged();
                         }

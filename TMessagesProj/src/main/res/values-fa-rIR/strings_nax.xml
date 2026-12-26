@@ -426,4 +426,5 @@
     <string name="FolderTabsAtBottom">انتقال نوار پوشه‌ها به پایین</string>
     <string name="DisableNewsFeed">غیرفعال کردن فید اخبار</string>
     <string name="DisableNewsFeedNotice">غیرفعال کردن فید رسمی اخبار تلگرام برای همه حساب‌ها: بازگرداندن تب مخاطبین در نوار پایین و دکمه عادی عضویت/بی‌صدا در کانال‌ها.</string>
+    <string name="BottomBarSettingsPinnedPosition">تنظیمات همیشه در جایگاه یکی مانده به آخر ثابت می‌ماند</string>
 </resources>

@@ -399,4 +399,5 @@
     <string name="GhostModeInDrawer">Hiển thị trong menu chính</string>
     <string name="DisableNewsFeed">Tắt bảng tin Tin tức</string>
     <string name="DisableNewsFeedNotice">Tắt bảng tin Tin tức chính thức của Telegram cho tất cả tài khoản: khôi phục thẻ Danh bạ ở thanh dưới và nút Tham gia/Tắt tiếng tiêu chuẩn trong các kênh.</string>
+    <string name="BottomBarSettingsPinnedPosition">Cài đặt luôn nằm ở vị trí áp chót trên thanh dưới</string>
 </resources>

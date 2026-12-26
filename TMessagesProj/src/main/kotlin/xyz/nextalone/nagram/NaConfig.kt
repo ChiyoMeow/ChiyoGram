@@ -1545,7 +1545,7 @@ object NaConfig {
         addConfig(
             "MainTabsOrder",
             ConfigItem.configTypeString,
-            "chats,contacts,settings,profile,calls"
+            "chats,contacts,calls,settings,profile"
         )
     val mainTabsHidden =
         addConfig(

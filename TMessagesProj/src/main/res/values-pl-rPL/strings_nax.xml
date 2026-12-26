@@ -430,4 +430,5 @@
     <string name="FolderTabsAtBottom">Przenieś pasek folderów na dół</string>
     <string name="DisableNewsFeed">Wyłącz kanał Wiadomości</string>
     <string name="DisableNewsFeedNotice">Wyłącz oficjalny kanał Wiadomości Telegrama dla wszystkich kont: przywróć kartę Kontakty na dolnym pasku i standardowy przycisk Dołącz/Wycisz w kanałach.</string>
+    <string name="BottomBarSettingsPinnedPosition">Ustawienia są zawsze przypięte na przedostatniej pozycji</string>
 </resources>

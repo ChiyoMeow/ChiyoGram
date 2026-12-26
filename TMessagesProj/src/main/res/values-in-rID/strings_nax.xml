@@ -430,4 +430,5 @@
     <string name="FolderTabsAtBottom">Pindahkan Bilah Folder ke Bawah</string>
     <string name="DisableNewsFeed">Nonaktifkan Feed Berita</string>
     <string name="DisableNewsFeedNotice">Matikan feed Berita resmi Telegram untuk semua akun: mengembalikan tab Kontak biasa di bilah bawah dan tombol Gabung/Bisukan standar di saluran.</string>
+    <string name="BottomBarSettingsPinnedPosition">Pengaturan selalu berada di posisi kedua dari belakang</string>
 </resources>

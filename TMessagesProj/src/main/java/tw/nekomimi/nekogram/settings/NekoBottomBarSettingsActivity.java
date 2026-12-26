@@ -164,6 +164,13 @@ public class NekoBottomBarSettingsActivity extends BaseNekoXSettingsActivity {
                                 .createErrorBulletin(getString(R.string.BottomBarChatsCannotHide))
                                 .show();
                     }
+
+                    @Override
+                    public void onSettingsTabPinned() {
+                        BulletinFactory.of(NekoBottomBarSettingsActivity.this)
+                                .createSimpleBulletin(R.raw.info, getString(R.string.BottomBarSettingsPinnedPosition))
+                                .show();
+                    }
                 });
                 return previewCell;
             } else if (viewType == ConfigCellCustom.CUSTOM_ITEM_BottomBarShowLabels) {

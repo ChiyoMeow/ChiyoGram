@@ -422,4 +422,5 @@
     <string name="FolderTabsAtBottom">Klasör Çubuğunu Alta Taşı</string>
     <string name="DisableNewsFeed">Haber Akışını Devre Dışı Bırak</string>
     <string name="DisableNewsFeedNotice">Tüm hesaplar için Telegram\'ın resmi Haber akışını kapatın: alt çubukta normal Kişiler sekmesini ve kanallarda standart Katıl/Sessize Al düğmesini geri yükler.</string>
+    <string name="BottomBarSettingsPinnedPosition">Ayarlar her zaman sondan ikinci sekme konumunda kalır</string>
 </resources>

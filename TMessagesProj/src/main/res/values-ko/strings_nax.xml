@@ -426,4 +426,5 @@
     <string name="FolderTabsAtBottom">폴더 바를 하단으로 이동</string>
     <string name="DisableNewsFeed">뉴스 피드 비활성화</string>
     <string name="DisableNewsFeedNotice">모든 계정에서 Telegram 공식 뉴스 피드를 비활성화합니다. 하단 바에 일반 연락처 탭이 복원되고 채널에 기본 참가/음소거 버튼이 표시됩니다.</string>
+    <string name="BottomBarSettingsPinnedPosition">설정은 항상 하단 바의 끝에서 두 번째 위치에 고정됩니다</string>
 </resources>

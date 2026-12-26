@@ -14094,7 +14094,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
-        if (getMessagesController().callsTabShown() || hideBottomNavigationBar) {
+        if (getMessagesController().callsTabShown() || hideBottomNavigationBar || !MainTabsHelper.isTabVisible(MainTabsHelper.TAB_SETTINGS)) {
             io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
                 presentFragment(new SettingsActivity());
             });

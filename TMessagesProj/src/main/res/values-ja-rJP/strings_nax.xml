@@ -430,4 +430,5 @@
     <string name="FolderTabsAtBottom">フォルダバーを下部に移動</string>
     <string name="DisableNewsFeed">ニュースフィードを無効にする</string>
     <string name="DisableNewsFeedNotice">すべてのアカウントで Telegram 公式ニュースフィードを無効にします。下部バーに通常の連絡先タブが戻り、チャンネルには通常の参加/ミュートボタンが表示されます。</string>
+    <string name="BottomBarSettingsPinnedPosition">「設定」は常に下部バーの後ろから2番目に固定されます</string>
 </resources>
