@@ -399,4 +399,7 @@
     <string name="PromptGhostBeforeStoryAlert">حالت روح هم‌اکنون خاموش است. مشاهده این استوری به نویسنده اطلاع داده می‌شود. پیش از باز کردن، حالت روح فعال شود؟</string>
     <string name="PromptGhostBeforeStoryEnable">فعال‌سازی و مشاهده</string>
     <string name="PromptGhostBeforeStoryViewAnyway">مشاهده بدون تغییر</string>
+    <string name="SaveReadReceipts">ذخیره رسید خوانده‌شدن</string>
+    <string name="SaveReadReceiptsInfo">زمان خوانده‌شدن پیام‌ها را به‌صورت محلی ثبت می‌کند و هنگامی که تلگرام آن را ارائه نمی‌دهد نمایش می‌دهد.</string>
+    <string name="AyuStatsReadReceipts">سوابق خوانده‌شدن</string>
 </resources>

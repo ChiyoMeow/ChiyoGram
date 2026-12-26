@@ -159,6 +159,7 @@ import com.radolyn.ayugram.messages.AyuSavePreferences;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.utils.AyuState;
 import com.radolyn.ayugram.utils.LastSeenHelper;
+import com.radolyn.ayugram.utils.ReadReceiptHelper;
 
 public class MessagesController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
 
@@ -17335,6 +17336,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 Integer value = dialogs_read_outbox_max.get(dialogId);
                 if (value == null) {
                     value = getMessagesStorage().getDialogReadMax(true, dialogId);
+                }
+                if (update.peer.user_id != 0 && update.max_id > value) {
+                    int nowTime = getConnectionsManager().getCurrentTime();
+                    int readTime = (date > 0 && Math.abs(nowTime - date) < 86400) ? date : nowTime;
+                    ReadReceiptHelper.onOutboxRead(currentAccount, dialogId, value, update.max_id, readTime);
                 }
                 dialogs_read_outbox_max.put(dialogId, Math.max(value, update.max_id));
             } else if (baseUpdate instanceof TL_update.TL_updateDeleteMessages) {

@@ -395,4 +395,7 @@
     <string name="PromptGhostBeforeStoryAlert">Hayalet Modu şu anda kapalı. Bu hikayeyi görüntülemek sahibine bildirilir. Açmadan önce Hayalet Modu etkinleştirilsin mi?</string>
     <string name="PromptGhostBeforeStoryEnable">Etkinleştir ve Gör</string>
     <string name="PromptGhostBeforeStoryViewAnyway">Yine de Gör</string>
+    <string name="SaveReadReceipts">Okundu Bilgisini Kaydet</string>
+    <string name="SaveReadReceiptsInfo">Mesajların okunma zamanını yerel olarak kaydeder ve Telegram sağlamadığında gösterir.</string>
+    <string name="AyuStatsReadReceipts">Okunma Kayıtları</string>
 </resources>

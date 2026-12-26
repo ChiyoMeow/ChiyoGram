@@ -89,12 +89,13 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
 
     private final CellGroup cellGroup = new CellGroup(this);
 
-    // Last Seen
+    // Last Seen & Read Receipts
     private final AbstractConfigCell headerSpy = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.SpySettings)));
     private final AbstractConfigCell saveLastSeenRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getSaveLocalLastSeen()));
     private final AbstractConfigCell saveLastSeenInfoRow = cellGroup.appendCell(new ConfigCellCustom(null, CellGroup.ITEM_TYPE_TEXT, false));
     private final AbstractConfigCell relativeLastSeenRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getSaveLocalLastSeenRelative()));
-    private final AbstractConfigCell dividerLastSeen = cellGroup.appendCell(new ConfigCellDivider());
+    private final AbstractConfigCell saveReadReceiptsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getSaveReadReceipts()));
+    private final AbstractConfigCell saveReadReceiptsInfoRow = cellGroup.appendCell(new ConfigCellCustom(null, CellGroup.ITEM_TYPE_TEXT, false));
 
     // Message Saving
     private final AbstractConfigCell enableSaveDeletedMessagesRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getEnableSaveDeletedMessages()));
@@ -126,6 +127,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell headerStats = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.Statistics)));
     private final AbstractConfigCell statsDeletedMessagesRow = cellGroup.appendCell(new ConfigCellCustom("AyuStatsDeletedMessages", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, false));
     private final AbstractConfigCell statsDeletedDialogsRow = cellGroup.appendCell(new ConfigCellCustom("AyuStatsDeletedDialogs", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, false));
+    private final AbstractConfigCell statsReadReceiptsRow = cellGroup.appendCell(new ConfigCellCustom("AyuStatsReadReceipts", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, false));
     private final AbstractConfigCell statsLastSeenRow = cellGroup.appendCell(new ConfigCellCustom("AyuStatsLastSeenRecords", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, false));
     private final AbstractConfigCell clearDbRow = cellGroup.appendCell(new ConfigCellCustom("ClearMessageDatabase", CellGroup.ITEM_TYPE_TEXT_CHECK_ICON, true));
     private final AbstractConfigCell dividerBottom = cellGroup.appendCell(new ConfigCellDivider());
@@ -158,6 +160,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
             }
             notifyRowChanged(statsDeletedMessagesRow);
             notifyRowChanged(statsDeletedDialogsRow);
+            notifyRowChanged(statsReadReceiptsRow);
             notifyRowChanged(statsLastSeenRow);
             notifyRowChanged(clearDbRow);
         });
@@ -529,6 +532,8 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
                 infoCell.setBackground(null);
                 if (row == saveLastSeenInfoRow) {
                     infoCell.setText(getString(R.string.SaveLocalLastSeenInfo));
+                } else if (row == saveReadReceiptsInfoRow) {
+                    infoCell.setText(getString(R.string.SaveReadReceiptsInfo));
                 } else if (row == sizeLimitInfoRow) {
                     infoCell.setText(getString(R.string.AyuAttachmentsSizeLimitInfo));
                 }
@@ -547,6 +552,9 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
                 } else if (row == statsDeletedDialogsRow) {
                     String val = currentStats != null ? String.valueOf(currentStats.deletedDialogsCount) : "...";
                     settingsCell.setTextAndValue(getString(R.string.AyuStatsDeletedDialogs), val, divider);
+                } else if (row == statsReadReceiptsRow) {
+                    String val = currentStats != null ? String.valueOf(currentStats.readReceiptsCount) : "...";
+                    settingsCell.setTextAndValue(getString(R.string.AyuStatsReadReceipts), val, divider);
                 } else if (row == statsLastSeenRow) {
                     String val = currentStats != null ? String.valueOf(currentStats.lastSeenCount) : "...";
                     settingsCell.setTextAndValue(getString(R.string.AyuStatsLastSeenRecords), val, divider);

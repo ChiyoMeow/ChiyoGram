@@ -371,4 +371,7 @@
     <string name="PromptGhostBeforeStoryAlert">Chế độ ẩn danh đang tắt. Xem Tin này sẽ báo cho tác giả biết. Bật chế độ ẩn danh trước khi mở?</string>
     <string name="PromptGhostBeforeStoryEnable">Bật &amp; Xem</string>
     <string name="PromptGhostBeforeStoryViewAnyway">Vẫn xem</string>
+    <string name="SaveReadReceipts">Lưu thời gian đã đọc</string>
+    <string name="SaveReadReceiptsInfo">Ghi lại thời gian đọc tin nhắn cục bộ và hiển thị khi Telegram không cung cấp.</string>
+    <string name="AyuStatsReadReceipts">Bản ghi đã đọc</string>
 </resources>

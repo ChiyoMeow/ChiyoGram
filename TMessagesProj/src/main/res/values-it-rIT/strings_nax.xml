@@ -407,4 +407,7 @@ Non possiamo aiutarti in questo caso; se hai problemi di accesso, contatta il Su
     <string name="PromptGhostBeforeStoryAlert">La modalità fantasma è disattivata. Guardare questa Storia avviserà l\'autore. Attivare la modalità fantasma prima di aprirla?</string>
     <string name="PromptGhostBeforeStoryEnable">Attiva e guarda</string>
     <string name="PromptGhostBeforeStoryViewAnyway">Guarda comunque</string>
+    <string name="SaveReadReceipts">Salva conferme di lettura</string>
+    <string name="SaveReadReceiptsInfo">Registra localmente l\'orario di lettura dei messaggi e lo mostra quando Telegram non lo fornisce.</string>
+    <string name="AyuStatsReadReceipts">Record di lettura</string>
 </resources>

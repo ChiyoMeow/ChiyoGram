@@ -1493,6 +1493,12 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val saveReadReceipts =
+        addConfig(
+            "SaveReadReceipts",
+            ConfigItem.configTypeBool,
+            false
+        )
 
     val preferredTranslateTargetLangList = ArrayList<String>()
     fun updatePreferredTranslateTargetLangList() {

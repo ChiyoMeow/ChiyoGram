@@ -403,4 +403,7 @@
     <string name="PromptGhostBeforeStoryAlert">現在ゴーストモードがオフのため、ストーリーを見ると相手に既読が通知されます。ゴーストモードを有効にしてから開きますか？</string>
     <string name="PromptGhostBeforeStoryEnable">有効にして見る</string>
     <string name="PromptGhostBeforeStoryViewAnyway">そのまま見る</string>
+    <string name="SaveReadReceipts">既読時刻を保存</string>
+    <string name="SaveReadReceiptsInfo">メッセージの既読時刻をローカルに記録し、Telegram が既読時刻を提供しない場合に表示します。</string>
+    <string name="AyuStatsReadReceipts">既読記録</string>
 </resources>

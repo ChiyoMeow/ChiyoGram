@@ -399,4 +399,7 @@
     <string name="PromptGhostBeforeStoryAlert">현재 고스트 모드가 꺼져 있어 스토리를 보면 작성자에게 표시됩니다. 고스트 모드를 켜고 열까요?</string>
     <string name="PromptGhostBeforeStoryEnable">켜고 보기</string>
     <string name="PromptGhostBeforeStoryViewAnyway">그냥 보기</string>
+    <string name="SaveReadReceipts">읽음 확인 저장</string>
+    <string name="SaveReadReceiptsInfo">메시지 읽은 시간을 로컬에 기록하고 Telegram에서 제공하지 않을 때 표시합니다.</string>
+    <string name="AyuStatsReadReceipts">읽음 기록</string>
 </resources>

@@ -404,4 +404,7 @@
     <string name="PromptGhostBeforeStoryAlert">目前未開啟幽靈模式，檢視此 Story 將向對方傳送瀏覽紀錄。是否先開啟幽靈模式再觀看？</string>
     <string name="PromptGhostBeforeStoryEnable">開啟並觀看</string>
     <string name="PromptGhostBeforeStoryViewAnyway">直接觀看</string>
+    <string name="SaveReadReceipts">儲存已讀回執</string>
+    <string name="SaveReadReceiptsInfo">在本地記錄訊息的閱讀時間；當 Telegram 未提供已讀時間時會顯示此記錄。</string>
+    <string name="AyuStatsReadReceipts">已讀記錄</string>
 </resources>

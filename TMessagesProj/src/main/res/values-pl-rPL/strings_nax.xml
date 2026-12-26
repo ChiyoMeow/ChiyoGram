@@ -403,4 +403,7 @@
     <string name="PromptGhostBeforeStoryAlert">Tryb ducha jest obecnie wyłączony. Obejrzenie tej relacji powiadomi autora. Włączyć tryb ducha przed otwarciem?</string>
     <string name="PromptGhostBeforeStoryEnable">Włącz i obejrzyj</string>
     <string name="PromptGhostBeforeStoryViewAnyway">Obejrzyj mimo to</string>
+    <string name="SaveReadReceipts">Zapisuj potwierdzenia odczytu</string>
+    <string name="SaveReadReceiptsInfo">Lokalnie zapisuje czas odczytania wiadomości i wyświetla go, gdy Telegram go nie udostępnia.</string>
+    <string name="AyuStatsReadReceipts">Zapisy odczytu</string>
 </resources>

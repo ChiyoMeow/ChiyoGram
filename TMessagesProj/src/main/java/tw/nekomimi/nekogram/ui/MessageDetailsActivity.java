@@ -86,6 +86,8 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.Locale;
 
+import com.radolyn.ayugram.utils.ReadReceiptHelper;
+
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
@@ -128,6 +130,8 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
     private int fromRow;
     private int botRow;
     private int dateRow;
+    private int readDateRow;
+    private int localReadDate;
     private int editedRow;
     private int forwardRow;
     private int restrictionReasonRow;
@@ -157,6 +161,9 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
         }
         if (messageObject.messageOwner.from_id.user_id != 0) {
             fromUser = getMessagesController().getUser(messageObject.messageOwner.from_id.user_id);
+        }
+        if (messageObject.isOutOwner() && messageObject.getDialogId() > 0) {
+            localReadDate = ReadReceiptHelper.getReadDate(messageObject.currentAccount, messageObject.getDialogId(), messageObject.getId());
         }
         var media = MessageObject.getMedia(messageObject.messageOwner);
         if (media != null) {
@@ -529,6 +536,7 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
         fromRow = fromUser != null || messageObject.messageOwner.post_author != null ? rowCount++ : -1;
         botRow = fromUser != null && fromUser.bot ? rowCount++ : -1;
         dateRow = messageObject.messageOwner.date != 0 ? rowCount++ : -1;
+        readDateRow = localReadDate > 0 ? rowCount++ : -1;
         editedRow = messageObject.messageOwner.edit_date != 0 ? rowCount++ : -1;
         forwardRow = messageObject.isForwarded() ? rowCount++ : -1;
         restrictionReasonRow = messageObject.messageOwner.restriction_reason.isEmpty() ? -1 : rowCount++;
@@ -1162,6 +1170,9 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
                     } else if (position == dateRow) {
                         long date = (long) messageObject.messageOwner.date * 1000;
                         textCell.setTextAndValue(messageObject.scheduled ? "Scheduled date" : "Date", messageObject.messageOwner.date == 0x7ffffffe ? "When online" : LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterYear().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date))), divider);
+                    } else if (position == readDateRow) {
+                        long date = (long) localReadDate * 1000;
+                        textCell.setTextAndValue("Read date", LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterYear().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date))), divider);
                     } else if (position == editedRow) {
                         long date = (long) messageObject.messageOwner.edit_date * 1000;
                         textCell.setTextAndValue("Edited", LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterYear().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date))), divider);

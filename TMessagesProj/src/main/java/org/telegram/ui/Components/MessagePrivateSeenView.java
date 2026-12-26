@@ -45,6 +45,8 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
+import com.radolyn.ayugram.utils.ReadReceiptHelper;
+
 import java.util.Date;
 
 public class MessagePrivateSeenView extends FrameLayout {
@@ -153,12 +155,29 @@ public class MessagePrivateSeenView extends FrameLayout {
         loadingView.setAlpha(1f);
         premiumTextView.setVisibility(View.VISIBLE);
 
+        final int localReadDate = ReadReceiptHelper.getReadDate(currentAccount, dialogId, messageId);
+        if (localReadDate > 0 && messageDiff >= MessagesController.getInstance(currentAccount).config.pmReadDateExpirePeriod.get()) {
+            isPremiumLocked = false;
+            valueTextView.setText(LocaleController.formatPmSeenDate(localReadDate));
+            premiumTextView.setVisibility(View.GONE);
+            valueLayout.setAlpha(1f);
+            loadingView.setAlpha(0f);
+            setBackground(null);
+            setOnClickListener(null);
+            return;
+        }
+
         TLRPC.TL_messages_getOutboxReadDate req = new TLRPC.TL_messages_getOutboxReadDate();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         req.msg_id = messageId;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (err != null) {
-                if ("USER_PRIVACY_RESTRICTED".equals(err.text)) {
+                int fallbackReadDate = ReadReceiptHelper.getReadDate(currentAccount, dialogId, messageId);
+                if (fallbackReadDate > 0) {
+                    isPremiumLocked = false;
+                    valueTextView.setText(LocaleController.formatPmSeenDate(fallbackReadDate));
+                    premiumTextView.setVisibility(View.GONE);
+                } else if ("USER_PRIVACY_RESTRICTED".equals(err.text)) {
                     valueTextView.setText(LocaleController.getString(R.string.PmReadUnknown));
                     premiumTextView.setVisibility(View.GONE);
                 } else if ("YOUR_PRIVACY_RESTRICTED".equals(err.text)) {
@@ -172,6 +191,7 @@ public class MessagePrivateSeenView extends FrameLayout {
                 }
             } else if (res instanceof TLRPC.TL_outboxReadDate) {
                 TLRPC.TL_outboxReadDate r = (TLRPC.TL_outboxReadDate) res;
+                ReadReceiptHelper.saveExactReadDate(currentAccount, dialogId, messageId, r.date);
                 valueTextView.setText(LocaleController.formatPmSeenDate(r.date));
                 premiumTextView.setVisibility(View.GONE);
             }

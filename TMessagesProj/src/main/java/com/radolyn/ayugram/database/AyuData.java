@@ -26,6 +26,7 @@ import com.radolyn.ayugram.AyuConstants;
 import com.radolyn.ayugram.database.dao.DeletedMessageDao;
 import com.radolyn.ayugram.database.dao.EditedMessageDao;
 import com.radolyn.ayugram.database.dao.LastSeenDao;
+import com.radolyn.ayugram.database.dao.ReadReceiptDao;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -57,6 +58,7 @@ public class AyuData {
     private static EditedMessageDao editedMessageDao;
     private static DeletedMessageDao deletedMessageDao;
     private static LastSeenDao lastSeenDao;
+    private static ReadReceiptDao readReceiptDao;
 
     private static final Migration MIGRATION_21_22 = new Migration(21, 22) {
         @Override
@@ -113,6 +115,14 @@ public class AyuData {
         }
     };
 
+    private static final Migration MIGRATION_26_27 = new Migration(26, 27) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS `ReadReceiptEntity` (`userId` INTEGER NOT NULL, `dialogId` INTEGER NOT NULL, `minMessageId` INTEGER NOT NULL, `maxMessageId` INTEGER NOT NULL, `readDate` INTEGER NOT NULL, PRIMARY KEY(`userId`, `dialogId`, `minMessageId`, `maxMessageId`))");
+            database.execSQL("CREATE INDEX IF NOT EXISTS `index_ReadReceiptEntity_userId_dialogId_maxMessageId` ON `ReadReceiptEntity` (`userId`, `dialogId`, `maxMessageId`)");
+        }
+    };
+
     static {
         create();
     }
@@ -123,13 +133,14 @@ public class AyuData {
         editedMessageDao = database.editedMessageDao();
         deletedMessageDao = database.deletedMessageDao();
         lastSeenDao = database.lastSeenDao();
+        readReceiptDao = database.readReceiptDao();
     }
 
     private static AyuDatabase createDatabase(String name) {
         return Room.databaseBuilder(ApplicationLoader.applicationContext, AyuDatabase.class, name)
                 .allowMainThreadQueries()
                 .fallbackToDestructiveMigrationOnDowngrade()
-                .addMigrations(MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26)
+                .addMigrations(MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27)
                 .build();
     }
 
@@ -149,6 +160,10 @@ public class AyuData {
         return lastSeenDao;
     }
 
+    public static ReadReceiptDao getReadReceiptDao() {
+        return readReceiptDao;
+    }
+
     public static synchronized void clean() {
         if (database != null) {
             try {
@@ -166,6 +181,7 @@ public class AyuData {
         editedMessageDao = null;
         deletedMessageDao = null;
         lastSeenDao = null;
+        readReceiptDao = null;
     }
 
     public static void importAyuDatabase(BaseFragment fragment, File importFile) {
@@ -398,14 +414,16 @@ public class AyuData {
     public static class AyuStats {
         public final int deletedMessagesCount;
         public final int deletedDialogsCount;
+        public final int readReceiptsCount;
         public final int lastSeenCount;
         public final long dbSize;
         public final long attachmentsSize;
         public final long totalSize;
 
-        public AyuStats(int deletedMessagesCount, int deletedDialogsCount, int lastSeenCount, long dbSize, long attachmentsSize) {
+        public AyuStats(int deletedMessagesCount, int deletedDialogsCount, int readReceiptsCount, int lastSeenCount, long dbSize, long attachmentsSize) {
             this.deletedMessagesCount = deletedMessagesCount;
             this.deletedDialogsCount = deletedDialogsCount;
+            this.readReceiptsCount = readReceiptsCount;
             this.lastSeenCount = lastSeenCount;
             this.dbSize = dbSize;
             this.attachmentsSize = attachmentsSize;
@@ -417,11 +435,15 @@ public class AyuData {
         Utilities.globalQueue.postRunnable(() -> {
             int deletedMessagesCount = 0;
             int deletedDialogsCount = 0;
+            int readReceiptsCount = 0;
             int lastSeenCount = 0;
             try {
                 if (deletedMessageDao != null) {
                     deletedMessagesCount = deletedMessageDao.countAll(userId);
                     deletedDialogsCount = deletedMessageDao.countDialogs(userId);
+                }
+                if (readReceiptDao != null) {
+                    readReceiptsCount = readReceiptDao.countAll(userId);
                 }
                 if (lastSeenDao != null) {
                     lastSeenCount = lastSeenDao.countAll();
@@ -432,7 +454,7 @@ public class AyuData {
             dbSize = getDatabaseSize();
             attachmentsSize = getAttachmentsDirSize();
             totalSize = dbSize + attachmentsSize;
-            AyuStats stats = new AyuStats(deletedMessagesCount, deletedDialogsCount, lastSeenCount, dbSize, attachmentsSize);
+            AyuStats stats = new AyuStats(deletedMessagesCount, deletedDialogsCount, readReceiptsCount, lastSeenCount, dbSize, attachmentsSize);
             if (callback != null) {
                 AndroidUtilities.runOnUIThread(() -> callback.run(stats));
             }

@@ -403,4 +403,7 @@
     <string name="PromptGhostBeforeStoryAlert">Режим привида зараз вимкнено. Перегляд цієї історії повідомить автора. Увімкнути режим привида перед відкриттям?</string>
     <string name="PromptGhostBeforeStoryEnable">Увімкнути й відкрити</string>
     <string name="PromptGhostBeforeStoryViewAnyway">Відкрити так</string>
+    <string name="SaveReadReceipts">Зберігати час прочитання</string>
+    <string name="SaveReadReceiptsInfo">Локально записує час прочитання повідомлень і показує його, коли Telegram його не надає.</string>
+    <string name="AyuStatsReadReceipts">Записи прочитань</string>
 </resources>

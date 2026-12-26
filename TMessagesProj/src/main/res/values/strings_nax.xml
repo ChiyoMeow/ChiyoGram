@@ -419,4 +419,7 @@
     <string name="PromptGhostBeforeStoryAlert">Ghost Mode is currently off. Viewing this Story will notify the author. Turn on Ghost Mode before opening?</string>
     <string name="PromptGhostBeforeStoryEnable">Enable &amp; View</string>
     <string name="PromptGhostBeforeStoryViewAnyway">View Anyway</string>
+    <string name="SaveReadReceipts">Save Read Receipts</string>
+    <string name="SaveReadReceiptsInfo">Records message read times locally and shows them when Telegram does not provide a read date.</string>
+    <string name="AyuStatsReadReceipts">Read Records</string>
 </resources>

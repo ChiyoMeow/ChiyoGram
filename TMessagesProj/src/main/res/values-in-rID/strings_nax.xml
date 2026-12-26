@@ -403,4 +403,7 @@
     <string name="PromptGhostBeforeStoryAlert">Mode Hantu sedang nonaktif. Melihat Cerita ini akan memberi tahu pembuatnya. Aktifkan Mode Hantu sebelum membuka?</string>
     <string name="PromptGhostBeforeStoryEnable">Aktifkan &amp; Lihat</string>
     <string name="PromptGhostBeforeStoryViewAnyway">Tetap Lihat</string>
+    <string name="SaveReadReceipts">Simpan Tanda Dibaca</string>
+    <string name="SaveReadReceiptsInfo">Mencatat waktu pesan dibaca secara lokal dan menampilkannya saat Telegram tidak menyediakannya.</string>
+    <string name="AyuStatsReadReceipts">Catatan Dibaca</string>
 </resources>

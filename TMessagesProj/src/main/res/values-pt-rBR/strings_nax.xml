@@ -402,4 +402,7 @@
     <string name="PromptGhostBeforeStoryAlert">O modo fantasma está desativado. Ver este Story notificará o autor. Ativar o modo fantasma antes de abrir?</string>
     <string name="PromptGhostBeforeStoryEnable">Ativar e ver</string>
     <string name="PromptGhostBeforeStoryViewAnyway">Ver mesmo assim</string>
+    <string name="SaveReadReceipts">Salvar confirmações de leitura</string>
+    <string name="SaveReadReceiptsInfo">Registra localmente o horário de leitura das mensagens e exibe quando o Telegram não fornece.</string>
+    <string name="AyuStatsReadReceipts">Registros de leitura</string>
 </resources>
