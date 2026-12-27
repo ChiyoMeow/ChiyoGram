@@ -129,7 +129,7 @@ jobs:
         run: |
           python -B Tools/scripts/verify_junit_reports.py \
             --report-dir TMessagesProj/build/test-results/testDebugUnitTest \
-            --min-total 80 \
+            --min-total 83 \
             --require-suite org.telegram.messenger.broadcast.BroadcastControllerTest \
             --require-suite org.telegram.utils.gallery.GalleryChangeSchedulerTest \
             --require-suite org.telegram.utils.gallery.GalleryDiffTest \
@@ -138,7 +138,8 @@ jobs:
             --require-suite io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfoTest \
             --require-suite io.github.chiyomeow.chiyogram.updater.ReleaseParserTest \
             --require-suite io.github.chiyomeow.chiyogram.settings.SettingsBackupRegressionTest \
-            --require-suite io.github.chiyomeow.chiyogram.features.bot.BotHelperTest
+            --require-suite io.github.chiyomeow.chiyogram.features.bot.BotHelperTest \
+            --require-suite io.github.chiyomeow.chiyogram.core.config.ConfigFrameworkTest
 
       - name: Assemble Debug APK (ephemeral debug signing)
         run: ./gradlew :TMessagesProj:assembleDebug --no-daemon --stacktrace
