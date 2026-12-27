@@ -205,9 +205,6 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     @SuppressLint({"NewApi", "NotifyDataSetChanged"})
     @Override
     public View createView(Context context) {
-        if (NaConfig.INSTANCE.getNotificationIcon().Int() > 1) {
-            NaConfig.INSTANCE.getNotificationIcon().setConfigInt(1);
-        }
         View superView = super.createView(context);
 
         listAdapter = new ListAdapter(context);

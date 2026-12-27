@@ -1628,6 +1628,10 @@ object NaConfig {
         if (translatorMode.Int() !in 0..2) {
             translatorMode.setConfigInt(0)
         }
+        // Normalize removed upstream fork notification icon values (2=Nagram, 3=NekoX, 4=legacy ChiyoGram) to 1 (ChiyoGram Style A)
+        if (notificationIcon.Int() !in 0..1) {
+            notificationIcon.setConfigInt(1)
+        }
         if (!getPreferences().contains(idDcType.key) && !getPreferences().getBoolean(
                 "ShowIdAndDc", true
             )
