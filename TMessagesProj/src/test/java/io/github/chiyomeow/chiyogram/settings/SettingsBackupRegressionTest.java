@@ -42,11 +42,6 @@ public class SettingsBackupRegressionTest {
 
     private static final String PUSH_SERVICE_TYPE_KEY = "PushServiceType";
     private static final Set<String> DEVICE_PUSH_KEYS = LegacyConfigPolicies.getDeviceSpecificPushKeys();
-    private static final String[] PRESERVE_PREFIXES = {
-            "ghost_read_exclusion_",
-            "chat_name_override_",
-            "nax_bookmarks_v2_"
-    };
 
     private static Map<String, Integer> sampleConfigTypes() {
         Map<String, Integer> types = new HashMap<>();
@@ -68,6 +63,7 @@ public class SettingsBackupRegressionTest {
 
     @Test
     public void exportAndImportPreserveTypedValuesAndPrefixesInFreshStore() {
+        LegacyConfigPolicies.registerAll();
         Map<String, Map<String, Object>> sourceStores = new LinkedHashMap<>();
         Map<String, Object> neko = new LinkedHashMap<>();
         neko.put("showSeconds", true);
@@ -77,7 +73,9 @@ public class SettingsBackupRegressionTest {
         neko.put("stickerSize", 16.5f);
         neko.put("DeleteAll", true);
         neko.put(PUSH_SERVICE_TYPE_KEY, 2);
-        neko.put("ghost_read_exclusion_1001", true);
+        neko.put("ghostModeReadExclusion_1001", true);
+        neko.put("chatNameOverride_-100123456", "My Group");
+        neko.put("nax_bookmarks_v2_42_-100123456", "10,20,30");
         neko.put("unknownStaticKey", "shouldBeDropped");
         sourceStores.put(SettingsBackupCodec.STORE_NEKO_CONFIG, neko);
 
@@ -91,7 +89,7 @@ public class SettingsBackupRegressionTest {
 
         JsonObject parsed = JsonParser.parseString(exported).getAsJsonObject();
         Map<String, Map<String, Object>> restored = SettingsBackupCodec.decodeImport(
-                parsed, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
+                parsed, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
 
         Map<String, Object> restoredNeko = restored.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertNotNull(restoredNeko);
@@ -102,7 +100,9 @@ public class SettingsBackupRegressionTest {
         assertEquals(16.5f, (Float) restoredNeko.get("stickerSize"), 0.0001f);
         assertEquals(Boolean.TRUE, restoredNeko.get("DeleteAll"));
         assertEquals(Integer.valueOf(2), restoredNeko.get(PUSH_SERVICE_TYPE_KEY));
-        assertEquals(Boolean.TRUE, restoredNeko.get("ghost_read_exclusion_1001"));
+        assertEquals(Boolean.TRUE, restoredNeko.get("ghostModeReadExclusion_1001"));
+        assertEquals("My Group", restoredNeko.get("chatNameOverride_-100123456"));
+        assertEquals("10,20,30", restoredNeko.get("nax_bookmarks_v2_42_-100123456"));
         assertFalse(restoredNeko.containsKey("unknownStaticKey"));
     }
 
@@ -146,7 +146,7 @@ public class SettingsBackupRegressionTest {
                 + "\"PushServiceTypeUnifiedWebPushAuthSecret\":\"injected-auth\""
                 + "}}").getAsJsonObject();
         Map<String, Object> importedNeko = SettingsBackupCodec.decodeImport(
-                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                crafted, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertEquals(Boolean.TRUE, importedNeko.get("showSeconds"));
         assertEquals("https://gateway.example", importedNeko.get("PushServiceTypeUnifiedGateway"));
@@ -170,7 +170,7 @@ public class SettingsBackupRegressionTest {
                     exportedViaPolicy.has(pushKey));
         }
         Map<String, Object> importedViaPolicy = SettingsBackupCodec.decodeImport(
-                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, Collections.emptySet(), PUSH_SERVICE_TYPE_KEY)
+                crafted, sampleConfigTypes(), Collections.emptySet(), PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertEquals("https://gateway.example", importedViaPolicy.get("PushServiceTypeUnifiedGateway"));
         for (String pushKey : DEVICE_PUSH_KEYS) {
@@ -241,7 +241,7 @@ public class SettingsBackupRegressionTest {
                 + "}}").getAsJsonObject();
 
         Map<String, Object> restoredNeko = SettingsBackupCodec.decodeImport(
-                invalidPayload, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                invalidPayload, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertTrue(restoredNeko.isEmpty());
     }
@@ -267,7 +267,7 @@ public class SettingsBackupRegressionTest {
         Map<String, Map<String, Object>> freshTargetStores = new LinkedHashMap<>();
         JsonObject parsed = JsonParser.parseString(exported).getAsJsonObject();
         Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
-                parsed, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
+                parsed, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
         for (Map.Entry<String, Map<String, Object>> entry : decoded.entrySet()) {
             freshTargetStores.computeIfAbsent(entry.getKey(), k -> new LinkedHashMap<>())
                     .putAll(entry.getValue());
@@ -334,7 +334,7 @@ public class SettingsBackupRegressionTest {
                 + "}}").getAsJsonObject();
 
         Map<String, Object> restoredNeko = SettingsBackupCodec.decodeImport(
-                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                crafted, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
 
         assertEquals(2, restoredNeko.size());
@@ -353,7 +353,7 @@ public class SettingsBackupRegressionTest {
                 + "}").getAsJsonObject();
 
         Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
-                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
+                crafted, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
 
         assertTrue(decoded.containsKey(SettingsBackupCodec.STORE_NEKO_CONFIG));
         assertTrue(decoded.containsKey(SettingsBackupCodec.STORE_MAIN_CONFIG));
@@ -415,7 +415,7 @@ public class SettingsBackupRegressionTest {
                 + "}}").getAsJsonObject();
 
         Map<String, Object> importedNeko = SettingsBackupCodec.decodeImport(
-                craftedImport, Collections.emptyMap(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                craftedImport, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertFalse("Out-of-range AutoUpdateChannel must be rejected by validator", importedNeko.containsKey("AutoUpdateChannel"));
         assertEquals("restored", importedNeko.get("normalKeyWithSuffixKey"));
@@ -426,7 +426,7 @@ public class SettingsBackupRegressionTest {
         // Valid AutoUpdateChannel restores cleanly even when legacy configTypes map is empty
         JsonObject validChannelImport = JsonParser.parseString("{\"nkmrcfg\":{\"AutoUpdateChannel\":2}}").getAsJsonObject();
         Map<String, Object> restoredChannel = SettingsBackupCodec.decodeImport(
-                validChannelImport, Collections.emptyMap(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                validChannelImport, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertEquals(Integer.valueOf(2), restoredChannel.get("AutoUpdateChannel"));
     }
@@ -504,7 +504,7 @@ public class SettingsBackupRegressionTest {
             JsonObject crafted = JsonParser.parseString(
                     "{\"nkmrcfg\":{\"AutoUpdateChannel\":" + badVal + "}}").getAsJsonObject();
             Map<String, Object> restored = SettingsBackupCodec.decodeImport(
-                    crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                    crafted, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                     .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
             assertFalse("Invalid AutoUpdateChannel must be rejected: " + badVal,
                     restored.containsKey("AutoUpdateChannel"));
@@ -518,14 +518,14 @@ public class SettingsBackupRegressionTest {
                 + "\"lastCheckTime_long\":123.45"
                 + "}}").getAsJsonObject();
         Map<String, Object> restoredBad = SettingsBackupCodec.decodeImport(
-                badLegacyNumbers, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                badLegacyNumbers, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertTrue("All lossy numbers must be rejected: " + restoredBad, restoredBad.isEmpty());
 
         JsonObject overflowLong = JsonParser.parseString(
                 "{\"nkmrcfg\":{\"lastCheckTime_long\":99999999999999999999999}}").getAsJsonObject();
         Map<String, Object> restoredOverflow = SettingsBackupCodec.decodeImport(
-                overflowLong, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                overflowLong, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertFalse(restoredOverflow.containsKey("lastCheckTime"));
 
@@ -538,7 +538,7 @@ public class SettingsBackupRegressionTest {
                 + "\"lastCheckTime_long\":1735200000000"
                 + "}}").getAsJsonObject();
         Map<String, Object> restoredGood = SettingsBackupCodec.decodeImport(
-                validNumbers, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                validNumbers, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertEquals(Integer.valueOf(1), restoredGood.get("AutoUpdateChannel"));
         assertEquals(Integer.valueOf(3), restoredGood.get("translationProvider"));
@@ -601,7 +601,7 @@ public class SettingsBackupRegressionTest {
                 + "}").getAsJsonObject();
 
         Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
-                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
+                crafted, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
 
         Map<String, Object> restoredUser = decoded.get(SettingsBackupCodec.STORE_USER_CONFIG);
         assertEquals(3, restoredUser.size());
@@ -635,7 +635,7 @@ public class SettingsBackupRegressionTest {
                 + "\"unknownThemeKey\":\"injected\""
                 + "}}").getAsJsonObject();
         Map<String, Object> restoredTheme = SettingsBackupCodec.decodeImport(
-                validTheme, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                validTheme, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_THEME_CONFIG);
         assertEquals(6, restoredTheme.size());
         assertEquals("Blue", restoredTheme.get("lastDayTheme"));
@@ -651,7 +651,7 @@ public class SettingsBackupRegressionTest {
                 + "\"themeconfig\":{\"lastDayTheme\":42,\"accent_current_bluebubbles.attheme\":\"5\"}"
                 + "}").getAsJsonObject();
         Map<String, Map<String, Object>> rejected = SettingsBackupCodec.decodeImport(
-                wrongTypes, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
+                wrongTypes, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
         assertTrue(rejected.get(SettingsBackupCodec.STORE_USER_CONFIG).isEmpty());
         assertTrue(rejected.get(SettingsBackupCodec.STORE_MAIN_CONFIG).isEmpty());
         assertTrue(rejected.get(SettingsBackupCodec.STORE_THEME_CONFIG).isEmpty());
@@ -705,7 +705,7 @@ public class SettingsBackupRegressionTest {
         assertFalse(exportedMain.has("lang_code"));
 
         Map<String, Object> restoredMain = SettingsBackupCodec.decodeImport(
-                localParsed, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                localParsed, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_MAIN_CONFIG);
         assertEquals(11, restoredMain.size());
         assertEquals(Integer.valueOf(18), restoredMain.get("fons_size"));
@@ -780,7 +780,7 @@ public class SettingsBackupRegressionTest {
                 + "}}").getAsJsonObject();
 
         Map<String, Object> restoredMain = SettingsBackupCodec.decodeImport(
-                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                crafted, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_MAIN_CONFIG);
         assertEquals(3, restoredMain.size());
         assertEquals(Boolean.TRUE, restoredMain.get("direct_share"));
@@ -790,6 +790,77 @@ public class SettingsBackupRegressionTest {
         assertFalse(restoredMain.containsKey("autoNightLocationLatitude3"));
         assertFalse(restoredMain.containsKey("autoNightLocationLongitude3"));
         assertFalse(restoredMain.containsKey("directShareHash2"));
+    }
+
+    @Test
+    public void dynamicPreferenceKeysRequireValidFormatAndExactTypeViaConfigRegistryRules() {
+        LegacyConfigPolicies.registerAll();
+
+        JsonObject validAndInvalid = JsonParser.parseString("{"
+                + "\"nkmrcfg\":{"
+                + "\"ghostModeReadExclusion_43\":true,"
+                + "\"ghostModeTypingExclusion_43\":false,"
+                + "\"saveDeletedExclusion_43\":true,"
+                + "\"customForumTabs_-100123\":true,"
+                + "\"chatNameOverride_-100123\":\"Team Chat\","
+                + "\"userNameOverride_999\":\"Alice\","
+                + "\"useLocalQuoteColorData_999\":\"{\\\"colorId\\\":1}\","
+                + "\"useLocalEmojiStatusData_999\":\"{\\\"documentId\\\":5}\","
+                + "\"nax_bookmarks_v1_0_-100123\":\"1,2\","
+                + "\"nax_bookmarks_v2_999_-100123\":\"3,4\","
+                + "\"translateInputLang_-100123\":\"ja\","
+                + "\"ghostModeReadExclusion_42\":\"not-a-bool\","
+                + "\"ghostModeReadExclusion_x\":true,"
+                + "\"ghostModeReadExclusion_-5\":true,"
+                + "\"ghostModeReadExclusion_43_long\":1,"
+                + "\"ghostModeTypingExclusion_44\":1,"
+                + "\"saveDeletedExclusion_abc\":true,"
+                + "\"customForumTabs_123\":\"true\","
+                + "\"chatNameOverride_123\":true,"
+                + "\"chatNameOverride_abc\":\"x\","
+                + "\"userNameOverride_\":\"x\","
+                + "\"useLocalQuoteColorData_999_long\":123,"
+                + "\"useLocalQuoteColorData_888\":123,"
+                + "\"useLocalEmojiStatusData_x\":\"{}\","
+                + "\"nax_bookmarks_v2_999_-100\":true,"
+                + "\"nax_bookmarks_v2_bad_100\":\"1\","
+                + "\"nax_bookmarks_v2_999_bad\":\"1\","
+                + "\"nax_bookmarks_v2_999_100_extra\":\"1\","
+                + "\"nax_bookmarks_evil\":\"1\""
+                + "}}").getAsJsonObject();
+
+        Map<String, Object> restored = SettingsBackupCodec.decodeImport(
+                validAndInvalid, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+
+        assertEquals(11, restored.size());
+        assertEquals(Boolean.TRUE, restored.get("ghostModeReadExclusion_43"));
+        assertEquals(Boolean.FALSE, restored.get("ghostModeTypingExclusion_43"));
+        assertEquals(Boolean.TRUE, restored.get("saveDeletedExclusion_43"));
+        assertEquals(Boolean.TRUE, restored.get("customForumTabs_-100123"));
+        assertEquals("Team Chat", restored.get("chatNameOverride_-100123"));
+        assertEquals("Alice", restored.get("userNameOverride_999"));
+        assertEquals("{\"colorId\":1}", restored.get("useLocalQuoteColorData_999"));
+        assertEquals("{\"documentId\":5}", restored.get("useLocalEmojiStatusData_999"));
+        assertEquals("1,2", restored.get("nax_bookmarks_v1_0_-100123"));
+        assertEquals("3,4", restored.get("nax_bookmarks_v2_999_-100123"));
+        assertEquals("ja", restored.get("translateInputLang_-100123"));
+
+        assertFalse(restored.containsKey("ghostModeReadExclusion_42"));
+        assertFalse(restored.containsKey("ghostModeReadExclusion_x"));
+        assertFalse(restored.containsKey("ghostModeReadExclusion_-5"));
+        assertFalse(restored.containsKey("saveDeletedExclusion_abc"));
+        assertFalse(restored.containsKey("customForumTabs_123"));
+        assertFalse(restored.containsKey("chatNameOverride_123"));
+        assertFalse(restored.containsKey("chatNameOverride_abc"));
+        assertFalse(restored.containsKey("userNameOverride_"));
+        assertFalse(restored.containsKey("useLocalQuoteColorData_888"));
+        assertFalse(restored.containsKey("useLocalEmojiStatusData_x"));
+        assertFalse(restored.containsKey("nax_bookmarks_v2_999_-100"));
+        assertFalse(restored.containsKey("nax_bookmarks_v2_bad_100"));
+        assertFalse(restored.containsKey("nax_bookmarks_v2_999_bad"));
+        assertFalse(restored.containsKey("nax_bookmarks_v2_999_100_extra"));
+        assertFalse(restored.containsKey("nax_bookmarks_evil"));
     }
 
     private static String readPerChatLang(Map<String, Object> store, long chatId, String fallback) {

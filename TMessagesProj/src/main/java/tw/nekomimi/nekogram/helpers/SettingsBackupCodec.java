@@ -166,7 +166,6 @@ public final class SettingsBackupCodec {
     public static Map<String, Map<String, Object>> decodeImport(
             JsonObject configJson,
             Map<String, Integer> configTypes,
-            String[] preservePrefixes,
             Set<String> deviceSpecificPushKeys,
             String pushServiceTypeKey
     ) {
@@ -186,54 +185,52 @@ public final class SettingsBackupCodec {
             Map<String, Object> storeValues = new LinkedHashMap<>();
             for (Map.Entry<String, JsonElement> config : element.getValue().getAsJsonObject().entrySet()) {
                 String key = config.getKey();
-                if (STORE_NEKO_CONFIG.equals(spName)
-                        && deviceSpecificPushKeys != null
-                        && deviceSpecificPushKeys.contains(key)) {
-                    continue;
-                }
                 if (config.getValue() == null || !config.getValue().isJsonPrimitive()) {
                     continue;
                 }
                 JsonPrimitive value = config.getValue().getAsJsonPrimitive();
                 String actualKey = stripTypedSuffix(key);
+                if (STORE_NEKO_CONFIG.equals(spName)
+                        && deviceSpecificPushKeys != null
+                        && (deviceSpecificPushKeys.contains(key) || deviceSpecificPushKeys.contains(actualKey))) {
+                    continue;
+                }
                 ConfigKey<?> registeredKey = ConfigRegistry.findKey(spName, actualKey);
+                ConfigRegistry.DynamicKeyRule dynamicRule = registeredKey == null
+                        ? ConfigRegistry.findDynamicRule(spName, actualKey)
+                        : null;
                 BackupPolicy declaredPolicy = registeredKey != null
                         ? registeredKey.getBackupPolicy()
-                        : ConfigRegistry.findBackupPolicy(spName, actualKey);
+                        : (dynamicRule != null ? dynamicRule.backupPolicy : null);
                 if (declaredPolicy == BackupPolicy.DEVICE_ONLY || declaredPolicy == BackupPolicy.NEVER) {
                     continue;
                 }
                 if (STORE_NEKO_CONFIG.equals(spName)) {
-                    boolean shouldSkip = true;
-                    if (preservePrefixes != null) {
-                        for (String prefix : preservePrefixes) {
-                            if (prefix != null && key.startsWith(prefix)) {
-                                shouldSkip = false;
-                                break;
-                            }
+                    Object decodedValue;
+                    if (registeredKey != null) {
+                        decodedValue = decodeTypedValue(key, value, registeredKey.getValueType());
+                        if (decodedValue == null || !registeredKey.isValidRawObject(decodedValue)) {
+                            continue;
                         }
-                    }
-                    if (shouldSkip) {
-                        if (isValidPerChatTranslateLangKey(key)) {
-                            shouldSkip = !value.isString();
-                        } else if (registeredKey != null) {
-                            shouldSkip = !isCompatibleConfigValue(
-                                    key, value, registeredKey.getValueType().getLegacyTypeCode(), pushServiceTypeKey);
-                        } else {
-                            Integer type = configTypes != null ? configTypes.get(actualKey) : null;
-                            shouldSkip = type == null || !isCompatibleConfigValue(key, value, type, pushServiceTypeKey);
+                    } else if (dynamicRule != null) {
+                        decodedValue = decodeTypedValue(key, value, dynamicRule.valueType);
+                        if (decodedValue == null) {
+                            continue;
                         }
-                    }
-                    if (shouldSkip) {
-                        continue;
-                    }
-
-                    Object decodedValue = decodePrimitiveValue(key, value);
-                    if (decodedValue == null) {
-                        continue;
-                    }
-                    if (registeredKey != null && !registeredKey.isValidRawObject(decodedValue)) {
-                        continue;
+                    } else if (isValidPerChatTranslateLangKey(key)) {
+                        decodedValue = decodeTypedValue(key, value, ConfigValueType.STRING);
+                        if (decodedValue == null) {
+                            continue;
+                        }
+                    } else {
+                        Integer type = configTypes != null ? configTypes.get(actualKey) : null;
+                        if (type == null || !isCompatibleConfigValue(key, value, type, pushServiceTypeKey)) {
+                            continue;
+                        }
+                        decodedValue = decodePrimitiveValue(key, value);
+                        if (decodedValue == null) {
+                            continue;
+                        }
                     }
                     storeValues.put(actualKey, decodedValue);
                     continue;

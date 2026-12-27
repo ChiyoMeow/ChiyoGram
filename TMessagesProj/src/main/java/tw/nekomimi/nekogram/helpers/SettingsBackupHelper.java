@@ -11,8 +11,6 @@ import android.content.SharedPreferences;
 import android.widget.LinearLayout;
 
 import com.google.gson.JsonObject;
-import com.radolyn.ayugram.messages.AyuSavePreferences;
-import com.radolyn.ayugram.utils.AyuGhostPreferences;
 
 import org.json.JSONException;
 import org.telegram.messenger.AndroidUtilities;
@@ -36,16 +34,12 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 
-import tw.nekomimi.nekogram.DialogConfig;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.FileUtil;
 import tw.nekomimi.nekogram.utils.GsonUtil;
 import tw.nekomimi.nekogram.utils.ShareUtil;
 import xyz.nextalone.nagram.NaConfig;
-import xyz.nextalone.nagram.helper.BookmarksHelper;
-import xyz.nextalone.nagram.helper.LocalPeerColorHelper;
-import xyz.nextalone.nagram.helper.LocalPremiumStatusHelper;
 
 public final class SettingsBackupHelper {
 
@@ -108,22 +102,9 @@ public final class SettingsBackupHelper {
             configTypes.putAll(ConfigRegistry.getRestorableTypesForStore(ConfigStores.STORE_MAIN));
         } catch (Throwable ignore) {
         }
-        String[] preservePrefixes = {
-                AyuGhostPreferences.ghostReadExclusionPrefix,
-                AyuGhostPreferences.ghostTypingExclusionPrefix,
-                AyuSavePreferences.saveExclusionPrefix,
-                LocalNameHelper.chatNameOverridePrefix,
-                LocalNameHelper.userNameOverridePrefix,
-                DialogConfig.customForumTabPrefix,
-                LocalPeerColorHelper.KEY_PREFIX,
-                LocalPremiumStatusHelper.KEY_PREFIX,
-                BookmarksHelper.KEY_PREFIX
-        };
-
         Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
                 configJson,
                 configTypes,
-                preservePrefixes,
                 getDeviceSpecificPushKeys(),
                 NaConfig.INSTANCE.getPushServiceType().getKey()
         );

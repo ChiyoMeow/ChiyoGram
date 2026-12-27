@@ -110,14 +110,14 @@ public class UpdateConfigAndCacheTest {
         assertEquals(2, parsed.getAsJsonObject(ConfigStores.STORE_MAIN).get("AutoUpdateChannel").getAsInt());
 
         Map<String, Object> restored = SettingsBackupCodec.decodeImport(
-                parsed, Collections.emptyMap(), new String[0], Collections.emptySet(), "pushServiceType")
+                parsed, Collections.emptyMap(), Collections.emptySet(), "PushServiceType")
                 .get(ConfigStores.STORE_MAIN);
         assertEquals(Integer.valueOf(UpdateConfig.CHANNEL_BETA), restored.get("AutoUpdateChannel"));
 
         // Invalid value in crafted backup is rejected by UpdateConfig's validator
         JsonObject invalid = JsonParser.parseString("{\"nkmrcfg\":{\"AutoUpdateChannel\":9}}").getAsJsonObject();
         Map<String, Object> rejected = SettingsBackupCodec.decodeImport(
-                invalid, Collections.emptyMap(), new String[0], Collections.emptySet(), "pushServiceType")
+                invalid, Collections.emptyMap(), Collections.emptySet(), "PushServiceType")
                 .get(ConfigStores.STORE_MAIN);
         assertFalse(rejected.containsKey("AutoUpdateChannel"));
     }
