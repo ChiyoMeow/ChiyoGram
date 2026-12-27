@@ -16,11 +16,15 @@ import org.junit.Test;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
 
@@ -190,6 +194,97 @@ public class UpdateConfigAndCacheTest {
 
         // Null delegate is safely ignored.
         GitHubUpdateManager.completeLegacyUpdateCheck(null);
+    }
+
+    @Test
+    public void recordFreshApiResponseClearsStaleEtagWhenNewResponseOmitsOrBlanksEtag() {
+        UpdateCache cache = new UpdateCache();
+
+        cache.recordFreshApiResponse(false, "{\"body\":\"v1\"}", "\"tagV1\"", 1000L);
+        cache.recordFreshApiResponse(true, "{\"body\":\"betaV1\"}", "\"betaTagV1\"", 1500L);
+        assertEquals("{\"body\":\"v1\"}", cache.getCachedApiJson(false));
+        assertEquals("\"tagV1\"", cache.getEtag(false));
+        assertEquals("\"betaTagV1\"", cache.getEtag(true));
+
+        // Second response on release channel omits ETag (null): stale tagV1 must be removed.
+        cache.recordFreshApiResponse(false, "{\"body\":\"v2\"}", null, 2000L);
+        assertEquals("{\"body\":\"v2\"}", cache.getCachedApiJson(false));
+        assertNull("Stale ETag must be removed when fresh response has null ETag", cache.getEtag(false));
+        assertEquals(2000L, cache.getLastCheckTime());
+        // Beta channel ETag remains untouched.
+        assertEquals("{\"body\":\"betaV1\"}", cache.getCachedApiJson(true));
+        assertEquals("\"betaTagV1\"", cache.getEtag(true));
+
+        // Blank ETag also clears any prior ETag.
+        cache.recordFreshApiResponse(false, "{\"body\":\"v3\"}", "\"tagV3\"", 3000L);
+        assertEquals("\"tagV3\"", cache.getEtag(false));
+        cache.recordFreshApiResponse(false, "{\"body\":\"v4\"}", "", 4000L);
+        assertEquals("{\"body\":\"v4\"}", cache.getCachedApiJson(false));
+        assertNull("Stale ETag must be removed when fresh response has empty ETag", cache.getEtag(false));
+    }
+
+    @Test
+    public void multiKeyCacheMutationsCommitInSingleBatchAndRollbackOnFailure() {
+        ConfigStores.InMemoryConfigStore backing = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_UPDATER);
+        AtomicInteger batchCalls = new AtomicInteger(0);
+        AtomicInteger singleWriteCalls = new AtomicInteger(0);
+
+        ConfigStore spyStore = new ConfigStore() {
+            @Override public String getName() { return backing.getName(); }
+            @Override public boolean contains(String key) { return backing.contains(key); }
+            @Override public boolean getBoolean(String key, boolean defaultValue) { return backing.getBoolean(key, defaultValue); }
+            @Override public void putBoolean(String key, boolean value) { singleWriteCalls.incrementAndGet(); backing.putBoolean(key, value); }
+            @Override public int getInt(String key, int defaultValue) { return backing.getInt(key, defaultValue); }
+            @Override public void putInt(String key, int value) { singleWriteCalls.incrementAndGet(); backing.putInt(key, value); }
+            @Override public long getLong(String key, long defaultValue) { return backing.getLong(key, defaultValue); }
+            @Override public void putLong(String key, long value) { singleWriteCalls.incrementAndGet(); backing.putLong(key, value); }
+            @Override public float getFloat(String key, float defaultValue) { return backing.getFloat(key, defaultValue); }
+            @Override public void putFloat(String key, float value) { singleWriteCalls.incrementAndGet(); backing.putFloat(key, value); }
+            @Override public String getString(String key, String defaultValue) { return backing.getString(key, defaultValue); }
+            @Override public void putString(String key, String value) { singleWriteCalls.incrementAndGet(); backing.putString(key, value); }
+            @Override public void remove(String key) { singleWriteCalls.incrementAndGet(); backing.remove(key); }
+            @Override public void removeAll(Collection<String> keys) { singleWriteCalls.incrementAndGet(); backing.removeAll(keys); }
+            @Override public Map<String, ?> getAll() { return backing.getAll(); }
+            @Override public void edit(Consumer<BatchEditor> mutations) {
+                batchCalls.incrementAndGet();
+                backing.edit(mutations);
+            }
+        };
+
+        UpdateCache cache = new UpdateCache(spyStore);
+        cache.recordFreshApiResponse(false, "{\"v\":1}", "\"etag1\"", 100L);
+        assertEquals(1, batchCalls.get());
+        assertEquals(0, singleWriteCalls.get());
+
+        cache.recordNotModifiedCheck(200L);
+        assertEquals(2, batchCalls.get());
+        assertEquals(0, singleWriteCalls.get());
+
+        cache.recordNotFound(300L);
+        assertEquals(3, batchCalls.get());
+        assertEquals(0, singleWriteCalls.get());
+
+        cache.clearOnChannelChanged();
+        assertEquals(4, batchCalls.get());
+        assertEquals(0, singleWriteCalls.get());
+
+        cache.clearAll(null);
+        assertEquals(5, batchCalls.get());
+        assertEquals(0, singleWriteCalls.get());
+
+        // Partial mutation inside an aborted edit() must not leak into InMemoryConfigStore.
+        backing.putString(UpdateCache.KEY_CACHED_JSON_RELEASE, "before");
+        try {
+            backing.edit(editor -> {
+                editor.putString(UpdateCache.KEY_CACHED_JSON_RELEASE, "mutated");
+                editor.putString(UpdateCache.KEY_ETAG_RELEASE, "aborted-etag");
+                throw new RuntimeException("simulated failure");
+            });
+            fail("Expected simulated failure to propagate");
+        } catch (RuntimeException expected) {
+        }
+        assertEquals("before", backing.getString(UpdateCache.KEY_CACHED_JSON_RELEASE, null));
+        assertNull(backing.getString(UpdateCache.KEY_ETAG_RELEASE, null));
     }
 
     @Test

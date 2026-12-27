@@ -110,23 +110,31 @@ public final class UpdateCache {
     public void recordFreshApiResponse(boolean includePrerelease, String rawJson, String etag, long checkTimeMs) {
         String jsonKey = includePrerelease ? KEY_CACHED_JSON_BETA : KEY_CACHED_JSON_RELEASE;
         String etagKey = includePrerelease ? KEY_ETAG_BETA : KEY_ETAG_RELEASE;
-        store.putString(jsonKey, rawJson);
-        store.putLong(KEY_LAST_CHECK_TIME, checkTimeMs);
-        store.remove(KEY_RATE_LIMIT_UNTIL);
-        if (etag != null && !etag.isEmpty()) {
-            store.putString(etagKey, etag);
-        }
+        store.edit(editor -> {
+            editor.putString(jsonKey, rawJson);
+            editor.putLong(KEY_LAST_CHECK_TIME, checkTimeMs);
+            editor.remove(KEY_RATE_LIMIT_UNTIL);
+            if (etag != null && !etag.isEmpty()) {
+                editor.putString(etagKey, etag);
+            } else {
+                editor.remove(etagKey);
+            }
+        });
     }
 
     public void recordNotModifiedCheck(long checkTimeMs) {
-        store.putLong(KEY_LAST_CHECK_TIME, checkTimeMs);
-        store.remove(KEY_RATE_LIMIT_UNTIL);
+        store.edit(editor -> {
+            editor.putLong(KEY_LAST_CHECK_TIME, checkTimeMs);
+            editor.remove(KEY_RATE_LIMIT_UNTIL);
+        });
     }
 
     public void recordNotFound(long checkTimeMs) {
-        store.putLong(KEY_LAST_CHECK_TIME, checkTimeMs);
-        store.remove(KEY_RATE_LIMIT_UNTIL);
-        store.remove(KEY_CACHED_UPDATE);
+        store.edit(editor -> {
+            editor.putLong(KEY_LAST_CHECK_TIME, checkTimeMs);
+            editor.remove(KEY_RATE_LIMIT_UNTIL);
+            editor.remove(KEY_CACHED_UPDATE);
+        });
     }
 
     public UpdateReleaseInfo getCachedRelease() {
@@ -160,11 +168,11 @@ public final class UpdateCache {
     }
 
     public void clearOnChannelChanged() {
-        store.removeAll(Arrays.asList(KEY_CACHED_UPDATE, KEY_DISMISSED_VERSION));
+        store.edit(editor -> editor.removeAll(Arrays.asList(KEY_CACHED_UPDATE, KEY_DISMISSED_VERSION)));
     }
 
     public void clearAll(File updatesDir) {
-        store.removeAll(ALL_CACHE_KEYS);
+        store.edit(editor -> editor.removeAll(ALL_CACHE_KEYS));
         cleanDirectory(updatesDir, null);
     }
 

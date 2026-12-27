@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -170,6 +171,67 @@ public final class ConfigStores {
         public synchronized Map<String, ?> getAll() {
             return Collections.unmodifiableMap(new LinkedHashMap<>(values));
         }
+
+        @Override
+        public synchronized void edit(Consumer<BatchEditor> mutations) {
+            if (mutations == null) {
+                return;
+            }
+            Map<String, Object> staged = new LinkedHashMap<>(values);
+            mutations.accept(new BatchEditor() {
+                @Override
+                public BatchEditor putBoolean(String key, boolean value) {
+                    staged.put(key, value);
+                    return this;
+                }
+
+                @Override
+                public BatchEditor putInt(String key, int value) {
+                    staged.put(key, value);
+                    return this;
+                }
+
+                @Override
+                public BatchEditor putLong(String key, long value) {
+                    staged.put(key, value);
+                    return this;
+                }
+
+                @Override
+                public BatchEditor putFloat(String key, float value) {
+                    staged.put(key, value);
+                    return this;
+                }
+
+                @Override
+                public BatchEditor putString(String key, String value) {
+                    if (value == null) {
+                        staged.remove(key);
+                    } else {
+                        staged.put(key, value);
+                    }
+                    return this;
+                }
+
+                @Override
+                public BatchEditor remove(String key) {
+                    staged.remove(key);
+                    return this;
+                }
+
+                @Override
+                public BatchEditor removeAll(Collection<String> keys) {
+                    if (keys != null) {
+                        for (String key : keys) {
+                            staged.remove(key);
+                        }
+                    }
+                    return this;
+                }
+            });
+            values.clear();
+            values.putAll(staged);
+        }
     }
 
     private static final class AndroidSharedPrefsConfigStore implements ConfigStore {
@@ -298,6 +360,66 @@ public final class ConfigStores {
         @Override
         public Map<String, ?> getAll() {
             return prefs().getAll();
+        }
+
+        @Override
+        public void edit(Consumer<BatchEditor> mutations) {
+            if (mutations == null) {
+                return;
+            }
+            SharedPreferences.Editor editor = prefs().edit();
+            mutations.accept(new BatchEditor() {
+                @Override
+                public BatchEditor putBoolean(String key, boolean value) {
+                    editor.putBoolean(key, value);
+                    return this;
+                }
+
+                @Override
+                public BatchEditor putInt(String key, int value) {
+                    editor.putInt(key, value);
+                    return this;
+                }
+
+                @Override
+                public BatchEditor putLong(String key, long value) {
+                    editor.putLong(key, value);
+                    return this;
+                }
+
+                @Override
+                public BatchEditor putFloat(String key, float value) {
+                    editor.putFloat(key, value);
+                    return this;
+                }
+
+                @Override
+                public BatchEditor putString(String key, String value) {
+                    if (value == null) {
+                        editor.remove(key);
+                    } else {
+                        editor.putString(key, value);
+                    }
+                    return this;
+                }
+
+                @Override
+                public BatchEditor remove(String key) {
+                    editor.remove(key);
+                    return this;
+                }
+
+                @Override
+                public BatchEditor removeAll(Collection<String> keys) {
+                    if (keys != null) {
+                        for (String key : keys) {
+                            editor.remove(key);
+                        }
+                    }
+                    return this;
+                }
+            });
+            editor.apply();
         }
     }
 }
