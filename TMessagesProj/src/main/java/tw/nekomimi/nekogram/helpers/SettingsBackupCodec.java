@@ -17,6 +17,10 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
+import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+
 /**
  * Pure-Java stateless codec for settings backup export and import filtering.
  *
@@ -161,7 +165,15 @@ public final class SettingsBackupCodec {
                         && deviceSpecificPushKeys.contains(key)) {
                     continue;
                 }
-                if (!includeApiKeys && isSensitiveApiKey(key)) {
+                BackupPolicy declaredPolicy = ConfigRegistry.findBackupPolicy(storeName, key);
+                if (declaredPolicy != null) {
+                    if (declaredPolicy == BackupPolicy.DEVICE_ONLY || declaredPolicy == BackupPolicy.NEVER) {
+                        continue;
+                    }
+                    if (declaredPolicy == BackupPolicy.EXPLICIT_OPT_IN && !includeApiKeys) {
+                        continue;
+                    }
+                } else if (!includeApiKeys && isSensitiveApiKey(key)) {
                     continue;
                 }
                 if (filter != null && !filter.test(key)) {
@@ -217,6 +229,9 @@ public final class SettingsBackupCodec {
 
         for (Map.Entry<String, JsonElement> element : configJson.entrySet()) {
             String spName = element.getKey();
+            if (!ConfigRegistry.isStoreAllowedForBackupImport(spName)) {
+                continue;
+            }
             if (element.getValue() == null || !element.getValue().isJsonObject()) {
                 continue;
             }
@@ -232,6 +247,14 @@ public final class SettingsBackupCodec {
                     continue;
                 }
                 JsonPrimitive value = config.getValue().getAsJsonPrimitive();
+                String actualKey = stripTypedSuffix(key);
+                ConfigKey<?> registeredKey = ConfigRegistry.findKey(spName, actualKey);
+                BackupPolicy declaredPolicy = registeredKey != null
+                        ? registeredKey.getBackupPolicy()
+                        : ConfigRegistry.findBackupPolicy(spName, actualKey);
+                if (declaredPolicy == BackupPolicy.DEVICE_ONLY || declaredPolicy == BackupPolicy.NEVER) {
+                    continue;
+                }
                 if (STORE_NEKO_CONFIG.equals(spName)) {
                     boolean shouldSkip = true;
                     if (preservePrefixes != null) {
@@ -245,8 +268,10 @@ public final class SettingsBackupCodec {
                     if (shouldSkip) {
                         if (isValidPerChatTranslateLangKey(key)) {
                             shouldSkip = !value.isString();
+                        } else if (registeredKey != null) {
+                            shouldSkip = !isCompatibleConfigValue(
+                                    key, value, registeredKey.getValueType().getLegacyTypeCode(), pushServiceTypeKey);
                         } else {
-                            String actualKey = stripTypedSuffix(key);
                             Integer type = configTypes != null ? configTypes.get(actualKey) : null;
                             shouldSkip = type == null || !isCompatibleConfigValue(key, value, type, pushServiceTypeKey);
                         }
@@ -256,19 +281,32 @@ public final class SettingsBackupCodec {
                     }
                 }
 
+                String targetKey = key;
+                Object decodedValue;
                 if (value.isBoolean()) {
-                    storeValues.put(key, value.getAsBoolean());
+                    decodedValue = value.getAsBoolean();
                 } else if (value.isNumber()) {
-                    if (key.endsWith("_long")) {
-                        storeValues.put(stripSuffix(key, "_long"), value.getAsLong());
-                    } else if (key.endsWith("_float")) {
-                        storeValues.put(stripSuffix(key, "_float"), value.getAsFloat());
-                    } else {
-                        storeValues.put(key, value.getAsInt());
+                    try {
+                        if (key.endsWith("_long")) {
+                            targetKey = stripSuffix(key, "_long");
+                            decodedValue = value.getAsLong();
+                        } else if (key.endsWith("_float")) {
+                            targetKey = stripSuffix(key, "_float");
+                            decodedValue = value.getAsFloat();
+                        } else {
+                            decodedValue = value.getAsInt();
+                        }
+                    } catch (NumberFormatException e) {
+                        continue;
                     }
                 } else {
-                    storeValues.put(key, value.getAsString());
+                    decodedValue = value.getAsString();
                 }
+
+                if (registeredKey != null && !registeredKey.isValidRawObject(decodedValue)) {
+                    continue;
+                }
+                storeValues.put(targetKey, decodedValue);
             }
             decodedByStore.put(spName, storeValues);
         }

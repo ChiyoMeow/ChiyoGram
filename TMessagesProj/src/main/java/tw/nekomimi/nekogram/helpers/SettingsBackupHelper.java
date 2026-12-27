@@ -34,6 +34,9 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+
 import tw.nekomimi.nekogram.DialogConfig;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.utils.AlertUtil;
@@ -92,6 +95,7 @@ public final class SettingsBackupHelper {
         try {
             configTypes.putAll(NekoConfig.getConfigTypes());
             configTypes.putAll(NaConfig.INSTANCE.getConfigTypes());
+            configTypes.putAll(ConfigRegistry.getRestorableTypesForStore(ConfigStores.STORE_MAIN));
         } catch (Throwable ignore) {
         }
         String[] preservePrefixes = {

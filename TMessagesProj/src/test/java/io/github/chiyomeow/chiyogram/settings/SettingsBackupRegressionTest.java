@@ -9,6 +9,8 @@ import static org.junit.Assert.assertTrue;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.util.Arrays;
@@ -19,9 +21,24 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
+import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
 
 public class SettingsBackupRegressionTest {
+
+    @Before
+    public void setUpRegistry() {
+        ConfigRegistry.clearForTesting();
+    }
+
+    @After
+    public void tearDownRegistry() {
+        ConfigRegistry.clearForTesting();
+    }
 
     private static final String PUSH_SERVICE_TYPE_KEY = "pushServiceType";
     private static final Set<String> DEVICE_PUSH_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
@@ -277,6 +294,94 @@ public class SettingsBackupRegressionTest {
         assertEquals(2, restoredNeko.size());
         assertEquals("ja", restoredNeko.get("translateInputLang_123456"));
         assertEquals("fr", restoredNeko.get("translateInputLang_-123456"));
+    }
+
+    @Test
+    public void importEnforcesStoreAllowlistAndRejectsSensitiveOrUnknownStores() {
+        JsonObject crafted = JsonParser.parseString("{"
+                + "\"nkmrcfg\":{\"showSeconds\":true},"
+                + "\"mainconfig\":{\"fontSize\":16},"
+                + "\"nekox_config\":{\"custom_app_id\":12345,\"custom_app_hash\":\"injected\"},"
+                + "\"chiyo_updater\":{\"rate_limit_until_long\":9999999999},"
+                + "\"evil_arbitrary_prefs\":{\"pwned\":true}"
+                + "}").getAsJsonObject();
+
+        Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
+                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
+
+        assertTrue(decoded.containsKey(SettingsBackupCodec.STORE_NEKO_CONFIG));
+        assertTrue(decoded.containsKey(SettingsBackupCodec.STORE_MAIN_CONFIG));
+        assertFalse(decoded.containsKey(ConfigStores.STORE_LEGACY_API));
+        assertFalse(decoded.containsKey(ConfigStores.STORE_UPDATER));
+        assertFalse(decoded.containsKey("evil_arbitrary_prefs"));
+    }
+
+    @Test
+    public void registeredKeysObeyExplicitBackupPolicyAndValueValidators() {
+        ConfigRegistry.register(ConfigKey.intKey(
+                ConfigStores.STORE_MAIN, "AutoUpdateChannel", 0, BackupPolicy.NORMAL, ConfigScope.GLOBAL,
+                v -> v >= 0 && v <= 2));
+        ConfigRegistry.register(ConfigKey.stringKey(
+                ConfigStores.STORE_MAIN, "normalKeyWithSuffixKey", "ok", BackupPolicy.NORMAL, ConfigScope.GLOBAL, null));
+        ConfigRegistry.register(ConfigKey.stringKey(
+                ConfigStores.STORE_MAIN, "customProviderSecret", "", BackupPolicy.EXPLICIT_OPT_IN, ConfigScope.GLOBAL, null));
+        ConfigRegistry.register(ConfigKey.stringKey(
+                ConfigStores.STORE_MAIN, "deviceRegistrationId", "", BackupPolicy.DEVICE_ONLY, ConfigScope.DEVICE, null));
+        ConfigRegistry.register(ConfigKey.stringKey(
+                ConfigStores.STORE_MAIN, "localPasscodeDigest", "", BackupPolicy.NEVER, ConfigScope.DEVICE, null));
+
+        Map<String, Object> sourceNeko = new LinkedHashMap<>();
+        sourceNeko.put("AutoUpdateChannel", 1);
+        sourceNeko.put("normalKeyWithSuffixKey", "visible");
+        sourceNeko.put("customProviderSecret", "opt-in-secret");
+        sourceNeko.put("deviceRegistrationId", "device-only-val");
+        sourceNeko.put("localPasscodeDigest", "never-export-val");
+
+        // Export with includeApiKeys = false
+        JsonObject exportedNoKeys = JsonParser.parseString(SettingsBackupCodec.exportSettingsToJson(
+                sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? sourceNeko : Collections.emptyMap(),
+                DEVICE_PUSH_KEYS, false, 0, false
+        )).getAsJsonObject().getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(1, exportedNoKeys.get("AutoUpdateChannel").getAsInt());
+        assertEquals("visible", exportedNoKeys.get("normalKeyWithSuffixKey").getAsString());
+        assertFalse(exportedNoKeys.has("customProviderSecret"));
+        assertFalse(exportedNoKeys.has("deviceRegistrationId"));
+        assertFalse(exportedNoKeys.has("localPasscodeDigest"));
+
+        // Export with includeApiKeys = true includes EXPLICIT_OPT_IN, still excludes DEVICE_ONLY & NEVER
+        JsonObject exportedWithKeys = JsonParser.parseString(SettingsBackupCodec.exportSettingsToJson(
+                sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? sourceNeko : Collections.emptyMap(),
+                DEVICE_PUSH_KEYS, false, 0, true
+        )).getAsJsonObject().getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals("opt-in-secret", exportedWithKeys.get("customProviderSecret").getAsString());
+        assertFalse(exportedWithKeys.has("deviceRegistrationId"));
+        assertFalse(exportedWithKeys.has("localPasscodeDigest"));
+
+        // Crafted import trying to inject DEVICE_ONLY / NEVER / invalid AutoUpdateChannel
+        JsonObject craftedImport = JsonParser.parseString("{"
+                + "\"nkmrcfg\":{"
+                + "\"AutoUpdateChannel\":99,"
+                + "\"normalKeyWithSuffixKey\":\"restored\","
+                + "\"customProviderSecret\":\"restored-secret\","
+                + "\"deviceRegistrationId\":\"injected-device\","
+                + "\"localPasscodeDigest\":\"injected-pass\""
+                + "}}").getAsJsonObject();
+
+        Map<String, Object> importedNeko = SettingsBackupCodec.decodeImport(
+                craftedImport, Collections.emptyMap(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertFalse("Out-of-range AutoUpdateChannel must be rejected by validator", importedNeko.containsKey("AutoUpdateChannel"));
+        assertEquals("restored", importedNeko.get("normalKeyWithSuffixKey"));
+        assertEquals("restored-secret", importedNeko.get("customProviderSecret"));
+        assertFalse(importedNeko.containsKey("deviceRegistrationId"));
+        assertFalse(importedNeko.containsKey("localPasscodeDigest"));
+
+        // Valid AutoUpdateChannel restores cleanly even when legacy configTypes map is empty
+        JsonObject validChannelImport = JsonParser.parseString("{\"nkmrcfg\":{\"AutoUpdateChannel\":2}}").getAsJsonObject();
+        Map<String, Object> restoredChannel = SettingsBackupCodec.decodeImport(
+                validChannelImport, Collections.emptyMap(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(2), restoredChannel.get("AutoUpdateChannel"));
     }
 
     private static String readPerChatLang(Map<String, Object> store, long chatId, String fallback) {
