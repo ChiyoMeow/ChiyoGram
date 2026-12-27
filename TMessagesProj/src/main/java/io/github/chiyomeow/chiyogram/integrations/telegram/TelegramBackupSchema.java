@@ -114,7 +114,7 @@ public final class TelegramBackupSchema {
         main.put("sortContactsByName", normal(ConfigValueType.BOOLEAN, false, null));
         main.put("sortFilesByName", normal(ConfigValueType.BOOLEAN, false, null));
         main.put("noSoundHintShowed", normal(ConfigValueType.BOOLEAN, false, null));
-        main.put("directShareHash2", normal(ConfigValueType.STRING, false, null));
+        main.put("directShareHash2", blocked(ConfigValueType.STRING, BackupPolicy.DEVICE_ONLY));
         main.put("useThreeLinesLayout", normal(ConfigValueType.BOOLEAN, false, null));
         main.put("archiveHidden", normal(ConfigValueType.BOOLEAN, false, null));
         main.put("distanceSystemType", normal(ConfigValueType.INT, false, null));
@@ -135,9 +135,9 @@ public final class TelegramBackupSchema {
         main.put("autoNightDayEndTime", normal(ConfigValueType.INT, false, null));
         main.put("autoNightSunriseTime", normal(ConfigValueType.INT, false, null));
         main.put("autoNightSunsetTime", normal(ConfigValueType.INT, false, null));
-        main.put("autoNightCityName", normal(ConfigValueType.STRING, false, null));
-        main.put("autoNightLocationLatitude3", normal(ConfigValueType.LONG, false, null));
-        main.put("autoNightLocationLongitude3", normal(ConfigValueType.LONG, false, null));
+        main.put("autoNightCityName", blocked(ConfigValueType.STRING, BackupPolicy.DEVICE_ONLY));
+        main.put("autoNightLocationLatitude3", blocked(ConfigValueType.LONG, BackupPolicy.DEVICE_ONLY));
+        main.put("autoNightLocationLongitude3", blocked(ConfigValueType.LONG, BackupPolicy.DEVICE_ONLY));
         main.put("autoNightLastSunCheckDay", normal(ConfigValueType.INT, false, null));
         main.put("language", normal(ConfigValueType.STRING, false, null));
         main.put("photoHighQualityDefault", normal(ConfigValueType.BOOLEAN, false, null));

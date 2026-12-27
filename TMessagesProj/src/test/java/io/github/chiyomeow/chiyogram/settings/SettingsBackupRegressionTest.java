@@ -593,6 +593,9 @@ public class SettingsBackupRegressionTest {
                 + "\"bubbleRadius\":\"not-an-int\","
                 + "\"autoNightBrighnessThreshold_float\":0.25,"
                 + "\"autoNightLocationLatitude3_long\":4630826316843712512,"
+                + "\"autoNightLocationLongitude3_long\":4633187891898314916,"
+                + "\"autoNightCityName\":\"fake-city\","
+                + "\"directShareHash2\":\"device-hash\","
                 + "\"injectedUnknownKey\":true"
                 + "}"
                 + "}").getAsJsonObject();
@@ -611,7 +614,10 @@ public class SettingsBackupRegressionTest {
         assertEquals(Integer.valueOf(16), restoredMain.get("iv_font_size"));
         assertEquals(Boolean.TRUE, restoredMain.get("direct_share"));
         assertEquals(0.25f, (Float) restoredMain.get("autoNightBrighnessThreshold"), 0.0001f);
-        assertEquals(Long.valueOf(4630826316843712512L), restoredMain.get("autoNightLocationLatitude3"));
+        assertFalse("Device location latitude must be rejected", restoredMain.containsKey("autoNightLocationLatitude3"));
+        assertFalse("Device location longitude must be rejected", restoredMain.containsKey("autoNightLocationLongitude3"));
+        assertFalse("Device city name must be rejected", restoredMain.containsKey("autoNightCityName"));
+        assertFalse("Device directShareHash2 must be rejected", restoredMain.containsKey("directShareHash2"));
         assertFalse("Wrong-typed bubbleRadius must be rejected", restoredMain.containsKey("bubbleRadius"));
         assertFalse("Unknown mainconfig key must be rejected", restoredMain.containsKey("injectedUnknownKey"));
 
@@ -686,7 +692,7 @@ public class SettingsBackupRegressionTest {
         assertTrue(exportedMain.get("direct_share").getAsBoolean());
         assertTrue(exportedMain.get("raise_to_speak").getAsBoolean());
         assertTrue(exportedMain.get("smoothKeyboard2").getAsBoolean());
-        assertEquals("hash-v2", exportedMain.get("directShareHash2").getAsString());
+        assertFalse("Device-local directShareHash2 must never be exported", exportedMain.has("directShareHash2"));
         assertEquals(2, exportedMain.get("keep_media").getAsInt());
         assertEquals(1, exportedMain.get("ChatSwipeAction").getAsInt());
         assertEquals("en", exportedMain.get("language").getAsString());
@@ -701,19 +707,89 @@ public class SettingsBackupRegressionTest {
         Map<String, Object> restoredMain = SettingsBackupCodec.decodeImport(
                 localParsed, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_MAIN_CONFIG);
-        assertEquals(12, restoredMain.size());
+        assertEquals(11, restoredMain.size());
         assertEquals(Integer.valueOf(18), restoredMain.get("fons_size"));
         assertEquals(Integer.valueOf(20), restoredMain.get("iv_font_size"));
         assertEquals(Boolean.TRUE, restoredMain.get("direct_share"));
         assertEquals(Boolean.TRUE, restoredMain.get("raise_to_speak"));
         assertEquals(Boolean.TRUE, restoredMain.get("smoothKeyboard2"));
-        assertEquals("hash-v2", restoredMain.get("directShareHash2"));
+        assertFalse(restoredMain.containsKey("directShareHash2"));
         assertEquals(Integer.valueOf(2), restoredMain.get("keep_media"));
         assertEquals(Integer.valueOf(1), restoredMain.get("ChatSwipeAction"));
         assertEquals("en", restoredMain.get("language"));
         assertEquals(Integer.valueOf(15), restoredMain.get("bubbleRadius"));
         assertEquals("Blue", restoredMain.get("theme"));
         assertEquals("Night", restoredMain.get("nighttheme"));
+    }
+
+    @Test
+    public void defaultAndOptInBackupsNeverExportOrImportPreciseLocationOrDeviceShareHash() {
+        Map<String, Object> mainSource = new LinkedHashMap<>();
+        // Normal preferences that SHOULD back up and restore
+        mainSource.put("direct_share", true);
+        mainSource.put("selectedAutoNightType", 1);
+        mainSource.put("autoNightScheduleByLocation", true);
+        mainSource.put("autoNightBrighnessThreshold", 0.35f);
+        mainSource.put("autoNightDayStartTime", 1320);
+        mainSource.put("autoNightDayEndTime", 480);
+        // Device-local / precise-location privacy keys that MUST NOT export or import
+        mainSource.put("autoNightCityName", "Tokyo");
+        mainSource.put("autoNightLocationLatitude3", Double.doubleToRawLongBits(35.6762));
+        mainSource.put("autoNightLocationLongitude3", Double.doubleToRawLongBits(139.6503));
+        mainSource.put("directShareHash2", "local-device-share-hash");
+
+        for (boolean isCloud : new boolean[]{false, true}) {
+            for (boolean includeApiKeys : new boolean[]{false, true}) {
+                String json = SettingsBackupCodec.exportSettingsToJson(
+                        sp -> SettingsBackupCodec.STORE_MAIN_CONFIG.equals(sp) ? mainSource : Collections.emptyMap(),
+                        DEVICE_PUSH_KEYS,
+                        isCloud,
+                        0,
+                        includeApiKeys
+                );
+                JsonObject exportedMain = JsonParser.parseString(json)
+                        .getAsJsonObject()
+                        .getAsJsonObject(SettingsBackupCodec.STORE_MAIN_CONFIG);
+
+                assertTrue(exportedMain.get("direct_share").getAsBoolean());
+                assertEquals(1, exportedMain.get("selectedAutoNightType").getAsInt());
+                assertTrue(exportedMain.get("autoNightScheduleByLocation").getAsBoolean());
+                assertEquals(0.35f, exportedMain.get("autoNightBrighnessThreshold_float").getAsFloat(), 0.0001f);
+                assertEquals(1320, exportedMain.get("autoNightDayStartTime").getAsInt());
+                assertEquals(480, exportedMain.get("autoNightDayEndTime").getAsInt());
+
+                assertFalse("autoNightCityName must never be exported", exportedMain.has("autoNightCityName"));
+                assertFalse("autoNightLocationLatitude3 must never be exported",
+                        exportedMain.has("autoNightLocationLatitude3_long"));
+                assertFalse("autoNightLocationLongitude3 must never be exported",
+                        exportedMain.has("autoNightLocationLongitude3_long"));
+                assertFalse("directShareHash2 must never be exported", exportedMain.has("directShareHash2"));
+            }
+        }
+
+        // Crafted import containing precise GPS bits and share hash must be dropped.
+        JsonObject crafted = JsonParser.parseString("{"
+                + "\"mainconfig\":{"
+                + "\"direct_share\":true,"
+                + "\"selectedAutoNightType\":1,"
+                + "\"autoNightScheduleByLocation\":true,"
+                + "\"autoNightCityName\":\"Tokyo\","
+                + "\"autoNightLocationLatitude3_long\":" + Double.doubleToRawLongBits(35.6762) + ","
+                + "\"autoNightLocationLongitude3_long\":" + Double.doubleToRawLongBits(139.6503) + ","
+                + "\"directShareHash2\":\"injected-device-hash\""
+                + "}}").getAsJsonObject();
+
+        Map<String, Object> restoredMain = SettingsBackupCodec.decodeImport(
+                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_MAIN_CONFIG);
+        assertEquals(3, restoredMain.size());
+        assertEquals(Boolean.TRUE, restoredMain.get("direct_share"));
+        assertEquals(Integer.valueOf(1), restoredMain.get("selectedAutoNightType"));
+        assertEquals(Boolean.TRUE, restoredMain.get("autoNightScheduleByLocation"));
+        assertFalse(restoredMain.containsKey("autoNightCityName"));
+        assertFalse(restoredMain.containsKey("autoNightLocationLatitude3"));
+        assertFalse(restoredMain.containsKey("autoNightLocationLongitude3"));
+        assertFalse(restoredMain.containsKey("directShareHash2"));
     }
 
     private static String readPerChatLang(Map<String, Object> store, long chatId, String fallback) {
