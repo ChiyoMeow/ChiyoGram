@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.updater;
+package io.github.chiyomeow.chiyogram.updater;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;

@@ -13,10 +13,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import tw.nekomimi.nekogram.updater.ReleaseParser;
-import tw.nekomimi.nekogram.updater.ReleaseParser.ReleaseCandidate;
-import tw.nekomimi.nekogram.updater.ReleaseParser.ResolutionResult;
-import tw.nekomimi.nekogram.updater.UpdateSecurityPolicy;
+import io.github.chiyomeow.chiyogram.updater.ReleaseParser.ReleaseCandidate;
+import io.github.chiyomeow.chiyogram.updater.ReleaseParser.ResolutionResult;
 
 public class ReleaseParserTest {
 

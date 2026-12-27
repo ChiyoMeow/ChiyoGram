@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.updater;
+package io.github.chiyomeow.chiyogram.updater;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;

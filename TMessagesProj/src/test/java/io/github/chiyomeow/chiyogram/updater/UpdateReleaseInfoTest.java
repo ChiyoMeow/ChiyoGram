@@ -8,9 +8,6 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-import tw.nekomimi.nekogram.updater.UpdateReleaseInfo;
-import tw.nekomimi.nekogram.updater.UpdateSecurityPolicy;
-
 public class UpdateReleaseInfoTest {
 
     private static final String VALID_SHA256 =

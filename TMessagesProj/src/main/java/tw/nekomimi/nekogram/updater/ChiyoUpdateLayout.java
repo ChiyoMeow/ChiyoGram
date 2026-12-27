@@ -25,6 +25,8 @@ import org.telegram.ui.Components.MediaActionDrawable;
 import org.telegram.ui.Components.RadialProgress2;
 import org.telegram.ui.IUpdateLayout;
 
+import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
+
 public class ChiyoUpdateLayout extends IUpdateLayout {
 
     private FrameLayout updateLayout;

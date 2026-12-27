@@ -21,6 +21,10 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
+import io.github.chiyomeow.chiyogram.updater.ReleaseParser;
+import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
+import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
+
 public final class ApkVerifier {
 
     public enum FailureReason {

@@ -276,7 +276,7 @@ import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
 import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
 import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
-import tw.nekomimi.nekogram.updater.UpdateSecurityPolicy;
+import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.AndroidUtil;

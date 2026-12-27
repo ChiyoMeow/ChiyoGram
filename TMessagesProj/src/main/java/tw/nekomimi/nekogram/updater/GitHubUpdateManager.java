@@ -33,6 +33,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.github.chiyomeow.chiyogram.updater.ReleaseParser;
+import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
+import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
 import okhttp3.Call;
 import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
 import xyz.nextalone.nagram.NaConfig;

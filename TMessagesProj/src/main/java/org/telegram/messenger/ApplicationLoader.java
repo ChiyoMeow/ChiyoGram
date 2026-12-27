@@ -63,7 +63,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.updater.ChiyoUpdateBottomSheet;
 import tw.nekomimi.nekogram.updater.ChiyoUpdateLayout;
 import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
-import tw.nekomimi.nekogram.updater.UpdateReleaseInfo;
+import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import xyz.nextalone.nagram.NaConfig;
 
 import static android.os.Build.VERSION.SDK_INT;

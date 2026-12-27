@@ -7,8 +7,6 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-import tw.nekomimi.nekogram.updater.UpdateSecurityPolicy;
-
 public class UpdateSecurityPolicyTest {
 
     private static final String VALID_HASH_LOWER =

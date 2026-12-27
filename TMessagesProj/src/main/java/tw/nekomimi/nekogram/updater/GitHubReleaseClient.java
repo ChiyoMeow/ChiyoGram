@@ -27,6 +27,8 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
+import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
+
 public final class GitHubReleaseClient {
 
     private static final String GITHUB_ACCEPT_HEADER = "application/vnd.github+json";
