@@ -32,6 +32,7 @@ import java.util.Set;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 
 import tw.nekomimi.nekogram.NekoConfig;
@@ -55,6 +56,7 @@ public final class SettingsBackupHelper {
 
     public static String backupSettingsJson(boolean isCloud, int indentSpaces, boolean includeApiKeys) throws JSONException {
         UpdateConfig.register();
+        TranslatorConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
@@ -94,6 +96,7 @@ public final class SettingsBackupHelper {
     @SuppressLint("ApplySharedPref")
     public static void importSettings(JsonObject configJson) throws JSONException {
         UpdateConfig.register();
+        TranslatorConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         Map<String, Integer> configTypes = new HashMap<>();
         try {

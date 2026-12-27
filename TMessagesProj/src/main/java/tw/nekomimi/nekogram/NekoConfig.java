@@ -29,7 +29,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+
 import tw.nekomimi.nekogram.config.ConfigItem;
+import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
 
 @SuppressLint("ApplySharedPref")
 @SuppressWarnings("unused")
@@ -126,7 +129,7 @@ public class NekoConfig {
     public static ConfigItem cachePath = addConfig("cache_path", configTypeString, "");
     public static ConfigItem customSavePath = addConfig("customSavePath", configTypeString, "ChiyoGram");
 
-    public static ConfigItem translationProvider = addConfig("translationProvider", configTypeInt, 1);
+    public static ConfigItem translationProvider = addConfig(LegacyConfigItemAdapter.forInt(TranslatorConfig.TRANSLATION_PROVIDER));
     public static ConfigItem translateToLang = addConfig("TransToLang", configTypeString, ""); // "" -> translate to current language (MessageTrans.kt & Translator.kt)
     public static ConfigItem translateInputLang = addConfig("TransInputToLang", configTypeString, "en");
     public static ConfigItem googleCloudTranslateKey = addConfig("GoogleCloudTransKey", configTypeString, "");
@@ -212,6 +215,11 @@ public class NekoConfig {
         return a;
     }
 
+    public static ConfigItem addConfig(ConfigItem item) {
+        configs.add(item);
+        return item;
+    }
+
     public static void loadConfig(boolean force) {
         synchronized (sync) {
             if (configLoaded && !force) {
@@ -222,6 +230,9 @@ public class NekoConfig {
             }
             for (int i = 0; i < configs.size(); i++) {
                 ConfigItem o = configs.get(i);
+                if (o instanceof LegacyConfigItemAdapter) {
+                    continue;
+                }
 
                 try {
                     if (o.type == configTypeBool) {

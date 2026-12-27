@@ -2,12 +2,10 @@ package tw.nekomimi.nekogram.llm
 
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
-import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.config.ConfigItem
 import tw.nekomimi.nekogram.llm.net.VertexGeminiClient
 import tw.nekomimi.nekogram.llm.preset.PresetRegistry
 import tw.nekomimi.nekogram.llm.utils.UrlNormalizer
-import tw.nekomimi.nekogram.translate.Translator
 import xyz.nextalone.nagram.NaConfig
 
 object LlmConfig {
@@ -127,10 +125,5 @@ object LlmConfig {
             else -> NaConfig.llmApiKey
         }
         return keyConfig.String().isNotEmpty()
-    }
-
-    @JvmStatic
-    fun llmIsDefaultProvider(): Boolean {
-        return NekoConfig.translationProvider.Int() == Translator.providerLLMTranslator
     }
 }

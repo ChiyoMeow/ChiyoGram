@@ -10,8 +10,10 @@ import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.SharedConfig
 import tw.nekomimi.nekogram.NekoConfig
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.config.ConfigItem
 import tw.nekomimi.nekogram.config.ConfigItemKeyLinked
+import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter
 import tw.nekomimi.nekogram.llm.utils.UrlNormalizer
 import java.io.ByteArrayInputStream
 import java.io.ObjectInputStream
@@ -827,17 +829,9 @@ object NaConfig {
             true
         )
     val enableSeparateArticleTranslator =
-        addConfig(
-            "EnableSeparateArticleTranslator",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.ENABLE_SEPARATE_ARTICLE_TRANSLATOR))
     val articleTranslationProvider =
-        addConfig(
-            "ArticleTranslationProvider",
-            ConfigItem.configTypeInt,
-            1
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(TranslatorConfig.ARTICLE_TRANSLATION_PROVIDER))
     val showStickersRowToplevel =
         addConfig(
             "ShowStickersRowToplevel",
@@ -1698,6 +1692,11 @@ object NaConfig {
         getPreferences().edit { remove(key) }
     }
 
+    private fun addConfig(item: ConfigItem): ConfigItem {
+        configs.add(item)
+        return item
+    }
+
     private fun addConfig(
         k: String, t: Int, d: Any?
     ): ConfigItem {
@@ -1740,6 +1739,9 @@ object NaConfig {
             }
             for (i in configs.indices) {
                 val o = configs[i]
+                if (o is LegacyConfigItemAdapter<*>) {
+                    continue
+                }
                 try {
                     if (o.type == ConfigItem.configTypeBool) {
                         o.value = getPreferences().getBoolean(

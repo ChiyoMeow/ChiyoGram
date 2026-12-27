@@ -10,6 +10,7 @@ import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
 
 import kotlin.Unit;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import tw.nekomimi.nekogram.llm.LlmConfig;
 import tw.nekomimi.nekogram.parts.MessageTransKt;
 import tw.nekomimi.nekogram.translate.Translator;
@@ -32,7 +33,7 @@ public class TranslatePopupWrapper {
 
         for (var id : TranslateItem.ITEM_IDS) {
             if (id == TranslateItem.ID_TRANSLATE_LLM) {
-                if (LlmConfig.isLLMTranslatorAvailable() && !LlmConfig.llmIsDefaultProvider()) {
+                if (LlmConfig.isLLMTranslatorAvailable() && !TranslatorConfig.isLlmDefaultProvider()) {
                     var item = ActionBarMenuItem.addItem(false, false, windowLayout, R.drawable.magic_stick_solar, TranslateItem.ITEM_TITLES.get(id), false, resourcesProvider);
                     item.setOnClickListener(view -> delegate.onItemClick(id));
                     item.setOnLongClickListener(view -> {
