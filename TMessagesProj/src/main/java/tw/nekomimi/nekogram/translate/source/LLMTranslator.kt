@@ -11,6 +11,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.TranslateAlert2
+import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer
 import tw.nekomimi.nekogram.llm.LlmConfig
 import tw.nekomimi.nekogram.llm.net.OpenAICompatClient
 import tw.nekomimi.nekogram.llm.net.VertexGeminiClient
@@ -121,7 +122,7 @@ object LLMTranslator : Translator {
 
         while (retryCount < MAX_RETRY) {
             try {
-                val translatedText = doLLMTranslate(to.code2Locale.displayName, textToTranslate)
+                val translatedText = doLLMTranslate(to.code2Locale.displayName, textToTranslate, retryCount + 1)
                 return if (entities.isNotEmpty()) {
                     val resultPair = HTMLKeeper.htmlToEntities(translatedText, entities, false)
                     val finalText = TLRPC.TL_textWithEntities().apply {
@@ -137,6 +138,7 @@ object LLMTranslator : Translator {
             } catch (_: RateLimitException) {
                 retryCount++
                 val actualWaitTimeMillis = backoffDelayWithJitterMillis(retryCount)
+                FileLog.d(LlmLogSanitizer.formatRetry(NaConfig.llmProviderPreset.Int(), retryCount, actualWaitTimeMillis, "rate_limit"))
                 if (BuildVars.LOGS_ENABLED) {
                     AndroidUtil.showErrorDialog("Rate limited, retrying in ${actualWaitTimeMillis}ms, retry count: $retryCount")
                 }
@@ -170,10 +172,8 @@ object LLMTranslator : Translator {
     }
 
     @Throws(IOException::class, RateLimitException::class, UnsupportedOperationException::class)
-    private fun doLLMTranslate(to: String, query: String): String {
+    private fun doLLMTranslate(to: String, query: String, attempt: Int): String {
         val apiKey = getNextApiKey() ?: throw UnsupportedOperationException(getString(R.string.ApiKeyNotSet))
-        val apiKeyForLog = apiKey.takeLast(2)
-        FileLog.d("createPost: Bearer $apiKeyForLog")
 
         val llmProviderPreset = NaConfig.llmProviderPreset.Int()
         val apiUrl = LlmConfig.getEffectiveBaseUrl(llmProviderPreset)
@@ -209,13 +209,29 @@ object LLMTranslator : Translator {
                 put("content", userPrompt)
             })
         }
-        FileLog.d("Requesting LLM API with model: $model, messages: $messages")
+        FileLog.d(
+            LlmLogSanitizer.formatRequestStart(
+                llmProviderPreset,
+                model,
+                messages.length(),
+                contextPrompt != null,
+                attempt
+            )
+        )
 
         val response = if (llmProviderPreset == PresetRegistry.GOOGLE_AGENT_PLATFORM) {
             VertexGeminiClient.generateContent(apiUrl, apiKey, model, messages)
         } else {
             OpenAICompatClient.chatCompletions(apiUrl, apiKey, model, messages)
         }
+        FileLog.d(
+            LlmLogSanitizer.formatRequestResult(
+                llmProviderPreset,
+                response.httpCode(),
+                response.durationMs(),
+                response.isSuccess
+            )
+        )
 
         if (!response.isSuccess) {
             val code = response.httpCode()

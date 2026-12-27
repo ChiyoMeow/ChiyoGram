@@ -17,6 +17,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer;
 import tw.nekomimi.nekogram.utils.HttpClient;
 
 final class LlmTransport {
@@ -98,7 +99,7 @@ final class LlmTransport {
             LlmResponse<String> response = request.execute(withOptionalParameters);
             if (!response.isSuccess() && response.httpCode() == 400 && withOptionalParameters) {
                 optionalParametersDisabledModels.add(key);
-                FileLog.d("HTTP 400 with optional parameters, retrying without them for model: " + model);
+                FileLog.d(LlmLogSanitizer.formatOptionalParamsFallback(model));
                 return request.execute(false);
             }
             return response;
