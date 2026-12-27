@@ -3,8 +3,6 @@ package tw.nekomimi.nekogram.translate.source
 import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.LocaleController.getString
@@ -14,9 +12,9 @@ import org.telegram.ui.Components.TranslateAlert2
 import io.github.chiyomeow.chiyogram.features.llm.LlmApiKeyRotator
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer
-import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry
-import tw.nekomimi.nekogram.llm.net.OpenAICompatClient
-import tw.nekomimi.nekogram.llm.net.VertexGeminiClient
+import io.github.chiyomeow.chiyogram.features.llm.LlmMessage
+import io.github.chiyomeow.chiyogram.features.llm.net.OpenAICompatClient
+import io.github.chiyomeow.chiyogram.features.llm.net.VertexGeminiClient
 import tw.nekomimi.nekogram.translate.HTMLKeeper
 import tw.nekomimi.nekogram.translate.Translator
 import tw.nekomimi.nekogram.translate.code2Locale
@@ -160,27 +158,18 @@ object LLMTranslator : Translator {
             ?.takeIf { it.isNotBlank() }
             ?.let { buildContextPrompt(it) }
 
-        val messages = JSONArray().apply {
-            put(JSONObject().apply {
-                put("role", "system")
-                put("content", sysPrompt)
-            })
+        val messages = ArrayList<LlmMessage>(3).apply {
+            add(LlmMessage("system", sysPrompt))
             if (contextPrompt != null) {
-                put(JSONObject().apply {
-                    put("role", "user")
-                    put("content", contextPrompt)
-                })
+                add(LlmMessage("user", contextPrompt))
             }
-            put(JSONObject().apply {
-                put("role", "user")
-                put("content", userPrompt)
-            })
+            add(LlmMessage("user", userPrompt))
         }
         FileLog.d(
             LlmLogSanitizer.formatRequestStart(
                 llmProviderPreset,
                 model,
-                messages.length(),
+                messages.size,
                 contextPrompt != null,
                 attempt
             )
@@ -189,7 +178,7 @@ object LLMTranslator : Translator {
         val response = if (snapshot.isVertexPreset) {
             VertexGeminiClient.generateContent(apiUrl, apiKey, model, messages)
         } else {
-            OpenAICompatClient.chatCompletions(apiUrl, apiKey, model, messages)
+            OpenAICompatClient.chatCompletions(apiUrl, apiKey, model, messages, snapshot.temperature)
         }
         FileLog.d(
             LlmLogSanitizer.formatRequestResult(

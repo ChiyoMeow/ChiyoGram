@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.llm.ui;
+package io.github.chiyomeow.chiyogram.features.llm.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -10,9 +10,12 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.EditTextBoldCursor;
 
-public final class EditTextFactory {
+/**
+ * Factory for single-line and multiline themed text inputs used in LLM settings dialogs.
+ */
+public final class LlmEditTextFactory {
 
-    private EditTextFactory() {
+    private LlmEditTextFactory() {
     }
 
     public static EditTextBoldCursor createAndSetupEditText(

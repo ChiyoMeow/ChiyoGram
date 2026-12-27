@@ -73,8 +73,13 @@ import tw.nekomimi.nekogram.NekoXConfig;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.llm.LlmModelUtil;
 import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
+import io.github.chiyomeow.chiyogram.features.llm.net.LlmResponse;
+import io.github.chiyomeow.chiyogram.features.llm.net.OpenAICompatClient;
+import io.github.chiyomeow.chiyogram.features.llm.net.VertexGeminiClient;
+import io.github.chiyomeow.chiyogram.features.llm.ui.LlmEditTextFactory;
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
 import tw.nekomimi.nekogram.config.cell.ConfigCellCustom;
 import tw.nekomimi.nekogram.config.cell.ConfigCellDivider;
@@ -83,11 +88,6 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellSelectBox;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextDetail;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
-import tw.nekomimi.nekogram.llm.net.LlmResponse;
-import tw.nekomimi.nekogram.llm.net.OpenAICompatClient;
-import tw.nekomimi.nekogram.llm.net.VertexGeminiClient;
-import tw.nekomimi.nekogram.llm.ui.EditTextFactory;
-import tw.nekomimi.nekogram.llm.utils.ModelUtil;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import tw.nekomimi.nekogram.ui.PopupBuilder;
@@ -683,7 +683,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
     private void checkTemperatureRows() {
         int preset = NaConfig.INSTANCE.getLlmProviderPreset().Int();
         String modelName = LlmConfig.getEffectiveModelName(preset);
-        boolean showTemperature = preset != LlmPresetRegistry.GOOGLE_AGENT_PLATFORM && ModelUtil.supportsTemperature(modelName);
+        boolean showTemperature = preset != LlmPresetRegistry.GOOGLE_AGENT_PLATFORM && LlmModelUtil.supportsTemperature(modelName);
         if (listAdapter == null) {
             if (!showTemperature) {
                 cellGroup.rows.remove(headerTemperature);
@@ -767,8 +767,8 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
 
         boolean isPrompt = bind == NaConfig.INSTANCE.getLlmSystemPrompt() || bind == NaConfig.INSTANCE.getLlmUserPrompt();
         EditTextBoldCursor editText = isPrompt
-                ? EditTextFactory.createAndSetupMultilineEditText(context, resourcesProvider, bind.String(), hint, EditorInfo.IME_ACTION_DONE, true)
-                : EditTextFactory.createAndSetupEditText(context, resourcesProvider, bind.String(), hint, EditorInfo.IME_ACTION_DONE, true);
+                ? LlmEditTextFactory.createAndSetupMultilineEditText(context, resourcesProvider, bind.String(), hint, EditorInfo.IME_ACTION_DONE, true)
+                : LlmEditTextFactory.createAndSetupEditText(context, resourcesProvider, bind.String(), hint, EditorInfo.IME_ACTION_DONE, true);
         ll.addView(editText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 24, 0, 24, 0));
 
         CharSequence enhancedSubtitle = getEnhancedSubtitleWithLink(bind, subtitle);
@@ -902,7 +902,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
             return false;
         }
         String model = item.text != null ? item.text.trim().toLowerCase(Locale.ROOT) : "";
-        return forceEnabledModels.contains(model) || ModelUtil.isTextGenerationModel(item.text);
+        return forceEnabledModels.contains(model) || LlmModelUtil.isTextGenerationModel(item.text);
     }
 
     private static void sortModelsForProvider(int preset, ArrayList<String> models) {
@@ -911,8 +911,8 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         }
         if (preset == LlmPresetRegistry.OPENROUTER) {
             models.sort((a, b) -> {
-                boolean aFree = ModelUtil.isOpenRouterFreeModel(a);
-                boolean bFree = ModelUtil.isOpenRouterFreeModel(b);
+                boolean aFree = LlmModelUtil.isOpenRouterFreeModel(a);
+                boolean bFree = LlmModelUtil.isOpenRouterFreeModel(b);
                 if (aFree != bFree) {
                     return aFree ? -1 : 1;
                 }
@@ -984,7 +984,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         final int listCellSideInsetDp = 20;
         final int listSidePaddingPx = dp(Math.max(0, dialogSideInsetDp - listCellSideInsetDp));
 
-        EditTextBoldCursor editText = EditTextFactory.createAndSetupEditText(
+        EditTextBoldCursor editText = LlmEditTextFactory.createAndSetupEditText(
                 context,
                 resourcesProvider,
                 initialText,
@@ -1200,7 +1200,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         listView.setOnItemLongClickListener((view, position) -> {
             if (position < 0 || position >= items.size()) return false;
             ModelDialogItem item = items.get(position);
-            if ((item.type != MODEL_ITEM_TYPE_MODEL && item.type != MODEL_ITEM_TYPE_DEFAULT) || ModelUtil.isTextGenerationModel(item.text)) {
+            if ((item.type != MODEL_ITEM_TYPE_MODEL && item.type != MODEL_ITEM_TYPE_DEFAULT) || LlmModelUtil.isTextGenerationModel(item.text)) {
                 return false;
             }
             String model = item.text != null ? item.text.trim().toLowerCase(Locale.ROOT) : "";
