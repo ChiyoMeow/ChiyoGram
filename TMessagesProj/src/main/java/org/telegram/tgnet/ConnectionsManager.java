@@ -443,7 +443,7 @@ public class ConnectionsManager extends BaseController {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
 
-        if (getUserConfig().isBot() && tw.nekomimi.nekogram.helpers.BotHelper.isBlockedForBot(object)) {
+        if (getUserConfig().isBot() && io.github.chiyomeow.chiyogram.features.bot.BotHelper.isBlockedForBot(object)) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("BotMode: blocked user-only RPC " + object.getClass().getSimpleName());
             }

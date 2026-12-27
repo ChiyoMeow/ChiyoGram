@@ -18132,7 +18132,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 updatesOnMainThread.add(baseUpdate);
             } else if (baseUpdate instanceof org.telegram.tgnet.tl.TL_bot_updates.TL_updateBotMessageReaction || baseUpdate instanceof org.telegram.tgnet.tl.TL_bot_updates.TL_updateBotMessageReactions) {
-                TL_update.TL_updateMessageReactions converted = tw.nekomimi.nekogram.helpers.BotHelper.convertBotReactionUpdate(currentAccount, baseUpdate);
+                TL_update.TL_updateMessageReactions converted = io.github.chiyomeow.chiyogram.features.bot.BotHelper.convertBotReactionUpdate(currentAccount, baseUpdate);
                 if (converted != null) {
                     long dialogId = MessageObject.getPeerId(converted.peer);
                     getMessagesStorage().updateMessageReactions(dialogId, converted.msg_id, converted.reactions);

@@ -4280,7 +4280,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     String chosenEmoji = null;
                     for (int i = 0; i < req.reaction.size(); i++) {
                         if (req.reaction.get(i) instanceof TLRPC.TL_reactionEmoji) {
-                            chosenEmoji = tw.nekomimi.nekogram.helpers.BotHelper.normalizeReactionEmoji(((TLRPC.TL_reactionEmoji) req.reaction.get(i)).emoticon);
+                            chosenEmoji = io.github.chiyomeow.chiyogram.features.bot.BotHelper.normalizeReactionEmoji(((TLRPC.TL_reactionEmoji) req.reaction.get(i)).emoticon);
                             break;
                         }
                     }
@@ -4294,7 +4294,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                         TLRPC.ReactionCount rc = ru.reactions.results.get(j);
                                         boolean isChosen = chosenEmoji != null
                                                 && rc.reaction instanceof TLRPC.TL_reactionEmoji
-                                                && chosenEmoji.equals(tw.nekomimi.nekogram.helpers.BotHelper.normalizeReactionEmoji(((TLRPC.TL_reactionEmoji) rc.reaction).emoticon));
+                                                && chosenEmoji.equals(io.github.chiyomeow.chiyogram.features.bot.BotHelper.normalizeReactionEmoji(((TLRPC.TL_reactionEmoji) rc.reaction).emoticon));
                                         rc.chosen = isChosen;
                                         if (isChosen) {
                                             rc.flags |= 1;

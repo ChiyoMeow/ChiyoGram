@@ -23,14 +23,14 @@ public class ScreenReceiver extends BroadcastReceiver {
                 FileLog.d("screen off");
             }
             ConnectionsManager.getInstance(UserConfig.selectedAccount).setAppPaused(true, true);
-            tw.nekomimi.nekogram.helpers.BotHelper.onScreenStateChanged(false);
+            io.github.chiyomeow.chiyogram.features.bot.BotHelper.onScreenStateChanged(false);
             ApplicationLoader.isScreenOn = false;
         } else if (intent.getAction().equals(Intent.ACTION_SCREEN_ON)) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("screen on");
             }
             ConnectionsManager.getInstance(UserConfig.selectedAccount).setAppPaused(false, true);
-            tw.nekomimi.nekogram.helpers.BotHelper.onScreenStateChanged(true);
+            io.github.chiyomeow.chiyogram.features.bot.BotHelper.onScreenStateChanged(true);
             ApplicationLoader.isScreenOn = true;
         }
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.screenStateChanged);

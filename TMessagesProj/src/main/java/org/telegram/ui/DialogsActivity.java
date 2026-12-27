@@ -18,6 +18,8 @@ import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.ui.Components.AlertsCreator.createClearOrDeleteDialogsAlert;
 
 import android.Manifest;
+
+import io.github.chiyomeow.chiyogram.features.bot.BotHelper;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -13713,7 +13715,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void openWriteContacts() {
         if (getUserConfig().isBot()) {
-            tw.nekomimi.nekogram.helpers.BotHelper.showOpenChatByIdDialog(this);
+            BotHelper.showOpenChatByIdDialog(this);
             return;
         }
         Bundle args = new Bundle();
@@ -13966,7 +13968,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         io.addGap();
         if (getUserConfig().isBot()) {
             io.add(R.drawable.msg_bots_solar, getString(R.string.BotOpenChatById), () -> {
-                tw.nekomimi.nekogram.helpers.BotHelper.showOpenChatByIdDialog(this);
+                BotHelper.showOpenChatByIdDialog(this);
             });
             if (hideBottomNavigationBar) {
                 io.addGap();

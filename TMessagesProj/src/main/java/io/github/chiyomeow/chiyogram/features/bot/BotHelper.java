@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.features.bot;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;

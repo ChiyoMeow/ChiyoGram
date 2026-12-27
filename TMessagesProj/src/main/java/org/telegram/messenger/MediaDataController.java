@@ -747,7 +747,7 @@ public class MediaDataController extends BaseController {
 
     public List<TLRPC.TL_availableReaction> getReactionsList() {
         if (getUserConfig().isBot()) {
-            return tw.nekomimi.nekogram.helpers.BotHelper.getBotAvailableReactions(currentAccount);
+            return io.github.chiyomeow.chiyogram.features.bot.BotHelper.getBotAvailableReactions(currentAccount);
         }
         return reactionsList;
     }
@@ -9049,7 +9049,7 @@ public class MediaDataController extends BaseController {
 
     public HashMap<String, TLRPC.TL_availableReaction> getReactionsMap() {
         if (getUserConfig().isBot()) {
-            return tw.nekomimi.nekogram.helpers.BotHelper.getBotReactionsMap(currentAccount);
+            return io.github.chiyomeow.chiyogram.features.bot.BotHelper.getBotReactionsMap(currentAccount);
         }
         return reactionsMap;
     }
@@ -9076,7 +9076,7 @@ public class MediaDataController extends BaseController {
 
     public List<TLRPC.TL_availableReaction> getEnabledReactionsList() {
         if (getUserConfig().isBot()) {
-            return tw.nekomimi.nekogram.helpers.BotHelper.getBotAvailableReactions(currentAccount);
+            return io.github.chiyomeow.chiyogram.features.bot.BotHelper.getBotAvailableReactions(currentAccount);
         }
         return enabledReactionsList;
     }

@@ -7085,7 +7085,7 @@ public class EmojiView extends FrameLayout implements
                     ScaleStateListAnimator.apply(containerLayout, .1f, 1.5f);
                     containerLayout.setOnClickListener(v -> {
                         if (UserConfig.isBot(currentAccount)) {
-                            tw.nekomimi.nekogram.helpers.BotHelper.showAddStickerPackDialog(context, fragment, EmojiView.this.resourcesProvider);
+                            io.github.chiyomeow.chiyogram.features.bot.BotHelper.showAddStickerPackDialog(context, fragment, EmojiView.this.resourcesProvider);
                         } else if (fragment instanceof ChatActivity) {
                             ((ChatActivity) fragment).openAttachMenuForCreatingSticker();
                         }
@@ -7113,7 +7113,7 @@ public class EmojiView extends FrameLayout implements
                     view = layout;
                     break;
                 case 8:
-                    view = tw.nekomimi.nekogram.helpers.BotHelper.createBotEmptyStickersView(context, fragment, EmojiView.this.resourcesProvider);
+                    view = io.github.chiyomeow.chiyogram.features.bot.BotHelper.createBotEmptyStickersView(context, fragment, EmojiView.this.resourcesProvider);
                     view.setLayoutParams(new RecyclerView.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                     break;
             }
