@@ -9767,12 +9767,12 @@ public class MessagesController extends BaseController implements NotificationCe
         if (action < 0 || action >= sendingTypings.length || dialogId == 0) {
             return false;
         }
-        final long selfId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
+        final long selfId = getUserConfig().getClientUserId();
         if (dialogId == selfId) {
             return false;
         }
         if (dialogId < 0) {
-            if (ChatObject.getSendAsPeerId(getChat(-dialogId), getChatFull(-dialogId)) != selfId) {
+            if (ChatObject.getSendAsPeerId(currentAccount, getChat(-dialogId), getChatFull(-dialogId), false) != selfId) {
                 return false;
             }
         } else {
