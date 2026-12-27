@@ -9,7 +9,11 @@ Single source of truth for generating ChiyoGram's launcher icons, monochrome the
   - `chiyogram.svg` — 512×512 Sakura Pink primary brand icon.
   - `monochrome.svg` — 108×108 Android 13+ hollow-outline themed icon.
   - `notification.svg` — 24×24 Style A hollow-outline status bar notification glyph.
-- `generate_icons.py`: Reproducible generator for `sources/*.svg` and all corresponding Android resources under `TMessagesProj/src/main/res/`.
+- `community/`: Ready-to-upload 1024×1024 full-bleed Telegram community avatars (Scheme C):
+  - `chiyogram_channel.png` — `@ChiyoGram_Channel` (Sakura Pink flagship icon).
+  - `chiyogram_chat.png` — `@ChiyoGram_Chat` (Strawberry Cream `#FFF0F5` + Sakura Pink speech bubble).
+  - `chiyogram_ci.png` — `@ChiyoGram_CI` (Night Slate `#1F2732` + Sakura Pink cursor + `CI` pill).
+- `generate_icons.py`: Reproducible generator for `sources/*.svg`, `community/*.png`, and all corresponding Android resources under `TMessagesProj/src/main/res/`.
 
 ## Regenerating Resources
 

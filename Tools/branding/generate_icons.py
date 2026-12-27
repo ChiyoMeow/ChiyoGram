@@ -21,6 +21,7 @@ BRANDING_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BRANDING_DIR.parent.parent
 RES_DIR = REPO_ROOT / "TMessagesProj" / "src" / "main" / "res"
 SOURCES_DIR = BRANDING_DIR / "sources"
+COMMUNITY_DIR = BRANDING_DIR / "community"
 CONFIG_PATH = BRANDING_DIR / "colors.json"
 
 DENSITIES = [
@@ -39,6 +40,13 @@ BRANDING_FONT_CANDIDATES = [
     "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
     "/usr/share/fonts/opentype/noto/NotoSans-Bold.ttf",
 ]
+
+MONO_FONT_CANDIDATES = [
+    r"C:\Windows\Fonts\consolab.ttf",
+    "/System/Library/Fonts/Supplemental/Courier New Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",
+] + BRANDING_FONT_CANDIDATES
 
 
 def hex_to_rgba(hex_color: str, alpha: int = 255):
@@ -468,10 +476,116 @@ def generate_android_resources(segs, config, font_path=None, skip_branding=False
                 icon_img.save(out_path, "PNG")
 
 
+def _draw_cursor(draw, segs, geom, cx, cy, radius, stroke_r, fill_color, stroke_color):
+    pts = []
+    for p0, p1, p2, p3 in segs:
+        for u, v in cubic_bezier(p0, p1, p2, p3, steps=56):
+            pts.append(uv_to_xy(u, v, cx, cy, radius, geom["angle_deg"]))
+    if stroke_color and stroke_r > 0:
+        draw_thick_closed_path(draw, pts, stroke_r, stroke_color)
+    if fill_color:
+        draw.polygon(pts, fill=fill_color)
+
+
+def _resolve_font(explicit_path, candidates):
+    if explicit_path:
+        return explicit_path
+    for candidate in candidates:
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
+def generate_community_avatars(segs, config, size=1024, mono_font_path=None):
+    """
+    Generate full-bleed 1024x1024 opaque PNG avatars (Scheme C) ready for Telegram upload:
+      - chiyogram_channel.png (@ChiyoGram_Channel): Sakura Pink flagship main icon
+      - chiyogram_chat.png    (@ChiyoGram_Chat):    Strawberry Cream + Sakura Pink speech bubble + white cursor
+      - chiyogram_ci.png      (@ChiyoGram_CI):      #1F2732 night slate + pink/white cursor + crisp white 'CI' pill
+    """
+    geom = config["geometry"]
+    splash = config["splash"]
+    sakura = config["variants"][0]
+    COMMUNITY_DIR.mkdir(parents=True, exist_ok=True)
+
+    supersample = 2  # 2048x2048 -> 1024x1024 LANCZOS
+    s = size * supersample
+    diam = float(s)
+    cx, cy = s / 2.0, s / 2.0
+
+    # 1. @ChiyoGram_Channel — Pure Sakura Pink full-bleed square
+    img_ch = Image.new("RGB", (s, s), sakura["background"])
+    d_ch = ImageDraw.Draw(img_ch)
+    _draw_cursor(
+        d_ch, segs, geom, cx, cy,
+        radius=(diam / 2.0) * geom["cursor_scale"],
+        stroke_r=diam * geom["visible_stroke_ratio"],
+        fill_color=sakura["fill"],
+        stroke_color=sakura["stroke"],
+    )
+    img_ch.resize((size, size), Image.Resampling.LANCZOS).save(COMMUNITY_DIR / "chiyogram_channel.png", "PNG")
+
+    # 2. @ChiyoGram_Chat — Strawberry Cream (#FFF0F5) + Sakura Pink black-outlined speech bubble + white cursor
+    img_chat = Image.new("RGB", (s, s), "#FFF0F5")
+    d_chat = ImageDraw.Draw(img_chat)
+    bw, bh = diam * 0.61, diam * 0.51
+    bx0, by0 = cx - bw / 2.0, cy - bh / 2.0 - diam * 0.028
+    bx1, by1 = cx + bw / 2.0, cy + bh / 2.0 - diam * 0.028
+    br = int(diam * 0.168)
+    sw = int(diam * 0.043)
+    tail_pts = [
+        (bx0 + diam * 0.09, by1 - diam * 0.06),
+        (bx0 + diam * 0.24, by1 - diam * 0.03),
+        (bx0 + diam * 0.06, by1 + diam * 0.12),
+    ]
+    d_chat.rounded_rectangle((bx0 - sw, by0 - sw, bx1 + sw, by1 + sw), radius=br + sw, fill="#141416")
+    draw_thick_closed_path(d_chat, tail_pts, sw * 1.15, "#141416")
+    d_chat.rounded_rectangle((bx0, by0, bx1, by1), radius=br, fill=sakura["background"])
+    draw_thick_closed_path(d_chat, tail_pts, sw * 0.30, sakura["background"])
+    d_chat.polygon(tail_pts, fill=sakura["background"])
+    _draw_cursor(
+        d_chat, segs, geom,
+        cx + diam * 0.005, (by0 + by1) / 2.0,
+        radius=diam * 0.275,
+        stroke_r=diam * 0.030,
+        fill_color="#FFFFFF",
+        stroke_color="#141416",
+    )
+    img_chat.resize((size, size), Image.Resampling.LANCZOS).save(COMMUNITY_DIR / "chiyogram_chat.png", "PNG")
+
+    # 3. @ChiyoGram_CI — #1F2732 Night Slate + Sakura Pink white-outlined cursor + crisp white 'CI' pill
+    night_bg = splash["background_night"]
+    img_ci = Image.new("RGB", (s, s), night_bg)
+    d_ci = ImageDraw.Draw(img_ci)
+    _draw_cursor(
+        d_ci, segs, geom,
+        cx, s * 0.385,
+        radius=(diam / 2.0) * 0.75,
+        stroke_r=diam * 0.042,
+        fill_color=sakura["background"],
+        stroke_color="#FFFFFF",
+    )
+    pw, ph = diam * 0.315, diam * 0.150
+    pill_cy = s * 0.750
+    px0, py0 = cx - pw / 2.0, pill_cy - ph / 2.0
+    d_ci.rounded_rectangle((px0, py0, px0 + pw, py0 + ph), radius=int(ph / 2.0), fill="#FFFFFF")
+    resolved_mono = _resolve_font(mono_font_path, MONO_FONT_CANDIDATES)
+    if not resolved_mono:
+        raise FileNotFoundError("No bold monospace/sans font found for CI avatar; pass --mono-font <path>.")
+    font = ImageFont.truetype(resolved_mono, int(ph * 0.72))
+    txt = "CI"
+    tb = d_ci.textbbox((0, 0), txt, font=font)
+    tw, th = tb[2] - tb[0], tb[3] - tb[1]
+    d_ci.text((cx - tw / 2.0 - tb[0], pill_cy - th / 2.0 - tb[1]), txt, fill=night_bg, font=font)
+    img_ci.resize((size, size), Image.Resampling.LANCZOS).save(COMMUNITY_DIR / "chiyogram_ci.png", "PNG")
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Generate ChiyoGram brand SVGs and Android icon resources.")
+    parser = argparse.ArgumentParser(description="Generate ChiyoGram brand SVGs, community avatars, and Android icon resources.")
     parser.add_argument("--font", help="Path to a bold sans-serif TTF/OTF font for splash branding PNGs.")
+    parser.add_argument("--mono-font", help="Path to a bold monospace TTF/OTF font for CI community avatar.")
     parser.add_argument("--skip-branding", action="store_true", help="Skip regenerating splash branding wordmark PNGs.")
+    parser.add_argument("--skip-community", action="store_true", help="Skip regenerating community avatars under Tools/branding/community/.")
     args = parser.parse_args()
 
     with open(CONFIG_PATH, "r", encoding="utf-8") as f:
@@ -480,7 +594,9 @@ def main():
     segs = get_cursor_bezier_segments_uv(config["geometry"])
     generate_source_svgs(segs, config)
     generate_android_resources(segs, config, font_path=args.font, skip_branding=args.skip_branding)
-    print("Successfully generated ChiyoGram master SVGs and Android resources.")
+    if not args.skip_community:
+        generate_community_avatars(segs, config, mono_font_path=args.mono_font)
+    print("Successfully generated ChiyoGram master SVGs, community avatars, and Android resources.")
 
 
 if __name__ == "__main__":
