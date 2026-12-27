@@ -2,6 +2,7 @@ package io.github.chiyomeow.chiyogram.features.bot;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -46,11 +47,57 @@ public class BotHelperTest {
     }
 
     @Test
-    public void normalizeReactionEmojiStripsVariationSelectorAndHandlesNull() {
+    public void normalizeReactionEmojiAndFreeStandardCatalogWorkConsistently() {
         assertEquals("", BotHelper.normalizeReactionEmoji(null));
         assertEquals("", BotHelper.normalizeReactionEmoji(""));
         assertEquals("\u2764", BotHelper.normalizeReactionEmoji("\u2764\uFE0F"));
         assertEquals("\u2764\u200D\uD83D\uDD25", BotHelper.normalizeReactionEmoji("\u2764\uFE0F\u200D\uD83D\uDD25"));
         assertEquals("\uD83D\uDC4D", BotHelper.normalizeReactionEmoji("\uD83D\uDC4D"));
+
+        assertTrue(BotHelper.isFreeBotStandardReaction("\uD83D\uDC4D"));
+        assertTrue(BotHelper.isFreeBotStandardReaction("\u2764\uFE0F"));
+        assertTrue(BotHelper.isFreeBotStandardReaction("\u2764\uFE0F\u200D\uD83D\uDD25"));
+        assertFalse(BotHelper.isFreeBotStandardReaction(null));
+        assertFalse(BotHelper.isFreeBotStandardReaction(""));
+        assertFalse(BotHelper.isFreeBotStandardReaction("not-an-emoji"));
+    }
+
+    @Test
+    public void parseStickerPackShortNameHandlesUrlsSchemesQueriesAndRejectsInvalidNames() {
+        assertEquals("Animals", BotHelper.parseStickerPackShortName("Animals"));
+        assertEquals("in_CADHDC_by_NaiDrawBot",
+                BotHelper.parseStickerPackShortName("https://t.me/addstickers/in_CADHDC_by_NaiDrawBot"));
+        assertEquals("MyPack_123",
+                BotHelper.parseStickerPackShortName("http://t.me/addstickers/MyPack_123/?foo=bar#baz"));
+        assertEquals("MyPack_123",
+                BotHelper.parseStickerPackShortName("tg://addstickers?set=MyPack_123"));
+        assertEquals("MyPack_123",
+                BotHelper.parseStickerPackShortName("  T.ME/ADDSTICKERS/MyPack_123///  "));
+
+        assertNull(BotHelper.parseStickerPackShortName(null));
+        assertNull(BotHelper.parseStickerPackShortName(""));
+        assertNull(BotHelper.parseStickerPackShortName("   "));
+        assertNull(BotHelper.parseStickerPackShortName("https://t.me/addstickers/"));
+        assertNull(BotHelper.parseStickerPackShortName("bad-pack-name!"));
+        assertNull(BotHelper.parseStickerPackShortName("../traversal"));
+    }
+
+    @Test
+    public void dialogInputNormalizationAndSignedIntegerCheckHandleIdsAndLinks() {
+        assertEquals("Chiyo_pm_bot", BotDialogHelper.normalizeChatInput("  https://t.me/Chiyo_pm_bot/123  "));
+        assertEquals("Chiyo_pm_bot", BotDialogHelper.normalizeChatInput("http://t.me/Chiyo_pm_bot"));
+        assertEquals("Chiyo_pm_bot", BotDialogHelper.normalizeChatInput("t.me/@Chiyo_pm_bot"));
+        assertEquals("Chiyo_pm_bot", BotDialogHelper.normalizeChatInput("@Chiyo_pm_bot"));
+        assertEquals("-1001234567890", BotDialogHelper.normalizeChatInput(" -1001234567890 "));
+        assertEquals("", BotDialogHelper.normalizeChatInput(null));
+        assertEquals("", BotDialogHelper.normalizeChatInput("   "));
+
+        assertTrue(BotDialogHelper.isSignedInteger("123456"));
+        assertTrue(BotDialogHelper.isSignedInteger("-1001234567890"));
+        assertFalse(BotDialogHelper.isSignedInteger(null));
+        assertFalse(BotDialogHelper.isSignedInteger(""));
+        assertFalse(BotDialogHelper.isSignedInteger("-"));
+        assertFalse(BotDialogHelper.isSignedInteger("+123456"));
+        assertFalse(BotDialogHelper.isSignedInteger("123abc"));
     }
 }
