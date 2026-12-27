@@ -71,8 +71,80 @@ public final class GitHubUpdateManager {
         ERROR
     }
 
+    public enum CheckStatus {
+        UPDATE_AVAILABLE,
+        UP_TO_DATE,
+        ERROR,
+        RATE_LIMITED,
+        CANCELLED
+    }
+
+    public static final class CheckResult {
+        public final CheckStatus status;
+        public final UpdateReleaseInfo release;
+        public final String errorMessage;
+        public final boolean rateLimited;
+
+        private CheckResult(CheckStatus status, UpdateReleaseInfo release, String errorMessage, boolean rateLimited) {
+            this.status = status;
+            this.release = release;
+            this.errorMessage = errorMessage;
+            this.rateLimited = rateLimited;
+        }
+
+        public static CheckResult updateAvailable(UpdateReleaseInfo release) {
+            return new CheckResult(CheckStatus.UPDATE_AVAILABLE, release, null, false);
+        }
+
+        public static CheckResult upToDate() {
+            return new CheckResult(CheckStatus.UP_TO_DATE, null, null, false);
+        }
+
+        public static CheckResult error(String errorMessage) {
+            return new CheckResult(CheckStatus.ERROR, null, errorMessage, false);
+        }
+
+        public static CheckResult rateLimited(String errorMessage) {
+            return new CheckResult(CheckStatus.RATE_LIMITED, null, errorMessage, true);
+        }
+
+        public static CheckResult cancelled() {
+            return new CheckResult(CheckStatus.CANCELLED, null, null, false);
+        }
+
+        public boolean isCancelled() {
+            return status == CheckStatus.CANCELLED;
+        }
+    }
+
     public interface CheckCallback {
         void onComplete(UpdateReleaseInfo release, String errorMessage, boolean rateLimited);
+    }
+
+    public interface CheckResultCallback {
+        void onResult(CheckResult result);
+    }
+
+    private static final class DownloadSession {
+        final long generation;
+        final long channelEpoch;
+        final UpdateReleaseInfo release;
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final AtomicReference<Call> activeCall = new AtomicReference<>();
+
+        DownloadSession(long generation, long channelEpoch, UpdateReleaseInfo release) {
+            this.generation = generation;
+            this.channelEpoch = channelEpoch;
+            this.release = release;
+        }
+
+        void cancel() {
+            cancelled.set(true);
+            Call call = activeCall.getAndSet(null);
+            if (call != null) {
+                call.cancel();
+            }
+        }
     }
 
     public interface UpdateStateListener {
@@ -157,9 +229,9 @@ public final class GitHubUpdateManager {
     private final Object stateLock = new Object();
     private boolean checkInProgress = false;
     private volatile long channelEpoch = 0L;
-    private final AtomicBoolean downloadCancelled = new AtomicBoolean(false);
-    private final AtomicReference<Call> activeDownloadCall = new AtomicReference<>();
-    private final List<CheckCallback> pendingCallbacks = new ArrayList<>();
+    private long downloadGeneration = 0L;
+    private DownloadSession activeDownloadSession = null;
+    private final List<CheckResultCallback> pendingCallbacks = new ArrayList<>();
 
     private volatile State state = State.IDLE;
     private volatile UpdateReleaseInfo currentUpdate;
@@ -325,16 +397,13 @@ public final class GitHubUpdateManager {
     }
 
     public void onChannelChanged() {
-        downloadCancelled.set(true);
-        Call activeCall = activeDownloadCall.getAndSet(null);
-        if (activeCall != null) {
-            activeCall.cancel();
-        }
-        final List<CheckCallback> staleCallbacks;
+        final List<CheckResultCallback> staleCallbacks;
+        final DownloadSession sessionToCancel;
         final long newEpoch;
         synchronized (stateLock) {
             newEpoch = ++channelEpoch;
             checkInProgress = false;
+            sessionToCancel = invalidateActiveDownloadLocked();
             staleCallbacks = new ArrayList<>(pendingCallbacks);
             pendingCallbacks.clear();
             currentUpdate = null;
@@ -346,56 +415,100 @@ public final class GitHubUpdateManager {
             state = State.IDLE;
             cache.clearOnChannelChanged();
         }
-        notifyStateChanged(newEpoch, true, false);
-        for (CheckCallback cb : staleCallbacks) {
-            deliverCallback(cb, null, null, false);
+        if (sessionToCancel != null) {
+            sessionToCancel.cancel();
+        }
+        notifyStateChanged(newEpoch, null, true, false);
+        for (CheckResultCallback cb : staleCallbacks) {
+            deliverCallback(-1L, cb, CheckResult.cancelled());
         }
     }
 
     public void checkForUpdate(boolean manual, CheckCallback callback) {
+        CheckResultCallback adapted = callback == null
+                ? null
+                : result -> callback.onComplete(result.release, result.errorMessage, result.rateLimited);
+        checkForUpdateWithResult(manual, adapted);
+    }
+
+    public void checkForUpdateWithResult(boolean manual, CheckResultCallback callback) {
         env.clearLegacyPendingUpdate();
 
-        int channel = UpdateConfig.getChannel();
-        if (!manual && channel == UpdateConfig.CHANNEL_OFF) {
-            deliverCallback(callback, null, null, false);
+        if (!manual && UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF) {
+            deliverCallback(-1L, callback, CheckResult.upToDate());
             return;
         }
 
         if (!env.isNetworkOnline()) {
-            deliverCallback(callback, manual ? null : currentUpdate, manual ? env.getWaitingForNetworkMessage() : null, false);
+            if (manual) {
+                deliverCallback(-1L, callback, CheckResult.error(env.getWaitingForNetworkMessage()));
+            } else {
+                final long epochSnapshot;
+                final UpdateReleaseInfo availableSnapshot;
+                synchronized (stateLock) {
+                    epochSnapshot = channelEpoch;
+                    availableSnapshot = hasAvailableUpdate() ? currentUpdate : null;
+                }
+                deliverCallback(epochSnapshot, callback,
+                        availableSnapshot != null ? CheckResult.updateAvailable(availableSnapshot) : CheckResult.upToDate());
+            }
             return;
         }
 
         long now = env.nowMs();
-        long rateLimitUntil = cache.getRateLimitUntil();
-        if (!manual && now < rateLimitUntil) {
-            deliverCallback(callback, hasAvailableUpdate() ? currentUpdate : null, null, false);
-            return;
-        }
-
-        long lastCheck = cache.getLastCheckTime();
-        if (!manual && Math.abs(now - lastCheck) < AUTO_CHECK_INTERVAL_MS) {
-            deliverCallback(callback, hasAvailableUpdate() ? currentUpdate : null, null, false);
-            return;
+        if (!manual) {
+            final long epochSnapshot;
+            final UpdateReleaseInfo availableSnapshot;
+            final boolean throttled;
+            synchronized (stateLock) {
+                epochSnapshot = channelEpoch;
+                long rateLimitUntil = cache.getRateLimitUntil();
+                long lastCheck = cache.getLastCheckTime();
+                throttled = now < rateLimitUntil || Math.abs(now - lastCheck) < AUTO_CHECK_INTERVAL_MS;
+                availableSnapshot = hasAvailableUpdate() ? currentUpdate : null;
+            }
+            if (throttled) {
+                deliverCallback(epochSnapshot, callback,
+                        availableSnapshot != null ? CheckResult.updateAvailable(availableSnapshot) : CheckResult.upToDate());
+                return;
+            }
         }
 
         final long checkEpoch;
+        final boolean includePrerelease;
+        boolean skippedBecauseOff = false;
+        boolean joinedExistingCheck = false;
         synchronized (stateLock) {
-            if (callback != null) {
-                pendingCallbacks.add(callback);
-            }
-            if (checkInProgress) {
-                return;
-            }
-            checkInProgress = true;
+            int currentChannel = UpdateConfig.getChannel();
             checkEpoch = channelEpoch;
-            if (state == State.IDLE || state == State.ERROR) {
-                state = State.CHECKING;
+            if (!manual && currentChannel == UpdateConfig.CHANNEL_OFF) {
+                skippedBecauseOff = true;
+                includePrerelease = false;
+            } else {
+                if (callback != null) {
+                    pendingCallbacks.add(callback);
+                }
+                if (checkInProgress) {
+                    joinedExistingCheck = true;
+                    includePrerelease = currentChannel == UpdateConfig.CHANNEL_BETA;
+                } else {
+                    checkInProgress = true;
+                    includePrerelease = currentChannel == UpdateConfig.CHANNEL_BETA;
+                    if (state == State.IDLE || state == State.ERROR) {
+                        state = State.CHECKING;
+                    }
+                }
             }
         }
-        notifyStateChanged(checkEpoch, false, false);
+        if (skippedBecauseOff) {
+            deliverCallback(checkEpoch, callback, CheckResult.upToDate());
+            return;
+        }
+        if (joinedExistingCheck) {
+            return;
+        }
+        notifyStateChanged(checkEpoch, null, false, false);
 
-        final boolean includePrerelease = channel == UpdateConfig.CHANNEL_BETA;
         checkExecutor.execute(() -> performCheckInternal(includePrerelease, checkEpoch));
     }
 
@@ -464,6 +577,7 @@ public final class GitHubUpdateManager {
                 ResolveBestResult resolved = resolveBestNewerRelease(rawApiJson, includePrerelease, installedVersionCode, checkEpoch);
 
                 boolean shouldCleanDir = false;
+                DownloadSession sessionToCancel = null;
                 synchronized (stateLock) {
                     if (isCheckEpochStale(checkEpoch, channelEpoch)) {
                         return;
@@ -475,14 +589,22 @@ public final class GitHubUpdateManager {
                     }
 
                     if (resolved.release != null) {
-                        foundUpdate = resolved.release;
-                        applyDiscoveredUpdateLocked(foundUpdate);
+                        if (UpdateConfig.isReleaseAllowedForCurrentChannel(resolved.release)) {
+                            foundUpdate = resolved.release;
+                            sessionToCancel = applyDiscoveredUpdateLocked(foundUpdate);
+                        } else {
+                            cache.clearCachedRelease();
+                            shouldCleanDir = clearAvailableUpdateIfNotBusyLocked();
+                        }
                     } else if (resolved.errorMessage != null) {
                         errorMessage = resolved.errorMessage;
                     } else {
                         cache.clearCachedRelease();
                         shouldCleanDir = clearAvailableUpdateIfNotBusyLocked();
                     }
+                }
+                if (sessionToCancel != null) {
+                    sessionToCancel.cancel();
                 }
                 if (shouldCleanDir) {
                     UpdateCache.cleanDirectory(env.getUpdatesDir(), null);
@@ -492,7 +614,7 @@ public final class GitHubUpdateManager {
             env.logError("GitHub update check failed", t);
             errorMessage = t.getMessage() != null ? t.getMessage() : "Update check failed";
         } finally {
-            List<CheckCallback> callbacksToRun = Collections.emptyList();
+            List<CheckResultCallback> callbacksToRun = Collections.emptyList();
             boolean stale;
             synchronized (stateLock) {
                 stale = isCheckEpochStale(checkEpoch, channelEpoch);
@@ -506,13 +628,20 @@ public final class GitHubUpdateManager {
                 }
             }
             if (!stale) {
-                notifyStateChanged(checkEpoch, true, false);
+                notifyStateChanged(checkEpoch, null, true, false);
 
-                final UpdateReleaseInfo finalUpdate = foundUpdate;
-                final String finalError = errorMessage;
-                final boolean finalRateLimited = rateLimited;
-                for (CheckCallback cb : callbacksToRun) {
-                    deliverCallback(cb, finalUpdate, finalError, finalRateLimited);
+                final CheckResult result;
+                if (foundUpdate != null) {
+                    result = CheckResult.updateAvailable(foundUpdate);
+                } else if (rateLimited) {
+                    result = CheckResult.rateLimited(errorMessage);
+                } else if (!isEmpty(errorMessage)) {
+                    result = CheckResult.error(errorMessage);
+                } else {
+                    result = CheckResult.upToDate();
+                }
+                for (CheckResultCallback cb : callbacksToRun) {
+                    deliverCallback(checkEpoch, cb, result);
                 }
             }
         }
@@ -621,15 +750,16 @@ public final class GitHubUpdateManager {
         return null;
     }
 
-    private void applyDiscoveredUpdateLocked(UpdateReleaseInfo release) {
+    private DownloadSession applyDiscoveredUpdateLocked(UpdateReleaseInfo release) {
         cache.saveCachedRelease(release);
 
         if (state == State.DOWNLOADING || state == State.VERIFYING) {
             if (currentUpdate != null && currentUpdate.versionCode == release.versionCode) {
                 currentUpdate = release;
-                return;
+                return null;
             }
         }
+        DownloadSession superseded = invalidateActiveDownloadLocked();
         currentUpdate = release;
         lastError = null;
         File existingApk = env.getApkFile(release);
@@ -646,6 +776,7 @@ public final class GitHubUpdateManager {
             totalBytes = release.assetSize;
             state = State.AVAILABLE;
         }
+        return superseded;
     }
 
     private boolean clearAvailableUpdateIfNotBusyLocked() {
@@ -663,8 +794,8 @@ public final class GitHubUpdateManager {
     }
 
     public void startDownload() {
-        final UpdateReleaseInfo release;
-        final long downloadEpoch;
+        final DownloadSession session;
+        final long staleEpoch;
         boolean clearedStale = false;
         synchronized (stateLock) {
             if (currentUpdate == null) {
@@ -673,16 +804,18 @@ public final class GitHubUpdateManager {
             if (state == State.DOWNLOADING || state == State.VERIFYING) {
                 return;
             }
-            release = currentUpdate;
-            downloadEpoch = channelEpoch;
+            UpdateReleaseInfo release = currentUpdate;
+            staleEpoch = channelEpoch;
             long installed = env.getInstalledVersionCode();
             if (!ReleaseParser.isNewerVersion(release.versionCode, installed)) {
                 clearedStale = clearAvailableUpdateIfNotBusyLocked();
                 if (clearedStale) {
                     cache.clearCachedRelease();
                 }
+                session = null;
             } else {
-                downloadCancelled.set(false);
+                session = new DownloadSession(++downloadGeneration, channelEpoch, release);
+                activeDownloadSession = session;
                 lastError = null;
                 downloadProgress = 0.0f;
                 downloadedBytes = 0L;
@@ -692,178 +825,199 @@ public final class GitHubUpdateManager {
         }
         if (clearedStale) {
             UpdateCache.cleanDirectory(env.getUpdatesDir(), null);
-            notifyStateChanged(downloadEpoch, true, false);
+            notifyStateChanged(staleEpoch, null, true, false);
             return;
         }
-        notifyStateChanged(downloadEpoch, true, true);
+        if (session == null) {
+            return;
+        }
+        notifyStateChanged(session.channelEpoch, session, true, true);
 
-        downloadExecutor.execute(() -> performDownloadAndVerify(release, downloadEpoch));
+        downloadExecutor.execute(() -> performDownloadAndVerify(session));
     }
 
-    private void performDownloadAndVerify(UpdateReleaseInfo release, long downloadEpoch) {
+    private void performDownloadAndVerify(DownloadSession session) {
+        UpdateReleaseInfo release = session.release;
         File finalApk = env.getApkFile(release);
-        File tempPart = env.getTempPartFile(release);
+        File baseTempPart = env.getTempPartFile(release);
+        File sessionTempPart = baseTempPart != null
+                ? new File(baseTempPart.getParentFile(), baseTempPart.getName() + "." + session.generation)
+                : null;
 
         try {
+            if (!isSessionActive(session)) {
+                return;
+            }
+
             if (finalApk != null && finalApk.isFile()) {
-                if (!setStateIfEpochMatches(downloadEpoch, State.VERIFYING, 1.0f, finalApk.length(), finalApk.length(), null)) {
+                if (!setStateIfSessionActive(session, State.VERIFYING, 1.0f, finalApk.length(), finalApk.length(), null, false)) {
                     return;
                 }
-                notifyStateChanged(downloadEpoch, true, true);
+                notifyStateChanged(session.channelEpoch, session, true, true);
                 ApkVerifier.VerificationResult existingCheck = env.verifyApk(finalApk, release);
                 if (existingCheck.verified) {
+                    boolean committed;
                     synchronized (stateLock) {
-                        if (isCheckEpochStale(downloadEpoch, channelEpoch)) {
-                            return;
+                        committed = isSessionActiveLocked(session);
+                        if (committed) {
+                            activeDownloadSession = null;
+                            downloadedApkFile = finalApk;
+                            downloadProgress = 1.0f;
+                            downloadedBytes = finalApk.length();
+                            totalBytes = finalApk.length();
+                            lastError = null;
+                            state = State.READY_TO_INSTALL;
                         }
-                        downloadedApkFile = finalApk;
-                        downloadProgress = 1.0f;
-                        downloadedBytes = finalApk.length();
-                        totalBytes = finalApk.length();
-                        lastError = null;
-                        state = State.READY_TO_INSTALL;
                     }
-                    UpdateCache.cleanDirectory(env.getUpdatesDir(), finalApk);
-                    notifyStateChanged(downloadEpoch, true, true);
+                    if (committed) {
+                        UpdateCache.cleanDirectory(env.getUpdatesDir(), finalApk);
+                        notifyStateChanged(session.channelEpoch, null, true, true);
+                    }
                     return;
                 } else {
-                    deleteQuietly(finalApk);
-                    if (!setStateIfEpochMatches(downloadEpoch, State.DOWNLOADING, 0.0f, 0L, release.assetSize, null)) {
+                    if (!isSessionActive(session)) {
                         return;
                     }
-                    notifyStateChanged(downloadEpoch, true, true);
+                    deleteQuietly(finalApk);
+                    if (!setStateIfSessionActive(session, State.DOWNLOADING, 0.0f, 0L, release.assetSize, null, false)) {
+                        return;
+                    }
+                    notifyStateChanged(session.channelEpoch, session, true, true);
                 }
             }
 
             try {
                 fetcher.downloadApkToFile(
                         release.downloadUrl,
-                        tempPart,
+                        sessionTempPart,
                         release.assetSize,
                         (downloaded, total) -> {
                             float progress = total > 0L ? Math.min(1.0f, Math.max(0.0f, downloaded / (float) total)) : 0.0f;
                             synchronized (stateLock) {
-                                if (isCheckEpochStale(downloadEpoch, channelEpoch) || state != State.DOWNLOADING) {
+                                if (!isSessionActiveLocked(session) || state != State.DOWNLOADING) {
                                     return;
                                 }
                                 downloadProgress = progress;
                                 downloadedBytes = downloaded;
                                 totalBytes = total > 0L ? total : release.assetSize;
                             }
-                            notifyStateChanged(downloadEpoch, false, true);
+                            notifyStateChanged(session.channelEpoch, session, false, true);
                         },
-                        activeDownloadCall,
-                        downloadCancelled
+                        session.activeCall,
+                        session.cancelled
                 );
             } catch (IOException e) {
-                deleteQuietly(tempPart);
-                if (isCheckEpochStale(downloadEpoch, channelEpoch)) {
-                    return;
-                }
-                if (downloadCancelled.get()) {
-                    if (setStateIfEpochMatches(downloadEpoch, State.AVAILABLE, 0.0f, 0L, release.assetSize, null)) {
-                        notifyStateChanged(downloadEpoch, true, true);
-                    }
+                deleteQuietly(sessionTempPart);
+                if (!isSessionActive(session)) {
                     return;
                 }
                 String err = env.formatDownloadFailedMessage(e.getMessage() != null ? e.getMessage() : "I/O error");
-                if (setStateIfEpochMatches(downloadEpoch, State.ERROR, 0.0f, 0L, release.assetSize, err)) {
-                    notifyStateChanged(downloadEpoch, true, true);
+                if (setStateIfSessionActive(session, State.ERROR, 0.0f, 0L, release.assetSize, err, true)) {
+                    notifyStateChanged(session.channelEpoch, null, true, true);
                 }
                 return;
             }
 
-            if (isCheckEpochStale(downloadEpoch, channelEpoch)) {
-                deleteQuietly(tempPart);
+            if (!isSessionActive(session)) {
+                deleteQuietly(sessionTempPart);
                 return;
             }
 
-            if (downloadCancelled.get()) {
-                deleteQuietly(tempPart);
-                if (setStateIfEpochMatches(downloadEpoch, State.AVAILABLE, 0.0f, 0L, release.assetSize, null)) {
-                    notifyStateChanged(downloadEpoch, true, true);
-                }
+            if (!setStateIfSessionActive(session, State.VERIFYING, 1.0f, sessionTempPart.length(), sessionTempPart.length(), null, false)) {
+                deleteQuietly(sessionTempPart);
                 return;
             }
+            notifyStateChanged(session.channelEpoch, session, true, true);
 
-            if (!setStateIfEpochMatches(downloadEpoch, State.VERIFYING, 1.0f, tempPart.length(), tempPart.length(), null)) {
-                deleteQuietly(tempPart);
-                return;
-            }
-            notifyStateChanged(downloadEpoch, true, true);
-
-            ApkVerifier.VerificationResult verification = env.verifyApk(tempPart, release);
-            if (isCheckEpochStale(downloadEpoch, channelEpoch)) {
-                deleteQuietly(tempPart);
+            ApkVerifier.VerificationResult verification = env.verifyApk(sessionTempPart, release);
+            if (!isSessionActive(session)) {
+                deleteQuietly(sessionTempPart);
                 return;
             }
             if (!verification.verified) {
-                deleteQuietly(tempPart);
+                deleteQuietly(sessionTempPart);
                 deleteQuietly(finalApk);
                 String err = formatVerificationFailure(verification);
-                if (setStateIfEpochMatches(downloadEpoch, State.ERROR, 0.0f, 0L, release.assetSize, err)) {
-                    notifyStateChanged(downloadEpoch, true, true);
+                if (setStateIfSessionActive(session, State.ERROR, 0.0f, 0L, release.assetSize, err, true)) {
+                    notifyStateChanged(session.channelEpoch, null, true, true);
                 }
                 return;
             }
 
             try {
-                moveFileAtomically(tempPart, finalApk);
+                moveFileAtomically(sessionTempPart, finalApk);
             } catch (IOException e) {
-                deleteQuietly(tempPart);
+                deleteQuietly(sessionTempPart);
+                if (!isSessionActive(session)) {
+                    return;
+                }
                 deleteQuietly(finalApk);
                 String err = env.formatDownloadFailedMessage(e.getMessage());
-                if (setStateIfEpochMatches(downloadEpoch, State.ERROR, 0.0f, 0L, release.assetSize, err)) {
-                    notifyStateChanged(downloadEpoch, true, true);
+                if (setStateIfSessionActive(session, State.ERROR, 0.0f, 0L, release.assetSize, err, true)) {
+                    notifyStateChanged(session.channelEpoch, null, true, true);
                 }
                 return;
             }
 
+            boolean committed;
+            boolean deleteOrphanedFinalApk = false;
             synchronized (stateLock) {
-                if (isCheckEpochStale(downloadEpoch, channelEpoch)) {
-                    deleteQuietly(finalApk);
-                    return;
+                committed = isSessionActiveLocked(session);
+                if (committed) {
+                    activeDownloadSession = null;
+                    downloadedApkFile = finalApk;
+                    downloadProgress = 1.0f;
+                    downloadedBytes = finalApk.length();
+                    totalBytes = finalApk.length();
+                    lastError = null;
+                    state = State.READY_TO_INSTALL;
+                } else {
+                    boolean newerSameVersionActive = activeDownloadSession != null
+                            && activeDownloadSession.release.versionCode == release.versionCode;
+                    boolean alreadyOwnedByState = downloadedApkFile != null && downloadedApkFile.equals(finalApk);
+                    deleteOrphanedFinalApk = !newerSameVersionActive && !alreadyOwnedByState;
                 }
-                downloadedApkFile = finalApk;
-                downloadProgress = 1.0f;
-                downloadedBytes = finalApk.length();
-                totalBytes = finalApk.length();
-                lastError = null;
-                state = State.READY_TO_INSTALL;
+            }
+            if (!committed) {
+                if (deleteOrphanedFinalApk) {
+                    deleteQuietly(finalApk);
+                }
+                return;
             }
             UpdateCache.cleanDirectory(env.getUpdatesDir(), finalApk);
-            notifyStateChanged(downloadEpoch, true, true);
+            notifyStateChanged(session.channelEpoch, null, true, true);
         } catch (Throwable t) {
             env.logError("GitHub update download/verify failed", t);
-            deleteQuietly(tempPart);
-            if (isCheckEpochStale(downloadEpoch, channelEpoch)) {
+            deleteQuietly(sessionTempPart);
+            if (!isSessionActive(session)) {
                 return;
             }
             String err = env.formatDownloadFailedMessage(
                     t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()
             );
-            if (setStateIfEpochMatches(downloadEpoch, State.ERROR, 0.0f, 0L, release.assetSize, err)) {
-                notifyStateChanged(downloadEpoch, true, true);
+            if (setStateIfSessionActive(session, State.ERROR, 0.0f, 0L, release.assetSize, err, true)) {
+                notifyStateChanged(session.channelEpoch, null, true, true);
             }
         }
     }
 
     public void cancelDownload() {
-        downloadCancelled.set(true);
-        Call call = activeDownloadCall.getAndSet(null);
-        if (call != null) {
-            call.cancel();
-        }
+        final DownloadSession sessionToCancel;
         final long epochSnapshot;
         synchronized (stateLock) {
             epochSnapshot = channelEpoch;
-            if (state == State.DOWNLOADING) {
+            sessionToCancel = invalidateActiveDownloadLocked();
+            if (state == State.DOWNLOADING || state == State.VERIFYING) {
                 state = currentUpdate != null ? State.AVAILABLE : State.IDLE;
                 downloadProgress = 0.0f;
                 downloadedBytes = 0L;
+                lastError = null;
             }
         }
-        notifyStateChanged(epochSnapshot, true, true);
+        if (sessionToCancel != null) {
+            sessionToCancel.cancel();
+        }
+        notifyStateChanged(epochSnapshot, null, true, true);
     }
 
     public void installUpdate(Activity activity) {
@@ -872,42 +1026,51 @@ public final class GitHubUpdateManager {
         }
         final UpdateReleaseInfo release;
         final File apkFile;
-        final long installEpoch;
+        final DownloadSession installSession;
         synchronized (stateLock) {
             release = currentUpdate;
             apkFile = downloadedApkFile;
             if (release == null || apkFile == null || !apkFile.isFile() || state == State.VERIFYING || state == State.DOWNLOADING) {
                 return;
             }
-            installEpoch = channelEpoch;
+            installSession = new DownloadSession(++downloadGeneration, channelEpoch, release);
+            activeDownloadSession = installSession;
             state = State.VERIFYING;
             downloadProgress = 1.0f;
             downloadedBytes = apkFile.length();
             totalBytes = apkFile.length();
             lastError = null;
         }
-        notifyStateChanged(installEpoch, true, true);
+        notifyStateChanged(installSession.channelEpoch, installSession, true, true);
 
         downloadExecutor.execute(() -> {
             try {
+                if (!isSessionActive(installSession)) {
+                    return;
+                }
                 ApkVerifier.VerificationResult verification = env.verifyApk(apkFile, release);
                 if (!verification.verified) {
-                    deleteQuietly(apkFile);
                     String err = formatVerificationFailure(verification);
+                    boolean committed;
                     synchronized (stateLock) {
-                        if (isCheckEpochStale(installEpoch, channelEpoch)) {
-                            return;
+                        committed = isSessionActiveLocked(installSession);
+                        if (committed) {
+                            activeDownloadSession = null;
+                            downloadedApkFile = null;
+                            state = State.ERROR;
+                            downloadProgress = 0.0f;
+                            downloadedBytes = 0L;
+                            totalBytes = release.assetSize;
+                            lastError = err;
                         }
-                        downloadedApkFile = null;
-                        state = State.ERROR;
-                        downloadProgress = 0.0f;
-                        downloadedBytes = 0L;
-                        totalBytes = release.assetSize;
-                        lastError = err;
                     }
-                    notifyStateChanged(installEpoch, true, true);
+                    if (!committed) {
+                        return;
+                    }
+                    deleteQuietly(apkFile);
+                    notifyStateChanged(installSession.channelEpoch, null, true, true);
                     env.runOnUiThread(() -> {
-                        if (!isCheckEpochStale(installEpoch, channelEpoch) && !activity.isFinishing()) {
+                        if (!isCheckEpochStale(installSession.channelEpoch, channelEpoch) && !activity.isFinishing()) {
                             env.showErrorAlert(activity, err);
                         }
                     });
@@ -915,16 +1078,25 @@ public final class GitHubUpdateManager {
                 }
 
                 synchronized (stateLock) {
-                    if (isCheckEpochStale(installEpoch, channelEpoch)) {
+                    if (!isSessionActiveLocked(installSession)) {
                         return;
                     }
+                    activeDownloadSession = null;
                     state = State.READY_TO_INSTALL;
                     lastError = null;
                 }
-                notifyStateChanged(installEpoch, true, true);
+                notifyStateChanged(installSession.channelEpoch, null, true, true);
 
                 env.runOnUiThread(() -> {
-                    if (!isCheckEpochStale(installEpoch, channelEpoch) && !activity.isFinishing()) {
+                    boolean stillValid;
+                    synchronized (stateLock) {
+                        stillValid = !isCheckEpochStale(installSession.channelEpoch, channelEpoch)
+                                && state == State.READY_TO_INSTALL
+                                && currentUpdate != null
+                                && currentUpdate.versionCode == release.versionCode
+                                && apkFile.equals(downloadedApkFile);
+                    }
+                    if (stillValid && !activity.isFinishing()) {
                         env.launchInstaller(activity, apkFile);
                     }
                 });
@@ -933,12 +1105,12 @@ public final class GitHubUpdateManager {
                 String err = env.formatVerifyFailedMessage(
                         t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()
                 );
-                if (!setStateIfEpochMatches(installEpoch, State.ERROR, 0.0f, 0L, release.assetSize, err)) {
+                if (!setStateIfSessionActive(installSession, State.ERROR, 0.0f, 0L, release.assetSize, err, true)) {
                     return;
                 }
-                notifyStateChanged(installEpoch, true, true);
+                notifyStateChanged(installSession.channelEpoch, null, true, true);
                 env.runOnUiThread(() -> {
-                    if (!isCheckEpochStale(installEpoch, channelEpoch) && !activity.isFinishing()) {
+                    if (!isCheckEpochStale(installSession.channelEpoch, channelEpoch) && !activity.isFinishing()) {
                         env.showErrorAlert(activity, err);
                     }
                 });
@@ -947,16 +1119,13 @@ public final class GitHubUpdateManager {
     }
 
     public void cleanAppUpdate() {
-        downloadCancelled.set(true);
-        Call call = activeDownloadCall.getAndSet(null);
-        if (call != null) {
-            call.cancel();
-        }
-        final List<CheckCallback> staleCallbacks;
+        final List<CheckResultCallback> staleCallbacks;
+        final DownloadSession sessionToCancel;
         final long newEpoch;
         synchronized (stateLock) {
             newEpoch = ++channelEpoch;
             checkInProgress = false;
+            sessionToCancel = invalidateActiveDownloadLocked();
             staleCallbacks = new ArrayList<>(pendingCallbacks);
             pendingCallbacks.clear();
             currentUpdate = null;
@@ -968,11 +1137,14 @@ public final class GitHubUpdateManager {
             state = State.IDLE;
             cache.clearAll(null);
         }
+        if (sessionToCancel != null) {
+            sessionToCancel.cancel();
+        }
         env.clearLegacyPendingUpdate();
         UpdateCache.cleanDirectory(env.getUpdatesDir(), null);
-        notifyStateChanged(newEpoch, true, true);
-        for (CheckCallback cb : staleCallbacks) {
-            deliverCallback(cb, null, null, false);
+        notifyStateChanged(newEpoch, null, true, true);
+        for (CheckResultCallback cb : staleCallbacks) {
+            deliverCallback(-1L, cb, CheckResult.cancelled());
         }
     }
 
@@ -981,10 +1153,45 @@ public final class GitHubUpdateManager {
         return env.formatVerifyFailedMessage(reason);
     }
 
-    private boolean setStateIfEpochMatches(long expectedEpoch, State newState, float progress, long downloaded, long total, String error) {
+    private DownloadSession invalidateActiveDownloadLocked() {
+        DownloadSession prev = activeDownloadSession;
+        activeDownloadSession = null;
+        if (prev != null) {
+            prev.cancelled.set(true);
+        }
+        return prev;
+    }
+
+    private boolean isSessionActive(DownloadSession session) {
         synchronized (stateLock) {
-            if (isCheckEpochStale(expectedEpoch, channelEpoch)) {
+            return isSessionActiveLocked(session);
+        }
+    }
+
+    private boolean isSessionActiveLocked(DownloadSession session) {
+        return session != null
+                && activeDownloadSession == session
+                && !session.cancelled.get()
+                && !isCheckEpochStale(session.channelEpoch, channelEpoch)
+                && currentUpdate != null
+                && currentUpdate.versionCode == session.release.versionCode;
+    }
+
+    private boolean setStateIfSessionActive(
+            DownloadSession session,
+            State newState,
+            float progress,
+            long downloaded,
+            long total,
+            String error,
+            boolean clearActiveSession
+    ) {
+        synchronized (stateLock) {
+            if (!isSessionActiveLocked(session)) {
                 return false;
+            }
+            if (clearActiveSession) {
+                activeDownloadSession = null;
             }
             state = newState;
             downloadProgress = progress;
@@ -995,7 +1202,12 @@ public final class GitHubUpdateManager {
         }
     }
 
-    private void notifyStateChanged(long expectedEpoch, boolean postAvailableEvent, boolean postLoadingEvent) {
+    private void notifyStateChanged(
+            long expectedEpoch,
+            DownloadSession expectedSession,
+            boolean postAvailableEvent,
+            boolean postLoadingEvent
+    ) {
         final State snapshotState;
         final UpdateReleaseInfo snapshotRelease;
         final float snapshotProgress;
@@ -1004,6 +1216,9 @@ public final class GitHubUpdateManager {
         final String snapshotError;
         synchronized (stateLock) {
             if (isCheckEpochStale(expectedEpoch, channelEpoch)) {
+                return;
+            }
+            if (expectedSession != null && !isSessionActiveLocked(expectedSession)) {
                 return;
             }
             snapshotState = state;
@@ -1015,8 +1230,13 @@ public final class GitHubUpdateManager {
         }
 
         env.runOnUiThread(() -> {
-            if (isCheckEpochStale(expectedEpoch, channelEpoch)) {
-                return;
+            synchronized (stateLock) {
+                if (isCheckEpochStale(expectedEpoch, channelEpoch)) {
+                    return;
+                }
+                if (expectedSession != null && !isSessionActiveLocked(expectedSession)) {
+                    return;
+                }
             }
             for (UpdateStateListener listener : listeners) {
                 try {
@@ -1036,11 +1256,17 @@ public final class GitHubUpdateManager {
         });
     }
 
-    private void deliverCallback(CheckCallback callback, UpdateReleaseInfo release, String error, boolean rateLimited) {
+    private void deliverCallback(long expectedEpoch, CheckResultCallback callback, CheckResult result) {
         if (callback == null) {
             return;
         }
-        env.runOnUiThread(() -> callback.onComplete(release, error, rateLimited));
+        env.runOnUiThread(() -> {
+            CheckResult effective = result;
+            if (expectedEpoch >= 0L && isCheckEpochStale(expectedEpoch, channelEpoch)) {
+                effective = CheckResult.cancelled();
+            }
+            callback.onResult(effective);
+        });
     }
 
     private static boolean isEmpty(String s) {

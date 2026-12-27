@@ -275,6 +275,7 @@ import tw.nekomimi.nekogram.helpers.MonetHelper;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.utils.AlertUtil;
@@ -6275,13 +6276,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 }
             }
-            GitHubUpdateManager.getInstance().checkForUpdate(force, (release, error, rateLimited) -> {
+            GitHubUpdateManager.getInstance().checkForUpdateWithResult(force, result -> {
                 if (progress != null) {
                     progress.end();
                 }
-                if (isFinishing()) {
+                if (isFinishing() || result.isCancelled()) {
                     return;
                 }
+                UpdateReleaseInfo release = result.release;
+                String error = result.errorMessage;
                 if (release != null) {
                     boolean shouldShowPopup = force
                             || (!ApplicationLoader.applicationLoaderInstance.isDownloadingUpdate()
