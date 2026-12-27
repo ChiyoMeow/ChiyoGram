@@ -97,13 +97,15 @@ if (requiresReleaseSigning && !rootProject.file(keystorePath).isFile()) {
 }
 
 def nativeTarget = System.getenv('NATIVE_TARGET') ?: ''
+def skipNativeBuild = nativeTarget == 'SKIP'
 
-if (nativeTarget == 'SKIP') {
+if (skipNativeBuild) {
     tasks.configureEach { task ->
+        def lowerName = task.name.toLowerCase(Locale.ROOT)
         if (
-            task.name.toLowerCase().contains('cmake') ||
-            task.name.toLowerCase().contains('jni') ||
-            task.name.toLowerCase().contains('test')
+            lowerName.contains('cmake') ||
+            lowerName.contains('jni') ||
+            lowerName.contains('externalnativebuild')
         ) {
             task.enabled = false
         }
@@ -140,7 +142,7 @@ android {
             if (nativeTarget == 'universal') {
                 universalApk = true
                 include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-            } else if (!nativeTarget.isBlank()) {
+            } else if (!skipNativeBuild && !nativeTarget.isBlank()) {
                 include nativeTarget
             } else {
                 include 'arm64-v8a', 'x86_64'

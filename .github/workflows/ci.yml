@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'feature/**'
+      - 'refactor/**'
       - 'upgrade/**'
     paths-ignore:
       - '**.md'
@@ -12,6 +13,7 @@ on:
     branches:
       - main
       - 'feature/**'
+      - 'refactor/**'
       - 'upgrade/**'
     paths-ignore:
       - '**.md'
@@ -41,6 +43,11 @@ jobs:
 
       - name: Run release metadata generator self-test
         run: python Tools/scripts/generate_release_metadata.py --self-test
+
+      - name: Run architecture audit self-test and check
+        run: |
+          python -B Tools/scripts/audit_fork_packages.py --self-test
+          python -B Tools/scripts/audit_fork_packages.py --check
 
       - name: Verify no upstream telemetry, FPNV, closed plugin runtimes, or legacy metadata channels remain
         run: |
@@ -109,6 +116,24 @@ jobs:
             sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
             echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
           fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Run JVM unit tests
+        run: ./gradlew :TMessagesProj:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Verify JVM unit test XML reports
+        run: |
+          python -B Tools/scripts/verify_junit_reports.py \
+            --report-dir TMessagesProj/build/test-results/testDebugUnitTest \
+            --min-total 50 \
+            --require-suite org.telegram.messenger.broadcast.BroadcastControllerTest \
+            --require-suite org.telegram.utils.gallery.GalleryChangeSchedulerTest \
+            --require-suite org.telegram.utils.gallery.GalleryDiffTest \
+            --require-suite org.telegram.utils.gallery.GalleryUpdaterTest
 
       - name: Assemble Debug APK (ephemeral debug signing)
         run: ./gradlew :TMessagesProj:assembleDebug --no-daemon --stacktrace
