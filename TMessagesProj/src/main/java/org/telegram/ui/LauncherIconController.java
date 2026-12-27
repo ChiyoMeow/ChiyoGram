@@ -121,9 +121,5 @@ public class LauncherIconController {
             this.title = title;
             this.premium = premium;
         }
-
-        public boolean isNekoX() {
-            return false;
-        }
     }
 }
