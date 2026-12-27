@@ -1,39 +1,23 @@
 package tw.nekomimi.nekogram.utils
 
+import io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClient
 import okhttp3.MediaType
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 
+/**
+ * Legacy compatibility facade delegating to {@link ChiyoHttpClient}.
+ */
 object HttpClient {
 
     @JvmField
-    val MEDIA_TYPE_JSON: MediaType = "application/json; charset=utf-8".toMediaType()
+    val MEDIA_TYPE_JSON: MediaType = ChiyoHttpClient.MEDIA_TYPE_JSON
 
-    val instance: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
-            .callTimeout(30, TimeUnit.SECONDS)
-            .build()
-    }
+    val instance: OkHttpClient
+        get() = ChiyoHttpClient.defaultClient()
 
-    val llmInstance: OkHttpClient by lazy {
-        instance.newBuilder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
-            .callTimeout(40, TimeUnit.SECONDS)
-            .build()
-    }
+    val llmInstance: OkHttpClient
+        get() = ChiyoHttpClient.llmClient()
 
-    val transcribeInstance: OkHttpClient by lazy {
-        llmInstance.newBuilder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.SECONDS)
-            .writeTimeout(0, TimeUnit.SECONDS)
-            .callTimeout(60, TimeUnit.SECONDS)
-            .build()
-    }
+    val transcribeInstance: OkHttpClient
+        get() = ChiyoHttpClient.transcribeClient()
 }
