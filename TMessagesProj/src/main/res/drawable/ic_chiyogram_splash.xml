@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:name="emblem"
+        android:pivotX="144"
+        android:pivotY="144">
+        <path
+            android:name="circle_bg"
+            android:fillColor="#F77CA8"
+            android:pathData="M144,68.0A76.0,76.0 0 1,1 144,220.0A76.0,76.0 0 1,1 144,68.0Z" />
+        <group
+            android:name="cursor"
+            android:pivotX="144"
+            android:pivotY="144">
+            <path
+                android:name="cursor_path"
+                android:fillColor="#FFFFFF"
+                android:strokeColor="#141416"
+                android:strokeWidth="7.90"
+                android:strokeLineJoin="round"
+                android:strokeLineCap="round"
+                android:pathData="M168.30,113.82C175.26,111.40 177.67,113.90 175.01,120.76C167.89,139.14 160.77,157.52 153.64,175.90C150.46,184.11 147.69,184.95 145.74,178.29C143.20,169.61 141.05,163.42 132.77,154.85C124.49,146.27 118.38,143.90 109.79,141.06C103.20,138.88 104.14,136.15 112.46,133.25C131.07,126.77 149.69,120.29 168.30,113.82Z" />
+        </group>
+    </group>
+</vector>

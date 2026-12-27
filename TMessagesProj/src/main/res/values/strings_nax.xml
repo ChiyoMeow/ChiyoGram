@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="NagramX" translatable="false">ChiyoGram</string>
+    <string name="AppIconChiyoSakura">Sakura</string>
+    <string name="AppIconChiyoMilkPink">Milk Pink</string>
+    <string name="AppIconChiyoBerryRose">Berry Rose</string>
+    <string name="AppIconChiyoPeach">Peach</string>
+    <string name="AppIconChiyoLavender">Lavender</string>
+    <string name="AppIconChiyoPeriwinkle">Periwinkle</string>
+    <string name="AppIconChiyoMint">Mint</string>
+    <string name="AppIconChiyoCream">Cream</string>
+    <string name="AppIconChiyoMidnight">Midnight</string>
     <string name="ChiyoGramAboutTitle">About ChiyoGram</string>
     <string name="ChiyoGramAnnouncementChannel">Announcements</string>
     <string name="ChiyoGramFeedbackGroup">Feedback Group</string>
@@ -422,7 +431,6 @@
     <string name="SaveReadReceipts">Save Read Receipts</string>
     <string name="SaveReadReceiptsInfo">Records message read times locally and shows them when Telegram does not provide a read date.</string>
     <string name="AyuStatsReadReceipts">Read Records</string>
-    <string name="NotificationIconNagramX" translatable="false">Nagram X</string>
     <string name="AvatarRadius">Avatar Corner Radius</string>
     <string name="AvatarRadiusSquarer">Squarer</string>
     <string name="AvatarRadiusRounder">Rounder</string>

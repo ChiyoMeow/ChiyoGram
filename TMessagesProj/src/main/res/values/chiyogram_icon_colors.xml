@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="chiyogram_icon_sakura_bg">#F77CA8</color>
+    <color name="chiyogram_icon_milk_pink_bg">#FF9EC2</color>
+    <color name="chiyogram_icon_berry_rose_bg">#E54B84</color>
+    <color name="chiyogram_icon_peach_bg">#FF8B7B</color>
+    <color name="chiyogram_icon_lavender_bg">#B394E8</color>
+    <color name="chiyogram_icon_periwinkle_bg">#748AF5</color>
+    <color name="chiyogram_icon_mint_bg">#5EC99C</color>
+    <color name="chiyogram_icon_cream_bg">#FFF0F5</color>
+    <color name="chiyogram_icon_midnight_bg">#1A1A20</color>
+</resources>

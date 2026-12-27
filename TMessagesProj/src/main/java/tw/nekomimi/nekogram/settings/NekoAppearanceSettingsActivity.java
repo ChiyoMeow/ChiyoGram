@@ -133,9 +133,6 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     }, null));
     private final AbstractConfigCell notificationIconRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getNotificationIcon(), new String[]{
             getString(R.string.MapPreviewProviderTelegram),
-            getString(R.string.NotificationIconNagramX),
-            getString(R.string.Nagram),
-            getString(R.string.NekoX),
             getString(R.string.NagramX)
     }, null));
     private final AbstractConfigCell chatDecorationRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getChatDecoration(), new String[]{
@@ -208,6 +205,9 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     @SuppressLint({"NewApi", "NotifyDataSetChanged"})
     @Override
     public View createView(Context context) {
+        if (NaConfig.INSTANCE.getNotificationIcon().Int() > 1) {
+            NaConfig.INSTANCE.getNotificationIcon().setConfigInt(1);
+        }
         View superView = super.createView(context);
 
         listAdapter = new ListAdapter(context);

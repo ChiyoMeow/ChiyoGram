@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="AppIconChiyoSakura">樱花粉</string>
+    <string name="AppIconChiyoMilkPink">奶油浅粉</string>
+    <string name="AppIconChiyoBerryRose">莓果玫粉</string>
+    <string name="AppIconChiyoPeach">蜜桃粉橘</string>
+    <string name="AppIconChiyoLavender">薰衣草紫</string>
+    <string name="AppIconChiyoPeriwinkle">原图蓝</string>
+    <string name="AppIconChiyoMint">薄荷清绿</string>
+    <string name="AppIconChiyoCream">草莓奶白</string>
+    <string name="AppIconChiyoMidnight">暗夜黑粉</string>
     <string name="ChiyoGramAboutTitle">关于 ChiyoGram</string>
     <string name="ChiyoGramAnnouncementChannel">公告频道</string>
     <string name="ChiyoGramFeedbackGroup">反馈群</string>
