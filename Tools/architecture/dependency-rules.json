@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "currentPhase": 2,
+  "currentPhase": 3,
   "rootPackage": "io.github.chiyomeow.chiyogram",
   "legacyPackages": [
     "tw.nekomimi.nekogram",
