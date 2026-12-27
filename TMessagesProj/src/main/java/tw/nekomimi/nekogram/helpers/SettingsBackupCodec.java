@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -20,6 +21,8 @@ import java.util.function.Predicate;
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
+import io.github.chiyomeow.chiyogram.integrations.telegram.TelegramBackupSchema;
 
 /**
  * Pure-Java stateless codec for settings backup export and import filtering.
@@ -175,6 +178,12 @@ public final class SettingsBackupCodec {
                     continue;
                 }
                 BackupPolicy declaredPolicy = ConfigRegistry.findBackupPolicy(storeName, key);
+                if (declaredPolicy == null && TelegramBackupSchema.isTelegramStore(storeName)) {
+                    TelegramBackupSchema.KeySpec tgSpec = TelegramBackupSchema.findKeySpec(storeName, key);
+                    if (tgSpec != null) {
+                        declaredPolicy = tgSpec.backupPolicy;
+                    }
+                }
                 if (declaredPolicy != null) {
                     if (declaredPolicy == BackupPolicy.DEVICE_ONLY || declaredPolicy == BackupPolicy.NEVER) {
                         continue;
@@ -288,34 +297,29 @@ public final class SettingsBackupCodec {
                     if (shouldSkip) {
                         continue;
                     }
-                }
 
-                String targetKey = key;
-                Object decodedValue;
-                if (value.isBoolean()) {
-                    decodedValue = value.getAsBoolean();
-                } else if (value.isNumber()) {
-                    try {
-                        if (key.endsWith("_long")) {
-                            targetKey = stripSuffix(key, "_long");
-                            decodedValue = value.getAsLong();
-                        } else if (key.endsWith("_float")) {
-                            targetKey = stripSuffix(key, "_float");
-                            decodedValue = value.getAsFloat();
-                        } else {
-                            decodedValue = value.getAsInt();
-                        }
-                    } catch (NumberFormatException e) {
+                    Object decodedValue = decodePrimitiveValue(key, value);
+                    if (decodedValue == null) {
                         continue;
                     }
-                } else {
-                    decodedValue = value.getAsString();
-                }
-
-                if (registeredKey != null && !registeredKey.isValidRawObject(decodedValue)) {
+                    if (registeredKey != null && !registeredKey.isValidRawObject(decodedValue)) {
+                        continue;
+                    }
+                    storeValues.put(actualKey, decodedValue);
                     continue;
                 }
-                storeValues.put(targetKey, decodedValue);
+
+                if (TelegramBackupSchema.isTelegramStore(spName)) {
+                    TelegramBackupSchema.KeySpec tgSpec = TelegramBackupSchema.findKeySpec(spName, actualKey);
+                    if (tgSpec == null || !tgSpec.isRestorable()) {
+                        continue;
+                    }
+                    Object decodedValue = decodeTypedValue(key, value, tgSpec.valueType);
+                    if (decodedValue == null || !tgSpec.isValidValue(decodedValue)) {
+                        continue;
+                    }
+                    storeValues.put(actualKey, decodedValue);
+                }
             }
             decodedByStore.put(spName, storeValues);
         }
@@ -346,29 +350,98 @@ public final class SettingsBackupCodec {
             String pushServiceTypeKey
     ) {
         if (pushServiceTypeKey != null && pushServiceTypeKey.equals(key)) {
-            if (!value.isNumber()) {
-                return false;
-            }
-            try {
-                int v = value.getAsInt();
-                return v >= 0 && v <= 3;
-            } catch (NumberFormatException e) {
-                return false;
-            }
+            Integer v = parseExactInt(value);
+            return v != null && v >= 0 && v <= 3;
         }
         if (type == TYPE_BOOL || type == TYPE_BOOL_LINK_INT) {
-            return value.isBoolean();
+            return value.isBoolean() && !hasTypedSuffix(key);
         }
         if (type == TYPE_INT) {
-            return value.isNumber() && !key.endsWith("_long") && !key.endsWith("_float");
+            return !hasTypedSuffix(key) && parseExactInt(value) != null;
         }
         if (type == TYPE_LONG) {
-            return value.isNumber() && key.endsWith("_long");
+            return key.endsWith("_long") && parseExactLong(value) != null;
         }
         if (type == TYPE_FLOAT) {
-            return value.isNumber() && key.endsWith("_float");
+            return key.endsWith("_float") && parseFiniteFloat(value) != null;
         }
-        return value.isString();
+        return value.isString() && !hasTypedSuffix(key);
+    }
+
+    private static Object decodeTypedValue(String rawKey, JsonPrimitive value, ConfigValueType expectedType) {
+        if (value == null || expectedType == null) {
+            return null;
+        }
+        switch (expectedType) {
+            case BOOLEAN:
+                return value.isBoolean() && !hasTypedSuffix(rawKey) ? value.getAsBoolean() : null;
+            case INT:
+                return !hasTypedSuffix(rawKey) ? parseExactInt(value) : null;
+            case LONG:
+                return rawKey.endsWith("_long") ? parseExactLong(value) : null;
+            case FLOAT:
+                return rawKey.endsWith("_float") ? parseFiniteFloat(value) : null;
+            case STRING:
+                return value.isString() && !hasTypedSuffix(rawKey) ? value.getAsString() : null;
+            default:
+                return null;
+        }
+    }
+
+    private static Object decodePrimitiveValue(String rawKey, JsonPrimitive value) {
+        if (value.isBoolean()) {
+            return hasTypedSuffix(rawKey) ? null : value.getAsBoolean();
+        }
+        if (value.isNumber()) {
+            if (rawKey.endsWith("_long")) {
+                return parseExactLong(value);
+            }
+            if (rawKey.endsWith("_float")) {
+                return parseFiniteFloat(value);
+            }
+            return parseExactInt(value);
+        }
+        return hasTypedSuffix(rawKey) ? null : value.getAsString();
+    }
+
+    private static Integer parseExactInt(JsonPrimitive value) {
+        if (value == null || !value.isNumber()) {
+            return null;
+        }
+        try {
+            BigDecimal decimal = value.getAsBigDecimal();
+            return decimal.intValueExact();
+        } catch (NumberFormatException | ArithmeticException e) {
+            return null;
+        }
+    }
+
+    private static Long parseExactLong(JsonPrimitive value) {
+        if (value == null || !value.isNumber()) {
+            return null;
+        }
+        try {
+            BigDecimal decimal = value.getAsBigDecimal();
+            return decimal.longValueExact();
+        } catch (NumberFormatException | ArithmeticException e) {
+            return null;
+        }
+    }
+
+    private static Float parseFiniteFloat(JsonPrimitive value) {
+        if (value == null || !value.isNumber()) {
+            return null;
+        }
+        try {
+            float parsed = value.getAsFloat();
+            return (Float.isNaN(parsed) || Float.isInfinite(parsed)) ? null : parsed;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static boolean hasTypedSuffix(String key) {
+        return key.endsWith("_long") || key.endsWith("_float");
     }
 
     private static String stripTypedSuffix(String key) {

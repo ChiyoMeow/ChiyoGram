@@ -448,6 +448,164 @@ public class SettingsBackupRegressionTest {
         }
     }
 
+    @Test
+    public void importRejectsLossyFractionalAndOverflowNumbersForIntAndLongKeys() {
+        ConfigRegistry.register(ConfigKey.intKey(
+                ConfigStores.STORE_MAIN, "AutoUpdateChannel", 0, BackupPolicy.NORMAL, ConfigScope.GLOBAL,
+                v -> v >= 0 && v <= 2));
+
+        String[] badChannelValues = {"1.9", "2.5", "4294967298", "-4294967298", "1e30", "9", "-1", "\"1\"", "true"};
+        for (String badVal : badChannelValues) {
+            JsonObject crafted = JsonParser.parseString(
+                    "{\"nkmrcfg\":{\"AutoUpdateChannel\":" + badVal + "}}").getAsJsonObject();
+            Map<String, Object> restored = SettingsBackupCodec.decodeImport(
+                    crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                    .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+            assertFalse("Invalid AutoUpdateChannel must be rejected: " + badVal,
+                    restored.containsKey("AutoUpdateChannel"));
+        }
+
+        // Lossy / overflow values for legacy int, pushServiceType, and long keys are also rejected.
+        JsonObject badLegacyNumbers = JsonParser.parseString("{"
+                + "\"nkmrcfg\":{"
+                + "\"translationProvider\":3.7,"
+                + "\"pushServiceType\":1.9,"
+                + "\"lastCheckTime_long\":123.45"
+                + "}}").getAsJsonObject();
+        Map<String, Object> restoredBad = SettingsBackupCodec.decodeImport(
+                badLegacyNumbers, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertTrue("All lossy numbers must be rejected: " + restoredBad, restoredBad.isEmpty());
+
+        JsonObject overflowLong = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"lastCheckTime_long\":99999999999999999999999}}").getAsJsonObject();
+        Map<String, Object> restoredOverflow = SettingsBackupCodec.decodeImport(
+                overflowLong, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertFalse(restoredOverflow.containsKey("lastCheckTime"));
+
+        // Exact values still restore properly.
+        JsonObject validNumbers = JsonParser.parseString("{"
+                + "\"nkmrcfg\":{"
+                + "\"AutoUpdateChannel\":1,"
+                + "\"translationProvider\":3,"
+                + "\"pushServiceType\":2,"
+                + "\"lastCheckTime_long\":1735200000000"
+                + "}}").getAsJsonObject();
+        Map<String, Object> restoredGood = SettingsBackupCodec.decodeImport(
+                validNumbers, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(1), restoredGood.get("AutoUpdateChannel"));
+        assertEquals(Integer.valueOf(3), restoredGood.get("translationProvider"));
+        assertEquals(Integer.valueOf(2), restoredGood.get("pushServiceType"));
+        assertEquals(Long.valueOf(1735200000000L), restoredGood.get("lastCheckTime"));
+    }
+
+    @Test
+    public void telegramStoresEnforceTwoLevelKeyTypeRangeAndPasscodeProtection() {
+        // Export from userconfing must never emit passcode credentials.
+        Map<String, Object> userSource = new LinkedHashMap<>();
+        userSource.put("saveIncomingPhotos", true);
+        userSource.put("autoLockIn", 3600);
+        userSource.put("useFingerprint", true);
+        userSource.put("passcodeHash", "legacy-secret-hash");
+        userSource.put("passcodeHash1", "v1-secret-hash");
+        userSource.put("passcodeSalt", "secret-salt");
+        userSource.put("passcodeType", 1);
+
+        JsonObject exportedUser = JsonParser.parseString(SettingsBackupCodec.exportSettingsToJson(
+                sp -> SettingsBackupCodec.STORE_USER_CONFIG.equals(sp) ? userSource : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0,
+                true
+        )).getAsJsonObject().getAsJsonObject(SettingsBackupCodec.STORE_USER_CONFIG);
+        assertTrue(exportedUser.get("saveIncomingPhotos").getAsBoolean());
+        assertEquals(3600, exportedUser.get("autoLockIn").getAsInt());
+        assertTrue(exportedUser.get("useFingerprint").getAsBoolean());
+        assertFalse(exportedUser.has("passcodeHash"));
+        assertFalse(exportedUser.has("passcodeHash1"));
+        assertFalse(exportedUser.has("passcodeSalt"));
+        assertFalse(exportedUser.has("passcodeType"));
+
+        // Crafted import across userconfing, mainconfig, themeconfig with mix of valid & malicious entries.
+        JsonObject crafted = JsonParser.parseString("{"
+                + "\"userconfing\":{"
+                + "\"saveIncomingPhotos\":true,"
+                + "\"autoLockIn\":1800,"
+                + "\"useFingerprint\":false,"
+                + "\"passcodeHash\":\"injected\","
+                + "\"passcodeHash1\":\"injected\","
+                + "\"passcodeSalt\":\"injected\","
+                + "\"passcodeType\":1,"
+                + "\"pushAuthKey\":\"injected\","
+                + "\"unknownUserKey\":true"
+                + "},"
+                + "\"mainconfig\":{"
+                + "\"fons_size\":18,"
+                + "\"iv_font_size\":16,"
+                + "\"direct_share\":true,"
+                + "\"bubbleRadius\":\"not-an-int\","
+                + "\"autoNightBrighnessThreshold_float\":0.25,"
+                + "\"autoNightLocationLatitude3_long\":4630826316843712512,"
+                + "\"injectedUnknownKey\":true"
+                + "}"
+                + "}").getAsJsonObject();
+
+        Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
+                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
+
+        Map<String, Object> restoredUser = decoded.get(SettingsBackupCodec.STORE_USER_CONFIG);
+        assertEquals(3, restoredUser.size());
+        assertEquals(Boolean.TRUE, restoredUser.get("saveIncomingPhotos"));
+        assertEquals(Integer.valueOf(1800), restoredUser.get("autoLockIn"));
+        assertEquals(Boolean.FALSE, restoredUser.get("useFingerprint"));
+
+        Map<String, Object> restoredMain = decoded.get(SettingsBackupCodec.STORE_MAIN_CONFIG);
+        assertEquals(Integer.valueOf(18), restoredMain.get("fons_size"));
+        assertEquals(Integer.valueOf(16), restoredMain.get("iv_font_size"));
+        assertEquals(Boolean.TRUE, restoredMain.get("direct_share"));
+        assertEquals(0.25f, (Float) restoredMain.get("autoNightBrighnessThreshold"), 0.0001f);
+        assertEquals(Long.valueOf(4630826316843712512L), restoredMain.get("autoNightLocationLatitude3"));
+        assertFalse("Wrong-typed bubbleRadius must be rejected", restoredMain.containsKey("bubbleRadius"));
+        assertFalse("Unknown mainconfig key must be rejected", restoredMain.containsKey("injectedUnknownKey"));
+
+        // Verify valid themeconfig keys restore while wrong-type/unknown/malformed keys are rejected.
+        JsonObject validTheme = JsonParser.parseString("{"
+                + "\"themeconfig\":{"
+                + "\"lastDayTheme\":\"Blue\","
+                + "\"lastDarkCustomThemeAccentId\":99,"
+                + "\"accent_current_bluebubbles.attheme\":5,"
+                + "\"accents_bluebubbles.attheme\":\"base64data\","
+                + "\"Blue_5_owp\":\"{}\","
+                + "\"2remoteThemesHash_long\":123456789,"
+                + "\"accent_current_\":5,"
+                + "\"_owp\":\"{}\","
+                + "\"unknownThemeKey\":\"injected\""
+                + "}}").getAsJsonObject();
+        Map<String, Object> restoredTheme = SettingsBackupCodec.decodeImport(
+                validTheme, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_THEME_CONFIG);
+        assertEquals(6, restoredTheme.size());
+        assertEquals("Blue", restoredTheme.get("lastDayTheme"));
+        assertEquals(Integer.valueOf(99), restoredTheme.get("lastDarkCustomThemeAccentId"));
+        assertEquals(Integer.valueOf(5), restoredTheme.get("accent_current_bluebubbles.attheme"));
+        assertEquals("base64data", restoredTheme.get("accents_bluebubbles.attheme"));
+        assertEquals("{}", restoredTheme.get("Blue_5_owp"));
+        assertEquals(Long.valueOf(123456789L), restoredTheme.get("2remoteThemesHash"));
+
+        JsonObject wrongTypes = JsonParser.parseString("{"
+                + "\"userconfing\":{\"saveIncomingPhotos\":1,\"autoLockIn\":-5},"
+                + "\"mainconfig\":{\"bubbleRadius\":17.5,\"fons_size\":0,\"direct_share\":1},"
+                + "\"themeconfig\":{\"lastDayTheme\":42,\"accent_current_bluebubbles.attheme\":\"5\"}"
+                + "}").getAsJsonObject();
+        Map<String, Map<String, Object>> rejected = SettingsBackupCodec.decodeImport(
+                wrongTypes, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
+        assertTrue(rejected.get(SettingsBackupCodec.STORE_USER_CONFIG).isEmpty());
+        assertTrue(rejected.get(SettingsBackupCodec.STORE_MAIN_CONFIG).isEmpty());
+        assertTrue(rejected.get(SettingsBackupCodec.STORE_THEME_CONFIG).isEmpty());
+    }
+
     private static String readPerChatLang(Map<String, Object> store, long chatId, String fallback) {
         Object val = store.get(SettingsBackupCodec.TRANSLATE_INPUT_LANG_PREFIX + chatId);
         return val instanceof String ? (String) val : fallback;
