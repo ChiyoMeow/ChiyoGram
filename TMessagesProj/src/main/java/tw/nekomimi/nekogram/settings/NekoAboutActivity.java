@@ -17,12 +17,11 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.LaunchActivity;
 
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 import kotlin.Unit;
 import tw.nekomimi.nekogram.DatacenterActivity;
-import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
-import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
-import xyz.nextalone.nagram.NaConfig;
 
 public class NekoAboutActivity extends BaseNekoSettingsActivity {
 
@@ -100,20 +99,20 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
         }
         BottomBuilder switchBuilder = new BottomBuilder(getParentActivity());
         switchBuilder.addTitle(getString(R.string.AutoCheckUpdateSwitch));
-        switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_OFF, (radioButtonCell) -> {
-            NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_OFF);
+        switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF, (radioButtonCell) -> {
+            UpdateConfig.setChannel(UpdateConfig.CHANNEL_OFF);
             switchBuilder.doRadioCheck(radioButtonCell);
             if (listAdapter != null) {
                 listAdapter.notifyItemChanged(updateChannelRow);
             }
             AndroidUtilities.runOnUIThread(() -> {
                 switchBuilder.dismiss();
-                UpdateHelper.cleanAppUpdate();
+                GitHubUpdateManager.getInstance().cleanAppUpdate();
             }, 300);
             return Unit.INSTANCE;
         });
-        switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_CHANNEL_RELEASE, (radioButtonCell) -> {
-            NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_CHANNEL_RELEASE);
+        switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_RELEASE, (radioButtonCell) -> {
+            UpdateConfig.setChannel(UpdateConfig.CHANNEL_RELEASE);
             GitHubUpdateManager.getInstance().onChannelChanged();
             switchBuilder.doRadioCheck(radioButtonCell);
             if (listAdapter != null) {
@@ -125,8 +124,8 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
             }, 300);
             return Unit.INSTANCE;
         });
-        switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_CHANNEL_BETA, (radioButtonCell) -> {
-            NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_CHANNEL_BETA);
+        switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_BETA, (radioButtonCell) -> {
+            UpdateConfig.setChannel(UpdateConfig.CHANNEL_BETA);
             GitHubUpdateManager.getInstance().onChannelChanged();
             switchBuilder.doRadioCheck(radioButtonCell);
             if (listAdapter != null) {
@@ -142,9 +141,9 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
     }
 
     private String getCurrentUpdateChannelLabel() {
-        return switch (NaConfig.INSTANCE.getAutoUpdateChannel().Int()) {
-            case UpdateHelper.UPDATE_CHANNEL_RELEASE -> getString(R.string.AutoCheckUpdateRelease);
-            case UpdateHelper.UPDATE_CHANNEL_BETA -> getString(R.string.AutoCheckUpdateBeta);
+        return switch (UpdateConfig.getChannel()) {
+            case UpdateConfig.CHANNEL_RELEASE -> getString(R.string.AutoCheckUpdateRelease);
+            case UpdateConfig.CHANNEL_BETA -> getString(R.string.AutoCheckUpdateBeta);
             default -> getString(R.string.AutoCheckUpdateOFF);
         };
     }

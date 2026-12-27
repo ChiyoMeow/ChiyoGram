@@ -158,10 +158,10 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MainTabsHelper;
 import tw.nekomimi.nekogram.helpers.MonetHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
-import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
-import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -1655,14 +1655,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         });
 
         String currentChannel = " - ";
-        switch (NaConfig.INSTANCE.getAutoUpdateChannel().Int()) {
-            case UpdateHelper.UPDATE_OFF:
+        switch (UpdateConfig.getChannel()) {
+            case UpdateConfig.CHANNEL_OFF:
                 currentChannel += getString(R.string.AutoCheckUpdateOFF);
                 break;
-            case UpdateHelper.UPDATE_CHANNEL_RELEASE:
+            case UpdateConfig.CHANNEL_RELEASE:
                 currentChannel += getString(R.string.AutoCheckUpdateRelease);
                 break;
-            case UpdateHelper.UPDATE_CHANNEL_BETA:
+            case UpdateConfig.CHANNEL_BETA:
                 currentChannel += getString(R.string.AutoCheckUpdateBeta);
                 break;
         }
@@ -1670,17 +1670,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         builder.addItem(getString(R.string.AutoCheckUpdateSwitch) + currentChannel, R.drawable.sync_outline_28, (it) -> {
             BottomBuilder switchBuilder = new BottomBuilder(getParentActivity());
             switchBuilder.addTitle(getString(R.string.AutoCheckUpdateSwitch));
-            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_OFF, (radioButtonCell) -> {
-                NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_OFF);
+            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF, (radioButtonCell) -> {
+                UpdateConfig.setChannel(UpdateConfig.CHANNEL_OFF);
                 switchBuilder.doRadioCheck(radioButtonCell);
                 AndroidUtilities.runOnUIThread(() -> {
                     switchBuilder.dismiss();
-                    UpdateHelper.cleanAppUpdate();
+                    GitHubUpdateManager.getInstance().cleanAppUpdate();
                 }, 500);
                 return Unit.INSTANCE;
             });
-            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_CHANNEL_RELEASE, (radioButtonCell) -> {
-                NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_CHANNEL_RELEASE);
+            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_RELEASE, (radioButtonCell) -> {
+                UpdateConfig.setChannel(UpdateConfig.CHANNEL_RELEASE);
                 GitHubUpdateManager.getInstance().onChannelChanged();
                 switchBuilder.doRadioCheck(radioButtonCell);
                 AndroidUtilities.runOnUIThread(() -> {
@@ -1689,8 +1689,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }, 500);
                 return Unit.INSTANCE;
             });
-            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_CHANNEL_BETA, (radioButtonCell) -> {
-                NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_CHANNEL_BETA);
+            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_BETA, (radioButtonCell) -> {
+                UpdateConfig.setChannel(UpdateConfig.CHANNEL_BETA);
                 GitHubUpdateManager.getInstance().onChannelChanged();
                 switchBuilder.doRadioCheck(radioButtonCell);
                 AndroidUtilities.runOnUIThread(() -> {

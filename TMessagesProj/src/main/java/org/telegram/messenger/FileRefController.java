@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 
-import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 
 public class FileRefController extends BaseController {
 
@@ -651,7 +651,7 @@ public class FileRefController extends BaseController {
                 }
                 favStickersWaiter.add(new Waiter(locationKey, parentKey));
             } else if ("update".equals(string)) {
-                UpdateHelper.getInstance().checkNewVersionAvailable((response, error) -> {
+                GitHubUpdateManager.completeLegacyUpdateCheck((response, error) -> {
                     if (error != null) {
                         TLRPC.TL_error error1 = new TLRPC.TL_error();
                         error1.text = error;

@@ -60,9 +60,9 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.updater.ChiyoUpdateBottomSheet;
-import tw.nekomimi.nekogram.updater.ChiyoUpdateLayout;
-import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateBottomSheet;
+import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateLayout;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import xyz.nextalone.nagram.NaConfig;
 

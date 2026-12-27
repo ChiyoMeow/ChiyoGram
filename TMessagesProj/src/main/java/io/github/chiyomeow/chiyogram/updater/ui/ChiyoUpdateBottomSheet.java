@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.updater;
+package io.github.chiyomeow.chiyogram.updater.ui;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -29,6 +29,7 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;

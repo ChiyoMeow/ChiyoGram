@@ -389,7 +389,8 @@ import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.helpers.ProfileDateHelper;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import tw.nekomimi.nekogram.helpers.SettingsSearchResult;
-import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 import tw.nekomimi.nekogram.llm.LlmConfig;
 import tw.nekomimi.nekogram.menu.forum.CustomForumTabsPopupWrapper;
 import tw.nekomimi.nekogram.menu.ghostmode.GhostModeExclusionPopupWrapper;
@@ -399,7 +400,6 @@ import tw.nekomimi.nekogram.parts.DialogTransKt;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
-import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import tw.nekomimi.nekogram.utils.FileUtil;
@@ -5254,14 +5254,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         });
 
                 String currentChannel = " - ";
-                switch (NaConfig.INSTANCE.getAutoUpdateChannel().Int()) {
-                    case UpdateHelper.UPDATE_OFF:
+                switch (UpdateConfig.getChannel()) {
+                    case UpdateConfig.CHANNEL_OFF:
                         currentChannel += getString(R.string.AutoCheckUpdateOFF);
                         break;
-                    case UpdateHelper.UPDATE_CHANNEL_RELEASE:
+                    case UpdateConfig.CHANNEL_RELEASE:
                         currentChannel += getString(R.string.AutoCheckUpdateRelease);
                         break;
-                    case UpdateHelper.UPDATE_CHANNEL_BETA:
+                    case UpdateConfig.CHANNEL_BETA:
                         currentChannel += getString( R.string.AutoCheckUpdateBeta);
                         break;
                 }
@@ -5269,17 +5269,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 builder.addItem(getString(R.string.AutoCheckUpdateSwitch) + currentChannel, R.drawable.sync_outline_28, (it) -> {
                     BottomBuilder switchBuilder = new BottomBuilder(getParentActivity());
                     switchBuilder.addTitle(getString(R.string.AutoCheckUpdateSwitch));
-                    switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_OFF, (radioButtonCell) -> {
-                        NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_OFF);
+                    switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF, (radioButtonCell) -> {
+                        UpdateConfig.setChannel(UpdateConfig.CHANNEL_OFF);
                         switchBuilder.doRadioCheck(radioButtonCell);
                         AndroidUtilities.runOnUIThread(() -> {
                             switchBuilder.dismiss();
-                            UpdateHelper.cleanAppUpdate();
+                            GitHubUpdateManager.getInstance().cleanAppUpdate();
                         }, 500);
                         return Unit.INSTANCE;
                     });
-                    switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_CHANNEL_RELEASE, (radioButtonCell) -> {
-                        NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_CHANNEL_RELEASE);
+                    switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_RELEASE, (radioButtonCell) -> {
+                        UpdateConfig.setChannel(UpdateConfig.CHANNEL_RELEASE);
                         GitHubUpdateManager.getInstance().onChannelChanged();
                         switchBuilder.doRadioCheck(radioButtonCell);
                         AndroidUtilities.runOnUIThread(() -> {
@@ -5288,8 +5288,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }, 500);
                         return Unit.INSTANCE;
                     });
-                    switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_CHANNEL_BETA, (radioButtonCell) -> {
-                        NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_CHANNEL_BETA);
+                    switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_BETA, (radioButtonCell) -> {
+                        UpdateConfig.setChannel(UpdateConfig.CHANNEL_BETA);
                         GitHubUpdateManager.getInstance().onChannelChanged();
                         switchBuilder.doRadioCheck(radioButtonCell);
                         AndroidUtilities.runOnUIThread(() -> {
@@ -5514,7 +5514,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             } else if (which == 11) { // Voip audio effects
                                 SharedConfig.toggleDisableVoiceAudioEffects();
                             } else if (which == 12) { // Clean app update
-                                UpdateHelper.cleanAppUpdate();
+                                GitHubUpdateManager.getInstance().cleanAppUpdate();
                             } else if (which == 13) { // Reset suggestions
                                 Set<String> suggestions = getMessagesController().pendingSuggestions;
                                 suggestions.add("VALIDATE_PHONE_NUMBER");

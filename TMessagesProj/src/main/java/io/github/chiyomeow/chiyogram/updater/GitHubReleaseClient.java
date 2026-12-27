@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.updater;
+package io.github.chiyomeow.chiyogram.updater;
 
 import android.text.TextUtils;
 
@@ -26,8 +26,6 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
-
-import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
 
 public final class GitHubReleaseClient {
 

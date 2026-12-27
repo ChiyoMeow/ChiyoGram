@@ -59,7 +59,7 @@ import org.telegram.ui.bots.SetupEmojiStatusSheet;
 import java.util.ArrayList;
 import java.util.Set;
 
-import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 
 /** The debug menu, opened by pressing the version in settings. */
 public class DebugSettingsActivity extends UniversalFragment {
@@ -337,7 +337,7 @@ public class DebugSettingsActivity extends UniversalFragment {
                 break;
             }
             case ID_CLEAN_APP_UPDATE:
-                UpdateHelper.cleanAppUpdate();
+                GitHubUpdateManager.getInstance().cleanAppUpdate();
                 break;
             case ID_RESET_SUGGESTIONS: {
                 Set<String> suggestions = getMessagesController().pendingSuggestions;

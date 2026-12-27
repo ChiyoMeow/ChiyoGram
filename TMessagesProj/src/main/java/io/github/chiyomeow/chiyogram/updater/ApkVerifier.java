@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.updater;
+package io.github.chiyomeow.chiyogram.updater;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;
@@ -20,10 +20,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
-
-import io.github.chiyomeow.chiyogram.updater.ReleaseParser;
-import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
-import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
 
 public final class ApkVerifier {
 

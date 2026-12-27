@@ -1,10 +1,9 @@
-package tw.nekomimi.nekogram.updater;
+package io.github.chiyomeow.chiyogram.updater;
 
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.Build;
 import android.text.TextUtils;
 
@@ -17,6 +16,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.Components.AlertsCreator;
 
 import java.io.File;
@@ -31,29 +31,37 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
-import io.github.chiyomeow.chiyogram.updater.ReleaseParser;
-import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
-import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
 import okhttp3.Call;
-import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
-import xyz.nextalone.nagram.NaConfig;
 
 public final class GitHubUpdateManager {
 
-    private static final String PREFS_NAME = "chiyo_updater";
-    private static final String KEY_LAST_CHECK_TIME = "last_check_time";
-    private static final String KEY_RATE_LIMIT_UNTIL = "rate_limit_until";
-    private static final String KEY_ETAG_RELEASE = "etag_release";
-    private static final String KEY_ETAG_BETA = "etag_beta";
-    private static final String KEY_CACHED_JSON_RELEASE = "cached_json_release";
-    private static final String KEY_CACHED_JSON_BETA = "cached_json_beta";
-    private static final String KEY_CACHED_UPDATE = "cached_update_info";
-    private static final String KEY_DISMISSED_VERSION = "dismissed_version_code";
-
     private static final long AUTO_CHECK_INTERVAL_MS = TimeUnit.HOURS.toMillis(6);
     private static final int MAX_CANDIDATES_TO_RESOLVE = 5;
+
+    public interface LegacyUpdateDelegate {
+        void onLegacyResponse(TLRPC.TL_help_appUpdate res, String error);
+    }
+
+    /**
+     * Completes legacy Telegram app-update callbacks immediately without issuing any network call.
+     * Preserves request termination semantics for legacy callers such as {@code FileRefController}.
+     */
+    public static void completeLegacyUpdateCheck(LegacyUpdateDelegate delegate) {
+        completeLegacyUpdateCheck(delegate, false);
+    }
+
+    public static void completeLegacyUpdateCheck(LegacyUpdateDelegate delegate, boolean updateAlways) {
+        if (delegate != null) {
+            delegate.onLegacyResponse(null, null);
+        }
+    }
+
+    static boolean isCheckEpochStale(long startedEpoch, long currentEpoch) {
+        return startedEpoch != currentEpoch;
+    }
 
     public enum State {
         IDLE,
@@ -81,12 +89,14 @@ public final class GitHubUpdateManager {
     }
 
     private final GitHubReleaseClient client = new GitHubReleaseClient();
+    private final UpdateCache cache = new UpdateCache();
     private final ExecutorService checkExecutor = Executors.newSingleThreadExecutor(r -> new Thread(r, "ChiyoUpdateCheck"));
     private final ExecutorService downloadExecutor = Executors.newSingleThreadExecutor(r -> new Thread(r, "ChiyoUpdateDownload"));
     private final CopyOnWriteArrayList<UpdateStateListener> listeners = new CopyOnWriteArrayList<>();
 
     private final Object stateLock = new Object();
     private final AtomicBoolean checkInProgress = new AtomicBoolean(false);
+    private final AtomicLong channelEpoch = new AtomicLong(0L);
     private final AtomicBoolean downloadCancelled = new AtomicBoolean(false);
     private final AtomicReference<Call> activeDownloadCall = new AtomicReference<>();
     private final List<CheckCallback> pendingCallbacks = new ArrayList<>();
@@ -108,12 +118,10 @@ public final class GitHubUpdateManager {
     }
 
     private GitHubUpdateManager() {
+        UpdateConfig.register();
+        UpdateCache.register();
         clearLegacyPendingUpdate();
         restoreCachedUpdateState();
-    }
-
-    private SharedPreferences getPrefs() {
-        return ApplicationLoader.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
     private void clearLegacyPendingUpdate() {
@@ -132,19 +140,18 @@ public final class GitHubUpdateManager {
             if (context == null) {
                 return;
             }
-            String cachedJson = getPrefs().getString(KEY_CACHED_UPDATE, null);
-            UpdateReleaseInfo cached = UpdateReleaseInfo.fromJsonString(cachedJson);
+            UpdateReleaseInfo cached = cache.getCachedRelease();
             if (cached == null) {
                 return;
             }
             long installedVersionCode = ApkVerifier.getInstalledVersionCode(context);
             if (!ReleaseParser.isNewerVersion(cached.versionCode, installedVersionCode)) {
-                getPrefs().edit().remove(KEY_CACHED_UPDATE).apply();
+                cache.clearCachedRelease();
                 UpdateInstaller.cleanUpdateDirectory(context, null);
                 return;
             }
-            if (!isReleaseAllowedForCurrentChannel(cached)) {
-                getPrefs().edit().remove(KEY_CACHED_UPDATE).apply();
+            if (!UpdateConfig.isReleaseAllowedForCurrentChannel(cached)) {
+                cache.clearCachedRelease();
                 UpdateInstaller.cleanUpdateDirectory(context, null);
                 return;
             }
@@ -162,11 +169,6 @@ public final class GitHubUpdateManager {
         } catch (Throwable e) {
             FileLog.e("Failed to restore cached update state", e);
         }
-    }
-
-    private boolean isReleaseAllowedForCurrentChannel(UpdateReleaseInfo release) {
-        int channel = NaConfig.INSTANCE.getAutoUpdateChannel().Int();
-        return channel == UpdateHelper.UPDATE_CHANNEL_BETA || !release.prerelease;
     }
 
     public void addListener(UpdateStateListener listener) {
@@ -240,26 +242,25 @@ public final class GitHubUpdateManager {
     }
 
     public boolean isAutoCheckEnabled() {
-        return NaConfig.INSTANCE.getAutoUpdateChannel().Int() != UpdateHelper.UPDATE_OFF;
+        return UpdateConfig.isAutoCheckEnabled();
     }
 
     public boolean isPopupDismissedFor(UpdateReleaseInfo release) {
-        if (release == null) {
-            return false;
-        }
-        return getPrefs().getLong(KEY_DISMISSED_VERSION, -1L) == release.versionCode;
+        return cache.isPopupDismissedFor(release);
     }
 
     public void dismissUpdatePopup() {
-        UpdateReleaseInfo info = currentUpdate;
-        if (info != null) {
-            getPrefs().edit().putLong(KEY_DISMISSED_VERSION, info.versionCode).apply();
-        }
+        cache.dismissPopupFor(currentUpdate);
     }
 
     public void onChannelChanged() {
+        channelEpoch.incrementAndGet();
         cancelDownload();
+        List<CheckCallback> staleCallbacks;
         synchronized (stateLock) {
+            checkInProgress.set(false);
+            staleCallbacks = new ArrayList<>(pendingCallbacks);
+            pendingCallbacks.clear();
             currentUpdate = null;
             downloadedApkFile = null;
             downloadProgress = 0.0f;
@@ -268,18 +269,18 @@ public final class GitHubUpdateManager {
             lastError = null;
             state = State.IDLE;
         }
-        getPrefs().edit()
-                .remove(KEY_CACHED_UPDATE)
-                .remove(KEY_DISMISSED_VERSION)
-                .apply();
+        cache.clearOnChannelChanged();
         notifyStateChanged(true, false);
+        for (CheckCallback cb : staleCallbacks) {
+            deliverCallback(cb, null, null, false);
+        }
     }
 
     public void checkForUpdate(boolean manual, CheckCallback callback) {
         clearLegacyPendingUpdate();
 
-        int channel = NaConfig.INSTANCE.getAutoUpdateChannel().Int();
-        if (!manual && channel == UpdateHelper.UPDATE_OFF) {
+        int channel = UpdateConfig.getChannel();
+        if (!manual && channel == UpdateConfig.CHANNEL_OFF) {
             deliverCallback(callback, null, null, false);
             return;
         }
@@ -289,20 +290,20 @@ public final class GitHubUpdateManager {
             return;
         }
 
-        SharedPreferences prefs = getPrefs();
         long now = System.currentTimeMillis();
-        long rateLimitUntil = prefs.getLong(KEY_RATE_LIMIT_UNTIL, 0L);
+        long rateLimitUntil = cache.getRateLimitUntil();
         if (!manual && now < rateLimitUntil) {
             deliverCallback(callback, hasAvailableUpdate() ? currentUpdate : null, null, false);
             return;
         }
 
-        long lastCheck = prefs.getLong(KEY_LAST_CHECK_TIME, 0L);
+        long lastCheck = cache.getLastCheckTime();
         if (!manual && Math.abs(now - lastCheck) < AUTO_CHECK_INTERVAL_MS) {
             deliverCallback(callback, hasAvailableUpdate() ? currentUpdate : null, null, false);
             return;
         }
 
+        final long checkEpoch;
         synchronized (stateLock) {
             if (callback != null) {
                 pendingCallbacks.add(callback);
@@ -310,17 +311,18 @@ public final class GitHubUpdateManager {
             if (!checkInProgress.compareAndSet(false, true)) {
                 return;
             }
+            checkEpoch = channelEpoch.get();
             if (state == State.IDLE || state == State.ERROR) {
                 state = State.CHECKING;
             }
         }
         notifyStateChanged(false, false);
 
-        final boolean includePrerelease = channel == UpdateHelper.UPDATE_CHANNEL_BETA;
-        checkExecutor.execute(() -> performCheckInternal(includePrerelease));
+        final boolean includePrerelease = channel == UpdateConfig.CHANNEL_BETA;
+        checkExecutor.execute(() -> performCheckInternal(includePrerelease, checkEpoch));
     }
 
-    private void performCheckInternal(boolean includePrerelease) {
+    private void performCheckInternal(boolean includePrerelease, long checkEpoch) {
         UpdateReleaseInfo foundUpdate = null;
         String errorMessage = null;
         boolean rateLimited = false;
@@ -328,61 +330,50 @@ public final class GitHubUpdateManager {
         try {
             Context context = ApplicationLoader.applicationContext;
             long installedVersionCode = ApkVerifier.getInstalledVersionCode(context);
-            SharedPreferences prefs = getPrefs();
 
-            String etagKey = includePrerelease ? KEY_ETAG_BETA : KEY_ETAG_RELEASE;
-            String cachedJsonKey = includePrerelease ? KEY_CACHED_JSON_BETA : KEY_CACHED_JSON_RELEASE;
-
-            String savedEtag = prefs.getString(etagKey, null);
+            String savedEtag = cache.getEtag(includePrerelease);
             GitHubReleaseClient.ApiResponse response = client.fetchReleasesJson(includePrerelease, savedEtag);
 
             String rawApiJson = null;
             if (response.notModified) {
-                rawApiJson = prefs.getString(cachedJsonKey, null);
+                rawApiJson = cache.getCachedApiJson(includePrerelease);
                 if (TextUtils.isEmpty(rawApiJson)) {
                     response = client.fetchReleasesJson(includePrerelease, null);
                 }
             }
 
+            if (isCheckEpochStale(checkEpoch, channelEpoch.get())) {
+                return;
+            }
+
             if (response.rateLimited) {
                 rateLimited = true;
                 errorMessage = getString(R.string.ChiyoUpdateRateLimited);
-                prefs.edit().putLong(KEY_RATE_LIMIT_UNTIL, response.rateLimitResetEpochMs).apply();
+                cache.setRateLimitUntil(response.rateLimitResetEpochMs);
             } else if (response.notFound) {
-                prefs.edit()
-                        .putLong(KEY_LAST_CHECK_TIME, System.currentTimeMillis())
-                        .remove(KEY_RATE_LIMIT_UNTIL)
-                        .remove(KEY_CACHED_UPDATE)
-                        .apply();
+                cache.recordNotFound(System.currentTimeMillis());
                 clearAvailableUpdateIfNotBusy();
             } else if (!response.isSuccess()) {
                 errorMessage = response.errorMessage != null ? response.errorMessage : "Request failed";
             } else {
                 if (!response.notModified && !TextUtils.isEmpty(response.body)) {
                     rawApiJson = response.body;
-                    SharedPreferences.Editor editor = prefs.edit()
-                            .putString(cachedJsonKey, rawApiJson)
-                            .putLong(KEY_LAST_CHECK_TIME, System.currentTimeMillis())
-                            .remove(KEY_RATE_LIMIT_UNTIL);
-                    if (!TextUtils.isEmpty(response.etag)) {
-                        editor.putString(etagKey, response.etag);
-                    }
-                    editor.apply();
+                    cache.recordFreshApiResponse(includePrerelease, rawApiJson, response.etag, System.currentTimeMillis());
                 } else {
-                    prefs.edit()
-                            .putLong(KEY_LAST_CHECK_TIME, System.currentTimeMillis())
-                            .remove(KEY_RATE_LIMIT_UNTIL)
-                            .apply();
+                    cache.recordNotModifiedCheck(System.currentTimeMillis());
                 }
 
                 ResolveBestResult resolved = resolveBestNewerRelease(rawApiJson, includePrerelease, installedVersionCode);
+                if (isCheckEpochStale(checkEpoch, channelEpoch.get())) {
+                    return;
+                }
                 if (resolved.release != null) {
                     foundUpdate = resolved.release;
                     applyDiscoveredUpdate(context, foundUpdate);
                 } else if (resolved.errorMessage != null) {
                     errorMessage = resolved.errorMessage;
                 } else {
-                    prefs.edit().remove(KEY_CACHED_UPDATE).apply();
+                    cache.clearCachedRelease();
                     clearAvailableUpdateIfNotBusy();
                 }
             }
@@ -390,22 +381,28 @@ public final class GitHubUpdateManager {
             FileLog.e("GitHub update check failed", t);
             errorMessage = t.getMessage() != null ? t.getMessage() : "Update check failed";
         } finally {
-            List<CheckCallback> callbacksToRun;
+            List<CheckCallback> callbacksToRun = Collections.emptyList();
+            boolean stale;
             synchronized (stateLock) {
-                checkInProgress.set(false);
-                if (state == State.CHECKING) {
-                    state = hasAvailableUpdate() ? State.AVAILABLE : State.IDLE;
+                stale = isCheckEpochStale(checkEpoch, channelEpoch.get());
+                if (!stale) {
+                    checkInProgress.set(false);
+                    if (state == State.CHECKING) {
+                        state = hasAvailableUpdate() ? State.AVAILABLE : State.IDLE;
+                    }
+                    callbacksToRun = new ArrayList<>(pendingCallbacks);
+                    pendingCallbacks.clear();
                 }
-                callbacksToRun = new ArrayList<>(pendingCallbacks);
-                pendingCallbacks.clear();
             }
-            notifyStateChanged(true, false);
+            if (!stale) {
+                notifyStateChanged(true, false);
 
-            final UpdateReleaseInfo finalUpdate = foundUpdate;
-            final String finalError = errorMessage;
-            final boolean finalRateLimited = rateLimited;
-            for (CheckCallback cb : callbacksToRun) {
-                deliverCallback(cb, finalUpdate, finalError, finalRateLimited);
+                final UpdateReleaseInfo finalUpdate = foundUpdate;
+                final String finalError = errorMessage;
+                final boolean finalRateLimited = rateLimited;
+                for (CheckCallback cb : callbacksToRun) {
+                    deliverCallback(cb, finalUpdate, finalError, finalRateLimited);
+                }
             }
         }
     }
@@ -510,7 +507,7 @@ public final class GitHubUpdateManager {
     }
 
     private void applyDiscoveredUpdate(Context context, UpdateReleaseInfo release) {
-        getPrefs().edit().putString(KEY_CACHED_UPDATE, release.toJsonString()).apply();
+        cache.saveCachedRelease(release);
 
         synchronized (stateLock) {
             if (state == State.DOWNLOADING || state == State.VERIFYING) {
@@ -782,9 +779,14 @@ public final class GitHubUpdateManager {
     }
 
     public void cleanAppUpdate() {
+        channelEpoch.incrementAndGet();
         cancelDownload();
         clearLegacyPendingUpdate();
+        List<CheckCallback> staleCallbacks;
         synchronized (stateLock) {
+            checkInProgress.set(false);
+            staleCallbacks = new ArrayList<>(pendingCallbacks);
+            pendingCallbacks.clear();
             currentUpdate = null;
             downloadedApkFile = null;
             downloadProgress = 0.0f;
@@ -793,18 +795,11 @@ public final class GitHubUpdateManager {
             lastError = null;
             state = State.IDLE;
         }
-        getPrefs().edit()
-                .remove(KEY_CACHED_UPDATE)
-                .remove(KEY_DISMISSED_VERSION)
-                .remove(KEY_ETAG_RELEASE)
-                .remove(KEY_ETAG_BETA)
-                .remove(KEY_CACHED_JSON_RELEASE)
-                .remove(KEY_CACHED_JSON_BETA)
-                .remove(KEY_LAST_CHECK_TIME)
-                .remove(KEY_RATE_LIMIT_UNTIL)
-                .apply();
-        UpdateInstaller.cleanUpdateDirectory(ApplicationLoader.applicationContext, null);
+        cache.clearAll(UpdateInstaller.getUpdatesDir(ApplicationLoader.applicationContext));
         notifyStateChanged(true, true);
+        for (CheckCallback cb : staleCallbacks) {
+            deliverCallback(cb, null, null, false);
+        }
     }
 
     private String formatVerificationFailure(ApkVerifier.VerificationResult verification) {

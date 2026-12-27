@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.updater;
+package io.github.chiyomeow.chiyogram.updater;
 
 import android.app.Activity;
 import android.content.Context;
@@ -14,9 +14,6 @@ import org.telegram.ui.Components.AlertsCreator;
 
 import java.io.File;
 import java.io.IOException;
-
-import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
-import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
 
 public final class UpdateInstaller {
 

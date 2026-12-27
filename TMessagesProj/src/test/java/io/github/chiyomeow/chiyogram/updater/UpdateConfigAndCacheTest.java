@@ -175,6 +175,31 @@ public class UpdateConfigAndCacheTest {
                 ConfigRegistry.findBackupPolicy(ConfigStores.STORE_UPDATER, UpdateCache.KEY_ETAG_RELEASE));
     }
 
+    @Test
+    public void legacyUpdateCallbackCompletesImmediatelyWithNoUpdateAndNoNetwork() {
+        final boolean[] called = {false};
+        final Object[] captured = new Object[2];
+        GitHubUpdateManager.completeLegacyUpdateCheck((res, err) -> {
+            called[0] = true;
+            captured[0] = res;
+            captured[1] = err;
+        });
+        assertTrue(called[0]);
+        assertNull(captured[0]);
+        assertNull(captured[1]);
+
+        // Null delegate is safely ignored.
+        GitHubUpdateManager.completeLegacyUpdateCheck(null);
+    }
+
+    @Test
+    public void channelEpochDetectsStaleInFlightChecksWhenChannelSwitches() {
+        assertFalse(GitHubUpdateManager.isCheckEpochStale(0L, 0L));
+        assertFalse(GitHubUpdateManager.isCheckEpochStale(3L, 3L));
+        assertTrue(GitHubUpdateManager.isCheckEpochStale(1L, 2L));
+        assertTrue(GitHubUpdateManager.isCheckEpochStale(0L, 1L));
+    }
+
     private static UpdateReleaseInfo sampleRelease(long versionCode, boolean prerelease) {
         return new UpdateReleaseInfo(
                 "v13.4.6-Fraisier",

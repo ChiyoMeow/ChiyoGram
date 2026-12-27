@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.updater;
+package io.github.chiyomeow.chiyogram.updater.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -25,6 +25,7 @@ import org.telegram.ui.Components.MediaActionDrawable;
 import org.telegram.ui.Components.RadialProgress2;
 import org.telegram.ui.IUpdateLayout;
 
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 
 public class ChiyoUpdateLayout extends IUpdateLayout {

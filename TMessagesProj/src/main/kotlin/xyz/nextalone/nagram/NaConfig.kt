@@ -1217,12 +1217,6 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val autoUpdateChannel =
-        addConfig(
-            "AutoUpdateChannel",
-            ConfigItem.configTypeInt,
-            0 // 0: off; 1: release; 2: beta
-        )
     val premiumItemEmojiStatus =
         addConfig(
             "PremiumItemEmojiStatus",
