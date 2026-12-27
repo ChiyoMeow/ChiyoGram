@@ -3,9 +3,13 @@ package org.telegram.ui;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.os.Build;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.R;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class LauncherIconController {
     public static void tryFixLauncherIconIfNeeded() {
@@ -20,16 +24,57 @@ public class LauncherIconController {
 
     public static boolean isEnabled(LauncherIcon icon) {
         Context ctx = ApplicationLoader.applicationContext;
-        int i = ctx.getPackageManager().getComponentEnabledSetting(icon.getComponentName(ctx));
-        return i == PackageManager.COMPONENT_ENABLED_STATE_ENABLED || i == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && icon == LauncherIcon.SAKURA;
+        return isEnabled(ctx, ctx.getPackageManager(), icon);
+    }
+
+    private static boolean isEnabled(Context ctx, PackageManager pm, LauncherIcon icon) {
+        int state = pm.getComponentEnabledSetting(icon.getComponentName(ctx));
+        return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && icon == LauncherIcon.SAKURA);
     }
 
     public static void setIcon(LauncherIcon icon) {
         Context ctx = ApplicationLoader.applicationContext;
         PackageManager pm = ctx.getPackageManager();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            List<PackageManager.ComponentEnabledSetting> updates = new ArrayList<>();
+            if (!isEnabled(ctx, pm, icon)) {
+                updates.add(new PackageManager.ComponentEnabledSetting(
+                        icon.getComponentName(ctx),
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP
+                ));
+            }
+            for (LauncherIcon i : LauncherIcon.values()) {
+                if (i != icon && isEnabled(ctx, pm, i)) {
+                    updates.add(new PackageManager.ComponentEnabledSetting(
+                            i.getComponentName(ctx),
+                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                            PackageManager.DONT_KILL_APP
+                    ));
+                }
+            }
+            if (!updates.isEmpty()) {
+                pm.setComponentEnabledSettings(updates);
+            }
+            return;
+        }
+
+        if (!isEnabled(ctx, pm, icon)) {
+            pm.setComponentEnabledSetting(
+                    icon.getComponentName(ctx),
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+            );
+        }
         for (LauncherIcon i : LauncherIcon.values()) {
-            pm.setComponentEnabledSetting(i.getComponentName(ctx), i == icon ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            if (i != icon && isEnabled(ctx, pm, i)) {
+                pm.setComponentEnabledSetting(
+                        i.getComponentName(ctx),
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                );
+            }
         }
     }
 
