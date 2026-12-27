@@ -1,0 +1,319 @@
+package tw.nekomimi.nekogram.helpers;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
+/**
+ * Pure-Java stateless codec for settings backup export and import filtering.
+ *
+ * <p>Separated from {@link SettingsBackupHelper} so backup serialization, key filtering,
+ * and type validation can be tested offline on the JVM without Android framework stubs.
+ */
+public final class SettingsBackupCodec {
+
+    public static final String STORE_USER_CONFIG = "userconfing";
+    public static final String STORE_MAIN_CONFIG = "mainconfig";
+    public static final String STORE_THEME_CONFIG = "themeconfig";
+    public static final String STORE_NEKO_CONFIG = "nkmrcfg";
+
+    // Must stay aligned with tw.nekomimi.nekogram.config.ConfigItem constants.
+    public static final int TYPE_BOOL = 0;
+    public static final int TYPE_INT = 1;
+    public static final int TYPE_STRING = 2;
+    public static final int TYPE_SET_INT = 3;
+    public static final int TYPE_MAP_INT_INT = 4;
+    public static final int TYPE_LONG = 5;
+    public static final int TYPE_FLOAT = 6;
+    public static final int TYPE_BOOL_LINK_INT = 7;
+
+    private static final Set<String> USER_CONFIG_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "saveIncomingPhotos",
+            "passcodeHash",
+            "passcodeType",
+            "autoLockIn",
+            "useFingerprint"
+    )));
+
+    private static final Set<String> MAIN_CONFIG_BASE_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "saveToGallery",
+            "autoplayGifs",
+            "autoplayVideo",
+            "mapPreviewType",
+            "raiseToSpeak",
+            "customTabs",
+            "directShare",
+            "shuffleMusic",
+            "playOrderReversed",
+            "inappCamera",
+            "repeatMode",
+            "fontSize",
+            "bubbleRadius",
+            "ivFontSize",
+            "allowBigEmoji",
+            "streamMedia",
+            "saveStreamMedia",
+            "smoothKeyboard",
+            "pauseMusicOnRecord",
+            "streamAllVideo",
+            "streamMkv",
+            "suggestStickers",
+            "sortContactsByName",
+            "sortFilesByName",
+            "noSoundHintShowed",
+            "directShareHash",
+            "useThreeLinesLayout",
+            "archiveHidden",
+            "distanceSystemType",
+            "loopStickers",
+            "keepMedia",
+            "noStatusBar",
+            "lastKeepMediaCheckTime",
+            "searchMessagesAsListHintShows",
+            "searchMessagesAsListUsed",
+            "stickersReorderingHintUsed",
+            "textSelectionHintShows",
+            "scheduledOrNoSoundHintShows",
+            "lockRecordAudioVideoHint",
+            "disableVoiceAudioEffects",
+            "chatSwipeAction",
+            "selectedAutoNightType",
+            "autoNightScheduleByLocation",
+            "autoNightBrighnessThreshold",
+            "autoNightDayStartTime",
+            "autoNightDayEndTime",
+            "autoNightSunriseTime",
+            "autoNightCityName",
+            "autoNightSunsetTime",
+            "autoNightLocationLatitude3",
+            "autoNightLocationLongitude3",
+            "autoNightLastSunCheckDay",
+            "lang_code",
+            "web_restricted_domains2"
+    )));
+
+    private static final Gson COMPACT_GSON = new GsonBuilder().disableHtmlEscaping().create();
+    private static final Gson PRETTY_GSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
+
+    private SettingsBackupCodec() {
+    }
+
+    public static String exportSettingsToJson(
+            Function<String, Map<String, ?>> storeReader,
+            Set<String> deviceSpecificPushKeys,
+            boolean isCloud,
+            int indentSpaces,
+            boolean includeApiKeys
+    ) {
+        JsonObject configJson = new JsonObject();
+
+        Set<String> mainConfigKeys = new HashSet<>(MAIN_CONFIG_BASE_KEYS);
+        if (!isCloud) {
+            mainConfigKeys.add("theme");
+        }
+
+        exportStore(STORE_USER_CONFIG, storeReader.apply(STORE_USER_CONFIG), configJson,
+                USER_CONFIG_KEYS::contains, deviceSpecificPushKeys, isCloud);
+        exportStore(STORE_MAIN_CONFIG, storeReader.apply(STORE_MAIN_CONFIG), configJson,
+                mainConfigKeys::contains, deviceSpecificPushKeys, true);
+        if (!isCloud) {
+            exportStore(STORE_THEME_CONFIG, storeReader.apply(STORE_THEME_CONFIG), configJson,
+                    null, deviceSpecificPushKeys, true);
+        }
+        exportStore(STORE_NEKO_CONFIG, storeReader.apply(STORE_NEKO_CONFIG), configJson,
+                null, deviceSpecificPushKeys, includeApiKeys);
+
+        return indentSpaces > 0 ? PRETTY_GSON.toJson(configJson) : COMPACT_GSON.toJson(configJson);
+    }
+
+    private static void exportStore(
+            String storeName,
+            Map<String, ?> entries,
+            JsonObject targetRoot,
+            Predicate<String> filter,
+            Set<String> deviceSpecificPushKeys,
+            boolean includeApiKeys
+    ) {
+        JsonObject jsonConfig = new JsonObject();
+        if (entries != null) {
+            for (Map.Entry<String, ?> entry : entries.entrySet()) {
+                String key = entry.getKey();
+                Object value = entry.getValue();
+                if (key == null || value == null) {
+                    continue;
+                }
+                if (STORE_NEKO_CONFIG.equals(storeName)
+                        && deviceSpecificPushKeys != null
+                        && deviceSpecificPushKeys.contains(key)) {
+                    continue;
+                }
+                if (!includeApiKeys && isSensitiveApiKey(key)) {
+                    continue;
+                }
+                if (filter != null && !filter.test(key)) {
+                    continue;
+                }
+                String outKey = key;
+                if (value instanceof Long) {
+                    outKey = key + "_long";
+                } else if (value instanceof Float) {
+                    outKey = key + "_float";
+                }
+                putJsonValue(jsonConfig, outKey, value);
+            }
+        }
+        targetRoot.add(storeName, jsonConfig);
+    }
+
+    private static void putJsonValue(JsonObject obj, String key, Object value) {
+        if (value instanceof Boolean) {
+            obj.addProperty(key, (Boolean) value);
+        } else if (value instanceof Number) {
+            obj.addProperty(key, (Number) value);
+        } else if (value instanceof String) {
+            obj.addProperty(key, (String) value);
+        } else if (value instanceof Collection<?>) {
+            JsonArray arr = new JsonArray();
+            for (Object item : (Collection<?>) value) {
+                if (item != null) {
+                    arr.add(item.toString());
+                }
+            }
+            obj.add(key, arr);
+        } else {
+            obj.addProperty(key, value.toString());
+        }
+    }
+
+    public static boolean isSensitiveApiKey(String key) {
+        return key != null && (key.endsWith("Key") || key.contains("Token") || key.contains("AccountID"));
+    }
+
+    public static Map<String, Map<String, Object>> decodeImport(
+            JsonObject configJson,
+            Map<String, Integer> configTypes,
+            String[] preservePrefixes,
+            Set<String> deviceSpecificPushKeys,
+            String pushServiceTypeKey
+    ) {
+        Map<String, Map<String, Object>> decodedByStore = new LinkedHashMap<>();
+        if (configJson == null) {
+            return decodedByStore;
+        }
+
+        for (Map.Entry<String, JsonElement> element : configJson.entrySet()) {
+            String spName = element.getKey();
+            if (element.getValue() == null || !element.getValue().isJsonObject()) {
+                continue;
+            }
+            Map<String, Object> storeValues = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonElement> config : element.getValue().getAsJsonObject().entrySet()) {
+                String key = config.getKey();
+                if (STORE_NEKO_CONFIG.equals(spName)
+                        && deviceSpecificPushKeys != null
+                        && deviceSpecificPushKeys.contains(key)) {
+                    continue;
+                }
+                if (config.getValue() == null || !config.getValue().isJsonPrimitive()) {
+                    continue;
+                }
+                JsonPrimitive value = config.getValue().getAsJsonPrimitive();
+                if (STORE_NEKO_CONFIG.equals(spName)) {
+                    boolean shouldSkip = true;
+                    if (preservePrefixes != null) {
+                        for (String prefix : preservePrefixes) {
+                            if (prefix != null && key.startsWith(prefix)) {
+                                shouldSkip = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (shouldSkip) {
+                        String actualKey = stripTypedSuffix(key);
+                        Integer type = configTypes != null ? configTypes.get(actualKey) : null;
+                        shouldSkip = type == null || !isCompatibleConfigValue(key, value, type, pushServiceTypeKey);
+                    }
+                    if (shouldSkip) {
+                        continue;
+                    }
+                }
+
+                if (value.isBoolean()) {
+                    storeValues.put(key, value.getAsBoolean());
+                } else if (value.isNumber()) {
+                    if (key.endsWith("_long")) {
+                        storeValues.put(stripSuffix(key, "_long"), value.getAsLong());
+                    } else if (key.endsWith("_float")) {
+                        storeValues.put(stripSuffix(key, "_float"), value.getAsFloat());
+                    } else {
+                        storeValues.put(key, value.getAsInt());
+                    }
+                } else {
+                    storeValues.put(key, value.getAsString());
+                }
+            }
+            decodedByStore.put(spName, storeValues);
+        }
+
+        return decodedByStore;
+    }
+
+    static boolean isCompatibleConfigValue(
+            String key,
+            JsonPrimitive value,
+            int type,
+            String pushServiceTypeKey
+    ) {
+        if (pushServiceTypeKey != null && pushServiceTypeKey.equals(key)) {
+            if (!value.isNumber()) {
+                return false;
+            }
+            try {
+                int v = value.getAsInt();
+                return v >= 0 && v <= 3;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        if (type == TYPE_BOOL || type == TYPE_BOOL_LINK_INT) {
+            return value.isBoolean();
+        }
+        if (type == TYPE_INT) {
+            return value.isNumber() && !key.endsWith("_long") && !key.endsWith("_float");
+        }
+        if (type == TYPE_LONG) {
+            return value.isNumber() && key.endsWith("_long");
+        }
+        if (type == TYPE_FLOAT) {
+            return value.isNumber() && key.endsWith("_float");
+        }
+        return value.isString();
+    }
+
+    private static String stripTypedSuffix(String key) {
+        if (key.endsWith("_long")) {
+            return stripSuffix(key, "_long");
+        }
+        if (key.endsWith("_float")) {
+            return stripSuffix(key, "_float");
+        }
+        return key;
+    }
+
+    private static String stripSuffix(String key, String suffix) {
+        return key.substring(0, key.length() - suffix.length());
+    }
+}
