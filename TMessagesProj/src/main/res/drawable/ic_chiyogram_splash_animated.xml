@@ -6,14 +6,14 @@
         <aapt:attr name="android:animation">
             <set android:ordering="together">
                 <objectAnimator
-                    android:duration="280"
+                    android:duration="@integer/splash_screen_duration"
                     android:interpolator="@android:interpolator/overshoot"
                     android:propertyName="scaleX"
                     android:valueFrom="0.82"
                     android:valueTo="1.0"
                     android:valueType="floatType" />
                 <objectAnimator
-                    android:duration="280"
+                    android:duration="@integer/splash_screen_duration"
                     android:interpolator="@android:interpolator/overshoot"
                     android:propertyName="scaleY"
                     android:valueFrom="0.82"
