@@ -120,6 +120,15 @@ public final class SettingsBackupCodec {
             Function<String, Map<String, ?>> storeReader,
             Set<String> deviceSpecificPushKeys,
             boolean isCloud,
+            int indentSpaces
+    ) {
+        return exportSettingsToJson(storeReader, deviceSpecificPushKeys, isCloud, indentSpaces, false);
+    }
+
+    public static String exportSettingsToJson(
+            Function<String, Map<String, ?>> storeReader,
+            Set<String> deviceSpecificPushKeys,
+            boolean isCloud,
             int indentSpaces,
             boolean includeApiKeys
     ) {
@@ -131,7 +140,7 @@ public final class SettingsBackupCodec {
         }
 
         exportStore(STORE_USER_CONFIG, storeReader.apply(STORE_USER_CONFIG), configJson,
-                USER_CONFIG_KEYS::contains, deviceSpecificPushKeys, isCloud);
+                USER_CONFIG_KEYS::contains, deviceSpecificPushKeys, false);
         exportStore(STORE_MAIN_CONFIG, storeReader.apply(STORE_MAIN_CONFIG), configJson,
                 mainConfigKeys::contains, deviceSpecificPushKeys, true);
         if (!isCloud) {

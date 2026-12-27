@@ -27,10 +27,8 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -50,11 +48,20 @@ import xyz.nextalone.nagram.helper.LocalPeerColorHelper;
 import xyz.nextalone.nagram.helper.LocalPremiumStatusHelper;
 
 public final class SettingsBackupHelper {
+
+    /**
+     * Sensitive API keys and tokens require explicit user consent ({@code EXPLICIT_OPT_IN})
+     * and are therefore excluded from backup exports by default.
+     */
+    public static final boolean DEFAULT_INCLUDE_API_KEYS = false;
+
     public static String backupSettingsJson(boolean isCloud, int indentSpaces) throws JSONException {
-        return backupSettingsJson(isCloud, indentSpaces, true);
+        return backupSettingsJson(isCloud, indentSpaces, DEFAULT_INCLUDE_API_KEYS);
     }
 
     public static String backupSettingsJson(boolean isCloud, int indentSpaces, boolean includeApiKeys) throws JSONException {
+        UpdateConfig.register();
+        LegacyConfigPolicies.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
                         .getSharedPreferences(sp, Activity.MODE_PRIVATE)
@@ -93,6 +100,7 @@ public final class SettingsBackupHelper {
     @SuppressLint("ApplySharedPref")
     public static void importSettings(JsonObject configJson) throws JSONException {
         UpdateConfig.register();
+        LegacyConfigPolicies.registerAll();
         Map<String, Integer> configTypes = new HashMap<>();
         try {
             configTypes.putAll(NekoConfig.getConfigTypes());
@@ -157,7 +165,7 @@ public final class SettingsBackupHelper {
         checkBoxCell.setBackground(Theme.getSelectorDrawable(false));
         checkBoxCell.setText(getString(R.string.ExportSettingsIncludeApiKeys), "", true, false);
         checkBoxCell.setPadding(LocaleController.isRTL ? dp(16) : dp(8), 0, LocaleController.isRTL ? dp(8) : dp(16), 0);
-        checkBoxCell.setChecked(true, false);
+        checkBoxCell.setChecked(DEFAULT_INCLUDE_API_KEYS, false);
         checkBoxCell.setOnClickListener(v -> {
             CheckBoxCell cell = (CheckBoxCell) v;
             cell.setChecked(!cell.isChecked(), true);
@@ -180,11 +188,6 @@ public final class SettingsBackupHelper {
     }
 
     private static Set<String> getDeviceSpecificPushKeys() {
-        return new HashSet<>(Arrays.asList(
-                NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().getKey(),
-                NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPrivateKey().getKey(),
-                NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPublicKey().getKey(),
-                NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushAuthSecret().getKey()
-        ));
+        return LegacyConfigPolicies.getDeviceSpecificPushKeys();
     }
 }

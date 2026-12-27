@@ -26,7 +26,9 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
 import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
+import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
 
 public class SettingsBackupRegressionTest {
 
@@ -382,6 +384,68 @@ public class SettingsBackupRegressionTest {
                 validChannelImport, Collections.emptyMap(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertEquals(Integer.valueOf(2), restoredChannel.get("AutoUpdateChannel"));
+    }
+
+    @Test
+    public void defaultExportExcludesAllRegisteredSensitiveKeysUnlessExplicitlyOptedIn() {
+        assertFalse("SettingsBackupHelper must default to excluding API keys",
+                SettingsBackupHelper.DEFAULT_INCLUDE_API_KEYS);
+        LegacyConfigPolicies.registerAll();
+
+        Map<String, Object> neko = new LinkedHashMap<>();
+        neko.put("showSeconds", true);
+        neko.put("HideKeyboardOnChatScroll", true);
+        for (String sensitiveKey : LegacyConfigPolicies.EXPLICIT_OPT_IN_API_KEYS) {
+            assertEquals("Expected EXPLICIT_OPT_IN policy for " + sensitiveKey,
+                    BackupPolicy.EXPLICIT_OPT_IN,
+                    ConfigRegistry.findBackupPolicy(ConfigStores.STORE_MAIN, sensitiveKey));
+            neko.put(sensitiveKey, "secret-" + sensitiveKey);
+        }
+        for (String pushKey : LegacyConfigPolicies.DEVICE_SPECIFIC_PUSH_KEYS) {
+            assertEquals("Expected DEVICE_ONLY policy for " + pushKey,
+                    BackupPolicy.DEVICE_ONLY,
+                    ConfigRegistry.findBackupPolicy(ConfigStores.STORE_MAIN, pushKey));
+            neko.put(pushKey, "device-" + pushKey);
+        }
+        assertEquals(BackupPolicy.NEVER, ConfigRegistry.findBackupPolicy(ConfigStores.STORE_LEGACY_API, "custom_api"));
+        assertEquals(BackupPolicy.NEVER, ConfigRegistry.findBackupPolicy(ConfigStores.STORE_LEGACY_API, "custom_app_id"));
+        assertEquals(BackupPolicy.NEVER, ConfigRegistry.findBackupPolicy(ConfigStores.STORE_LEGACY_API, "custom_app_hash"));
+
+        // Default export overload omits all EXPLICIT_OPT_IN and DEVICE_ONLY keys.
+        JsonObject defaultExportedNeko = JsonParser.parseString(SettingsBackupCodec.exportSettingsToJson(
+                sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? neko : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0
+        )).getAsJsonObject().getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+
+        assertEquals(Boolean.TRUE, defaultExportedNeko.get("showSeconds").getAsBoolean());
+        assertEquals(Boolean.TRUE, defaultExportedNeko.get("HideKeyboardOnChatScroll").getAsBoolean());
+        for (String sensitiveKey : LegacyConfigPolicies.EXPLICIT_OPT_IN_API_KEYS) {
+            assertFalse("Default export must omit sensitive key: " + sensitiveKey,
+                    defaultExportedNeko.has(sensitiveKey));
+        }
+        for (String pushKey : LegacyConfigPolicies.DEVICE_SPECIFIC_PUSH_KEYS) {
+            assertFalse("Default export must omit device push key: " + pushKey,
+                    defaultExportedNeko.has(pushKey));
+        }
+
+        // Explicit opt-in exports EXPLICIT_OPT_IN keys while still omitting DEVICE_ONLY keys.
+        JsonObject optedInNeko = JsonParser.parseString(SettingsBackupCodec.exportSettingsToJson(
+                sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? neko : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0,
+                true
+        )).getAsJsonObject().getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+
+        for (String sensitiveKey : LegacyConfigPolicies.EXPLICIT_OPT_IN_API_KEYS) {
+            assertEquals("secret-" + sensitiveKey, optedInNeko.get(sensitiveKey).getAsString());
+        }
+        for (String pushKey : LegacyConfigPolicies.DEVICE_SPECIFIC_PUSH_KEYS) {
+            assertFalse("Opt-in export must still omit device push key: " + pushKey,
+                    optedInNeko.has(pushKey));
+        }
     }
 
     private static String readPerChatLang(Map<String, Object> store, long chatId, String fallback) {
