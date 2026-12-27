@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="AllowCrossProviderTranslationFallback">允許使用備用翻譯服務</string>
+    <string name="AllowCrossProviderTranslationFallbackNotice">關閉時（推薦，更保護隱私）僅重試目前所選翻譯服務，失敗或批次翻譯時不會靜默將文字改送至 Google 翻譯。</string>
+</resources>

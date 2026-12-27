@@ -41,6 +41,19 @@ public final class TranslatorConfig {
             TranslationProviderId::isValidArticleProvider
     );
 
+    /**
+     * Explicit privacy opt-in controlling whether ChiyoGram may automatically fall back to a
+     * different translation provider (such as Google Translate) when the user's selected provider
+     * fails or hits bulk/rate limits. Defaults to {@code false} (retry current provider only).
+     */
+    public static final ConfigKey.BooleanKey ALLOW_CROSS_PROVIDER_FALLBACK = ConfigKey.booleanKey(
+            ConfigStores.STORE_MAIN,
+            "AllowCrossProviderTranslationFallback",
+            false,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL
+    );
+
     static {
         registerAll();
     }
@@ -52,6 +65,7 @@ public final class TranslatorConfig {
         ConfigRegistry.register(TRANSLATION_PROVIDER);
         ConfigRegistry.register(ENABLE_SEPARATE_ARTICLE_TRANSLATOR);
         ConfigRegistry.register(ARTICLE_TRANSLATION_PROVIDER);
+        ConfigRegistry.register(ALLOW_CROSS_PROVIDER_FALLBACK);
     }
 
     public static int getDefaultProvider() {
@@ -89,6 +103,29 @@ public final class TranslatorConfig {
     public static int resolveArticleProvider() {
         if (isSeparateArticleTranslatorEnabled()) {
             return getArticleTranslationProvider();
+        }
+        return getDefaultProvider();
+    }
+
+    public static boolean isCrossProviderFallbackAllowed() {
+        return ALLOW_CROSS_PROVIDER_FALLBACK.get();
+    }
+
+    public static void setCrossProviderFallbackAllowed(boolean allowed) {
+        ALLOW_CROSS_PROVIDER_FALLBACK.set(allowed);
+    }
+
+    public static int resolveBulkTranslateProvider(int configuredProvider) {
+        int effective = resolveEffectiveProvider(configuredProvider);
+        if (effective == TranslationProviderId.DEEPL && isCrossProviderFallbackAllowed()) {
+            return TranslationProviderId.GOOGLE;
+        }
+        return effective;
+    }
+
+    public static int resolveRichMessageProvider() {
+        if (isCrossProviderFallbackAllowed()) {
+            return TranslationProviderId.GOOGLE;
         }
         return getDefaultProvider();
     }

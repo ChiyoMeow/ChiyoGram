@@ -133,4 +133,31 @@ public class TranslationRoutingTest {
         assertTrue(TranslatorConfig.ARTICLE_TRANSLATION_PROVIDER.isValidRawObject(TranslationProviderId.REAL_MICROSOFT));
         assertFalse(TranslatorConfig.ARTICLE_TRANSLATION_PROVIDER.isValidRawObject(TranslationProviderId.LLM));
     }
+
+    @Test
+    public void crossProviderFallbackDefaultsOffAndPreventsSilentGoogleRouting() {
+        assertFalse(TranslatorConfig.isCrossProviderFallbackAllowed());
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.DEEPL);
+
+        // With fallback disabled (default), bulk DeepL and rich messages respect user's chosen provider.
+        assertEquals(TranslationProviderId.DEEPL,
+                TranslatorConfig.resolveBulkTranslateProvider(TranslationProviderId.DEEPL));
+        assertEquals(TranslationProviderId.DEEPL, TranslatorConfig.resolveRichMessageProvider());
+
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.LLM);
+        assertEquals(TranslationProviderId.LLM, TranslatorConfig.resolveRichMessageProvider());
+    }
+
+    @Test
+    public void crossProviderFallbackOptInEnablesGoogleFallbackForBulkDeepLAndRichMessages() {
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.DEEPL);
+        TranslatorConfig.setCrossProviderFallbackAllowed(true);
+
+        assertTrue(TranslatorConfig.isCrossProviderFallbackAllowed());
+        assertEquals(TranslationProviderId.GOOGLE,
+                TranslatorConfig.resolveBulkTranslateProvider(TranslationProviderId.DEEPL));
+        assertEquals(TranslationProviderId.MICROSOFT,
+                TranslatorConfig.resolveBulkTranslateProvider(TranslationProviderId.MICROSOFT));
+        assertEquals(TranslationProviderId.GOOGLE, TranslatorConfig.resolveRichMessageProvider());
+    }
 }

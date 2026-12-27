@@ -20,6 +20,7 @@ import org.telegram.messenger.TranslateController
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_iv
 import org.telegram.ui.ChatActivity
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.helpers.MessageHelper
 import tw.nekomimi.nekogram.translate.Translator
@@ -386,7 +387,7 @@ private suspend fun ChatActivity.translateRichMessageContent(
             texts.map { text ->
                 async(dispatcher) {
                     if (!isActive) return@async
-                    val translated = Translator.translate(target, text, Translator.providerGoogle) // Google Translate is forced here due to rate limits
+                    val translated = Translator.translate(target, text, TranslatorConfig.resolveRichMessageProvider())
                     RichMessageTransHelper.putCachedTranslation(richMessage, targetLanguage, text, translated)
                 }
             }.awaitAll()

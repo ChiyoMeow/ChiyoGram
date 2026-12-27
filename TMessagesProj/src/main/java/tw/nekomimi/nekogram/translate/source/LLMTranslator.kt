@@ -1,5 +1,6 @@
 package tw.nekomimi.nekogram.translate.source
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -15,6 +16,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer
 import io.github.chiyomeow.chiyogram.features.llm.LlmMessage
 import io.github.chiyomeow.chiyogram.features.llm.net.OpenAICompatClient
 import io.github.chiyomeow.chiyogram.features.llm.net.VertexGeminiClient
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
 import tw.nekomimi.nekogram.translate.Translator
 import tw.nekomimi.nekogram.translate.code2Locale
@@ -96,6 +98,8 @@ object LLMTranslator : Translator {
                         text = translatedText
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: RateLimitException) {
                 retryCount++
                 val actualWaitTimeMillis = backoffDelayWithJitterMillis(retryCount)
@@ -110,26 +114,35 @@ object LLMTranslator : Translator {
                     AndroidUtil.showErrorDialog(e)
                 }
                 if (retryCount >= MAX_RETRY) {
-                    if (BuildVars.LOGS_ENABLED) {
-                        AndroidUtil.showErrorDialog("Max retry count reached due to network errors, falling back to GoogleAppTranslator")
+                    if (TranslatorConfig.isCrossProviderFallbackAllowed()) {
+                        if (BuildVars.LOGS_ENABLED) {
+                            AndroidUtil.showErrorDialog("Max retry count reached due to network errors, falling back to GoogleAppTranslator")
+                        }
+                        return GoogleAppTranslator.doTranslate(from, to, query, entities)
                     }
-                    return GoogleAppTranslator.doTranslate(from, to, query, entities)
+                    throw e
                 }
                 val waitTimeMillis = backoffDelayMillis(retryCount)
                 delay(waitTimeMillis.milliseconds)
             } catch (e: UnsupportedOperationException) {
                 throw e
             } catch (e: Exception) {
-                if (BuildVars.LOGS_ENABLED) {
-                    AndroidUtil.showErrorDialog("Error during LLM translation, falling back to GoogleAppTranslator.\n$e")
+                if (TranslatorConfig.isCrossProviderFallbackAllowed()) {
+                    if (BuildVars.LOGS_ENABLED) {
+                        AndroidUtil.showErrorDialog("Error during LLM translation, falling back to GoogleAppTranslator.\n$e")
+                    }
+                    return GoogleAppTranslator.doTranslate(from, to, query, entities)
                 }
-                return GoogleAppTranslator.doTranslate(from, to, query, entities)
+                throw e
             }
         }
-        if (BuildVars.LOGS_ENABLED) {
-            AndroidUtil.showErrorDialog("Max retry count reached, falling back to GoogleAppTranslator")
+        if (TranslatorConfig.isCrossProviderFallbackAllowed()) {
+            if (BuildVars.LOGS_ENABLED) {
+                AndroidUtil.showErrorDialog("Max retry count reached, falling back to GoogleAppTranslator")
+            }
+            return GoogleAppTranslator.doTranslate(from, to, query, entities)
         }
-        return GoogleAppTranslator.doTranslate(from, to, query, entities)
+        throw IOException("LLM translation failed after $MAX_RETRY retries")
     }
 
     @Throws(IOException::class, RateLimitException::class, UnsupportedOperationException::class)

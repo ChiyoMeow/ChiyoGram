@@ -15,6 +15,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.messenger.TranslateController
 import org.telegram.tgnet.TLRPC
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.translate.source.*
 import tw.nekomimi.nekogram.ui.PopupBuilder
@@ -270,10 +271,7 @@ interface Translator {
         }
 
         private fun getBulkTranslateProvider(provider: Int): Int {
-            return when (provider) {
-                providerDeepL -> providerGoogle
-                else -> provider
-            }
+            return TranslatorConfig.resolveBulkTranslateProvider(provider)
         }
 
         @Throws(Exception::class)

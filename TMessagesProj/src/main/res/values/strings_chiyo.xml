@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="AllowCrossProviderTranslationFallback">Allow Fallback Translation Provider</string>
+    <string name="AllowCrossProviderTranslationFallbackNotice">When disabled (recommended for privacy), ChiyoGram retries only your selected provider and will never silently send text to Google Translate on errors or bulk requests.</string>
+</resources>

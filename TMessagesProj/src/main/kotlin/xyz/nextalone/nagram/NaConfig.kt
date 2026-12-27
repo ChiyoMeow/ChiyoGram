@@ -683,6 +683,8 @@ object NaConfig {
         addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.ENABLE_SEPARATE_ARTICLE_TRANSLATOR))
     val articleTranslationProvider =
         addConfig(LegacyConfigItemAdapter.forInt(TranslatorConfig.ARTICLE_TRANSLATION_PROVIDER))
+    val allowCrossProviderTranslationFallback =
+        addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.ALLOW_CROSS_PROVIDER_FALLBACK))
     val showStickersRowToplevel =
         addConfig(
             "ShowStickersRowToplevel",
