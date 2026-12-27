@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "currentPhase": 0,
+  "rootPackage": "io.github.chiyomeow.chiyogram",
+  "legacyPackages": [
+    "tw.nekomimi.nekogram",
+    "xyz.nextalone.nagram",
+    "com.radolyn.ayugram"
+  ],
+  "noLegacyExceptionLayers": [
+    "core",
+    "utils"
+  ],
+  "topLevelLayers": {
+    "settings": [
+      "features",
+      "updater",
+      "ui",
+      "core",
+      "utils"
+    ],
+    "integrations": [
+      "features",
+      "updater",
+      "core",
+      "utils"
+    ],
+    "updater": [
+      "ui",
+      "core",
+      "utils"
+    ],
+    "features": [
+      "ui",
+      "core",
+      "utils"
+    ],
+    "ui": [
+      "core",
+      "utils"
+    ],
+    "core": [
+      "utils"
+    ],
+    "utils": []
+  },
+  "allowedFeatureDependencies": {
+    "translator": [
+      "llm"
+    ],
+    "bookmarks": [
+      "history"
+    ],
+    "messages": [
+      "privacy"
+    ]
+  }
+}
