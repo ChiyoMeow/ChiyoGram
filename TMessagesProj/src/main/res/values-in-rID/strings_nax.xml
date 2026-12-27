@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="AppIconChiyoSakura">Sakura</string>
+    <string name="AppIconChiyoMilkPink">Merah Muda Susu</string>
+    <string name="AppIconChiyoBerryRose">Mawar Beri</string>
+    <string name="AppIconChiyoPeach">Persik</string>
+    <string name="AppIconChiyoLavender">Lavender</string>
+    <string name="AppIconChiyoPeriwinkle">Periwinkle</string>
+    <string name="AppIconChiyoMint">Mint</string>
+    <string name="AppIconChiyoCream">Krim</string>
+    <string name="AppIconChiyoMidnight">Tengah Malam</string>
     <string name="ChiyoGramAboutTitle">Tentang ChiyoGram</string>
     <string name="ChiyoGramAnnouncementChannel">Pengumuman</string>
     <string name="ChiyoGramFeedbackGroup">Grup Masukan</string>

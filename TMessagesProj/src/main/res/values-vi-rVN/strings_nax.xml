@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="AppIconChiyoSakura">Hoa anh đào</string>
+    <string name="AppIconChiyoMilkPink">Hồng sữa</string>
+    <string name="AppIconChiyoBerryRose">Hồng dâu</string>
+    <string name="AppIconChiyoPeach">Cam đào</string>
+    <string name="AppIconChiyoLavender">Oải hương</string>
+    <string name="AppIconChiyoPeriwinkle">Xanh dừa cạn</string>
+    <string name="AppIconChiyoMint">Bạc hà</string>
+    <string name="AppIconChiyoCream">Kem dâu</string>
+    <string name="AppIconChiyoMidnight">Nửa đêm</string>
     <string name="ChiyoGramAboutTitle">Giới thiệu ChiyoGram</string>
     <string name="ChiyoGramAnnouncementChannel">Thông báo</string>
     <string name="ChiyoGramFeedbackGroup">Nhóm phản hồi</string>

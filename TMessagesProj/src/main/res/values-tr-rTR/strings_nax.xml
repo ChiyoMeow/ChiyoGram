@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="AppIconChiyoSakura">Sakura</string>
+    <string name="AppIconChiyoMilkPink">Süt Pembe</string>
+    <string name="AppIconChiyoBerryRose">Böğürtlen</string>
+    <string name="AppIconChiyoPeach">Şeftali</string>
+    <string name="AppIconChiyoLavender">Lavanta</string>
+    <string name="AppIconChiyoPeriwinkle">Cezayir Menekşesi</string>
+    <string name="AppIconChiyoMint">Nane</string>
+    <string name="AppIconChiyoCream">Krem</string>
+    <string name="AppIconChiyoMidnight">Gece Yarısı</string>
     <string name="ChiyoGramAboutTitle">ChiyoGram Hakkında</string>
     <string name="ChiyoGramAnnouncementChannel">Duyurular</string>
     <string name="ChiyoGramFeedbackGroup">Geri Bildirim Grubu</string>
