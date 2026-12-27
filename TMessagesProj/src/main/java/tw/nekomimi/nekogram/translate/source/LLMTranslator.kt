@@ -15,7 +15,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer
 import io.github.chiyomeow.chiyogram.features.llm.LlmMessage
 import io.github.chiyomeow.chiyogram.features.llm.net.OpenAICompatClient
 import io.github.chiyomeow.chiyogram.features.llm.net.VertexGeminiClient
-import tw.nekomimi.nekogram.translate.HTMLKeeper
+import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
 import tw.nekomimi.nekogram.translate.Translator
 import tw.nekomimi.nekogram.translate.code2Locale
 import tw.nekomimi.nekogram.utils.AndroidUtil

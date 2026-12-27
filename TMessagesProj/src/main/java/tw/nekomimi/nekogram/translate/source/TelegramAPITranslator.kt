@@ -11,7 +11,7 @@ import org.telegram.tgnet.TLRPC.TL_error
 import org.telegram.tgnet.TLRPC.TL_messages_translateResult
 import org.telegram.tgnet.TLRPC.TL_messages_translateText
 import org.telegram.ui.Components.TranslateAlert2
-import tw.nekomimi.nekogram.translate.HTMLKeeper
+import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
 import tw.nekomimi.nekogram.translate.Translator
 import java.util.Locale
 import kotlin.coroutines.resume

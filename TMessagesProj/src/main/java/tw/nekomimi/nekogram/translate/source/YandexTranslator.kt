@@ -6,7 +6,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.TranslateAlert2
-import tw.nekomimi.nekogram.translate.HTMLKeeper
+import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
 import tw.nekomimi.nekogram.translate.Translator
 import tw.nekomimi.nekogram.utils.HttpClient
 import java.io.IOException

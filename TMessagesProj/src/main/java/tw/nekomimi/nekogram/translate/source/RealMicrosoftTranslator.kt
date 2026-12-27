@@ -4,7 +4,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.TranslateAlert2
-import tw.nekomimi.nekogram.translate.HTMLKeeper
+import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
 import tw.nekomimi.nekogram.translate.Translator
 import app.nekogram.translator.MicrosoftTranslator as NekoMicrosoftTranslator
 

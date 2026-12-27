@@ -6,7 +6,7 @@
  * Copyright OctoGram, 2023-2025.
  */
 
-package tw.nekomimi.nekogram.translate;
+package io.github.chiyomeow.chiyogram.features.translator.formatting;
 
 import android.graphics.Typeface;
 import android.text.Html;

@@ -129,7 +129,7 @@ jobs:
         run: |
           python -B Tools/scripts/verify_junit_reports.py \
             --report-dir TMessagesProj/build/test-results/testDebugUnitTest \
-            --min-total 151 \
+            --min-total 160 \
             --require-suite org.telegram.messenger.broadcast.BroadcastControllerTest \
             --require-suite org.telegram.utils.gallery.GalleryChangeSchedulerTest \
             --require-suite org.telegram.utils.gallery.GalleryDiffTest \
@@ -149,7 +149,9 @@ jobs:
             --require-suite io.github.chiyomeow.chiyogram.features.llm.LlmApiKeyRotationTest \
             --require-suite io.github.chiyomeow.chiyogram.features.llm.LlmNetworkClientTest \
             --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslatorPhase3BaselineTest \
-            --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslationRoutingTest
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslationRoutingTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslationLanguageNormalizerTest
 
       - name: Assemble Debug APK (ephemeral debug signing)
         run: ./gradlew :TMessagesProj:assembleDebug --no-daemon --stacktrace
