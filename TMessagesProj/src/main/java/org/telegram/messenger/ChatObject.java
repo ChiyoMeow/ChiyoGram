@@ -1983,6 +1983,9 @@ public class ChatObject {
     }
 
     public static boolean canSendAsPeers(TLRPC.Chat chat) {
+        if (UserConfig.getInstance(UserConfig.selectedAccount).isBot()) {
+            return false;
+        }
         return ChatObject.isChannel(chat) && (!chat.megagroup && chat.signatures && ChatObject.hasAdminRights(chat) && ChatObject.canWriteToChat(chat) || chat.megagroup && (ChatObject.isPublic(chat) || chat.has_geo || chat.has_link));
     }
 
@@ -2257,14 +2260,28 @@ public class ChatObject {
     }
 
     public static boolean shouldSendAnonymously(TLRPC.Chat chat) {
+        if (UserConfig.getInstance(UserConfig.selectedAccount).isBot()) {
+            return false;
+        }
         return chat != null && chat.admin_rights != null && chat.admin_rights.anonymous;
     }
 
     public static long getSendAsPeerId(TLRPC.Chat chat, TLRPC.ChatFull chatFull) {
-        return getSendAsPeerId(chat, chatFull, false);
+        return getSendAsPeerId(UserConfig.selectedAccount, chat, chatFull, false);
     }
 
     public static long getSendAsPeerId(TLRPC.Chat chat, TLRPC.ChatFull chatFull, boolean invertChannel) {
+        return getSendAsPeerId(UserConfig.selectedAccount, chat, chatFull, invertChannel);
+    }
+
+    public static long getSendAsPeerId(int currentAccount, TLRPC.Chat chat, TLRPC.ChatFull chatFull, boolean invertChannel) {
+        UserConfig userConfig = UserConfig.getInstance(currentAccount);
+        if (userConfig.isBot()) {
+            if (chat != null && ChatObject.isChannelAndNotMegaGroup(chat) && !chat.signatures) {
+                return invertChannel ? -chat.id : chat.id;
+            }
+            return userConfig.getClientUserId();
+        }
         if (chat != null && chatFull != null && chatFull.default_send_as != null) {
             TLRPC.Peer p = chatFull.default_send_as;
             return p.user_id != 0 ? p.user_id : invertChannel ? -p.channel_id : p.channel_id;
@@ -2275,7 +2292,7 @@ public class ChatObject {
         if (chat != null && ChatObject.isChannelAndNotMegaGroup(chat) && !chat.signatures) {
             return invertChannel ? -chat.id : chat.id;
         }
-        return UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
+        return userConfig.getClientUserId();
     }
 
     public static boolean canAddBotsToChat(TLRPC.Chat chat) {

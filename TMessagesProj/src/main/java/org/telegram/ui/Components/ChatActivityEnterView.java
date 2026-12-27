@@ -12117,7 +12117,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 final TLRPC.Chat chat = accountInstance.getMessagesController().getChat(-dialog_id);
                 final TLRPC.ChatFull chatFull = accountInstance.getMessagesController().getChatFull(-dialog_id);
                 isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-                anonymously = !isChannel && ChatObject.getSendAsPeerId(chat, chatFull) == -dialog_id;
+                anonymously = !isChannel && ChatObject.getSendAsPeerId(currentAccount, chat, chatFull, false) == -dialog_id;
             }
             if (anonymously) {
                 messageEditText.setHintText(getString(R.string.SendAnonymously));
@@ -12166,7 +12166,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private SpannableString getSendAsUnderMessageHintText() {
-        if (!NaConfig.INSTANCE.getShowSendAsUnderMessageHint().Bool() || delegate == null) {
+        if (!NaConfig.INSTANCE.getShowSendAsUnderMessageHint().Bool() || delegate == null || UserConfig.getInstance(currentAccount).isBot()) {
             return null;
         }
 
@@ -17010,7 +17010,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (defPeer == null && delegate.getSendAsPeers() != null && !delegate.getSendAsPeers().peers.isEmpty()) {
             defPeer = delegate.getSendAsPeers().peers.get(0).peer;
         }
-        final boolean isVisible = !forceHide && defPeer != null
+        final boolean isVisible = !forceHide && !UserConfig.getInstance(currentAccount).isBot() && defPeer != null
             && (delegate.getSendAsPeers() == null || delegate.getSendAsPeers().peers.size() > 1)
             && !isEditingMessage() && !isRecordingAudioVideo()
             && (runningAnimationAudio == null || !runningAnimationAudio.isRunning() || vtSendAsBack) // the trash animation plays where the avatar is

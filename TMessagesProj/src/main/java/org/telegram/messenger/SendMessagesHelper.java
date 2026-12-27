@@ -2650,7 +2650,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                     newMsg.post = true;
                 } else {
-                    long fromPeerId = ChatObject.getSendAsPeerId(chat, getMessagesController().getChatFull(-peer), true);
+                    long fromPeerId = ChatObject.getSendAsPeerId(currentAccount, chat, getMessagesController().getChatFull(-peer), true);
 
                     if (fromPeerId == myId) {
                         newMsg.from_id = new TLRPC.TL_peerUser();
@@ -4689,8 +4689,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         request.random_id = random_id != 0 ? random_id : getNextRandomId();
         request.message = "";
         request.media = game;
-        long fromId = ChatObject.getSendAsPeerId(getMessagesController().getChat(peer.chat_id), getMessagesController().getChatFull(peer.chat_id));
-        if (fromId != UserConfig.getInstance(currentAccount).getClientUserId()) {
+        long fromId = ChatObject.getSendAsPeerId(currentAccount, getMessagesController().getChat(peer.chat_id), getMessagesController().getChatFull(peer.chat_id), false);
+        if (!getUserConfig().isBot() && fromId != UserConfig.getInstance(currentAccount).getClientUserId()) {
             request.send_as = getMessagesController().getInputPeer(fromId);
         }
         long payStars = getMessagesController().getSendPaidMessagesStars(DialogObject.getPeerDialogId(peer));
@@ -4876,7 +4876,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (isChannel && chat.has_link && chatFull != null) {
                 linkedToGroup = chatFull.linked_chat_id;
             }
-            fromPeer = getMessagesController().getPeer(ChatObject.getSendAsPeerId(chat, chatFull, true));
+            fromPeer = getMessagesController().getPeer(ChatObject.getSendAsPeerId(currentAccount, chat, chatFull, true));
         }
 
         if (BuildConfig.DEBUG) {
@@ -5744,7 +5744,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         if (updateStickersOrder && SharedConfig.updateStickersOrderOnSend) {
                             reqSend.update_stickersets_order = true;
                         }
-                        if (newMsg.from_id != null) {
+                        if (!getUserConfig().isBot() && newMsg.from_id != null) {
                             reqSend.send_as = getMessagesController().getInputPeer(newMsg.from_id);
                         }
                         if (entities != null && !entities.isEmpty()) {
@@ -5808,7 +5808,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         if (updateStickersOrder && SharedConfig.updateStickersOrderOnSend) {
                             reqSend.update_stickersets_order = true;
                         }
-                        if (newMsg.from_id != null) {
+                        if (!getUserConfig().isBot() && newMsg.from_id != null) {
                             reqSend.send_as = getMessagesController().getInputPeer(newMsg.from_id);
                         }
                         if (!searchLinks) {
@@ -5901,7 +5901,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     reqSend.flags |= 131072;
                     reqSend.quick_reply_shortcut = newMsg.quick_reply_shortcut;
                 }
-                if (newMsg.from_id != null) {
+                if (!getUserConfig().isBot() && newMsg.from_id != null) {
                     reqSend.send_as = getMessagesController().getInputPeer(newMsg.from_id);
                 }
                 if (scheduleDate != 0) {
@@ -6433,7 +6433,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             request.allow_paid_stars = payStars;
                         }
                         request.random_id = newMsg.random_id;
-                        if (newMsg.from_id != null) {
+                        if (!getUserConfig().isBot() && newMsg.from_id != null) {
                             request.send_as = getMessagesController().getInputPeer(newMsg.from_id);
                         }
                         request.media = inputMedia;
@@ -6865,7 +6865,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     reqSend.quick_reply_shortcut = newMsg.quick_reply_shortcut;
                 }
 
-                if (newMsg.from_id != null) {
+                if (!getUserConfig().isBot() && newMsg.from_id != null) {
                     reqSend.send_as = getMessagesController().getInputPeer(newMsg.from_id);
                 }
                 reqSend.hide_via = !params.containsKey("bot");
@@ -8798,6 +8798,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     message.unread = value < message.id;
                                 }
                                 msgObj.messageOwner.post_author = message.post_author;
+                                if (message.from_id != null && !MessageObject.peersEqual(msgObj.messageOwner.from_id, message.from_id)) {
+                                    msgObj.messageOwner.from_id = message.from_id;
+                                    msgObj.messageOwner.flags |= TLRPC.MESSAGE_FLAG_HAS_FROM_ID;
+                                    msgObj.isOutOwnerCached = null;
+                                    msgObj.forceUpdate = true;
+                                }
                                 if ((message.flags & 33554432) != 0) {
                                     msgObj.messageOwner.ttl_period = message.ttl_period;
                                     msgObj.messageOwner.flags |= 33554432;
