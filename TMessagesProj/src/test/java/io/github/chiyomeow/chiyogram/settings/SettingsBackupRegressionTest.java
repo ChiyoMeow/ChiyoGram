@@ -13,10 +13,8 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -42,13 +40,8 @@ public class SettingsBackupRegressionTest {
         ConfigRegistry.clearForTesting();
     }
 
-    private static final String PUSH_SERVICE_TYPE_KEY = "pushServiceType";
-    private static final Set<String> DEVICE_PUSH_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "pushServiceTypeUnifiedSimple",
-            "pushServiceTypeUnifiedWebPushPrivateKey",
-            "pushServiceTypeUnifiedWebPushPublicKey",
-            "pushServiceTypeUnifiedWebPushAuthSecret"
-    )));
+    private static final String PUSH_SERVICE_TYPE_KEY = "PushServiceType";
+    private static final Set<String> DEVICE_PUSH_KEYS = LegacyConfigPolicies.getDeviceSpecificPushKeys();
     private static final String[] PRESERVE_PREFIXES = {
             "ghost_read_exclusion_",
             "chat_name_override_",
@@ -59,11 +52,17 @@ public class SettingsBackupRegressionTest {
         Map<String, Integer> types = new HashMap<>();
         types.put("showSeconds", SettingsBackupCodec.TYPE_BOOL);
         types.put("translationProvider", SettingsBackupCodec.TYPE_INT);
-        types.put("translateInputLang", SettingsBackupCodec.TYPE_STRING);
+        types.put("TransInputToLang", SettingsBackupCodec.TYPE_STRING);
         types.put("lastCheckTime", SettingsBackupCodec.TYPE_LONG);
-        types.put("avatarRadius", SettingsBackupCodec.TYPE_FLOAT);
-        types.put("linkBoolInt", SettingsBackupCodec.TYPE_BOOL_LINK_INT);
+        types.put("stickerSize", SettingsBackupCodec.TYPE_FLOAT);
+        types.put("DeleteAll", SettingsBackupCodec.TYPE_BOOL_LINK_INT);
         types.put(PUSH_SERVICE_TYPE_KEY, SettingsBackupCodec.TYPE_INT);
+        types.put("PushServiceTypeUnifiedGateway", SettingsBackupCodec.TYPE_STRING);
+        // Mirror real NaConfig.getConfigTypes(): device push keys ARE present in configTypes,
+        // so removing the device-specific exclusion guard causes device push tests to fail.
+        for (String pushKey : DEVICE_PUSH_KEYS) {
+            types.put(pushKey, SettingsBackupCodec.TYPE_STRING);
+        }
         return types;
     }
 
@@ -73,10 +72,10 @@ public class SettingsBackupRegressionTest {
         Map<String, Object> neko = new LinkedHashMap<>();
         neko.put("showSeconds", true);
         neko.put("translationProvider", 7);
-        neko.put("translateInputLang", "en");
+        neko.put("TransInputToLang", "en");
         neko.put("lastCheckTime", 1735200000000L);
-        neko.put("avatarRadius", 16.5f);
-        neko.put("linkBoolInt", true);
+        neko.put("stickerSize", 16.5f);
+        neko.put("DeleteAll", true);
         neko.put(PUSH_SERVICE_TYPE_KEY, 2);
         neko.put("ghost_read_exclusion_1001", true);
         neko.put("unknownStaticKey", "shouldBeDropped");
@@ -98,10 +97,10 @@ public class SettingsBackupRegressionTest {
         assertNotNull(restoredNeko);
         assertEquals(Boolean.TRUE, restoredNeko.get("showSeconds"));
         assertEquals(Integer.valueOf(7), restoredNeko.get("translationProvider"));
-        assertEquals("en", restoredNeko.get("translateInputLang"));
+        assertEquals("en", restoredNeko.get("TransInputToLang"));
         assertEquals(Long.valueOf(1735200000000L), restoredNeko.get("lastCheckTime"));
-        assertEquals(16.5f, (Float) restoredNeko.get("avatarRadius"), 0.0001f);
-        assertEquals(Boolean.TRUE, restoredNeko.get("linkBoolInt"));
+        assertEquals(16.5f, (Float) restoredNeko.get("stickerSize"), 0.0001f);
+        assertEquals(Boolean.TRUE, restoredNeko.get("DeleteAll"));
         assertEquals(Integer.valueOf(2), restoredNeko.get(PUSH_SERVICE_TYPE_KEY));
         assertEquals(Boolean.TRUE, restoredNeko.get("ghost_read_exclusion_1001"));
         assertFalse(restoredNeko.containsKey("unknownStaticKey"));
@@ -111,11 +110,14 @@ public class SettingsBackupRegressionTest {
     public void deviceSpecificPushKeysAreExcludedFromExportAndImport() {
         Map<String, Object> neko = new LinkedHashMap<>();
         neko.put("showSeconds", true);
-        neko.put("pushServiceTypeUnifiedSimple", "https://push.example/endpoint");
-        neko.put("pushServiceTypeUnifiedWebPushPrivateKey", "priv-secret");
-        neko.put("pushServiceTypeUnifiedWebPushPublicKey", "pub-secret");
-        neko.put("pushServiceTypeUnifiedWebPushAuthSecret", "auth-secret");
+        neko.put("PushServiceTypeUnifiedGateway", "https://gateway.example");
+        neko.put(LegacyConfigPolicies.KEY_PUSH_UNIFIED_SIMPLE, "https://push.example/endpoint");
+        neko.put(LegacyConfigPolicies.KEY_PUSH_UNIFIED_PRIVATE, "priv-secret");
+        neko.put(LegacyConfigPolicies.KEY_PUSH_UNIFIED_PUBLIC, "pub-secret");
+        neko.put(LegacyConfigPolicies.KEY_PUSH_UNIFIED_AUTH_SECRET, "auth-secret");
 
+        // Guard 1: explicit deviceSpecificPushKeys set blocks all 4 real keys even with empty ConfigRegistry,
+        // while the allowed control key (PushServiceTypeUnifiedGateway) exports cleanly.
         String exported = SettingsBackupCodec.exportSettingsToJson(
                 sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? neko : Collections.emptyMap(),
                 DEVICE_PUSH_KEYS,
@@ -127,39 +129,75 @@ public class SettingsBackupRegressionTest {
                 .getAsJsonObject()
                 .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertTrue(exportedNeko.has("showSeconds"));
+        assertEquals("https://gateway.example", exportedNeko.get("PushServiceTypeUnifiedGateway").getAsString());
         for (String pushKey : DEVICE_PUSH_KEYS) {
             assertFalse("Device push key must not be exported: " + pushKey, exportedNeko.has(pushKey));
         }
 
-        // Even if a crafted backup file contains device push keys, import must reject them.
+        // Crafted import includes all 4 real keys (which ARE registered in sampleConfigTypes() as TYPE_STRING)
+        // plus an allowed string push control key. Removing the device-key filter would cause these to import!
         JsonObject crafted = JsonParser.parseString("{"
                 + "\"nkmrcfg\":{"
                 + "\"showSeconds\":true,"
-                + "\"pushServiceTypeUnifiedSimple\":\"https://evil.example/push\","
-                + "\"pushServiceTypeUnifiedWebPushPrivateKey\":\"injected\""
+                + "\"PushServiceTypeUnifiedGateway\":\"https://gateway.example\","
+                + "\"PushServiceTypeUnifiedSimple\":\"https://evil.example/push\","
+                + "\"PushServiceTypeUnifiedWebPushPrivateKey\":\"injected-priv\","
+                + "\"PushServiceTypeUnifiedWebPushPublicKey\":\"injected-pub\","
+                + "\"PushServiceTypeUnifiedWebPushAuthSecret\":\"injected-auth\""
                 + "}}").getAsJsonObject();
         Map<String, Object> importedNeko = SettingsBackupCodec.decodeImport(
                 crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertEquals(Boolean.TRUE, importedNeko.get("showSeconds"));
-        assertNull(importedNeko.get("pushServiceTypeUnifiedSimple"));
-        assertNull(importedNeko.get("pushServiceTypeUnifiedWebPushPrivateKey"));
+        assertEquals("https://gateway.example", importedNeko.get("PushServiceTypeUnifiedGateway"));
+        for (String pushKey : DEVICE_PUSH_KEYS) {
+            assertNull("Device push key must not be imported via legacy filter: " + pushKey, importedNeko.get(pushKey));
+        }
+
+        // Guard 2: ConfigRegistry DEVICE_ONLY policy independently blocks all 4 real keys even when
+        // deviceSpecificPushKeys argument is empty.
+        LegacyConfigPolicies.registerAll();
+        JsonObject exportedViaPolicy = JsonParser.parseString(SettingsBackupCodec.exportSettingsToJson(
+                sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? neko : Collections.emptyMap(),
+                Collections.emptySet(),
+                false,
+                0,
+                true
+        )).getAsJsonObject().getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals("https://gateway.example", exportedViaPolicy.get("PushServiceTypeUnifiedGateway").getAsString());
+        for (String pushKey : DEVICE_PUSH_KEYS) {
+            assertFalse("Device push key must be blocked by ConfigRegistry DEVICE_ONLY policy: " + pushKey,
+                    exportedViaPolicy.has(pushKey));
+        }
+        Map<String, Object> importedViaPolicy = SettingsBackupCodec.decodeImport(
+                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, Collections.emptySet(), PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals("https://gateway.example", importedViaPolicy.get("PushServiceTypeUnifiedGateway"));
+        for (String pushKey : DEVICE_PUSH_KEYS) {
+            assertNull("Device push key must be blocked on import by DEVICE_ONLY policy: " + pushKey,
+                    importedViaPolicy.get(pushKey));
+        }
     }
 
     @Test
     public void apiKeyExportFlagAndCloudModeRespectLegacyFilters() {
         Map<String, Object> neko = new LinkedHashMap<>();
-        neko.put("llmApiKey", "sk-secret");
-        neko.put("botToken", "123:abc");
-        neko.put("cloudflareAccountID", "acct-1");
+        neko.put("LlmApiKey", "sk-secret");
+        neko.put("TranscribeProviderCfApiToken", "cf-token");
+        neko.put("TranscribeProviderCfAccountID", "acct-1");
+        neko.put("DeepLTranslateKey", "deepl-secret");
+        neko.put("GoogleCloudTransKey", "gcp-secret");
         neko.put("showSeconds", true);
 
         Map<String, Object> main = new LinkedHashMap<>();
-        main.put("theme", "dark");
-        main.put("fontSize", 16);
+        main.put("theme", "Blue");
+        main.put("nighttheme", "Night");
+        main.put("fons_size", 16);
+        main.put("iv_font_size", 18);
+        main.put("direct_share", true);
 
         Map<String, Object> theme = new LinkedHashMap<>();
-        theme.put("accent", "pink");
+        theme.put("lastDayTheme", "Blue");
 
         String noKeysCloud = SettingsBackupCodec.exportSettingsToJson(
                 sp -> {
@@ -176,14 +214,20 @@ public class SettingsBackupRegressionTest {
 
         JsonObject root = JsonParser.parseString(noKeysCloud).getAsJsonObject();
         assertFalse(root.has(SettingsBackupCodec.STORE_THEME_CONFIG));
-        assertFalse(root.getAsJsonObject(SettingsBackupCodec.STORE_MAIN_CONFIG).has("theme"));
-        assertTrue(root.getAsJsonObject(SettingsBackupCodec.STORE_MAIN_CONFIG).has("fontSize"));
+        JsonObject exportedMain = root.getAsJsonObject(SettingsBackupCodec.STORE_MAIN_CONFIG);
+        assertFalse(exportedMain.has("theme"));
+        assertFalse(exportedMain.has("nighttheme"));
+        assertEquals(16, exportedMain.get("fons_size").getAsInt());
+        assertEquals(18, exportedMain.get("iv_font_size").getAsInt());
+        assertTrue(exportedMain.get("direct_share").getAsBoolean());
 
         JsonObject exportedNeko = root.getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertTrue(exportedNeko.has("showSeconds"));
-        assertFalse(exportedNeko.has("llmApiKey"));
-        assertFalse(exportedNeko.has("botToken"));
-        assertFalse(exportedNeko.has("cloudflareAccountID"));
+        assertFalse(exportedNeko.has("LlmApiKey"));
+        assertFalse(exportedNeko.has("TranscribeProviderCfApiToken"));
+        assertFalse(exportedNeko.has("TranscribeProviderCfAccountID"));
+        assertFalse(exportedNeko.has("DeepLTranslateKey"));
+        assertFalse(exportedNeko.has("GoogleCloudTransKey"));
     }
 
     @Test
@@ -193,7 +237,7 @@ public class SettingsBackupRegressionTest {
                 + "\"showSeconds\":\"not-a-bool\","
                 + "\"translationProvider\":true,"
                 + "\"lastCheckTime\":12345,"
-                + "\"pushServiceType\":99"
+                + "\"PushServiceType\":99"
                 + "}}").getAsJsonObject();
 
         Map<String, Object> restoredNeko = SettingsBackupCodec.decodeImport(
@@ -302,7 +346,7 @@ public class SettingsBackupRegressionTest {
     public void importEnforcesStoreAllowlistAndRejectsSensitiveOrUnknownStores() {
         JsonObject crafted = JsonParser.parseString("{"
                 + "\"nkmrcfg\":{\"showSeconds\":true},"
-                + "\"mainconfig\":{\"fontSize\":16},"
+                + "\"mainconfig\":{\"fons_size\":16},"
                 + "\"nekox_config\":{\"custom_app_id\":12345,\"custom_app_hash\":\"injected\"},"
                 + "\"chiyo_updater\":{\"rate_limit_until_long\":9999999999},"
                 + "\"evil_arbitrary_prefs\":{\"pwned\":true}"
@@ -313,6 +357,7 @@ public class SettingsBackupRegressionTest {
 
         assertTrue(decoded.containsKey(SettingsBackupCodec.STORE_NEKO_CONFIG));
         assertTrue(decoded.containsKey(SettingsBackupCodec.STORE_MAIN_CONFIG));
+        assertEquals(Integer.valueOf(16), decoded.get(SettingsBackupCodec.STORE_MAIN_CONFIG).get("fons_size"));
         assertFalse(decoded.containsKey(ConfigStores.STORE_LEGACY_API));
         assertFalse(decoded.containsKey(ConfigStores.STORE_UPDATER));
         assertFalse(decoded.containsKey("evil_arbitrary_prefs"));
@@ -465,11 +510,11 @@ public class SettingsBackupRegressionTest {
                     restored.containsKey("AutoUpdateChannel"));
         }
 
-        // Lossy / overflow values for legacy int, pushServiceType, and long keys are also rejected.
+        // Lossy / overflow values for legacy int, PushServiceType, and long keys are also rejected.
         JsonObject badLegacyNumbers = JsonParser.parseString("{"
                 + "\"nkmrcfg\":{"
                 + "\"translationProvider\":3.7,"
-                + "\"pushServiceType\":1.9,"
+                + "\"PushServiceType\":1.9,"
                 + "\"lastCheckTime_long\":123.45"
                 + "}}").getAsJsonObject();
         Map<String, Object> restoredBad = SettingsBackupCodec.decodeImport(
@@ -489,7 +534,7 @@ public class SettingsBackupRegressionTest {
                 + "\"nkmrcfg\":{"
                 + "\"AutoUpdateChannel\":1,"
                 + "\"translationProvider\":3,"
-                + "\"pushServiceType\":2,"
+                + "\"PushServiceType\":2,"
                 + "\"lastCheckTime_long\":1735200000000"
                 + "}}").getAsJsonObject();
         Map<String, Object> restoredGood = SettingsBackupCodec.decodeImport(
@@ -497,7 +542,7 @@ public class SettingsBackupRegressionTest {
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertEquals(Integer.valueOf(1), restoredGood.get("AutoUpdateChannel"));
         assertEquals(Integer.valueOf(3), restoredGood.get("translationProvider"));
-        assertEquals(Integer.valueOf(2), restoredGood.get("pushServiceType"));
+        assertEquals(Integer.valueOf(2), restoredGood.get(PUSH_SERVICE_TYPE_KEY));
         assertEquals(Long.valueOf(1735200000000L), restoredGood.get("lastCheckTime"));
     }
 
@@ -604,6 +649,71 @@ public class SettingsBackupRegressionTest {
         assertTrue(rejected.get(SettingsBackupCodec.STORE_USER_CONFIG).isEmpty());
         assertTrue(rejected.get(SettingsBackupCodec.STORE_MAIN_CONFIG).isEmpty());
         assertTrue(rejected.get(SettingsBackupCodec.STORE_THEME_CONFIG).isEmpty());
+    }
+
+    @Test
+    public void telegramMainConfigRoundTripsRealPhysicalFontSizeAndDirectShareKeys() {
+        Map<String, Object> mainSource = new LinkedHashMap<>();
+        mainSource.put("fons_size", 18);
+        mainSource.put("iv_font_size", 20);
+        mainSource.put("direct_share", true);
+        mainSource.put("raise_to_speak", true);
+        mainSource.put("smoothKeyboard2", true);
+        mainSource.put("directShareHash2", "hash-v2");
+        mainSource.put("keep_media", 2);
+        mainSource.put("ChatSwipeAction", 1);
+        mainSource.put("language", "en");
+        mainSource.put("bubbleRadius", 15);
+        mainSource.put("theme", "Blue");
+        mainSource.put("nighttheme", "Night");
+        // Legacy misspelled keys that Telegram Core never actually reads must not be exported.
+        mainSource.put("fontSize", 99);
+        mainSource.put("ivFontSize", 99);
+        mainSource.put("directShare", false);
+        mainSource.put("lang_code", "xx");
+
+        String localExport = SettingsBackupCodec.exportSettingsToJson(
+                sp -> SettingsBackupCodec.STORE_MAIN_CONFIG.equals(sp) ? mainSource : Collections.emptyMap(),
+                DEVICE_PUSH_KEYS,
+                false,
+                0
+        );
+        JsonObject localParsed = JsonParser.parseString(localExport).getAsJsonObject();
+        JsonObject exportedMain = localParsed.getAsJsonObject(SettingsBackupCodec.STORE_MAIN_CONFIG);
+
+        assertEquals(18, exportedMain.get("fons_size").getAsInt());
+        assertEquals(20, exportedMain.get("iv_font_size").getAsInt());
+        assertTrue(exportedMain.get("direct_share").getAsBoolean());
+        assertTrue(exportedMain.get("raise_to_speak").getAsBoolean());
+        assertTrue(exportedMain.get("smoothKeyboard2").getAsBoolean());
+        assertEquals("hash-v2", exportedMain.get("directShareHash2").getAsString());
+        assertEquals(2, exportedMain.get("keep_media").getAsInt());
+        assertEquals(1, exportedMain.get("ChatSwipeAction").getAsInt());
+        assertEquals("en", exportedMain.get("language").getAsString());
+        assertEquals(15, exportedMain.get("bubbleRadius").getAsInt());
+        assertEquals("Blue", exportedMain.get("theme").getAsString());
+        assertEquals("Night", exportedMain.get("nighttheme").getAsString());
+        assertFalse(exportedMain.has("fontSize"));
+        assertFalse(exportedMain.has("ivFontSize"));
+        assertFalse(exportedMain.has("directShare"));
+        assertFalse(exportedMain.has("lang_code"));
+
+        Map<String, Object> restoredMain = SettingsBackupCodec.decodeImport(
+                localParsed, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_MAIN_CONFIG);
+        assertEquals(12, restoredMain.size());
+        assertEquals(Integer.valueOf(18), restoredMain.get("fons_size"));
+        assertEquals(Integer.valueOf(20), restoredMain.get("iv_font_size"));
+        assertEquals(Boolean.TRUE, restoredMain.get("direct_share"));
+        assertEquals(Boolean.TRUE, restoredMain.get("raise_to_speak"));
+        assertEquals(Boolean.TRUE, restoredMain.get("smoothKeyboard2"));
+        assertEquals("hash-v2", restoredMain.get("directShareHash2"));
+        assertEquals(Integer.valueOf(2), restoredMain.get("keep_media"));
+        assertEquals(Integer.valueOf(1), restoredMain.get("ChatSwipeAction"));
+        assertEquals("en", restoredMain.get("language"));
+        assertEquals(Integer.valueOf(15), restoredMain.get("bubbleRadius"));
+        assertEquals("Blue", restoredMain.get("theme"));
+        assertEquals("Night", restoredMain.get("nighttheme"));
     }
 
     private static String readPerChatLang(Map<String, Object> store, long chatId, String fallback) {

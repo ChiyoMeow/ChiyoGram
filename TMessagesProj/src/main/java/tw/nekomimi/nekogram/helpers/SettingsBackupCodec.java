@@ -8,10 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
 import java.math.BigDecimal;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -48,71 +45,6 @@ public final class SettingsBackupCodec {
     public static final int TYPE_FLOAT = 6;
     public static final int TYPE_BOOL_LINK_INT = 7;
 
-    private static final Set<String> USER_CONFIG_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "saveIncomingPhotos",
-            "passcodeHash",
-            "passcodeType",
-            "autoLockIn",
-            "useFingerprint"
-    )));
-
-    private static final Set<String> MAIN_CONFIG_BASE_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "saveToGallery",
-            "autoplayGifs",
-            "autoplayVideo",
-            "mapPreviewType",
-            "raiseToSpeak",
-            "customTabs",
-            "directShare",
-            "shuffleMusic",
-            "playOrderReversed",
-            "inappCamera",
-            "repeatMode",
-            "fontSize",
-            "bubbleRadius",
-            "ivFontSize",
-            "allowBigEmoji",
-            "streamMedia",
-            "saveStreamMedia",
-            "smoothKeyboard",
-            "pauseMusicOnRecord",
-            "streamAllVideo",
-            "streamMkv",
-            "suggestStickers",
-            "sortContactsByName",
-            "sortFilesByName",
-            "noSoundHintShowed",
-            "directShareHash",
-            "useThreeLinesLayout",
-            "archiveHidden",
-            "distanceSystemType",
-            "loopStickers",
-            "keepMedia",
-            "noStatusBar",
-            "lastKeepMediaCheckTime",
-            "searchMessagesAsListHintShows",
-            "searchMessagesAsListUsed",
-            "stickersReorderingHintUsed",
-            "textSelectionHintShows",
-            "scheduledOrNoSoundHintShows",
-            "lockRecordAudioVideoHint",
-            "disableVoiceAudioEffects",
-            "chatSwipeAction",
-            "selectedAutoNightType",
-            "autoNightScheduleByLocation",
-            "autoNightBrighnessThreshold",
-            "autoNightDayStartTime",
-            "autoNightDayEndTime",
-            "autoNightSunriseTime",
-            "autoNightCityName",
-            "autoNightSunsetTime",
-            "autoNightLocationLatitude3",
-            "autoNightLocationLongitude3",
-            "autoNightLastSunCheckDay",
-            "lang_code",
-            "web_restricted_domains2"
-    )));
-
     private static final Gson COMPACT_GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final Gson PRETTY_GSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
 
@@ -137,18 +69,16 @@ public final class SettingsBackupCodec {
     ) {
         JsonObject configJson = new JsonObject();
 
-        Set<String> mainConfigKeys = new HashSet<>(MAIN_CONFIG_BASE_KEYS);
-        if (!isCloud) {
-            mainConfigKeys.add("theme");
-        }
-
         exportStore(STORE_USER_CONFIG, storeReader.apply(STORE_USER_CONFIG), configJson,
-                USER_CONFIG_KEYS::contains, deviceSpecificPushKeys, false);
+                key -> TelegramBackupSchema.isExportableKey(STORE_USER_CONFIG, key, isCloud),
+                deviceSpecificPushKeys, false);
         exportStore(STORE_MAIN_CONFIG, storeReader.apply(STORE_MAIN_CONFIG), configJson,
-                mainConfigKeys::contains, deviceSpecificPushKeys, true);
+                key -> TelegramBackupSchema.isExportableKey(STORE_MAIN_CONFIG, key, isCloud),
+                deviceSpecificPushKeys, false);
         if (!isCloud) {
             exportStore(STORE_THEME_CONFIG, storeReader.apply(STORE_THEME_CONFIG), configJson,
-                    null, deviceSpecificPushKeys, true);
+                    key -> TelegramBackupSchema.isExportableKey(STORE_THEME_CONFIG, key, false),
+                    deviceSpecificPushKeys, false);
         }
         exportStore(STORE_NEKO_CONFIG, storeReader.apply(STORE_NEKO_CONFIG), configJson,
                 null, deviceSpecificPushKeys, includeApiKeys);
