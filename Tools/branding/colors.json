@@ -1,0 +1,116 @@
+{
+  "geometry": {
+    "angle_deg": 44.0,
+    "u_tip": 0.680,
+    "u_wing": -0.390,
+    "v_wing": 0.500,
+    "u_notch": -0.230,
+    "r_tip": 0.130,
+    "r_wing": 0.125,
+    "rear_angle_deg": 10.0,
+    "shift_u": 0.010,
+    "visible_stroke_ratio": 0.052,
+    "cursor_scale": 1.02
+  },
+  "splash": {
+    "circle_radius_dp": 76.0,
+    "background_light": "#FFFFFF",
+    "background_night": "#1F2732",
+    "branding_text": "ChiyoGram",
+    "branding_light_color": "#808895",
+    "branding_night_color": "#A4AAB8"
+  },
+  "variants": [
+    {
+      "key": "sakura",
+      "color_name": "chiyogram_icon_sakura_bg",
+      "alias": "BlueIcon",
+      "default": true,
+      "background": "#F77CA8",
+      "foreground_group": "white",
+      "fill": "#FFFFFF",
+      "stroke": "#141416"
+    },
+    {
+      "key": "milk_pink",
+      "color_name": "chiyogram_icon_milk_pink_bg",
+      "alias": "DefaultIcon",
+      "default": false,
+      "background": "#FF9EC2",
+      "foreground_group": "white",
+      "fill": "#FFFFFF",
+      "stroke": "#141416"
+    },
+    {
+      "key": "berry_rose",
+      "color_name": "chiyogram_icon_berry_rose_bg",
+      "alias": "ColorfulIcon",
+      "default": false,
+      "background": "#E54B84",
+      "foreground_group": "white",
+      "fill": "#FFFFFF",
+      "stroke": "#141416"
+    },
+    {
+      "key": "peach",
+      "color_name": "chiyogram_icon_peach_bg",
+      "alias": "GoogleIcon",
+      "default": false,
+      "background": "#FF8B7B",
+      "foreground_group": "white",
+      "fill": "#FFFFFF",
+      "stroke": "#141416"
+    },
+    {
+      "key": "lavender",
+      "color_name": "chiyogram_icon_lavender_bg",
+      "alias": "NeonIcon",
+      "default": false,
+      "background": "#B394E8",
+      "foreground_group": "white",
+      "fill": "#FFFFFF",
+      "stroke": "#141416"
+    },
+    {
+      "key": "periwinkle",
+      "color_name": "chiyogram_icon_periwinkle_bg",
+      "alias": "BlurBlueIcon",
+      "default": false,
+      "background": "#748AF5",
+      "foreground_group": "white",
+      "fill": "#FFFFFF",
+      "stroke": "#141416"
+    },
+    {
+      "key": "mint",
+      "color_name": "chiyogram_icon_mint_bg",
+      "alias": "DarkGreenIcon",
+      "default": false,
+      "background": "#5EC99C",
+      "foreground_group": "white",
+      "fill": "#FFFFFF",
+      "stroke": "#141416"
+    },
+    {
+      "key": "cream",
+      "color_name": "chiyogram_icon_cream_bg",
+      "alias": "DarkBlueIcon",
+      "default": false,
+      "background": "#FFF0F5",
+      "outer_border": "#F1D4DF",
+      "foreground_group": "cream",
+      "fill": "#F77CA8",
+      "stroke": "#141416"
+    },
+    {
+      "key": "midnight",
+      "color_name": "chiyogram_icon_midnight_bg",
+      "alias": "NielloIcon",
+      "default": false,
+      "background": "#1A1A20",
+      "foreground_group": "midnight",
+      "fill": "#F77CA8",
+      "stroke": "#FFFFFF"
+    }
+  ]
+}
