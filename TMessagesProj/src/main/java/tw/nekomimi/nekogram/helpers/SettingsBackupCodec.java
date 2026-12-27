@@ -29,6 +29,7 @@ public final class SettingsBackupCodec {
     public static final String STORE_MAIN_CONFIG = "mainconfig";
     public static final String STORE_THEME_CONFIG = "themeconfig";
     public static final String STORE_NEKO_CONFIG = "nkmrcfg";
+    public static final String TRANSLATE_INPUT_LANG_PREFIX = "translateInputLang_";
 
     // Must stay aligned with tw.nekomimi.nekogram.config.ConfigItem constants.
     public static final int TYPE_BOOL = 0;
@@ -242,9 +243,13 @@ public final class SettingsBackupCodec {
                         }
                     }
                     if (shouldSkip) {
-                        String actualKey = stripTypedSuffix(key);
-                        Integer type = configTypes != null ? configTypes.get(actualKey) : null;
-                        shouldSkip = type == null || !isCompatibleConfigValue(key, value, type, pushServiceTypeKey);
+                        if (isValidPerChatTranslateLangKey(key)) {
+                            shouldSkip = !value.isString();
+                        } else {
+                            String actualKey = stripTypedSuffix(key);
+                            Integer type = configTypes != null ? configTypes.get(actualKey) : null;
+                            shouldSkip = type == null || !isCompatibleConfigValue(key, value, type, pushServiceTypeKey);
+                        }
                     }
                     if (shouldSkip) {
                         continue;
@@ -269,6 +274,22 @@ public final class SettingsBackupCodec {
         }
 
         return decodedByStore;
+    }
+
+    public static boolean isValidPerChatTranslateLangKey(String key) {
+        if (key == null || !key.startsWith(TRANSLATE_INPUT_LANG_PREFIX)) {
+            return false;
+        }
+        String suffix = key.substring(TRANSLATE_INPUT_LANG_PREFIX.length());
+        if (suffix.isEmpty() || suffix.charAt(0) == '+') {
+            return false;
+        }
+        try {
+            Long.parseLong(suffix);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     static boolean isCompatibleConfigValue(

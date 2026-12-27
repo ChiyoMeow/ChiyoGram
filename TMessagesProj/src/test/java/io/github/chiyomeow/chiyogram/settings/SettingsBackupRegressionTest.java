@@ -184,31 +184,103 @@ public class SettingsBackupRegressionTest {
     }
 
     @Test
-    public void legacyBehaviorCharacterizationExportsButDropsPerChatTranslateInputLang() {
-        // Captures pre-fix behavior: translateInputLang_<chatId> is exported to JSON,
-        // yet silently dropped when restoring into a clean store because it is missing
-        // from static configTypes and dynamic import validation.
+    public void perChatTranslateInputLangRestoresPositiveNegativeAndMultipleChatsIntoFreshStore() {
         Map<String, Object> sourceNeko = new LinkedHashMap<>();
+        sourceNeko.put("translateInputLang", "en");
         sourceNeko.put("translateInputLang_123456", "ja");
-        sourceNeko.put("translateInputLang_-1001234567890", "zh-CN");
+        sourceNeko.put("translateInputLang_-123456", "de");
+        sourceNeko.put("translateInputLang_-1001987654321", "zh-CN");
 
+        // Export from populated source store.
         String exported = SettingsBackupCodec.exportSettingsToJson(
                 sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? sourceNeko : Collections.emptyMap(),
+                DEVICE_PUSH_KEYS,
+                false,
+                4,
+                true
+        );
+
+        // Restore into a completely fresh, empty target store (simulating clean install / new device).
+        Map<String, Map<String, Object>> freshTargetStores = new LinkedHashMap<>();
+        JsonObject parsed = JsonParser.parseString(exported).getAsJsonObject();
+        Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
+                parsed, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY);
+        for (Map.Entry<String, Map<String, Object>> entry : decoded.entrySet()) {
+            freshTargetStores.computeIfAbsent(entry.getKey(), k -> new LinkedHashMap<>())
+                    .putAll(entry.getValue());
+        }
+
+        // Simulate app restart by reading from an immutable snapshot of the persisted target store.
+        Map<String, Object> persistedAfterRestart = Collections.unmodifiableMap(
+                new LinkedHashMap<>(freshTargetStores.get(SettingsBackupCodec.STORE_NEKO_CONFIG)));
+
+        assertEquals("ja", readPerChatLang(persistedAfterRestart, 123456L, "en"));
+        assertEquals("de", readPerChatLang(persistedAfterRestart, -123456L, "en"));
+        assertEquals("zh-CN", readPerChatLang(persistedAfterRestart, -1001987654321L, "en"));
+        // Missing chat key falls back to default language.
+        assertFalse(persistedAfterRestart.containsKey("translateInputLang_999999"));
+        assertEquals("en", readPerChatLang(persistedAfterRestart, 999999L, "en"));
+
+        // Re-exporting after restart preserves identical per-chat entries.
+        String reExported = SettingsBackupCodec.exportSettingsToJson(
+                sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? persistedAfterRestart : Collections.emptyMap(),
                 DEVICE_PUSH_KEYS,
                 false,
                 0,
                 true
         );
+        JsonObject reExportedNeko = JsonParser.parseString(reExported)
+                .getAsJsonObject()
+                .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals("ja", reExportedNeko.get("translateInputLang_123456").getAsString());
+        assertEquals("de", reExportedNeko.get("translateInputLang_-123456").getAsString());
+        assertEquals("zh-CN", reExportedNeko.get("translateInputLang_-1001987654321").getAsString());
+    }
 
-        JsonObject parsed = JsonParser.parseString(exported).getAsJsonObject();
-        JsonObject exportedNeko = parsed.getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
-        assertEquals("ja", exportedNeko.get("translateInputLang_123456").getAsString());
-        assertEquals("zh-CN", exportedNeko.get("translateInputLang_-1001234567890").getAsString());
+    @Test
+    public void perChatTranslateInputLangRejectsMalformedKeysAndWrongDataTypes() {
+        assertTrue(SettingsBackupCodec.isValidPerChatTranslateLangKey("translateInputLang_123456"));
+        assertTrue(SettingsBackupCodec.isValidPerChatTranslateLangKey("translateInputLang_-123456"));
+        assertTrue(SettingsBackupCodec.isValidPerChatTranslateLangKey("translateInputLang_" + Long.MIN_VALUE));
+        assertTrue(SettingsBackupCodec.isValidPerChatTranslateLangKey("translateInputLang_" + Long.MAX_VALUE));
+
+        assertFalse(SettingsBackupCodec.isValidPerChatTranslateLangKey("translateInputLang_"));
+        assertFalse(SettingsBackupCodec.isValidPerChatTranslateLangKey("translateInputLang_abc"));
+        assertFalse(SettingsBackupCodec.isValidPerChatTranslateLangKey("translateInputLang_+123"));
+        assertFalse(SettingsBackupCodec.isValidPerChatTranslateLangKey("translateInputLang_123_long"));
+        assertFalse(SettingsBackupCodec.isValidPerChatTranslateLangKey("translateInputLang_123_float"));
+        assertFalse(SettingsBackupCodec.isValidPerChatTranslateLangKey("translateInputLang_99999999999999999999999"));
+
+        JsonObject crafted = JsonParser.parseString("{"
+                + "\"nkmrcfg\":{"
+                + "\"translateInputLang_123456\":\"ja\","
+                + "\"translateInputLang_-123456\":\"fr\","
+                + "\"translateInputLang_\":\"en\","
+                + "\"translateInputLang_abc\":\"en\","
+                + "\"translateInputLang_+123\":\"en\","
+                + "\"translateInputLang_123_long\":123,"
+                + "\"translateInputLang_123_float\":1.5,"
+                + "\"translateInputLang_456_long\":\"en\","
+                + "\"translateInputLang_456_float\":\"en\","
+                + "\"translateInputLang_99999999999999999999999\":\"en\","
+                + "\"translateInputLang_777\":true,"
+                + "\"translateInputLang_888\":42,"
+                + "\"translateInputLang_999\":[\"en\"],"
+                + "\"translateInputLang_1000\":{\"lang\":\"en\"},"
+                + "\"translateInputLang_1001\":null"
+                + "}}").getAsJsonObject();
 
         Map<String, Object> restoredNeko = SettingsBackupCodec.decodeImport(
-                parsed, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                crafted, sampleConfigTypes(), PRESERVE_PREFIXES, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
-        assertFalse(restoredNeko.containsKey("translateInputLang_123456"));
-        assertFalse(restoredNeko.containsKey("translateInputLang_-1001234567890"));
+
+        assertEquals(2, restoredNeko.size());
+        assertEquals("ja", restoredNeko.get("translateInputLang_123456"));
+        assertEquals("fr", restoredNeko.get("translateInputLang_-123456"));
+    }
+
+    private static String readPerChatLang(Map<String, Object> store, long chatId, String fallback) {
+        Object val = store.get(SettingsBackupCodec.TRANSLATE_INPUT_LANG_PREFIX + chatId);
+        return val instanceof String ? (String) val : fallback;
     }
 }
