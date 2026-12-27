@@ -1,5 +1,13 @@
 package tw.nekomimi.nekogram.translate.source
 
+import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken
+import io.github.chiyomeow.chiyogram.features.translator.TranslationException
+import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest
+import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
+import io.github.chiyomeow.chiyogram.features.translator.providers.DeepLFreeProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import okhttp3.FormBody
 import okhttp3.Request
 import org.json.JSONException
@@ -8,9 +16,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.TranslateAlert2
-import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
 import tw.nekomimi.nekogram.translate.Translator
-import tw.nekomimi.nekogram.translate.source.fallback.DeepLTranslatorNeko
 import tw.nekomimi.nekogram.utils.HttpClient
 import xyz.nextalone.nagram.NaConfig
 import java.io.IOException
@@ -38,18 +44,34 @@ object DeepLTranslator : Translator {
 
         val apiKey = NaConfig.deepLTranslateKey.String().trim()
         val translatedText = if (apiKey.isEmpty()) {
+            val cancelToken = TranslationCancellationToken()
+            val handle = currentCoroutineContext().job.invokeOnCompletion { cause ->
+                if (cause is CancellationException) {
+                    cancelToken.cancel()
+                }
+            }
             try {
-                DeepLTranslatorNeko.translate(
+                val request = TranslationRequest(
                     textToTranslate,
                     from,
                     when (to.lowercase(Locale.ROOT)) {
                         "zh", "zh-cn", "zh-hans" -> "zh-CN"
                         "zh-tw", "zh-hk", "zh-hant" -> "zh-TW"
                         else -> to
-                    }
+                    },
+                    entities.isNotEmpty(),
+                    cancelToken
                 )
-            } catch (e: Exception) {
-                error("DeepL API request failed: ${e.message}")
+                DeepLFreeProvider.getInstance().translate(request).translatedText()
+            } catch (e: TranslationException) {
+                when (e.errorCode) {
+                    TranslationException.ErrorCode.CANCELLED -> throw CancellationException(e.message)
+                    TranslationException.ErrorCode.UNSUPPORTED_LANGUAGE ->
+                        throw UnsupportedOperationException(getString(R.string.TranslateApiUnsupported) + " " + to)
+                    else -> error(e.message ?: "DeepL free translation failed")
+                }
+            } finally {
+                handle.dispose()
             }
         } else {
             translateWithApiKey(apiKey, textToTranslate, from, to, entities.isNotEmpty())
@@ -115,7 +137,12 @@ object DeepLTranslator : Translator {
                 error("DeepL API response reading failed: ${e.message}")
             }
             if (!it.isSuccessful) {
-                error("DeepL API request failed: HTTP ${it.code} : $bodyString")
+                when (it.code) {
+                    403 -> throw UnsupportedOperationException("Invalid DeepL API key (HTTP 403)")
+                    429 -> error("DeepL API rate limited (HTTP 429). Please retry later.")
+                    456 -> throw UnsupportedOperationException("DeepL API quota exceeded (HTTP 456)")
+                    else -> error("DeepL API request failed: HTTP ${it.code} : $bodyString")
+                }
             }
             bodyString
         }
