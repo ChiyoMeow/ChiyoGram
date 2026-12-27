@@ -50,6 +50,9 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
+
 import tw.nekomimi.nekogram.utils.HttpClient;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -233,8 +236,8 @@ public class TranscribeHelper {
                     return;
                 }
                 NaConfig.INSTANCE.getTranscribeProviderGeminiApiKey().setConfigString(apiKey == null ? "" : apiKey.toString());
-                if (NaConfig.INSTANCE.getLlmProviderGeminiKey().String().isEmpty()) {
-                    NaConfig.INSTANCE.getLlmProviderGeminiKey().setConfigString(apiKey == null ? "" : apiKey.toString());
+                if (LlmConfig.LLM_PROVIDER_GEMINI_KEY.get().isEmpty()) {
+                    LlmConfig.LLM_PROVIDER_GEMINI_KEY.set(apiKey == null ? "" : apiKey.toString());
                 }
                 var prompt = editTextPrompt.getText();
                 NaConfig.INSTANCE.getTranscribeProviderGeminiPrompt().setConfigString(prompt == null ? "" : prompt.toString());
@@ -381,7 +384,7 @@ public class TranscribeHelper {
         switch (NaConfig.INSTANCE.getTranscribeProvider().Int()) {
             case TRANSCRIBE_AUTO:
                 if (!TextUtils.isEmpty(NaConfig.INSTANCE.getTranscribeProviderGeminiApiKey().String()) ||
-                        !TextUtils.isEmpty(NaConfig.INSTANCE.getLlmProviderGeminiKey().String())
+                        !TextUtils.isEmpty(LlmConfig.getFirstApiKey(LlmPresetRegistry.GOOGLE_AI_STUDIO))
                 ) {
                     requestGeminiAi(path, video, callback);
                 } else if (!TextUtils.isEmpty(NaConfig.INSTANCE.getTranscribeProviderOpenAiApiBase().String()) &&
@@ -458,7 +461,8 @@ public class TranscribeHelper {
     private static void requestGeminiAi(String path, boolean video, BiConsumer<String, Exception> callback) {
         String apiKey = NaConfig.INSTANCE.getTranscribeProviderGeminiApiKey().String();
         if (TextUtils.isEmpty(apiKey)) {
-            apiKey = NaConfig.INSTANCE.getLlmProviderGeminiKey().String().split(",")[0].trim();
+            String fallbackGeminiKey = LlmConfig.getFirstApiKey(LlmPresetRegistry.GOOGLE_AI_STUDIO);
+            apiKey = fallbackGeminiKey != null ? fallbackGeminiKey : "";
         }
         if (TextUtils.isEmpty(apiKey)) {
             callback.accept(null, new Exception(getString(R.string.GeminiApiKeyNotSet)));

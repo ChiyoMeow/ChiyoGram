@@ -10,6 +10,7 @@ import com.google.gson.JsonPrimitive;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -19,6 +20,8 @@ import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
 import io.github.chiyomeow.chiyogram.integrations.telegram.TelegramBackupSchema;
 
 /**
@@ -127,13 +130,23 @@ public final class SettingsBackupCodec {
                 if (filter != null && !filter.test(key)) {
                     continue;
                 }
+                Object valueToExport = value;
+                if (STORE_NEKO_CONFIG.equals(storeName)
+                        && LlmConfig.KEY_LLM_API_URL.equals(key)
+                        && value instanceof String) {
+                    String sanitizedUrl = LlmUrlNormalizer.sanitizeForBackupExport((String) value);
+                    if (sanitizedUrl == null) {
+                        continue;
+                    }
+                    valueToExport = sanitizedUrl;
+                }
                 String outKey = key;
-                if (value instanceof Long) {
+                if (valueToExport instanceof Long) {
                     outKey = key + "_long";
-                } else if (value instanceof Float) {
+                } else if (valueToExport instanceof Float) {
                     outKey = key + "_float";
                 }
-                putJsonValue(jsonConfig, outKey, value);
+                putJsonValue(jsonConfig, outKey, valueToExport);
             }
         }
         targetRoot.add(storeName, jsonConfig);
@@ -252,6 +265,44 @@ public final class SettingsBackupCodec {
         }
 
         return decodedByStore;
+    }
+
+    /**
+     * Computes pre-existing local keys that must be removed when applying {@code decodedByStore}
+     * on top of the device's current preferences.
+     *
+     * <p>Specifically prevents credential exfiltration when a backup changes {@code LlmApiUrl}
+     * without explicitly carrying {@code LlmApiKey}: the old local {@code LlmApiKey} is marked
+     * for removal instead of being silently transmitted to the newly imported endpoint.
+     */
+    public static Map<String, Set<String>> computeKeysToRemoveOnImport(
+            Map<String, Map<String, Object>> decodedByStore,
+            Function<String, Map<String, ?>> existingStoreReader
+    ) {
+        Map<String, Set<String>> removals = new LinkedHashMap<>();
+        if (decodedByStore == null) {
+            return removals;
+        }
+        Map<String, Object> importedNeko = decodedByStore.get(STORE_NEKO_CONFIG);
+        if (importedNeko == null || !importedNeko.containsKey(LlmConfig.KEY_LLM_API_URL)) {
+            return removals;
+        }
+        Object rawImportedUrl = importedNeko.get(LlmConfig.KEY_LLM_API_URL);
+        if (!(rawImportedUrl instanceof String)) {
+            return removals;
+        }
+        boolean importedKeyPresent = importedNeko.containsKey(LlmConfig.KEY_LLM_API_KEY);
+        Map<String, ?> existingNeko = existingStoreReader != null
+                ? existingStoreReader.apply(STORE_NEKO_CONFIG)
+                : null;
+        Object rawExistingUrl = existingNeko != null ? existingNeko.get(LlmConfig.KEY_LLM_API_URL) : null;
+        String existingUrl = rawExistingUrl instanceof String ? (String) rawExistingUrl : "";
+        if (LlmConfig.shouldClearLocalCustomApiKeyOnRestore(existingUrl, (String) rawImportedUrl, importedKeyPresent)) {
+            Set<String> nekoRemovals = new LinkedHashSet<>();
+            nekoRemovals.add(LlmConfig.KEY_LLM_API_KEY);
+            removals.put(STORE_NEKO_CONFIG, nekoRemovals);
+        }
+        return removals;
     }
 
     public static boolean isValidPerChatTranslateLangKey(String key) {

@@ -1,7 +1,7 @@
 package tw.nekomimi.nekogram.llm.utils
 
+import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry
 import org.json.JSONObject
-import tw.nekomimi.nekogram.llm.preset.PresetRegistry
 import xyz.nextalone.nagram.ThinkingLevel
 import java.util.Locale
 
@@ -149,13 +149,13 @@ object ModelUtil {
             return
         }
         val providerPreset = when (url) {
-            PresetRegistry.getPresetBaseUrl(PresetRegistry.GOOGLE_AI_STUDIO) -> PresetRegistry.GOOGLE_AI_STUDIO
-            PresetRegistry.getPresetBaseUrl(PresetRegistry.GOOGLE_AGENT_PLATFORM) -> PresetRegistry.GOOGLE_AGENT_PLATFORM
-            PresetRegistry.getPresetBaseUrl(PresetRegistry.OPENROUTER) -> PresetRegistry.OPENROUTER
-            PresetRegistry.getPresetBaseUrl(PresetRegistry.VERCEL_AI_GATEWAY) -> PresetRegistry.VERCEL_AI_GATEWAY
+            LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.GOOGLE_AI_STUDIO) -> LlmPresetRegistry.GOOGLE_AI_STUDIO
+            LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.GOOGLE_AGENT_PLATFORM) -> LlmPresetRegistry.GOOGLE_AGENT_PLATFORM
+            LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.OPENROUTER) -> LlmPresetRegistry.OPENROUTER
+            LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.VERCEL_AI_GATEWAY) -> LlmPresetRegistry.VERCEL_AI_GATEWAY
             else -> null
         }
-        if (providerPreset == PresetRegistry.GOOGLE_AGENT_PLATFORM) {
+        if (providerPreset == LlmPresetRegistry.GOOGLE_AGENT_PLATFORM) {
             val generationConfig = requestJson.optJSONObject("generationConfig") ?: JSONObject().also {
                 requestJson.put("generationConfig", it)
             }
@@ -183,11 +183,11 @@ object ModelUtil {
     private fun applyReasoningParametersRouter(requestJson: JSONObject, providerPreset: Int, model: String?): Boolean {
         val provider = getModelProvider(model) ?: return false
         return when (providerPreset) {
-            PresetRegistry.OPENROUTER -> {
+            LlmPresetRegistry.OPENROUTER -> {
                 requestJson.put("reasoning", JSONObject().put("effort", getReasoningEffort(model)))
                 true
             }
-            PresetRegistry.VERCEL_AI_GATEWAY -> {
+            LlmPresetRegistry.VERCEL_AI_GATEWAY -> {
                 putProviderOptions(
                     requestJson,
                     "gateway",

@@ -416,7 +416,7 @@ import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
 import tw.nekomimi.nekogram.helpers.remote.PagePreviewRulesHelper;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
-import tw.nekomimi.nekogram.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.menu.copy.CopyPopupWrapper;
 import tw.nekomimi.nekogram.menu.forward.ForwardPopupWrapper;
 import tw.nekomimi.nekogram.menu.reply.ReplyPopupWrapper;

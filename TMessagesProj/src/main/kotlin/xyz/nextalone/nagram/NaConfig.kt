@@ -10,11 +10,12 @@ import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.SharedConfig
 import tw.nekomimi.nekogram.NekoConfig
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig
+import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.config.ConfigItem
 import tw.nekomimi.nekogram.config.ConfigItemKeyLinked
 import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter
-import tw.nekomimi.nekogram.llm.utils.UrlNormalizer
 import java.io.ByteArrayInputStream
 import java.io.ObjectInputStream
 
@@ -642,186 +643,36 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val llmApiUrl =
-        addConfig(
-            "LlmApiUrl",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmApiKey =
-        addConfig(
-            "LlmApiKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmModelName =
-        addConfig(
-            "LlmModelName",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmSystemPrompt =
-        addConfig(
-            "LlmSystemPrompt",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmUserPrompt =
-        addConfig(
-            "LlmUserPrompt",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderPreset =
-        addConfig(
-            "LlmProviderPreset",
-            ConfigItem.configTypeInt,
-            0
-        )
-    val llmProviderOpenAIKey =
-        addConfig(
-            "LlmProviderOpenAIKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderOpenAIModel =
-        addConfig(
-            "LlmProviderOpenAIModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderGeminiKey =
-        addConfig(
-            "LlmProviderGeminiKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderGeminiModel =
-        addConfig(
-            "LlmProviderGeminiModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderXAIKey =
-        addConfig(
-            "LlmProviderXAIKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderXAIModel =
-        addConfig(
-            "LlmProviderXAIModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderGroqKey =
-        addConfig(
-            "LlmProviderGroqKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderGroqModel =
-        addConfig(
-            "LlmProviderGroqModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderDeepSeekKey =
-        addConfig(
-            "LlmProviderDeepSeekKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderDeepSeekModel =
-        addConfig(
-            "LlmProviderDeepSeekModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderCerebrasKey =
-        addConfig(
-            "LlmProviderCerebrasKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderCerebrasModel =
-        addConfig(
-            "LlmProviderCerebrasModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderOllamaCloudKey =
-        addConfig(
-            "LlmProviderOllamaCloudKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderOllamaCloudModel =
-        addConfig(
-            "LlmProviderOllamaCloudModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderOpenRouterKey =
-        addConfig(
-            "LlmProviderOpenRouterKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderOpenRouterModel =
-        addConfig(
-            "LlmProviderOpenRouterModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderVercelAIGatewayKey =
-        addConfig(
-            "LlmProviderVercelAIGatewayKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderVercelAIGatewayModel =
-        addConfig(
-            "LlmProviderVercelAIGatewayModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderVertexKey =
-        addConfig(
-            "LlmProviderVertexKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmProviderVertexModel =
-        addConfig(
-            "LlmProviderVertexModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val llmTemperature =
-        addConfig(
-            "LlmTemperature",
-            ConfigItem.configTypeFloat,
-            0.7f
-        )
-    val llmUseContext =
-        addConfig(
-            "LlmUseContext",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val llmContextSize =
-        addConfig(
-            "LlmContextSize",
-            ConfigItem.configTypeInt,
-            2
-        )
-    val llmUseContextInAutoTranslate =
-        addConfig(
-            "LlmUseContextInAutoTranslate",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val llmApiUrl = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_API_URL))
+    val llmApiKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_API_KEY))
+    val llmModelName = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_MODEL_NAME))
+    val llmSystemPrompt = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_SYSTEM_PROMPT))
+    val llmUserPrompt = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_USER_PROMPT))
+    val llmProviderPreset = addConfig(LegacyConfigItemAdapter.forInt(LlmConfig.LLM_PROVIDER_PRESET))
+    val llmProviderOpenAIKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_OPENAI_KEY))
+    val llmProviderOpenAIModel = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_OPENAI_MODEL))
+    val llmProviderGeminiKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_GEMINI_KEY))
+    val llmProviderGeminiModel = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_GEMINI_MODEL))
+    val llmProviderXAIKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_XAI_KEY))
+    val llmProviderXAIModel = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_XAI_MODEL))
+    val llmProviderGroqKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_GROQ_KEY))
+    val llmProviderGroqModel = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_GROQ_MODEL))
+    val llmProviderDeepSeekKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_DEEPSEEK_KEY))
+    val llmProviderDeepSeekModel = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_DEEPSEEK_MODEL))
+    val llmProviderCerebrasKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_CEREBRAS_KEY))
+    val llmProviderCerebrasModel = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_CEREBRAS_MODEL))
+    val llmProviderOllamaCloudKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_OLLAMA_CLOUD_KEY))
+    val llmProviderOllamaCloudModel = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_OLLAMA_CLOUD_MODEL))
+    val llmProviderOpenRouterKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_OPENROUTER_KEY))
+    val llmProviderOpenRouterModel = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_OPENROUTER_MODEL))
+    val llmProviderVercelAIGatewayKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_VERCEL_AI_GATEWAY_KEY))
+    val llmProviderVercelAIGatewayModel = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_VERCEL_AI_GATEWAY_MODEL))
+    val llmProviderVertexKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_VERTEX_KEY))
+    val llmProviderVertexModel = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_VERTEX_MODEL))
+    val llmTemperature = addConfig(LegacyConfigItemAdapter.forFloat(LlmConfig.LLM_TEMPERATURE))
+    val llmUseContext = addConfig(LegacyConfigItemAdapter.forBoolean(LlmConfig.LLM_USE_CONTEXT))
+    val llmContextSize = addConfig(LegacyConfigItemAdapter.forInt(LlmConfig.LLM_CONTEXT_SIZE))
+    val llmUseContextInAutoTranslate = addConfig(LegacyConfigItemAdapter.forBoolean(LlmConfig.LLM_USE_CONTEXT_IN_AUTO_TRANSLATE))
     val translucentDeletedMessages =
         addConfig(
             "TranslucentDeletedMessages",
@@ -1679,8 +1530,8 @@ object NaConfig {
         }
 
         val currentLlmApiUrl = llmApiUrl.String()
-        val normalizedLlmApiUrl = UrlNormalizer.normalizeBaseUrl(currentLlmApiUrl)
-        if (normalizedLlmApiUrl != currentLlmApiUrl) {
+        val normalizedLlmApiUrl = LlmUrlNormalizer.normalizeBaseUrl(currentLlmApiUrl)
+        if (normalizedLlmApiUrl != currentLlmApiUrl && LlmUrlNormalizer.isValidBaseUrl(normalizedLlmApiUrl)) {
             llmApiUrl.setConfigString(normalizedLlmApiUrl)
         }
     }

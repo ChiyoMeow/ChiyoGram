@@ -19,11 +19,12 @@ import java.util.List;
 import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
+import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
 import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
 import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
-import tw.nekomimi.nekogram.llm.preset.PresetRegistry;
 import tw.nekomimi.nekogram.llm.utils.ModelUtil;
-import tw.nekomimi.nekogram.llm.utils.UrlNormalizer;
 import tw.nekomimi.nekogram.translate.Translator;
 
 /**
@@ -36,6 +37,7 @@ public class TranslatorPhase3BaselineTest {
     @Before
     public void setUp() {
         ConfigRegistry.clearForTesting();
+        LlmConfig.registerAll();
         LegacyConfigPolicies.registerAll();
     }
 
@@ -55,44 +57,44 @@ public class TranslatorPhase3BaselineTest {
 
     @Test
     public void legacyLlmPresetIdsAndBaseUrlsRemainStable() {
-        assertEquals(0, PresetRegistry.CUSTOM);
-        assertEquals(1, PresetRegistry.OPENAI);
-        assertEquals(2, PresetRegistry.GOOGLE_AI_STUDIO);
-        assertEquals(3, PresetRegistry.GROQ);
-        assertEquals(4, PresetRegistry.DEEPSEEK);
-        assertEquals(5, PresetRegistry.XAI);
-        assertEquals(6, PresetRegistry.CEREBRAS);
-        assertEquals(7, PresetRegistry.OLLAMA_CLOUD);
-        assertEquals(8, PresetRegistry.OPENROUTER);
-        assertEquals(9, PresetRegistry.VERCEL_AI_GATEWAY);
-        assertEquals(10, PresetRegistry.GOOGLE_AGENT_PLATFORM);
+        assertEquals(0, LlmPresetRegistry.CUSTOM);
+        assertEquals(1, LlmPresetRegistry.OPENAI);
+        assertEquals(2, LlmPresetRegistry.GOOGLE_AI_STUDIO);
+        assertEquals(3, LlmPresetRegistry.GROQ);
+        assertEquals(4, LlmPresetRegistry.DEEPSEEK);
+        assertEquals(5, LlmPresetRegistry.XAI);
+        assertEquals(6, LlmPresetRegistry.CEREBRAS);
+        assertEquals(7, LlmPresetRegistry.OLLAMA_CLOUD);
+        assertEquals(8, LlmPresetRegistry.OPENROUTER);
+        assertEquals(9, LlmPresetRegistry.VERCEL_AI_GATEWAY);
+        assertEquals(10, LlmPresetRegistry.GOOGLE_AGENT_PLATFORM);
 
-        assertNull(PresetRegistry.getPresetBaseUrl(PresetRegistry.CUSTOM));
-        assertEquals("https://api.openai.com/v1", PresetRegistry.getPresetBaseUrl(PresetRegistry.OPENAI));
+        assertNull(LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.CUSTOM));
+        assertEquals("https://api.openai.com/v1", LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.OPENAI));
         assertEquals("https://generativelanguage.googleapis.com/v1beta/openai",
-                PresetRegistry.getPresetBaseUrl(PresetRegistry.GOOGLE_AI_STUDIO));
-        assertEquals("https://api.groq.com/openai/v1", PresetRegistry.getPresetBaseUrl(PresetRegistry.GROQ));
-        assertEquals("https://api.deepseek.com/v1", PresetRegistry.getPresetBaseUrl(PresetRegistry.DEEPSEEK));
-        assertEquals("https://api.x.ai/v1", PresetRegistry.getPresetBaseUrl(PresetRegistry.XAI));
-        assertEquals("https://api.cerebras.ai/v1", PresetRegistry.getPresetBaseUrl(PresetRegistry.CEREBRAS));
-        assertEquals("https://ollama.com/v1", PresetRegistry.getPresetBaseUrl(PresetRegistry.OLLAMA_CLOUD));
-        assertEquals("https://openrouter.ai/api/v1", PresetRegistry.getPresetBaseUrl(PresetRegistry.OPENROUTER));
-        assertEquals("https://ai-gateway.vercel.sh/v1", PresetRegistry.getPresetBaseUrl(PresetRegistry.VERCEL_AI_GATEWAY));
-        assertEquals("https://aiplatform.googleapis.com/v1", PresetRegistry.getPresetBaseUrl(PresetRegistry.GOOGLE_AGENT_PLATFORM));
+                LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.GOOGLE_AI_STUDIO));
+        assertEquals("https://api.groq.com/openai/v1", LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.GROQ));
+        assertEquals("https://api.deepseek.com/v1", LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.DEEPSEEK));
+        assertEquals("https://api.x.ai/v1", LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.XAI));
+        assertEquals("https://api.cerebras.ai/v1", LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.CEREBRAS));
+        assertEquals("https://ollama.com/v1", LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.OLLAMA_CLOUD));
+        assertEquals("https://openrouter.ai/api/v1", LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.OPENROUTER));
+        assertEquals("https://ai-gateway.vercel.sh/v1", LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.VERCEL_AI_GATEWAY));
+        assertEquals("https://aiplatform.googleapis.com/v1", LlmPresetRegistry.getPresetBaseUrl(LlmPresetRegistry.GOOGLE_AGENT_PLATFORM));
     }
 
     @Test
     public void legacyUrlNormalizerBehaviorBaseline() {
-        assertEquals("", UrlNormalizer.normalizeBaseUrl(null));
-        assertEquals("", UrlNormalizer.normalizeBaseUrl("   "));
-        assertEquals("https://api.example.com/v1", UrlNormalizer.normalizeBaseUrl("api.example.com/v1/"));
+        assertEquals("", LlmUrlNormalizer.normalizeBaseUrl(null));
+        assertEquals("", LlmUrlNormalizer.normalizeBaseUrl("   "));
+        assertEquals("https://api.example.com/v1", LlmUrlNormalizer.normalizeBaseUrl("api.example.com/v1/"));
         assertEquals("https://api.example.com/v1",
-                UrlNormalizer.normalizeBaseUrl("https://api.example.com/v1/chat/completions/"));
+                LlmUrlNormalizer.normalizeBaseUrl("https://api.example.com/v1/chat/completions/"));
         assertEquals("http://127.0.0.1:11434/v1",
-                UrlNormalizer.normalizeBaseUrl("http://127.0.0.1:11434/v1/chat/completions"));
-        assertTrue(UrlNormalizer.isValidBaseUrl(""));
-        assertTrue(UrlNormalizer.isValidBaseUrl("https://api.example.com/v1"));
-        assertFalse(UrlNormalizer.isValidNormalizedBaseUrl("ftp://api.example.com/v1"));
+                LlmUrlNormalizer.normalizeBaseUrl("http://127.0.0.1:11434/v1/chat/completions"));
+        assertTrue(LlmUrlNormalizer.isValidBaseUrl(""));
+        assertTrue(LlmUrlNormalizer.isValidBaseUrl("https://api.example.com/v1"));
+        assertFalse(LlmUrlNormalizer.isValidNormalizedBaseUrl("ftp://api.example.com/v1"));
     }
 
     @Test
@@ -167,5 +169,14 @@ public class TranslatorPhase3BaselineTest {
         Map<String, Object> restoredNeko = decoded.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertEquals("https://backup-endpoint.example/v1", restoredNeko.get("LlmApiUrl"));
         assertFalse(restoredNeko.containsKey("LlmApiKey"));
+
+        // Phase 3.4b guard marks local LlmApiKey for removal when LlmApiUrl changes without a key.
+        Map<String, Object> existingDevice = new LinkedHashMap<>();
+        existingDevice.put("LlmApiUrl", "https://local-endpoint.example/v1");
+        existingDevice.put("LlmApiKey", "sk-local-secret");
+        assertTrue(SettingsBackupCodec.computeKeysToRemoveOnImport(
+                decoded,
+                store -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(store) ? existingDevice : Collections.emptyMap()
+        ).get(SettingsBackupCodec.STORE_NEKO_CONFIG).contains("LlmApiKey"));
     }
 }

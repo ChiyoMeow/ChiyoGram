@@ -72,6 +72,9 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.NekoXConfig;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.ConfigItem;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
+import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
 import tw.nekomimi.nekogram.config.cell.ConfigCellCustom;
 import tw.nekomimi.nekogram.config.cell.ConfigCellDivider;
@@ -80,14 +83,11 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellSelectBox;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextDetail;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
-import tw.nekomimi.nekogram.llm.LlmConfig;
 import tw.nekomimi.nekogram.llm.net.LlmResponse;
 import tw.nekomimi.nekogram.llm.net.OpenAICompatClient;
 import tw.nekomimi.nekogram.llm.net.VertexGeminiClient;
-import tw.nekomimi.nekogram.llm.preset.PresetRegistry;
 import tw.nekomimi.nekogram.llm.ui.EditTextFactory;
 import tw.nekomimi.nekogram.llm.utils.ModelUtil;
-import tw.nekomimi.nekogram.llm.utils.UrlNormalizer;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import tw.nekomimi.nekogram.ui.PopupBuilder;
@@ -164,45 +164,45 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
             "OpenRouter",
             "Vercel AI Gateway",
     }, new int[]{
-            PresetRegistry.CUSTOM,
-            PresetRegistry.OPENAI,
-            PresetRegistry.GOOGLE_AI_STUDIO,
-            PresetRegistry.GOOGLE_AGENT_PLATFORM,
-            PresetRegistry.GROQ,
-            PresetRegistry.DEEPSEEK,
-            PresetRegistry.XAI,
-            PresetRegistry.CEREBRAS,
-            PresetRegistry.OLLAMA_CLOUD,
-            PresetRegistry.OPENROUTER,
-            PresetRegistry.VERCEL_AI_GATEWAY,
+            LlmPresetRegistry.CUSTOM,
+            LlmPresetRegistry.OPENAI,
+            LlmPresetRegistry.GOOGLE_AI_STUDIO,
+            LlmPresetRegistry.GOOGLE_AGENT_PLATFORM,
+            LlmPresetRegistry.GROQ,
+            LlmPresetRegistry.DEEPSEEK,
+            LlmPresetRegistry.XAI,
+            LlmPresetRegistry.CEREBRAS,
+            LlmPresetRegistry.OLLAMA_CLOUD,
+            LlmPresetRegistry.OPENROUTER,
+            LlmPresetRegistry.VERCEL_AI_GATEWAY,
     }, null));
     private final AbstractConfigCell llmModelRow = cellGroup.appendCell(new ConfigCellCustom("LlmModelName", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
 
     private final Map<Integer, List<AbstractConfigCell>> llmProviderConfigMap = new HashMap<>();
 
     {
-        llmProviderConfigMap.put(PresetRegistry.CUSTOM, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.CUSTOM, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmApiKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmApiKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true),
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmApiUrl(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmApiUrl(), getString(R.string.LlmApiUrlNotice), getString(R.string.LlmApiUrlHint)), getString(R.string.LlmApiUrlDefault))));
-        llmProviderConfigMap.put(PresetRegistry.OPENAI, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.OPENAI, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderOpenAIKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderOpenAIKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
-        llmProviderConfigMap.put(PresetRegistry.GOOGLE_AI_STUDIO, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.GOOGLE_AI_STUDIO, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderGeminiKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderGeminiKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
-        llmProviderConfigMap.put(PresetRegistry.GROQ, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.GROQ, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderGroqKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderGroqKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
-        llmProviderConfigMap.put(PresetRegistry.DEEPSEEK, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.DEEPSEEK, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderDeepSeekKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderDeepSeekKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
-        llmProviderConfigMap.put(PresetRegistry.XAI, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.XAI, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderXAIKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderXAIKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
-        llmProviderConfigMap.put(PresetRegistry.CEREBRAS, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.CEREBRAS, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderCerebrasKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderCerebrasKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
-        llmProviderConfigMap.put(PresetRegistry.OLLAMA_CLOUD, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.OLLAMA_CLOUD, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderOllamaCloudKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderOllamaCloudKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
-        llmProviderConfigMap.put(PresetRegistry.OPENROUTER, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.OPENROUTER, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderOpenRouterKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderOpenRouterKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
-        llmProviderConfigMap.put(PresetRegistry.VERCEL_AI_GATEWAY, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.VERCEL_AI_GATEWAY, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
-        llmProviderConfigMap.put(PresetRegistry.GOOGLE_AGENT_PLATFORM, List.of(
+        llmProviderConfigMap.put(LlmPresetRegistry.GOOGLE_AGENT_PLATFORM, List.of(
                 new ConfigCellTextDetail(NaConfig.INSTANCE.getLlmProviderVertexKey(), (view, position) -> showConfigDialog(position, NaConfig.INSTANCE.getLlmProviderVertexKey(), getString(R.string.LlmApiKeyNotice), getString(R.string.LlmApiKey)), getString(R.string.None), true, getString(R.string.LlmApiKey))));
     }
 
@@ -562,17 +562,17 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
 
     private ConfigItem getCurrentLlmProviderApiKeyItem() {
         return switch (NaConfig.INSTANCE.getLlmProviderPreset().Int()) {
-            case PresetRegistry.CUSTOM -> NaConfig.INSTANCE.getLlmApiKey();
-            case PresetRegistry.OPENAI -> NaConfig.INSTANCE.getLlmProviderOpenAIKey();
-            case PresetRegistry.GOOGLE_AI_STUDIO -> NaConfig.INSTANCE.getLlmProviderGeminiKey();
-            case PresetRegistry.GROQ -> NaConfig.INSTANCE.getLlmProviderGroqKey();
-            case PresetRegistry.DEEPSEEK -> NaConfig.INSTANCE.getLlmProviderDeepSeekKey();
-            case PresetRegistry.XAI -> NaConfig.INSTANCE.getLlmProviderXAIKey();
-            case PresetRegistry.CEREBRAS -> NaConfig.INSTANCE.getLlmProviderCerebrasKey();
-            case PresetRegistry.OLLAMA_CLOUD -> NaConfig.INSTANCE.getLlmProviderOllamaCloudKey();
-            case PresetRegistry.OPENROUTER -> NaConfig.INSTANCE.getLlmProviderOpenRouterKey();
-            case PresetRegistry.VERCEL_AI_GATEWAY -> NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey();
-            case PresetRegistry.GOOGLE_AGENT_PLATFORM -> NaConfig.INSTANCE.getLlmProviderVertexKey();
+            case LlmPresetRegistry.CUSTOM -> NaConfig.INSTANCE.getLlmApiKey();
+            case LlmPresetRegistry.OPENAI -> NaConfig.INSTANCE.getLlmProviderOpenAIKey();
+            case LlmPresetRegistry.GOOGLE_AI_STUDIO -> NaConfig.INSTANCE.getLlmProviderGeminiKey();
+            case LlmPresetRegistry.GROQ -> NaConfig.INSTANCE.getLlmProviderGroqKey();
+            case LlmPresetRegistry.DEEPSEEK -> NaConfig.INSTANCE.getLlmProviderDeepSeekKey();
+            case LlmPresetRegistry.XAI -> NaConfig.INSTANCE.getLlmProviderXAIKey();
+            case LlmPresetRegistry.CEREBRAS -> NaConfig.INSTANCE.getLlmProviderCerebrasKey();
+            case LlmPresetRegistry.OLLAMA_CLOUD -> NaConfig.INSTANCE.getLlmProviderOllamaCloudKey();
+            case LlmPresetRegistry.OPENROUTER -> NaConfig.INSTANCE.getLlmProviderOpenRouterKey();
+            case LlmPresetRegistry.VERCEL_AI_GATEWAY -> NaConfig.INSTANCE.getLlmProviderVercelAIGatewayKey();
+            case LlmPresetRegistry.GOOGLE_AGENT_PLATFORM -> NaConfig.INSTANCE.getLlmProviderVertexKey();
             default -> null;
         };
     }
@@ -683,7 +683,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
     private void checkTemperatureRows() {
         int preset = NaConfig.INSTANCE.getLlmProviderPreset().Int();
         String modelName = LlmConfig.getEffectiveModelName(preset);
-        boolean showTemperature = preset != PresetRegistry.GOOGLE_AGENT_PLATFORM && ModelUtil.supportsTemperature(modelName);
+        boolean showTemperature = preset != LlmPresetRegistry.GOOGLE_AGENT_PLATFORM && ModelUtil.supportsTemperature(modelName);
         if (listAdapter == null) {
             if (!showTemperature) {
                 cellGroup.rows.remove(headerTemperature);
@@ -789,7 +789,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
             button.setOnClickListener(v -> {
                 String value = editText.getText() != null ? editText.getText().toString() : "";
                 if (bind == NaConfig.INSTANCE.getLlmApiUrl()) {
-                    if (!UrlNormalizer.isValidBaseUrl(value)) {
+                    if (!LlmUrlNormalizer.isValidBaseUrl(value)) {
                         AndroidUtil.showInputError(editText);
                         return;
                     }
@@ -906,10 +906,10 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
     }
 
     private static void sortModelsForProvider(int preset, ArrayList<String> models) {
-        if (preset == PresetRegistry.GOOGLE_AGENT_PLATFORM) {
+        if (preset == LlmPresetRegistry.GOOGLE_AGENT_PLATFORM) {
             return;
         }
-        if (preset == PresetRegistry.OPENROUTER) {
+        if (preset == LlmPresetRegistry.OPENROUTER) {
             models.sort((a, b) -> {
                 boolean aFree = ModelUtil.isOpenRouterFreeModel(a);
                 boolean bFree = ModelUtil.isOpenRouterFreeModel(b);
@@ -969,7 +969,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         String initialText = LlmConfig.getEffectiveModelName(preset);
         final boolean pinDefaultModel;
 
-        if (preset == PresetRegistry.CUSTOM) {
+        if (preset == LlmPresetRegistry.CUSTOM) {
             String userUrl = NaConfig.INSTANCE.getLlmApiUrl().String();
             boolean hasCustomUrl = userUrl != null && !userUrl.trim().isEmpty();
             pinDefaultModel = !hasCustomUrl && !TextUtils.isEmpty(defaultModel);
@@ -1147,7 +1147,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
 
         Runnable loadModels = () -> {
             if (isLoading[0]) return;
-            if (preset != PresetRegistry.GOOGLE_AGENT_PLATFORM && TextUtils.isEmpty(apiKey)) {
+            if (preset != LlmPresetRegistry.GOOGLE_AGENT_PLATFORM && TextUtils.isEmpty(apiKey)) {
                 allModels.clear();
                 rawError[0] = getString(R.string.ApiKeyNotSet);
                 rebuildItems.run();
@@ -1159,7 +1159,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
             rebuildItems.run();
 
             Utilities.globalQueue.postRunnable(() -> {
-                LlmResponse<List<String>> res = preset == PresetRegistry.GOOGLE_AGENT_PLATFORM
+                LlmResponse<List<String>> res = preset == LlmPresetRegistry.GOOGLE_AGENT_PLATFORM
                         ? VertexGeminiClient.getModels()
                         : OpenAICompatClient.fetchModels(baseUrl, apiKey);
                 AndroidUtilities.runOnUIThread(() -> {
@@ -1376,7 +1376,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
                 testButton.setText(getString(R.string.Loading));
 
                 Utilities.globalQueue.postRunnable(() -> {
-                    LlmResponse<String> res = preset == PresetRegistry.GOOGLE_AGENT_PLATFORM
+                    LlmResponse<String> res = preset == LlmPresetRegistry.GOOGLE_AGENT_PLATFORM
                             ? VertexGeminiClient.testGenerateContent(baseUrl, apiKey, modelToTest)
                             : OpenAICompatClient.testChatCompletions(baseUrl, apiKey, modelToTest);
                     AndroidUtilities.runOnUIThread(() -> {

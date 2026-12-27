@@ -4,9 +4,35 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
+import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
+
 public class LlmPrivacyTest {
+
+    @Before
+    public void setUp() {
+        ConfigRegistry.clearForTesting();
+        LlmConfig.registerAll();
+        LegacyConfigPolicies.registerAll();
+    }
+
+    @After
+    public void tearDown() {
+        ConfigRegistry.clearForTesting();
+    }
 
     @Test
     public void requestStartLogContainsOnlyMetadataAndNoSecretsOrChatPayload() {
@@ -70,5 +96,35 @@ public class LlmPrivacyTest {
         assertFalse(safe.contains("\r"));
         assertTrue(safe.length() <= 83);
         assertEquals("<unset>", LlmLogSanitizer.sanitizeModelForLog("   "));
+    }
+
+    @Test
+    public void defaultBackupExportExcludesAllElevenLlmKeysAndStripsUrlCredentials() {
+        Map<String, Object> neko = new LinkedHashMap<>();
+        for (ConfigKey.StringKey key : LlmConfig.ALL_API_KEYS) {
+            neko.put(key.getKey(), "secret-" + key.getKey());
+        }
+        neko.put("LlmApiUrl", "https://user:pass@proxy.example.com/v1?api_key=leak-me&mode=fast");
+        neko.put("LlmContextSize", 2);
+
+        String json = SettingsBackupCodec.exportSettingsToJson(
+                store -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(store)
+                        ? neko
+                        : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0
+        );
+
+        JsonObject nekoJson = JsonParser.parseString(json)
+                .getAsJsonObject()
+                .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+
+        for (ConfigKey.StringKey key : LlmConfig.ALL_API_KEYS) {
+            assertFalse("Default export must exclude " + key.getKey(), nekoJson.has(key.getKey()));
+        }
+        assertEquals("https://proxy.example.com/v1?mode=fast", nekoJson.get("LlmApiUrl").getAsString());
+        assertFalse(json.contains("user:pass"));
+        assertFalse(json.contains("leak-me"));
     }
 }

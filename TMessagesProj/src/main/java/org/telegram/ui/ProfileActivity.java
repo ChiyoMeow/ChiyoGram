@@ -392,7 +392,7 @@ import tw.nekomimi.nekogram.helpers.SettingsSearchResult;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
-import tw.nekomimi.nekogram.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.menu.forum.CustomForumTabsPopupWrapper;
 import tw.nekomimi.nekogram.menu.ghostmode.GhostModeExclusionPopupWrapper;
 import tw.nekomimi.nekogram.menu.regexfilters.RegexFiltersExclusionPopupWrapper;

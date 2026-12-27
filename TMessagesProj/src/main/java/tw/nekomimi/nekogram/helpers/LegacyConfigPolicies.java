@@ -43,17 +43,6 @@ public final class LegacyConfigPolicies {
     public static final String PREFIX_TRANSLATE_INPUT_LANG = SettingsBackupCodec.TRANSLATE_INPUT_LANG_PREFIX;
 
     public static final List<String> EXPLICIT_OPT_IN_API_KEYS = Collections.unmodifiableList(Arrays.asList(
-            "LlmApiKey",
-            "LlmProviderOpenAIKey",
-            "LlmProviderGeminiKey",
-            "LlmProviderXAIKey",
-            "LlmProviderGroqKey",
-            "LlmProviderDeepSeekKey",
-            "LlmProviderCerebrasKey",
-            "LlmProviderOllamaCloudKey",
-            "LlmProviderOpenRouterKey",
-            "LlmProviderVercelAIGatewayKey",
-            "LlmProviderVertexKey",
             "TranscribeProviderCfAccountID",
             "TranscribeProviderCfApiToken",
             "TranscribeProviderGeminiApiKey",

@@ -24,6 +24,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
 import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
@@ -435,12 +436,18 @@ public class SettingsBackupRegressionTest {
     public void defaultExportExcludesAllRegisteredSensitiveKeysUnlessExplicitlyOptedIn() {
         assertFalse("SettingsBackupHelper must default to excluding API keys",
                 SettingsBackupHelper.DEFAULT_INCLUDE_API_KEYS);
+        LlmConfig.registerAll();
         LegacyConfigPolicies.registerAll();
+
+        java.util.List<String> allSensitiveKeys = new java.util.ArrayList<>(LegacyConfigPolicies.EXPLICIT_OPT_IN_API_KEYS);
+        for (ConfigKey.StringKey llmKey : LlmConfig.ALL_API_KEYS) {
+            allSensitiveKeys.add(llmKey.getKey());
+        }
 
         Map<String, Object> neko = new LinkedHashMap<>();
         neko.put("showSeconds", true);
         neko.put("HideKeyboardOnChatScroll", true);
-        for (String sensitiveKey : LegacyConfigPolicies.EXPLICIT_OPT_IN_API_KEYS) {
+        for (String sensitiveKey : allSensitiveKeys) {
             assertEquals("Expected EXPLICIT_OPT_IN policy for " + sensitiveKey,
                     BackupPolicy.EXPLICIT_OPT_IN,
                     ConfigRegistry.findBackupPolicy(ConfigStores.STORE_MAIN, sensitiveKey));
@@ -466,7 +473,7 @@ public class SettingsBackupRegressionTest {
 
         assertEquals(Boolean.TRUE, defaultExportedNeko.get("showSeconds").getAsBoolean());
         assertEquals(Boolean.TRUE, defaultExportedNeko.get("HideKeyboardOnChatScroll").getAsBoolean());
-        for (String sensitiveKey : LegacyConfigPolicies.EXPLICIT_OPT_IN_API_KEYS) {
+        for (String sensitiveKey : allSensitiveKeys) {
             assertFalse("Default export must omit sensitive key: " + sensitiveKey,
                     defaultExportedNeko.has(sensitiveKey));
         }
@@ -484,7 +491,7 @@ public class SettingsBackupRegressionTest {
                 true
         )).getAsJsonObject().getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
 
-        for (String sensitiveKey : LegacyConfigPolicies.EXPLICIT_OPT_IN_API_KEYS) {
+        for (String sensitiveKey : allSensitiveKeys) {
             assertEquals("secret-" + sensitiveKey, optedInNeko.get(sensitiveKey).getAsString());
         }
         for (String pushKey : LegacyConfigPolicies.DEVICE_SPECIFIC_PUSH_KEYS) {

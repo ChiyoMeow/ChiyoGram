@@ -11,11 +11,12 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.TranslateAlert2
+import io.github.chiyomeow.chiyogram.features.llm.LlmApiKeyRotator
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer
-import tw.nekomimi.nekogram.llm.LlmConfig
+import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry
 import tw.nekomimi.nekogram.llm.net.OpenAICompatClient
 import tw.nekomimi.nekogram.llm.net.VertexGeminiClient
-import tw.nekomimi.nekogram.llm.preset.PresetRegistry
 import tw.nekomimi.nekogram.translate.HTMLKeeper
 import tw.nekomimi.nekogram.translate.Translator
 import tw.nekomimi.nekogram.translate.code2Locale
@@ -31,8 +32,8 @@ object LLMTranslator : Translator {
 
     private const val MAX_RETRY = 3
     private const val BASE_WAIT = 1000L
-    private val contextMessageLimitOptions = intArrayOf(1, 3, 5, 7, 10)
     private val translationContextThreadLocal = ThreadLocal<String?>()
+    private val apiKeyRotator = LlmApiKeyRotator()
 
     private class TranslationContextElement(
         private val translationContext: String?
@@ -55,8 +56,7 @@ object LLMTranslator : Translator {
 
     @JvmStatic
     fun getContextMessageLimit(): Int {
-        val index = NaConfig.llmContextSize.Int()
-        return contextMessageLimitOptions.getOrElse(index) { 5 }
+        return LlmConfig.getContextMessageLimit()
     }
 
     suspend fun <T> withTranslationContext(context: String?, block: suspend () -> T): T {
@@ -64,43 +64,6 @@ object LLMTranslator : Translator {
     }
 
     private fun currentTranslationContext(): String? = translationContextThreadLocal.get()
-
-    private var apiKeys: List<String> = emptyList()
-    private val apiKeyIndex = AtomicInteger(0)
-    private var currentProvider = -1
-    private var cachedKeyString: String? = null
-
-    private fun updateApiKeys() {
-        val llmProvider = NaConfig.llmProviderPreset.Int()
-        val keyConfig = LlmConfig.getApiKeyConfigItem(llmProvider)
-        val key = keyConfig.String()
-
-        if (currentProvider == llmProvider && cachedKeyString == key) {
-            return
-        }
-
-        apiKeys = if (!key.isNullOrBlank()) {
-            key.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        } else {
-            emptyList()
-        }
-        cachedKeyString = key
-        currentProvider = llmProvider
-        apiKeyIndex.set(0)
-    }
-
-    private fun getNextApiKey(): String? {
-        updateApiKeys()
-        if (apiKeys.isEmpty()) {
-            return null
-        }
-
-        val index = apiKeyIndex.getAndIncrement() % apiKeys.size
-        if (apiKeyIndex.get() >= apiKeys.size * 2) {
-            apiKeyIndex.set(index + 1)
-        }
-        return apiKeys[index]
-    }
 
     override suspend fun doTranslate(
         from: String,
@@ -173,23 +136,27 @@ object LLMTranslator : Translator {
 
     @Throws(IOException::class, RateLimitException::class, UnsupportedOperationException::class)
     private fun doLLMTranslate(to: String, query: String, attempt: Int): String {
-        val apiKey = getNextApiKey() ?: throw UnsupportedOperationException(getString(R.string.ApiKeyNotSet))
+        val snapshot = LlmConfig.captureRequestConfig(apiKeyRotator)
+        if (!snapshot.hasApiKey()) {
+            throw UnsupportedOperationException(getString(R.string.ApiKeyNotSet))
+        }
 
-        val llmProviderPreset = NaConfig.llmProviderPreset.Int()
-        val apiUrl = LlmConfig.getEffectiveBaseUrl(llmProviderPreset)
-        val model = LlmConfig.getEffectiveModelName(llmProviderPreset)
+        val llmProviderPreset = snapshot.presetId
+        val apiUrl = snapshot.baseUrl
+        val apiKey = snapshot.apiKey
+        val model = snapshot.model
 
-        val configuredSystemPrompt = NaConfig.llmSystemPrompt.String()
-        val hasCustomSystemPrompt = !configuredSystemPrompt.isNullOrEmpty()
-        val sysPrompt = configuredSystemPrompt?.takeIf { it.isNotEmpty() }
+        val configuredSystemPrompt = snapshot.systemPrompt
+        val hasCustomSystemPrompt = configuredSystemPrompt.isNotEmpty()
+        val sysPrompt = configuredSystemPrompt.takeIf { it.isNotEmpty() }
             ?: generateSystemPrompt()
-        val userPrompt = NaConfig.llmUserPrompt.String()?.takeIf { it.isNotEmpty() }
+        val userPrompt = snapshot.userPrompt.takeIf { it.isNotEmpty() }
             ?.replace("@text", if (hasCustomSystemPrompt) query else "<TEXT>$query</TEXT>")
             ?.replace("@toLang", to)
             ?: generatePrompt(query, to)
 
         val contextPrompt = currentTranslationContext()
-            ?.takeIf { NaConfig.llmUseContext.Bool() }
+            ?.takeIf { snapshot.isUseContext }
             ?.takeIf { it.isNotBlank() }
             ?.let { buildContextPrompt(it) }
 
@@ -219,7 +186,7 @@ object LLMTranslator : Translator {
             )
         )
 
-        val response = if (llmProviderPreset == PresetRegistry.GOOGLE_AGENT_PLATFORM) {
+        val response = if (snapshot.isVertexPreset) {
             VertexGeminiClient.generateContent(apiUrl, apiKey, model, messages)
         } else {
             OpenAICompatClient.chatCompletions(apiUrl, apiKey, model, messages)

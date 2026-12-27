@@ -11,7 +11,7 @@ import org.telegram.ui.Components.PopupSwipeBackLayout;
 
 import kotlin.Unit;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
-import tw.nekomimi.nekogram.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.parts.MessageTransKt;
 import tw.nekomimi.nekogram.translate.Translator;
 
