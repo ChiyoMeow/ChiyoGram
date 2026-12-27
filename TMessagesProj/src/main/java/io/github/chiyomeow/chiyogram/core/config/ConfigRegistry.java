@@ -74,14 +74,8 @@ public final class ConfigRegistry {
                 if (existing == configKey) {
                     return configKey;
                 }
-                if (existing.getValueType() == configKey.getValueType()
-                        && existing.getBackupPolicy() == configKey.getBackupPolicy()
-                        && existing.getScope() == configKey.getScope()
-                        && Objects.equals(existing.getDefaultValue(), configKey.getDefaultValue())) {
-                    return configKey;
-                }
                 throw new IllegalStateException(
-                        "Conflicting ConfigKey registration for " + configKey.getStoreName() + ":" + configKey.getKey());
+                        "Duplicate ConfigKey registration for " + configKey.getStoreName() + ":" + configKey.getKey());
             }
             storeMap.put(configKey.getKey(), configKey);
             return configKey;
@@ -93,8 +87,12 @@ public final class ConfigRegistry {
         synchronized (LOCK) {
             List<DynamicKeyRule> list = DYNAMIC_RULES_BY_STORE.computeIfAbsent(rule.storeName, k -> new ArrayList<>());
             for (DynamicKeyRule existing : list) {
+                if (existing == rule) {
+                    return rule;
+                }
                 if (existing.name.equals(rule.name)) {
-                    return existing;
+                    throw new IllegalStateException(
+                            "Duplicate DynamicKeyRule registration for " + rule.storeName + ":" + rule.name);
                 }
             }
             list.add(rule);

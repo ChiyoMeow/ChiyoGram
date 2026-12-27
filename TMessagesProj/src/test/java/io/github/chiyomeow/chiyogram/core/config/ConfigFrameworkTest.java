@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -144,5 +145,59 @@ public class ConfigFrameworkTest {
         assertEquals(0, secondRun);
         assertEquals(2, runs.get());
         assertNotNull(store.getString("marker", null));
+    }
+
+    @Test
+    public void registryAllowsSameInstanceReregistrationButRejectsDistinctDuplicateKeys() {
+        ConfigKey.IntKey original = ConfigKey.intKey(
+                ConfigStores.STORE_MAIN, "AutoUpdateChannel", 0, BackupPolicy.NORMAL, ConfigScope.GLOBAL,
+                v -> v >= 0 && v <= 2);
+        assertSame(original, ConfigRegistry.register(original));
+        assertSame(original, ConfigRegistry.register(original));
+
+        // Distinct instance with identical metadata (even differing validator) must throw.
+        ConfigKey.IntKey distinctDuplicate = ConfigKey.intKey(
+                ConfigStores.STORE_MAIN, "AutoUpdateChannel", 0, BackupPolicy.NORMAL, ConfigScope.GLOBAL,
+                v -> v >= 0 && v <= 99);
+        try {
+            ConfigRegistry.register(distinctDuplicate);
+            fail("Expected duplicate distinct ConfigKey registration to throw IllegalStateException");
+        } catch (IllegalStateException expected) {
+        }
+
+        // DynamicKeyRule follows the same identity invariant.
+        ConfigRegistry.DynamicKeyRule rule = new ConfigRegistry.DynamicKeyRule(
+                ConfigStores.STORE_MAIN, "perChatLang", k -> k.startsWith("translateInputLang_"),
+                ConfigValueType.STRING, BackupPolicy.NORMAL, ConfigScope.USER_DIALOG);
+        assertSame(rule, ConfigRegistry.registerDynamicRule(rule));
+        assertSame(rule, ConfigRegistry.registerDynamicRule(rule));
+
+        ConfigRegistry.DynamicKeyRule duplicateRule = new ConfigRegistry.DynamicKeyRule(
+                ConfigStores.STORE_MAIN, "perChatLang", k -> k.startsWith("other_"),
+                ConfigValueType.STRING, BackupPolicy.NORMAL, ConfigScope.USER_DIALOG);
+        try {
+            ConfigRegistry.registerDynamicRule(duplicateRule);
+            fail("Expected duplicate distinct DynamicKeyRule registration to throw IllegalStateException");
+        } catch (IllegalStateException expected) {
+        }
+    }
+
+    @Test
+    public void configMigrationRejectsDuplicateTargetVersionsWithoutRunningAnyStep() {
+        ConfigStore store = ConfigStores.main();
+        AtomicInteger runs = new AtomicInteger();
+
+        ConfigMigration.Step appearance = new ConfigMigration.Step(1, "migrateAppearance", runs::incrementAndGet);
+        ConfigMigration.Step privacy = new ConfigMigration.Step(1, "migratePrivacy", runs::incrementAndGet);
+        ConfigMigration.Step later = new ConfigMigration.Step(2, "migrateLater", runs::incrementAndGet);
+
+        try {
+            ConfigMigration.runPending(store, Arrays.asList(appearance, privacy, later));
+            fail("Expected duplicate targetVersion to throw IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+        }
+
+        assertEquals("No step may run when duplicate targetVersion is detected", 0, runs.get());
+        assertEquals(0, store.getInt(ConfigMigration.SCHEMA_VERSION_KEY, 0));
     }
 }
