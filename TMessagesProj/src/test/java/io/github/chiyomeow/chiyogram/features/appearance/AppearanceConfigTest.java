@@ -345,6 +345,42 @@ public class AppearanceConfigTest {
     }
 
     @Test
+    public void persistedLegacyOutOfRangeAvatarRadiusClampsInsteadOfRevertingToDefault() {
+        ConfigStores.InMemoryConfigStore store = stores.computeIfAbsent(
+                ConfigStores.STORE_MAIN, ConfigStores.InMemoryConfigStore::new);
+
+        // Persisted legacy negative radius (-1) must clamp to 0 (square), NOT fall back to 28 (circle).
+        store.putInt(AvatarConfig.KEY_AVATAR_RADIUS, -1);
+        assertEquals(0, AvatarConfig.getAvatarRadiusDp());
+        assertEquals(0, AvatarRadiusHelper.getConfiguredRadiusDp());
+        assertEquals(0, AvatarRadiusHelper.computeRadiusPx(52, AvatarRadiusHelper.getConfiguredRadiusDp()));
+
+        // Running migration clamps persisted -1 to 0 in place so raw ConfigKey.get() also reads 0.
+        AppearanceConfig.migrateLegacy(true);
+        assertEquals(0, store.getInt(AvatarConfig.KEY_AVATAR_RADIUS, -99));
+        assertEquals(Integer.valueOf(0), AvatarConfig.AVATAR_RADIUS.get());
+
+        // Persisted value above max (99) clamps to 28 and migrates cleanly.
+        store.putInt(AvatarConfig.KEY_AVATAR_RADIUS, 99);
+        assertEquals(28, AvatarConfig.getAvatarRadiusDp());
+        AppearanceConfig.migrateLegacy(true);
+        assertEquals(28, store.getInt(AvatarConfig.KEY_AVATAR_RADIUS, -99));
+
+        // Corrupted non-integer value falls back safely to default 28 without throwing.
+        store.putString(AvatarConfig.KEY_AVATAR_RADIUS, "corrupted");
+        assertEquals(28, AvatarConfig.getAvatarRadiusDp());
+        AppearanceConfig.migrateLegacy(true);
+        assertEquals(28, AvatarConfig.getAvatarRadiusDp());
+
+        // Strict backup import validation still rejects out-of-range values (-1 / 99).
+        JsonObject invalid = JsonParser.parseString("{\"nkmrcfg\":{\"AvatarRadius\":-1}}").getAsJsonObject();
+        Map<String, Object> rejected = SettingsBackupCodec.decodeImport(
+                invalid, Collections.emptyMap(), LegacyConfigPolicies.getDeviceSpecificPushKeys(), "PushServiceType"
+        ).get(ConfigStores.STORE_MAIN);
+        assertTrue(rejected.isEmpty());
+    }
+
+    @Test
     public void bottomBarDisplayModeWinsOverStaleLegacyHideFlagOnRestoreAndMigration() {
         ConfigStores.InMemoryConfigStore store = stores.computeIfAbsent(
                 ConfigStores.STORE_MAIN, ConfigStores.InMemoryConfigStore::new);

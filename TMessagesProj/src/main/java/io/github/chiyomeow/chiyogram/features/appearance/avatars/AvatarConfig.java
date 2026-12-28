@@ -8,6 +8,7 @@ import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 
 /**
@@ -63,8 +64,37 @@ public final class AvatarConfig {
         }
     }
 
+    /**
+     * Clamps any legacy out-of-range persisted integer (e.g. {@code -1 -> 0}, {@code 99 -> 28})
+     * in place so existing devices preserve legacy {@code Math.max(0, Math.min(28, raw))}
+     * behavior instead of reverting negative values to full-round default ({@code 28}).
+     */
+    public static void migrateLegacy() {
+        ConfigStore store = ConfigStores.get(ConfigStores.STORE_MAIN);
+        if (!store.contains(KEY_AVATAR_RADIUS)) {
+            return;
+        }
+        try {
+            int raw = store.getInt(KEY_AVATAR_RADIUS, DEFAULT_RADIUS_DP);
+            int clamped = clampRadiusDp(raw);
+            if (clamped != raw) {
+                AVATAR_RADIUS.set(clamped);
+            }
+        } catch (ClassCastException ignore) {
+            // Corrupted non-integer value falls back safely to DEFAULT_RADIUS_DP on read.
+        }
+    }
+
     public static int getAvatarRadiusDp() {
-        return clampRadiusDp(AVATAR_RADIUS.get());
+        ConfigStore store = ConfigStores.get(ConfigStores.STORE_MAIN);
+        if (!store.contains(KEY_AVATAR_RADIUS)) {
+            return DEFAULT_RADIUS_DP;
+        }
+        try {
+            return clampRadiusDp(store.getInt(KEY_AVATAR_RADIUS, DEFAULT_RADIUS_DP));
+        } catch (ClassCastException ignore) {
+            return DEFAULT_RADIUS_DP;
+        }
     }
 
     public static void setAvatarRadiusDp(int radiusDp) {

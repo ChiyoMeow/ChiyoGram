@@ -53,6 +53,7 @@ public final class AppearanceConfig {
      * in {@code nkmrcfg}.
      */
     public static void migrateLegacy(boolean defaultStrokeOnViews) {
+        AvatarConfig.migrateLegacy();
         IconConfig.migrateLegacy();
         NavigationConfig.migrateLegacy();
         DialogAppearanceConfig.migrateLegacy();
