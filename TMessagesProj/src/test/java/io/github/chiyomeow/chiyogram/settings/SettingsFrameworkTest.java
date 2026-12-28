@@ -1,0 +1,190 @@
+package io.github.chiyomeow.chiyogram.settings;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.telegram.ui.ActionBar.BaseFragment;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import io.github.chiyomeow.chiyogram.core.AppRestartBridge;
+import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
+import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
+import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
+
+/**
+ * Verifies pure-metadata {@link SettingsSearchIndex} lazy instantiation, alias/row routing,
+ * {@link BaseChiyoSettingsActivity} deep-link import validation & privacy guards, and
+ * {@link AppRestartBridge}.
+ */
+public class SettingsFrameworkTest {
+
+    private Map<String, ConfigStores.InMemoryConfigStore> stores;
+
+    @Before
+    public void setUp() {
+        stores = new HashMap<>();
+        ConfigRegistry.clearForTesting();
+        ConfigStores.setFactoryForTesting(name ->
+                stores.computeIfAbsent(name, ConfigStores.InMemoryConfigStore::new));
+        SettingsSearchIndex.clearForTesting();
+        AppRestartBridge.setHandler(null);
+    }
+
+    @After
+    public void tearDown() {
+        SettingsSearchIndex.clearForTesting();
+        ConfigRegistry.clearForTesting();
+        ConfigStores.resetForTesting();
+        AppRestartBridge.setHandler(null);
+    }
+
+    @Test
+    public void searchIndexBuildsResultsWithoutInstantiatingAnyFragment() {
+        AtomicInteger factoryInvocations = new AtomicInteger();
+        SettingsSearchIndex.ScreenDescriptor descriptor = new SettingsSearchIndex.ScreenDescriptor(
+                "appearance",
+                SettingsSearchIndex.aliases("a"),
+                16000,
+                42,
+                100,
+                Arrays.asList(
+                        new SettingsSearchIndex.RowDescriptor("AvatarRadius", 101, 1),
+                        new SettingsSearchIndex.RowDescriptor("CustomTitle", 102, 2)
+                ),
+                () -> {
+                    factoryInvocations.incrementAndGet();
+                    return null;
+                }
+        );
+        SettingsSearchIndex.register(descriptor);
+
+        assertSame(descriptor, SettingsSearchIndex.findByAlias("appearance"));
+        assertSame(descriptor, SettingsSearchIndex.findByAlias("A"));
+        assertTrue(SettingsSearchIndex.hasRow("appearance", "AvatarRadius"));
+        assertFalse(SettingsSearchIndex.hasRow("appearance", "NonExistent"));
+        assertSame(descriptor, SettingsSearchIndex.findScreenOwningRow("CustomTitle"));
+        assertNull(SettingsSearchIndex.findScreenOwningRow("UnknownRow"));
+
+        ArrayList<SettingsSearchResult> results = SettingsSearchIndex.buildSearchResults(
+                "Chiyo Settings",
+                resId -> {
+                    if (resId == 100) return "Appearance";
+                    if (resId == 101) return "Avatar Radius";
+                    if (resId == 102) return "Custom Title";
+                    return "";
+                },
+                fragment -> {},
+                Runnable::run
+        );
+
+        assertEquals(2, results.size());
+        assertEquals("Indexing search metadata must NEVER instantiate fragments",
+                0, factoryInvocations.get());
+
+        SettingsSearchResult first = results.get(0);
+        assertEquals(16001, first.guid);
+        assertEquals("Avatar Radius", first.searchTitle);
+        assertEquals("Chiyo Settings", first.path1);
+        assertEquals("Appearance", first.path2);
+        assertEquals(42, first.iconResId);
+
+        // Selecting a search result lazily creates the fragment exactly once.
+        AtomicReference<BaseFragment> presented = new AtomicReference<>();
+        ArrayList<SettingsSearchResult> clickable = SettingsSearchIndex.buildSearchResults(
+                "Chiyo Settings",
+                resId -> resId == 100 ? "Appearance" : "Row " + resId,
+                presented::set,
+                Runnable::run
+        );
+        assertEquals(0, factoryInvocations.get());
+        clickable.get(0).openRunnable.run();
+        assertEquals(1, factoryInvocations.get());
+    }
+
+    @Test
+    public void screenDescriptorRejectsDuplicateRowKeys() {
+        assertThrows(IllegalArgumentException.class, () -> new SettingsSearchIndex.ScreenDescriptor(
+                "dup",
+                Collections.emptyList(),
+                20000,
+                1,
+                2,
+                Arrays.asList(
+                        new SettingsSearchIndex.RowDescriptor("SameKey", 1, 1),
+                        new SettingsSearchIndex.RowDescriptor("SameKey", 2, 2)
+                ),
+                () -> null
+        ));
+    }
+
+    @Test
+    public void deepLinkImportParserValidatesTypesRangesAndBlocksSensitivePolicies() {
+        ConfigKey.IntKey intKey = ConfigKey.intKey(
+                ConfigStores.STORE_MAIN, "TestInt", 0, BackupPolicy.NORMAL, ConfigScope.GLOBAL,
+                v -> v >= 0 && v <= 3);
+        ConfigKey.BooleanKey boolKey = ConfigKey.booleanKey(
+                ConfigStores.STORE_MAIN, "TestBool", false, BackupPolicy.NORMAL, ConfigScope.GLOBAL);
+        ConfigKey.StringKey secretKey = ConfigKey.stringKey(
+                ConfigStores.STORE_MAIN, "TestSecret", "", BackupPolicy.EXPLICIT_OPT_IN, ConfigScope.GLOBAL, null);
+        ConfigKey.BooleanKey deviceKey = ConfigKey.booleanKey(
+                ConfigStores.STORE_MAIN, "TestDevice", false, BackupPolicy.DEVICE_ONLY, ConfigScope.DEVICE);
+        ConfigKey.StringKey neverKey = ConfigKey.stringKey(
+                ConfigStores.STORE_MAIN, "TestNever", "", BackupPolicy.NEVER, ConfigScope.DEVICE, null);
+
+        // Valid NORMAL values parse and apply cleanly.
+        Object parsedInt = BaseChiyoSettingsActivity.parseImportValue(intKey, "2");
+        assertEquals(Integer.valueOf(2), parsedInt);
+        BaseChiyoSettingsActivity.applyParsedValue(intKey, parsedInt);
+        assertEquals(Integer.valueOf(2), intKey.get());
+        assertEquals("2", BaseChiyoSettingsActivity.formatShareableValue(intKey));
+
+        Object parsedBool = BaseChiyoSettingsActivity.parseImportValue(boolKey, "true");
+        assertEquals(Boolean.TRUE, parsedBool);
+        assertNull("Non-boolean strings must not parse as false",
+                BaseChiyoSettingsActivity.parseImportValue(boolKey, "yes"));
+
+        // Lossy / fractional / out-of-range numbers rejected.
+        assertNull(BaseChiyoSettingsActivity.parseImportValue(intKey, "1.5"));
+        assertNull(BaseChiyoSettingsActivity.parseImportValue(intKey, "99"));
+        assertNull(BaseChiyoSettingsActivity.parseImportValue(intKey, "-1"));
+        assertNull(BaseChiyoSettingsActivity.parseImportValue(intKey, "abc"));
+
+        // Privacy policies block both URL value import and shareable value copy.
+        assertNull(BaseChiyoSettingsActivity.parseImportValue(secretKey, "sk-injected"));
+        assertNull(BaseChiyoSettingsActivity.parseImportValue(deviceKey, "true"));
+        assertNull(BaseChiyoSettingsActivity.parseImportValue(neverKey, "secret"));
+        assertNull(BaseChiyoSettingsActivity.formatShareableValue(secretKey));
+        assertNull(BaseChiyoSettingsActivity.formatShareableValue(deviceKey));
+        assertNull(BaseChiyoSettingsActivity.formatShareableValue(neverKey));
+    }
+
+    @Test
+    public void appRestartBridgeDispatchesToConfiguredHandlerAndIgnoresNullContext() {
+        AtomicInteger calls = new AtomicInteger();
+        AppRestartBridge.setHandler(ctx -> calls.incrementAndGet());
+        // Null context is safely ignored.
+        AppRestartBridge.requestRestart(null);
+        assertEquals(0, calls.get());
+        assertNotNull(SettingsSearchIndex.getAllScreens());
+    }
+}

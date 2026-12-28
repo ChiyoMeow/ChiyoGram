@@ -388,7 +388,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelp
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.helpers.ProfileDateHelper;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
-import tw.nekomimi.nekogram.helpers.SettingsSearchResult;
+import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;

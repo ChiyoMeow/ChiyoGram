@@ -14,6 +14,9 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import java.util.ArrayList;
 import java.util.Map;
 
+import io.github.chiyomeow.chiyogram.settings.base.SettingsNavigation;
+import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
+import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
@@ -55,12 +58,19 @@ public class SettingsHelper {
         BaseFragment fragment;
         BaseNekoSettingsActivity neko_fragment = null;
         BaseNekoXSettingsActivity nekox_fragment = null;
+        SettingsNavigation chiyo_nav = null;
         if (segments.size() == 1) {
             fragment = new NekoSettingsActivity();
         } else if (PasscodeHelper.getSettingsKey().equals(segments.get(1))) {
             fragment = neko_fragment = new NekoPasscodeSettingsActivity();
         } else {
-            switch (segments.get(1)) {
+            SettingsSearchIndex.ScreenDescriptor registeredScreen = SettingsSearchIndex.findByAlias(segments.get(1));
+            if (registeredScreen != null) {
+                fragment = registeredScreen.createFragment();
+                if (fragment instanceof SettingsNavigation nav) {
+                    chiyo_nav = nav;
+                }
+            } else switch (segments.get(1)) {
                 case "about":
                     fragment = new NekoAboutActivity();
                     break;
@@ -141,7 +151,15 @@ public class SettingsHelper {
         callback.presentFragment(fragment);
         if (!TextUtils.isEmpty(row)) {
             var rowFinal = row;
-            if (neko_fragment != null) {
+            if (chiyo_nav != null) {
+                SettingsNavigation finalChiyoNav = chiyo_nav;
+                if (!TextUtils.isEmpty(value)) {
+                    String finalValue = value;
+                    AndroidUtilities.runOnUIThread(() -> finalChiyoNav.importToRow(rowFinal, finalValue, unknown));
+                } else {
+                    AndroidUtilities.runOnUIThread(() -> finalChiyoNav.scrollToRow(rowFinal, unknown));
+                }
+            } else if (neko_fragment != null) {
                 BaseNekoSettingsActivity finalNeko_fragment = neko_fragment;
                 AndroidUtilities.runOnUIThread(() -> finalNeko_fragment.scrollToRow(rowFinal, unknown));
             } else if (nekox_fragment != null) {
@@ -173,6 +191,11 @@ public class SettingsHelper {
         fragments.add(new NekoTranslatorSettingsActivity());
 
         String n_title = getString(R.string.NekoSettings);
+        items.addAll(SettingsSearchIndex.buildSearchResults(
+                n_title,
+                id -> getString(id),
+                callback::presentFragment
+        ));
         for (BaseNekoXSettingsActivity fragment : fragments) {
             int uid = fragment.getBaseGuid();
             int drawable = fragment.getDrawable();
