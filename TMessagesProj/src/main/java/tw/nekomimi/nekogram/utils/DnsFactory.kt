@@ -91,8 +91,6 @@ object DnsFactory {
     @JvmOverloads
     fun lookup(domain: String, fallback: Boolean = false): List<InetAddress> {
         if (NekoConfig.dnsType.Int() != NekoConfig.DNS_TYPE_SYSTEM) {
-            FileLog.d("Lookup for '$domain' requested (fallback=$fallback)")
-
             val type = getDnsQueryType(fallback)
             val dc = DClass.IN
             val name = Name(domain, Name.root)
@@ -100,24 +98,22 @@ object DnsFactory {
             val sr = cache.lookupRecords(name, type, dc)
             val cachedResult = srToAddresses(sr, domain, isCache = true, fallback = fallback)
             if (cachedResult != null) {
-                FileLog.d("Cache hit for '$domain'. Returning cached result: ${cachedResult.map { it.hostAddress }}")
+                FileLog.d("DoH cache hit (type=${Type.string(type)}, count=${cachedResult.size})")
                 return cachedResult
             }
-            FileLog.d("Cache miss for '$domain' (type: ${Type.string(type)}). Performing DoH query.")
 
             val message = Message.newQuery(Record.newRecord(name, type, dc)).toWire()
             val usedProviders = providers()
-            FileLog.d("Querying ${usedProviders.size} DoH providers: ${usedProviders.joinToString()}")
+            FileLog.d("DoH query started (type=${Type.string(type)}, providers=${usedProviders.size}, fallback=$fallback)")
 
             val ret: List<InetAddress>? = runBlocking {
                 val result = withTimeoutOrNull(5000L) {
                     suspendCancellableCoroutine { continuation ->
-                        val callTag = "dns-lookup-$domain-${System.nanoTime()}"
+                        val callTag = "dns-lookup-${System.nanoTime()}"
                         val counterAll = AtomicInteger(0)
                         val counterGood = AtomicInteger(0)
 
                         continuation.invokeOnCancellation {
-                            FileLog.d("['${domain}'] Coroutine cancelled, cleaning up OkHttp calls.")
                             for (call in httpClient.dispatcher.runningCalls()) {
                                 if (call.request().tag() == callTag) call.cancel()
                             }
@@ -126,26 +122,27 @@ object DnsFactory {
                             }
                         }
 
-                        for (provider in usedProviders) {
+                        for ((providerIdx, provider) in usedProviders.withIndex()) {
                             launch(Dispatchers.IO) {
                                 if (!continuation.isActive) return@launch
 
                                 try {
-                                    FileLog.d("['${domain}'] Querying provider: $provider")
                                     val request = Request.Builder().url(provider).tag(callTag)
                                         .header("accept", "application/dns-message")
                                         .post(message.toRequestBody("application/dns-message".toMediaTypeOrNull()))
                                         .build()
                                     val response = httpClient.newCall(request).execute()
-                                    if (!response.isSuccessful) {
-                                        throw CustomException("HTTP ${response.code} from $provider")
+                                    val responseBody = response.use { resp ->
+                                        if (!resp.isSuccessful) {
+                                            throw CustomException("HTTP ${resp.code}")
+                                        }
+                                        resp.body.bytes()
                                     }
 
-                                    val responseBody = response.body.bytes()
                                     val resultMessage = Message(responseBody)
                                     val rcode = resultMessage.header.rcode
                                     if (rcode != Rcode.NOERROR && rcode != Rcode.NXDOMAIN && rcode != Rcode.NXRRSET) {
-                                        throw CustomException("DNS error from $provider: ${Rcode.string(rcode)}")
+                                        throw CustomException("DNS ${Rcode.string(rcode)}")
                                     }
 
                                     val addresses = srToAddresses(
@@ -156,14 +153,13 @@ object DnsFactory {
                                     )
 
                                     if (addresses != null && continuation.isActive && counterGood.incrementAndGet() == 1) {
-                                        FileLog.d("['${domain}'] First successful response from $provider. Result: ${addresses.map { it.hostAddress }}")
+                                        FileLog.d("DoH query succeeded (providerIdx=$providerIdx, count=${addresses.size})")
                                         continuation.resume(addresses)
-                                    } else if (addresses == null) {
-                                        FileLog.d("['${domain}'] Provider $provider returned a non-conclusive answer (e.g., CNAME, NXRRSET).")
                                     }
                                 } catch (e: Exception) {
                                     if (continuation.isActive) {
-                                        FileLog.e("['${domain}'] DoH query to $provider failed: ${e.message ?: e.javaClass.simpleName}")
+                                        val detail = if (e is CustomException) e.message else e.javaClass.simpleName
+                                        FileLog.d("DoH provider #$providerIdx failed: $detail")
                                     }
                                 } finally {
                                     if (counterAll.incrementAndGet() == usedProviders.size && counterGood.get() == 0) {
@@ -178,36 +174,31 @@ object DnsFactory {
                 }
 
                 if (result == null) {
-                    FileLog.d("['${domain}'] DoH query timed out after 5 seconds.")
+                    FileLog.d("DoH query timed out or failed")
                 }
                 result
             }
 
             if (ret != null) {
-                FileLog.d("DoH lookup for '$domain' succeeded.")
                 return ret
-            } else {
-                FileLog.w("All DoH providers failed or timed out for '$domain'.")
             }
+            FileLog.w("All DoH providers failed or timed out; falling back to system DNS")
         }
 
-        FileLog.d("Using system DNS for '$domain'.")
         try {
             val addresses = InetAddress.getAllByName(domain).toList()
-            FileLog.d("System DNS resolved '$domain' to: ${addresses.map { it.hostAddress }}")
+            FileLog.d("System DNS lookup succeeded (count=${addresses.size})")
             return addresses
         } catch (e: Exception) {
-            FileLog.e("System DNS lookup for '$domain' failed: ${e.message ?: e.javaClass.simpleName}")
+            FileLog.e("System DNS lookup failed: ${e.javaClass.simpleName}")
         }
 
-        FileLog.e("All DNS resolution methods failed for '$domain'.")
+        FileLog.e("All DNS resolution methods failed")
         return listOf()
     }
 
     @JvmStatic
     fun getTxtRecords(domain: String): List<String> {
-        FileLog.d("TXT lookup for '$domain' requested")
-
         val type = Type.TXT
         val dc = DClass.IN
         val name = Name(domain, Name.root)
@@ -225,24 +216,22 @@ object DnsFactory {
         val sr = cache.lookupRecords(name, type, dc)
         val cachedResult = srToTxtRecords(sr)
         if (cachedResult != null) {
-            FileLog.d("Cache hit for '$domain' (TXT). Returning cached result: $cachedResult")
+            FileLog.d("DoH TXT cache hit (count=${cachedResult.size})")
             return cachedResult
         }
-        FileLog.d("Cache miss for '$domain' (TXT). Performing DoH query.")
 
         val message = Message.newQuery(Record.newRecord(name, type, dc)).toWire()
         val usedProviders = providers()
-        FileLog.d("Querying ${usedProviders.size} DoH providers for TXT records: ${usedProviders.joinToString()}")
+        FileLog.d("DoH TXT query started (providers=${usedProviders.size})")
 
         val ret: List<String>? = runBlocking {
             val result = withTimeoutOrNull(5000L) {
                 suspendCancellableCoroutine { continuation ->
-                    val callTag = "dns-txt-lookup-$domain-${System.nanoTime()}"
+                    val callTag = "dns-txt-lookup-${System.nanoTime()}"
                     val counterAll = AtomicInteger(0)
                     val counterGood = AtomicInteger(0)
 
                     continuation.invokeOnCancellation {
-                        FileLog.d("['${domain}'] TXT Coroutine cancelled, cleaning up OkHttp calls.")
                         for (call in httpClient.dispatcher.runningCalls()) {
                             if (call.request().tag() == callTag) call.cancel()
                         }
@@ -251,38 +240,38 @@ object DnsFactory {
                         }
                     }
 
-                    for (provider in usedProviders) {
+                    for ((providerIdx, provider) in usedProviders.withIndex()) {
                         launch(Dispatchers.IO) {
                             if (!continuation.isActive) return@launch
 
                             try {
-                                FileLog.d("['${domain}'] Querying provider for TXT: $provider")
                                 val request = Request.Builder().url(provider).tag(callTag)
                                     .header("accept", "application/dns-message")
                                     .post(message.toRequestBody("application/dns-message".toMediaTypeOrNull()))
                                     .build()
                                 val response = httpClient.newCall(request).execute()
-                                if (!response.isSuccessful) {
-                                    throw CustomException("HTTP ${response.code} from $provider")
+                                val responseBody = response.use { resp ->
+                                    if (!resp.isSuccessful) {
+                                        throw CustomException("HTTP ${resp.code}")
+                                    }
+                                    resp.body.bytes()
                                 }
 
-                                val responseBody = response.body.bytes()
                                 val resultMessage = Message(responseBody)
                                 val rcode = resultMessage.header.rcode
                                 if (rcode != Rcode.NOERROR && rcode != Rcode.NXDOMAIN && rcode != Rcode.NXRRSET) {
-                                    throw CustomException("DNS error from $provider: ${Rcode.string(rcode)}")
+                                    throw CustomException("DNS ${Rcode.string(rcode)}")
                                 }
 
                                 val txtRecords = srToTxtRecords(cache.addMessage(resultMessage))
                                 if (txtRecords != null && continuation.isActive && counterGood.incrementAndGet() == 1) {
-                                    FileLog.d("['${domain}'] First successful TXT response from $provider. Result: $txtRecords")
+                                    FileLog.d("DoH TXT query succeeded (providerIdx=$providerIdx, count=${txtRecords.size})")
                                     continuation.resume(txtRecords)
-                                } else if (txtRecords == null) {
-                                    FileLog.d("['${domain}'] Provider $provider returned a non-conclusive answer for TXT.")
                                 }
                             } catch (e: Exception) {
                                 if (continuation.isActive) {
-                                    FileLog.e("['${domain}'] DoH query to $provider failed: ${e.message ?: e.javaClass.simpleName}")
+                                    val detail = if (e is CustomException) e.message else e.javaClass.simpleName
+                                    FileLog.d("DoH TXT provider #$providerIdx failed: $detail")
                                 }
                             } finally {
                                 if (counterAll.incrementAndGet() == usedProviders.size && counterGood.get() == 0) {
@@ -297,18 +286,16 @@ object DnsFactory {
             }
 
             if (result == null) {
-                FileLog.d("['${domain}'] DoH TXT query timed out after 5 seconds.")
+                FileLog.d("DoH TXT query timed out or failed")
             }
             result
         }
 
         if (ret != null) {
-            FileLog.d("DoH TXT lookup for '$domain' succeeded.")
             return ret
-        } else {
-            FileLog.w("All DoH providers failed or timed out for '$domain' (TXT).")
-            return listOf()
         }
+        FileLog.w("All DoH TXT providers failed or timed out")
+        return listOf()
     }
 
     private fun srToAddresses(
@@ -316,28 +303,23 @@ object DnsFactory {
     ): List<InetAddress>? {
         if (sr == null) return null
 
-        val source = if (isCache) "Cache" else "DoH Response"
-
         if (sr.isSuccessful) {
             val records = sr.answers().flatMap { it.rrs(true) }
             val addresses = records.mapNotNull {
                 (it as? ARecord)?.address ?: (it as? AAAARecord)?.address
             }
             if (addresses.isNotEmpty()) {
-                FileLog.d("[$source] Successfully found ${addresses.size} records for '$domain'.")
                 return addresses
             }
         }
 
         if (sr.isCNAME) {
             val cname = sr.cname.target.toString(true)
-            FileLog.d("[$source] '$domain' is a CNAME pointing to '$cname'. Following redirection.")
             return lookup(cname, false) // Start a new lookup for the CNAME target
         }
 
         val noFallbackAvailable = !hasIPv4 || !hasIPv6
         if (sr.isNXRRSET && !noFallbackAvailable && !fallback) {
-            FileLog.d("[$source] for '$domain' resulted in NXRRSET. Trying fallback IP version.")
             return lookup(domain, true) // Retry with the other IP version
         }
 
