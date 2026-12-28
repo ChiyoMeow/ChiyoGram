@@ -101,7 +101,7 @@ import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.BookmarkManagerActivity;
-import tw.nekomimi.nekogram.utils.BrowserUtils;
+import io.github.chiyomeow.chiyogram.utils.BrowserUtils;
 import xyz.nextalone.nagram.NaConfig;
 
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {

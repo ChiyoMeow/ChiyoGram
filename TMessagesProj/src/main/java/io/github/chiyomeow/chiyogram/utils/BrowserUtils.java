@@ -6,7 +6,7 @@
  * Copyright OctoGram, 2023-2025.
  */
 
-package tw.nekomimi.nekogram.utils;
+package io.github.chiyomeow.chiyogram.utils;
 
 import static org.telegram.messenger.LocaleController.getString;
 

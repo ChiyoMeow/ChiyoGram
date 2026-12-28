@@ -70,8 +70,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.TimeZone;
 
+import io.github.chiyomeow.chiyogram.utils.time.PersianDate;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.shamsicalendar.PersianDate;
 import com.radolyn.ayugram.utils.LastSeenHelper;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -2146,13 +2146,13 @@ public class LocaleController {
             calendar.setTimeInMillis(date);
             if (checkYear && currentYear == calendar.get(Calendar.YEAR) || !checkYear && Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
                 if (usePersianCalendar && persianDate != null) {
-                    return persianDate.getPersianMonthDay();
+                    return persianDate.getPersianMonthDay(NekoConfig.displayPersianCalendarByLatin.Bool());
                 } else {
                     return getInstance().getChatDate().format(date);
                 }
             } else {
                 if (usePersianCalendar && persianDate != null) {
-                    return persianDate.getPersianNormalDate();
+                    return persianDate.getPersianNormalDate(NekoConfig.displayPersianCalendarByLatin.Bool());
                 } else {
                     return getInstance().getChatFullDate().format(date);
                 }
@@ -2548,13 +2548,13 @@ public class LocaleController {
                 return LocaleController.formatString(R.string.YesterdayAtFormatted, getInstance().getFormatterDay().format(new Date(date)));
             } else if (Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
                 if (usePersianCalendar && persianDate != null) {
-                    return LocaleController.formatString(R.string.formatDateAtTime, persianDate.getPersianMonthDay(), getInstance().formatterDay.format(new Date(date)));
+                    return LocaleController.formatString(R.string.formatDateAtTime, persianDate.getPersianMonthDay(NekoConfig.displayPersianCalendarByLatin.Bool()), getInstance().formatterDay.format(new Date(date)));
                 } else {
                     return LocaleController.formatString(R.string.formatDateAtTime, getInstance().getChatDateShort().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
                 }
             } else {
                 if (usePersianCalendar && persianDate != null) {
-                    return LocaleController.formatString(R.string.formatDateAtTime, persianDate.getPersianNormalDate(), getInstance().formatterDay.format(new Date(date)));
+                    return LocaleController.formatString(R.string.formatDateAtTime, persianDate.getPersianNormalDate(NekoConfig.displayPersianCalendarByLatin.Bool()), getInstance().formatterDay.format(new Date(date)));
                 } else {
                     return LocaleController.formatString(R.string.formatDateAtTime, getInstance().getChatFullDate().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
                 }
@@ -2717,7 +2717,7 @@ public class LocaleController {
                 }
             } else if (Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
                 if (usePersianCalendar && persianDate != null) {
-                    String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, persianDate.getPersianMonthDay(), getInstance().getFormatterDay().format(new Date(date)));
+                    String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, persianDate.getPersianMonthDay(NekoConfig.displayPersianCalendarByLatin.Bool()), getInstance().getFormatterDay().format(new Date(date)));
                     return LocaleController.formatString("LastSeenDateFormatted", R.string.LastSeenDateFormatted, format);
                 } else {
                     String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().getFormatterDayMonth().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
@@ -2725,7 +2725,7 @@ public class LocaleController {
                 }
             } else {
                 if (usePersianCalendar && persianDate != null) {
-                    String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, persianDate.getPersianNormalDate(), getInstance().getFormatterDay().format(new Date(date)));
+                    String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, persianDate.getPersianNormalDate(NekoConfig.displayPersianCalendarByLatin.Bool()), getInstance().getFormatterDay().format(new Date(date)));
                     return LocaleController.formatString("LastSeenDateFormatted", R.string.LastSeenDateFormatted, format);
                 } else {
                     String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().getFormatterYear().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
@@ -2942,7 +2942,7 @@ public class LocaleController {
                 } else if (dayDiff > -7 && dayDiff <= -1) {
                     return getInstance().getFormatterWeek().format(new Date(date));
                 } else if (usePersianCalendar) {
-                    return new PersianDate(date).getPersianMonthDay();
+                    return new PersianDate(date).getPersianMonthDay(NekoConfig.displayPersianCalendarByLatin.Bool());
                 } else {
                     return getInstance().getFormatterDayMonth().format(new Date(date));
                 }

@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.shamsicalendar;
+package io.github.chiyomeow.chiyogram.utils.time;
 
 /**
  * Created by Saman on 3/31/2017 AD.
@@ -35,11 +35,11 @@ public final class PersianDateFormat {
                 date.KurdishMonthName(),
                 date.PashtoMonthName(),
                 date.monthNamesLatin(),
-                LanguageUtils.getPersianNumbers(String.valueOf(date.getShDay())),
-                LanguageUtils.getPersianNumbers(String.valueOf(date.getShYear())),
-                LanguageUtils.getPersianNumbers(String.valueOf(date.getShMonth())),
-                LanguageUtils.getPersianNumbers(textNumberFilterStatic("" + date.getHour())),
-                LanguageUtils.getPersianNumbers(textNumberFilterStatic("" + date.getMinute()))
+                PersianDigits.getPersianNumbers(String.valueOf(date.getShDay())),
+                PersianDigits.getPersianNumbers(String.valueOf(date.getShYear())),
+                PersianDigits.getPersianNumbers(String.valueOf(date.getShMonth())),
+                PersianDigits.getPersianNumbers(textNumberFilterStatic("" + date.getHour())),
+                PersianDigits.getPersianNumbers(textNumberFilterStatic("" + date.getMinute()))
         };
         for (int i = 0; i < key.length; i++) {
             pattern = pattern.replace(key[i], values[i]);

@@ -22,9 +22,9 @@ import java.util.Arrays;
 import java.util.Collections;
 
 import io.github.chiyomeow.chiyogram.integrations.unifiedpush.WebPushDecryptor;
+import io.github.chiyomeow.chiyogram.utils.time.PersianDate;
+import io.github.chiyomeow.chiyogram.utils.time.PersianDigits;
 import tw.nekomimi.nekogram.filters.AyuFilter;
-import tw.nekomimi.nekogram.shamsicalendar.LanguageUtils;
-import tw.nekomimi.nekogram.shamsicalendar.PersianDate;
 
 /**
  * Offline JVM behavior baseline captured before Phase 5A migrations begin.
@@ -54,7 +54,10 @@ public class Phase5ABaselineTest {
         assertArrayEquals(new int[]{1402, 12, 29}, date.toJalali(2024, 3, 19));
         assertArrayEquals(new int[]{2024, 3, 19}, date.toGregorian(1402, 12, 29));
 
-        assertEquals("۰١۲۳۴۵۶۷۸۹", LanguageUtils.getPersianNumbers("0123456789"));
+        assertEquals("۰١۲۳۴۵۶۷۸۹", PersianDigits.getPersianNumbers("0123456789"));
+        date.initGrgDate(2024, 3, 20, 12, 0, 0);
+        assertEquals("1 Farvardin 1403", date.getPersianNormalDate(true));
+        assertEquals("1 Farvardin", date.getPersianMonthDay(true));
     }
 
     @Test

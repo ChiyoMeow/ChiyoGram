@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.shamsicalendar;
+package io.github.chiyomeow.chiyogram.utils.time;
 
 import android.annotation.SuppressLint;
 
@@ -11,8 +11,6 @@ import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
-
-import tw.nekomimi.nekogram.NekoConfig;
 
 @SuppressLint("SimpleDateFormat")
 public class PersianDate {
@@ -183,19 +181,27 @@ public class PersianDate {
     }
 
     public String getPersianNormalDate() {
-        if (NekoConfig.displayPersianCalendarByLatin.Bool()) {
+        return getPersianNormalDate(false);
+    }
+
+    public String getPersianNormalDate(boolean useLatin) {
+        if (useLatin) {
             return this.getShDay() + " " + this.monthNamesLatin() + " " + this.getShYear();
         } else {
-            return LanguageUtils.getPersianNumbers(String.valueOf(this.getShDay())) + " " + this.monthName() + " " + LanguageUtils.getPersianNumbers(String.valueOf(this.getShYear()));
+            return PersianDigits.getPersianNumbers(String.valueOf(this.getShDay())) + " " + this.monthName() + " " + PersianDigits.getPersianNumbers(String.valueOf(this.getShYear()));
         }
     }
 
     // like 9 شهریور
     public String getPersianMonthDay() {
-        if (NekoConfig.displayPersianCalendarByLatin.Bool()) {
+        return getPersianMonthDay(false);
+    }
+
+    public String getPersianMonthDay(boolean useLatin) {
+        if (useLatin) {
             return this.getShDay() + " " + this.monthNamesLatin();
         } else {
-            return LanguageUtils.getPersianNumbers(String.valueOf(this.getShDay())) + " " + this.monthName();
+            return PersianDigits.getPersianNumbers(String.valueOf(this.getShDay())) + " " + this.monthName();
         }
     }
 

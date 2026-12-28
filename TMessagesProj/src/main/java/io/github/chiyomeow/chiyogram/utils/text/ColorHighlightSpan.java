@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.syntaxhighlight;
+package io.github.chiyomeow.chiyogram.utils.text;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
