@@ -90,7 +90,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.integrations.telegram.RpcErrorToastHelper;
 
 import tw.nekomimi.nekogram.NekoXConfig;
-import tw.nekomimi.nekogram.utils.DnsFactory;
+import io.github.chiyomeow.chiyogram.core.network.ChiyoDnsResolver;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -1263,7 +1263,7 @@ public class ConnectionsManager extends BaseController {
         private ResolvedDomain dnsFactoryLookup() {
             ArrayList<String> addresses = new ArrayList<>();
             try {
-                InetAddress[] resolvedAddresses = DnsFactory.lookup(currentHostName).toArray(new InetAddress[0]);
+                InetAddress[] resolvedAddresses = ChiyoDnsResolver.lookup(currentHostName).toArray(new InetAddress[0]);
                 for (InetAddress address : resolvedAddresses) {
                     addresses.add(address.getHostAddress());
                 }
@@ -1614,7 +1614,7 @@ public class ConnectionsManager extends BaseController {
         protected NativeByteBuffer doInBackground(Void... voids) {
             String domain = native_isTestBackend(currentAccount) != 0 ? "tapv3.stel.com" : AccountInstance.getInstance(currentAccount).getMessagesController().dcDomainName;
             try {
-                List<String> arrayList = DnsFactory.getTxtRecords(domain);
+                List<String> arrayList = ChiyoDnsResolver.getTxtRecords(domain);
                 Collections.sort(arrayList, (o1, o2) -> {
                     int l1 = o1.length();
                     int l2 = o2.length();

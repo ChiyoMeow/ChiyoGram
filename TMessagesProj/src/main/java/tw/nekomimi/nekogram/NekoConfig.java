@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.fonts.FontConfig;
@@ -90,7 +91,7 @@ public class NekoConfig {
     public static ConfigItem showSeconds = addConfig("showSeconds", configTypeBool, false);
 
     // From NekoConfig
-    public static ConfigItem useIPv6 = addConfig("IPv6", configTypeBool, false);
+    public static ConfigItem useIPv6 = addConfig(LegacyConfigItemAdapter.forBoolean(NetworkConfig.USE_IPV6));
     public static ConfigItem hidePhone = addConfig("HidePhone", configTypeBool, true);
     public static ConfigItem ignoreBlocked = addConfig("IgnoreBlocked", configTypeBool, false);
     public static ConfigItem tabletMode = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.TABLET_MODE));
@@ -146,8 +147,8 @@ public class NekoConfig {
     public static ConfigItem askBeforeCall = addConfig("AskBeforeCalling", configTypeBool, true);
     public static ConfigItem disableNumberRounding = addConfig("DisableNumberRounding", configTypeBool, false);
 
-    public static ConfigItem dnsType = addConfig("DnsType", configTypeInt, DNS_TYPE_DEFAULT);
-    public static ConfigItem customDoH = addConfig("CustomDoH", configTypeString, "");
+    public static ConfigItem dnsType = addConfig(LegacyConfigItemAdapter.forInt(NetworkConfig.DNS_TYPE));
+    public static ConfigItem customDoH = addConfig(LegacyConfigItemAdapter.forString(NetworkConfig.CUSTOM_DOH));
 
     public static ConfigItem mediaPreview = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.MEDIA_PREVIEW));
 
