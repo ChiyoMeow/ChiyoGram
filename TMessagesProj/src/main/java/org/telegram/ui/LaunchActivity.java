@@ -274,7 +274,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.MonetThemeController;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
-import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
@@ -765,7 +765,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         AndroidUtilities.enableEdgeToEdge(this);
 
         Utilities.globalQueue.postRunnable(() -> {
-            EmojiHelper.getInstance().checkEmojiPacks();
+            EmojiPackManager.getInstance().checkEmojiPacks();
         });
         BackupAgent.requestBackup();
 

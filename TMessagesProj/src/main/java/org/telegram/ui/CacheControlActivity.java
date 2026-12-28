@@ -142,7 +142,7 @@ import java.util.HashSet;
 import java.util.Objects;
 
 import tw.nekomimi.nekogram.helpers.LocalNameHelper;
-import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import xyz.nextalone.nagram.helper.BookmarksHelper;
 
 public class CacheControlActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -403,7 +403,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 return;
             }
             stickersCacheSize += cacheEmojiSize;
-            cacheCustomEmojiSize = EmojiHelper.getInstance().getEmojiSize();
+            cacheCustomEmojiSize = EmojiPackManager.getInstance().getEmojiSize();
             if (canceled) {
                 return;
             }
@@ -1086,7 +1086,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 if (file != null) {
                     cleanDirJava(file.getAbsolutePath(), 3, null, updateProgress);
                 }
-                EmojiHelper.getInstance().deleteAll();
+                EmojiPackManager.getInstance().deleteAll();
                 clearDirI[0]++;
                 next.run();
             }
@@ -1144,7 +1144,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 stickersCacheSize = getDirectorySize(new File(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), "acache"), documentsMusicType);
                 cacheEmojiSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), 3);
                 stickersCacheSize += cacheEmojiSize;
-                cacheCustomEmojiSize = EmojiHelper.getInstance().getEmojiSize();
+                cacheCustomEmojiSize = EmojiPackManager.getInstance().getEmojiSize();
                 stickersCacheSize += cacheCustomEmojiSize;
             }
         }

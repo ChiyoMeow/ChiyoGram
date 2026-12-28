@@ -33,6 +33,7 @@ import java.util.Set;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
@@ -69,6 +70,7 @@ public final class SettingsBackupHelper {
         MediaConfig.registerAll();
         GestureConfig.registerAll();
         LocalPeerAppearanceConfig.registerAll();
+        EmojiConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
@@ -126,6 +128,7 @@ public final class SettingsBackupHelper {
         MediaConfig.registerAll();
         GestureConfig.registerAll();
         LocalPeerAppearanceConfig.registerAll();
+        EmojiConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         Map<String, Integer> configTypes = new HashMap<>();
         try {

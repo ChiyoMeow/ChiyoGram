@@ -32,6 +32,7 @@ import java.util.Set;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.fonts.FontConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
@@ -116,7 +117,7 @@ public class NekoConfig {
     public static ConfigItem unlimitedPinnedDialogs = addConfig("UnlimitedPinnedDialogs", configTypeBool, false);
     public static ConfigItem openArchiveOnPull = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.OPEN_ARCHIVE_ON_PULL));
     public static ConfigItem hideKeyboardOnChatScroll = addConfig("HideKeyboardOnChatScroll", configTypeBool, false);
-    public static ConfigItem useSystemEmoji = addConfig("EmojiUseDefault", configTypeBool, false);
+    public static ConfigItem useSystemEmoji = addConfig(LegacyConfigItemAdapter.forBoolean(EmojiConfig.USE_SYSTEM_EMOJI));
     public static ConfigItem rearVideoMessages = addConfig("RearVideoMessages", configTypeBool, false);
     public static ConfigItem hideAllTab = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.HIDE_ALL_TAB));
 

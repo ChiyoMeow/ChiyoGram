@@ -413,7 +413,7 @@ import tw.nekomimi.nekogram.filters.RegexFilterEditActivity;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
-import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.features.messages.LinkPreviewRewriter;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
@@ -36973,22 +36973,22 @@ public class ChatActivity extends BaseFragment implements
                         File finalLocFile = locFile;
                         Utilities.globalQueue.postRunnable(() -> {
                             boolean success = true;
-                            EmojiHelper.EmojiPackBase emojiPackBase = null;
+                            EmojiPackManager.EmojiPackBase emojiPackBase = null;
                             try {
-                                emojiPackBase = EmojiHelper.getInstance().installEmoji(finalLocFile, false);
+                                emojiPackBase = EmojiPackManager.getInstance().installEmoji(finalLocFile, false);
                             } catch (Exception e) {
                                 FileLog.e("Emoji Font install failed", e);
                                 success = false;
                             }
                             boolean finalSuccess = success;
-                            EmojiHelper.EmojiPackBase finalEmojiPackBase = emojiPackBase;
+                            EmojiPackManager.EmojiPackBase finalEmojiPackBase = emojiPackBase;
                             AndroidUtilities.runOnUIThread(() -> {
                                 progressDialog.dismiss();
                                 if (finalSuccess && finalEmojiPackBase != null) {
-                                    if (finalEmojiPackBase.getPackId().equals(EmojiHelper.getInstance().getEmojiPack())) {
+                                    if (finalEmojiPackBase.getPackId().equals(EmojiPackManager.getInstance().getEmojiPack())) {
                                         BulletinFactory.of(ChatActivity.this).createErrorBulletin(LocaleController.getString("EmojiSetAlreadyApplied", R.string.EmojiSetAlreadyApplied), themeDelegate).show();
                                     } else {
-                                        EmojiHelper.EmojiSetBulletinLayout bulletinLayout = new EmojiHelper.EmojiSetBulletinLayout(
+                                        EmojiPackManager.EmojiSetBulletinLayout bulletinLayout = new EmojiPackManager.EmojiSetBulletinLayout(
                                                 getParentActivity(),
                                                 LocaleController.getString("EmojiSetApplied", R.string.EmojiSetApplied),
                                                 LocaleController.formatString("EmojiSetAppliedInfo", R.string.EmojiSetAppliedInfo, finalEmojiPackBase.getPackName()),
@@ -36996,8 +36996,8 @@ public class ChatActivity extends BaseFragment implements
                                                 themeDelegate
                                         );
                                         Bulletin.make(ChatActivity.this, bulletinLayout, Bulletin.DURATION_LONG).show();
-                                        EmojiHelper.getInstance().setEmojiPack(finalEmojiPackBase.getPackId());
-                                        EmojiHelper.reloadEmoji();
+                                        EmojiPackManager.getInstance().setEmojiPack(finalEmojiPackBase.getPackId());
+                                        EmojiPackManager.reloadEmoji();
                                     }
                                 } else {
                                     BulletinFactory.of(ChatActivity.this).createErrorBulletin(LocaleController.getString("InvalidCustomEmojiTypeface", R.string.InvalidCustomEmojiTypeface), themeDelegate).show();

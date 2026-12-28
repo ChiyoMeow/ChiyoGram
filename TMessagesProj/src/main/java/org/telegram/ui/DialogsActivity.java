@@ -297,7 +297,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.fonts.TypefaceHelper;
-import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import tw.nekomimi.nekogram.ui.BookmarkManagerActivity;
 import xyz.nextalone.nagram.NaConfig;
@@ -3923,7 +3923,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 public void onTabSelected(FilterTabsView.Tab tab, boolean forward, boolean animated) {
                     if (actionBar == null) return;
                     if (NaConfig.INSTANCE.getFolderNameAsTitle().Bool()) {
-                        CharSequence title = tab.isDefault ? actionBarTitleNax : EmojiHelper.removeEmojiSpans(tab.realTitle);
+                        CharSequence title = tab.isDefault ? actionBarTitleNax : EmojiPackManager.removeEmojiSpans(tab.realTitle);
                         actionBar.setTitleAnimatedX(title, tab.isDefault ? statusDrawable : null, forward, 250);
                         if (dialogStoriesCell != null) {
                             dialogStoriesCell.setLogoTitle(title, tab.isDefault, animated, forward);
@@ -5447,7 +5447,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             for (int i = 0; i < filterTabsView.getTabsCount(); i++) {
                 FilterTabsView.Tab tab = filterTabsView.getTab(i);
                 if (tab != null && tab.id == filterTabsView.getCurrentTabId() && !tab.isDefault) {
-                    dialogStoriesCell.setLogoTitle(EmojiHelper.removeEmojiSpans(tab.realTitle), false, false, false);
+                    dialogStoriesCell.setLogoTitle(EmojiPackManager.removeEmojiSpans(tab.realTitle), false, false, false);
                     break;
                 }
             }

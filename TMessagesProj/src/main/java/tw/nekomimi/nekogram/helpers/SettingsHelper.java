@@ -25,7 +25,6 @@ import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
 import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import tw.nekomimi.nekogram.settings.NekoAyuSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
-import tw.nekomimi.nekogram.settings.NekoEmojiSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoPasscodeSettingsActivity;
@@ -107,9 +106,6 @@ public class SettingsHelper {
                     }
                     break;
                 }
-                case "emoji":
-                    fragment = neko_fragment = new NekoEmojiSettingsActivity();
-                    break;
                 case "general":
                 case "g": {
                     NekoGeneralSettingsActivity gen = new NekoGeneralSettingsActivity();

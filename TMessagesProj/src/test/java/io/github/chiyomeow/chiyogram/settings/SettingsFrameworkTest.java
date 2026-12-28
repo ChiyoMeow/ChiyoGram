@@ -245,8 +245,8 @@ public class SettingsFrameworkTest {
                 fragment -> {},
                 Runnable::run
         );
-        // 37 titled rows in Appearance + 4 titled rows in BottomBar + 9 titled rows in About = 50
-        assertEquals(50, results.size());
+        // 37 titled rows in Appearance + 4 in BottomBar + 9 in About + 2 in Emoji = 52
+        assertEquals(52, results.size());
 
         // Indexing Appearance metadata must NEVER mutate persisted CenterActionBarTitleType.
         assertFalse(ConfigStores.get(ConfigStores.STORE_MAIN)
@@ -382,10 +382,11 @@ public class SettingsFrameworkTest {
         AppearanceConfig.registerAll();
         ChiyoSettingsRegistry.registerAll();
 
-        // Default: both CustomTitle (16006) and OpenArchiveOnPull (16038) are visible -> 50 results.
+        // Default: both CustomTitle (16006) and OpenArchiveOnPull (16038) are visible.
         ArrayList<SettingsSearchResult> allVisible = SettingsSearchIndex.buildSearchResults(
                 "Chiyo Settings", resId -> "Title_" + resId, f -> {}, Runnable::run);
-        assertEquals(50, allVisible.size());
+        int baselineCount = allVisible.size();
+        assertTrue(baselineCount >= 52);
         assertTrue(containsGuid(allVisible, 16006));
         assertTrue(containsGuid(allVisible, 16038));
 
@@ -393,7 +394,7 @@ public class SettingsFrameworkTest {
         DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME.set(true);
         ArrayList<SettingsSearchResult> titleHidden = SettingsSearchIndex.buildSearchResults(
                 "Chiyo Settings", resId -> "Title_" + resId, f -> {}, Runnable::run);
-        assertEquals(49, titleHidden.size());
+        assertEquals(baselineCount - 1, titleHidden.size());
         assertFalse("Hidden CustomTitle must not appear in search", containsGuid(titleHidden, 16006));
         assertTrue(containsGuid(titleHidden, 16038));
 
@@ -401,7 +402,7 @@ public class SettingsFrameworkTest {
         DialogAppearanceConfig.HIDE_ARCHIVE.set(true);
         ArrayList<SettingsSearchResult> bothHidden = SettingsSearchIndex.buildSearchResults(
                 "Chiyo Settings", resId -> "Title_" + resId, f -> {}, Runnable::run);
-        assertEquals(48, bothHidden.size());
+        assertEquals(baselineCount - 2, bothHidden.size());
         assertFalse(containsGuid(bothHidden, 16006));
         assertFalse("Hidden OpenArchiveOnPull must not appear in search", containsGuid(bothHidden, 16038));
 

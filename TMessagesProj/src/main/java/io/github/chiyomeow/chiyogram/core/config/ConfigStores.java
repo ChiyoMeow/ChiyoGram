@@ -28,6 +28,8 @@ public final class ConfigStores {
     public static final String STORE_LEGACY_API = "nekox_config";
     /** Device-local GitHub updater cache and rate-limit store. */
     public static final String STORE_UPDATER = "chiyo_updater";
+    /** Device-local custom emoji font selection store (legacy file name preserved). */
+    public static final String STORE_EMOJI_PACKS = "nekoemojis";
     /** Telegram core user config store (legacy typo preserved for compatibility). */
     public static final String STORE_TG_USER = "userconfing";
     /** Telegram core main config store. */
@@ -58,6 +60,10 @@ public final class ConfigStores {
 
     public static ConfigStore updater() {
         return get(STORE_UPDATER);
+    }
+
+    public static ConfigStore emojiPacks() {
+        return get(STORE_EMOJI_PACKS);
     }
 
     /**

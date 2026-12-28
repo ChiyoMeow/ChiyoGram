@@ -61,15 +61,16 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheckIcon;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
-import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
-import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
+import io.github.chiyomeow.chiyogram.settings.components.EmojiSetCell;
+import io.github.chiyomeow.chiyogram.settings.screens.EmojiSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.StickerSizePreviewMessagesCell;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.gestures.DoubleTapAction;
 
 @SuppressLint("RtlHardcoded")
 @SuppressWarnings({"unused", "FieldCanBeLocal"})
-public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implements NotificationCenter.NotificationCenterDelegate, EmojiHelper.EmojiPacksLoadedListener {
+public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implements NotificationCenter.NotificationCenterDelegate, EmojiPackManager.EmojiPacksLoadedListener {
 
     @Override
     protected RecyclerListView.SelectionAdapter getListAdapter() {
@@ -499,7 +500,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
 
     @Override
     public boolean onFragmentCreate() {
-        EmojiHelper.getInstance().loadEmojisInfo(this);
+        EmojiPackManager.getInstance().loadEmojisInfo(this);
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.emojiLoaded);
         return super.onFragmentCreate();
     }
@@ -638,7 +639,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             });
             builder.show();
         } else if (position == cellGroup.rows.indexOf(emojiSetsRow)) {
-            presentFragment(new NekoEmojiSettingsActivity());
+            presentFragment(new EmojiSettingsActivity());
         } else if (position == cellGroup.rows.indexOf(transcribeProviderCfCredentialsRow)) {
             TranscribeHelper.showCfCredentialsDialog(this);
         } else if (position == cellGroup.rows.indexOf(transcribeProviderGeminiApiKeyRow)) {
@@ -788,7 +789,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
                     textCell.setTextAndValue(getString(R.string.TranscribeProviderOpenAI), "", true);
                 }
             } else if (holder.itemView instanceof EmojiSetCell v1) {
-                v1.setData(EmojiHelper.getInstance().getCurrentEmojiPackInfo(), false, true);
+                v1.setData(EmojiPackManager.getInstance().getCurrentEmojiPackInfo(), false, true);
             }
         }
 

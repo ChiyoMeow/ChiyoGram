@@ -47,7 +47,7 @@ import java.util.Locale;
 import java.util.Objects;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 
 public class Emoji {
 
@@ -92,8 +92,8 @@ public class Emoji {
     private static boolean isSelectedEmojiPack;
 
     private static void reloadCache() {
-        emojiFile = EmojiHelper.getInstance().getCurrentEmojiPackOffline();
-        isSelectedEmojiPack = !EmojiHelper.getInstance().getEmojiPack().equals("default") && emojiFile != null && emojiFile.exists();
+        emojiFile = EmojiPackManager.getInstance().getCurrentEmojiPackOffline();
+        isSelectedEmojiPack = !EmojiPackManager.getInstance().getEmojiPack().equals("default") && emojiFile != null && emojiFile.exists();
     }
 
     public static boolean isSelectedCustomPack() {
@@ -153,11 +153,11 @@ public class Emoji {
                     int emojiSize = 66;
                     bitmap = Bitmap.createBitmap(emojiSize, emojiSize, Bitmap.Config.ARGB_8888);
                     Canvas canvas = new Canvas(bitmap);
-                    EmojiHelper.drawEmojiFont(
+                    EmojiPackManager.drawEmojiFont(
                             canvas,
                             0,
                             0,
-                            EmojiHelper.getInstance().getCurrentTypeface(),
+                            EmojiPackManager.getInstance().getCurrentTypeface(),
                             fixEmoji(EmojiData.data[page][page2]),
                             emojiSize
                     );
@@ -646,7 +646,7 @@ public class Emoji {
         } else {
             s = Spannable.Factory.getInstance().newSpannable(cs);
         }
-        boolean replacedAppleLogo = EmojiHelper.replaceAppleLogo(s, fontMetrics);
+        boolean replacedAppleLogo = EmojiPackManager.replaceAppleLogo(s, fontMetrics);
         ArrayList<EmojiSpanRange> emojis = parseEmojis(s, emojiOnly);
         if (emojis.isEmpty()) {
             return replacedAppleLogo ? s : cs;
@@ -715,7 +715,7 @@ public class Emoji {
         if (cs == null || cs.length() == 0) {
             return cs;
         }
-        if (NekoConfig.useSystemEmoji.Bool() && !EmojiHelper.containsAppleLogo(cs)) {
+        if (NekoConfig.useSystemEmoji.Bool() && !EmojiPackManager.containsAppleLogo(cs)) {
             return cs;
         }
 
@@ -725,7 +725,7 @@ public class Emoji {
         } else {
             s = Spannable.Factory.getInstance().newSpannable(cs.toString());
         }
-        boolean replacedAppleLogo = EmojiHelper.replaceAppleLogo(s, fontMetrics);
+        boolean replacedAppleLogo = EmojiPackManager.replaceAppleLogo(s, fontMetrics);
         if (NekoConfig.useSystemEmoji.Bool()) {
             return replacedAppleLogo ? s : cs;
         }

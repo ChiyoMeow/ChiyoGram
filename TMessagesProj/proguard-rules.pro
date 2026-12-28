@@ -191,7 +191,7 @@
     java.lang.Object readResolve();
 }
 -keepclassmembernames,allowshrinking class io.github.chiyomeow.chiyogram.ui.cells.AccountCell { <fields>; }
--keepclassmembernames,allowshrinking class tw.nekomimi.nekogram.ui.cells.EmojiSetCell { <fields>; }
+-keepclassmembernames,allowshrinking class io.github.chiyomeow.chiyogram.settings.components.EmojiSetCell { <fields>; }
 -keepclassmembernames,allowshrinking class tw.nekomimi.nekogram.settings.NekoChatSettingsActivity$StickerSizeCell { <fields>; }
 
 # --- Keep Gson-reflected model fields used by Regex Filters import/export ---
