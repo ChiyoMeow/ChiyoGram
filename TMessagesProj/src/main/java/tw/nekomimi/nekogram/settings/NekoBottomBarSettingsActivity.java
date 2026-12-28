@@ -25,7 +25,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellDivider;
 import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.config.cell.ConfigCellSelectBox;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
-import tw.nekomimi.nekogram.helpers.MainTabsHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import tw.nekomimi.nekogram.ui.cells.BottomBarPreviewCell;
 import xyz.nextalone.nagram.NaConfig;
 

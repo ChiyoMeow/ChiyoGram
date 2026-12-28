@@ -1,6 +1,4 @@
-package tw.nekomimi.nekogram.helpers;
-
-import android.text.TextUtils;
+package io.github.chiyomeow.chiyogram.features.appearance.navigation;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -8,8 +6,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-
-import xyz.nextalone.nagram.NaConfig;
 
 public final class MainTabsHelper {
     public static final int MAIN_TABS_HEIGHT = 56;
@@ -29,15 +25,15 @@ public final class MainTabsHelper {
             TAB_CHATS, TAB_CONTACTS, TAB_CALLS, TAB_SETTINGS, TAB_PROFILE
     ));
 
-    public static final int DISPLAY_MODE_SHOW = 0;
-    public static final int DISPLAY_MODE_HIDE_ON_SCROLL = 1;
-    public static final int DISPLAY_MODE_HIDE = 2;
+    public static final int DISPLAY_MODE_SHOW = NavigationConfig.DISPLAY_MODE_SHOW;
+    public static final int DISPLAY_MODE_HIDE_ON_SCROLL = NavigationConfig.DISPLAY_MODE_HIDE_ON_SCROLL;
+    public static final int DISPLAY_MODE_HIDE = NavigationConfig.DISPLAY_MODE_HIDE;
 
     private MainTabsHelper() {
     }
 
     public static boolean isMainTabsHideTitleStyle() {
-        return NaConfig.INSTANCE.getMainTabsHideTitles().Bool();
+        return NavigationConfig.MAIN_TABS_HIDE_TITLES.get();
     }
 
     public static int getMainTabsHeight() {
@@ -53,33 +49,25 @@ public final class MainTabsHelper {
     }
 
     public static int getDisplayMode() {
-        int mode = NaConfig.INSTANCE.getMainTabsDisplayMode().Int();
-        if (mode < DISPLAY_MODE_SHOW || mode > DISPLAY_MODE_HIDE) {
-            return NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? DISPLAY_MODE_HIDE : DISPLAY_MODE_SHOW;
-        }
-        return mode;
+        return NavigationConfig.getEffectiveDisplayMode();
     }
 
     public static void setDisplayMode(int mode) {
-        if (mode < DISPLAY_MODE_SHOW || mode > DISPLAY_MODE_HIDE) {
-            mode = DISPLAY_MODE_SHOW;
-        }
-        NaConfig.INSTANCE.getMainTabsDisplayMode().setConfigInt(mode);
-        NaConfig.INSTANCE.getHideBottomNavigationBar().setConfigBool(mode == DISPLAY_MODE_HIDE);
+        NavigationConfig.setDisplayMode(mode);
     }
 
     public static boolean isBottomBarHidden() {
-        return getDisplayMode() == DISPLAY_MODE_HIDE || NaConfig.INSTANCE.getHideBottomNavigationBar().Bool();
+        return NavigationConfig.isBottomBarHidden();
     }
 
     public static boolean isHideOnScroll() {
-        return getDisplayMode() == DISPLAY_MODE_HIDE_ON_SCROLL && !isBottomBarHidden();
+        return NavigationConfig.isHideOnScroll();
     }
 
     public static List<String> getOrderedAllTabs() {
-        String raw = NaConfig.INSTANCE.getMainTabsOrder().String();
+        String raw = NavigationConfig.MAIN_TABS_ORDER.get();
         ArrayList<String> result = new ArrayList<>(ALL_TABS.size());
-        if (!TextUtils.isEmpty(raw)) {
+        if (raw != null && !raw.isEmpty()) {
             for (String part : raw.split(",")) {
                 String key = part.trim();
                 if (ALL_TABS.contains(key) && !result.contains(key)) {
@@ -133,13 +121,13 @@ public final class MainTabsHelper {
             }
         }
         normalizeSettingsPosition(sanitized, getHiddenTabs());
-        NaConfig.INSTANCE.getMainTabsOrder().setConfigString(TextUtils.join(",", sanitized));
+        NavigationConfig.MAIN_TABS_ORDER.set(String.join(",", sanitized));
     }
 
     public static Set<String> getHiddenTabs() {
-        String raw = NaConfig.INSTANCE.getMainTabsHidden().String();
+        String raw = NavigationConfig.getEffectiveHiddenTabsRaw();
         HashSet<String> hidden = new HashSet<>();
-        if (!TextUtils.isEmpty(raw)) {
+        if (raw != null && !raw.isEmpty()) {
             for (String part : raw.split(",")) {
                 String key = part.trim();
                 if (ALL_TABS.contains(key) && !TAB_CHATS.equals(key)) {
@@ -173,8 +161,8 @@ public final class MainTabsHelper {
                 sorted.add(k);
             }
         }
-        NaConfig.INSTANCE.getMainTabsHidden().setConfigString(TextUtils.join(",", sorted));
-        NaConfig.INSTANCE.getMainTabsHideContacts().setConfigBool(hidden.contains(TAB_CONTACTS));
+        NavigationConfig.MAIN_TABS_HIDDEN.set(String.join(",", sorted));
+        NavigationConfig.MAIN_TABS_HIDE_CONTACTS.set(hidden.contains(TAB_CONTACTS));
     }
 
     public static List<String> getVisibleTabs() {
@@ -205,7 +193,7 @@ public final class MainTabsHelper {
     }
 
     public static String getTabsSignature() {
-        return TextUtils.join(",", getVisibleTabs())
+        return String.join(",", getVisibleTabs())
                 + "|" + getDisplayMode()
                 + "|" + isMainTabsHideTitleStyle();
     }

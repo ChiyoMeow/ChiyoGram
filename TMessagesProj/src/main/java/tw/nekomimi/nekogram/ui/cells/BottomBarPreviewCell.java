@@ -34,8 +34,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import tw.nekomimi.nekogram.helpers.AvatarRadiusHelper;
-import tw.nekomimi.nekogram.helpers.MainTabsHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 
 @SuppressLint("ViewConstructor")
 public class BottomBarPreviewCell extends FrameLayout {

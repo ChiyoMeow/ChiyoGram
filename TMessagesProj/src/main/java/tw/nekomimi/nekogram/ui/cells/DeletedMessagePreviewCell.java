@@ -28,7 +28,7 @@ import org.telegram.ui.Components.BackgroundGradientDrawable;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
-import tw.nekomimi.nekogram.helpers.AvatarRadiusHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
 import tw.nekomimi.nekogram.helpers.TimeStringHelper;
 
 @SuppressLint("ViewConstructor")

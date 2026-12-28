@@ -280,7 +280,7 @@ import tw.nekomimi.nekogram.helpers.TimeStringHelper;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
-import tw.nekomimi.nekogram.helpers.AvatarRadiusHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
 import xyz.nextalone.nagram.helper.BookmarksHelper;
 
 import static tw.nekomimi.nekogram.helpers.MessageHelper.showForwardDate;

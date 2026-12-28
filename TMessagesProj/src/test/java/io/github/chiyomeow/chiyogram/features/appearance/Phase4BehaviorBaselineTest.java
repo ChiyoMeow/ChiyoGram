@@ -18,9 +18,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.features.messages.LinkPreviewRewriter;
 import io.github.chiyomeow.chiyogram.integrations.telegram.RpcErrorToastHelper;
-import tw.nekomimi.nekogram.helpers.MainTabsHelper;
 import tw.nekomimi.nekogram.ui.icons.SolarIcons;
 
 /**

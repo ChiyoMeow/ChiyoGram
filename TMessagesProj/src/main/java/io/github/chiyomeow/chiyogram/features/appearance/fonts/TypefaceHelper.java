@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.features.appearance.fonts;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -22,8 +22,7 @@ import org.telegram.ui.Components.TypefaceSpan;
 
 import java.util.List;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 
 public class TypefaceHelper {
 
@@ -61,13 +60,13 @@ public class TypefaceHelper {
     public static Typeface createTypeface(String assetPath) {
         return switch (assetPath) {
             case AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM -> {
-                if (NekoConfig.forceFontWeightFallback.Bool()) {
+                if (FontConfig.isForceFontWeightFallback()) {
                     yield createTypeface(700, false);
                 }
                 yield isMediumWeightSupported() ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.create("sans-serif", Typeface.BOLD);
             }
             case AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC -> {
-                if (NekoConfig.forceFontWeightFallback.Bool()) {
+                if (FontConfig.isForceFontWeightFallback()) {
                     yield createTypeface(700, true);
                 }
                 yield isMediumWeightSupported() ? Typeface.create("sans-serif-medium", Typeface.ITALIC) : Typeface.create("sans-serif", Typeface.BOLD_ITALIC);
@@ -148,8 +147,8 @@ public class TypefaceHelper {
     }
 
     public static SpannableStringBuilder getTitleText(int currentAccount) {
-        String title = NaConfig.INSTANCE.getCustomTitle().String();
-        if (NaConfig.INSTANCE.getCustomTitleUserName().Bool()) {
+        String title = DialogAppearanceConfig.getEffectiveCustomTitle();
+        if (DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME.get()) {
             TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
             if (self != null && self.first_name != null) {
                 title = self.first_name;
@@ -157,7 +156,9 @@ public class TypefaceHelper {
         }
         var builder = new SpannableStringBuilder(title);
         builder.setSpan(new LeadingMarginSpan.Standard(dp(2), 0), 0, builder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        Typeface titleTypeface = NekoConfig.typeface.Bool() && NekoConfig.forceFontWeightFallback.Bool() ? createTypeface(700, false) : createTypeface(600, false);
+        Typeface titleTypeface = FontConfig.isUseSystemTypeface() && FontConfig.isForceFontWeightFallback()
+                ? createTypeface(700, false)
+                : createTypeface(600, false);
         builder.setSpan(new TypefaceSpan(titleTypeface, 0, Theme.key_telegram_color_dialogsLogo, null), 0, builder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return builder;
     }

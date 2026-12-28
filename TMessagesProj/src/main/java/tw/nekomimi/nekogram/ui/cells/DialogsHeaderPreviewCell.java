@@ -25,7 +25,7 @@ import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.utils.glass.source.GlassSourceColor;
 
-import tw.nekomimi.nekogram.helpers.TypefaceHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.fonts.TypefaceHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("ViewConstructor")

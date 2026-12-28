@@ -26,7 +26,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.SeekBarView;
 
-import tw.nekomimi.nekogram.helpers.AvatarRadiusHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("ViewConstructor")

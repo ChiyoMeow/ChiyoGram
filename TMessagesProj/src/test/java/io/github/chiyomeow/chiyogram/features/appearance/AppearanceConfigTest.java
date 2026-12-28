@@ -13,10 +13,12 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -26,9 +28,11 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.fonts.FontConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.IconConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
@@ -269,5 +273,74 @@ public class AppearanceConfigTest {
         ).get(ConfigStores.STORE_MAIN);
         assertTrue("All invalid / DEVICE_ONLY appearance values must be rejected: " + rejected,
                 rejected.isEmpty());
+    }
+
+    @Test
+    public void mainTabsHelperEnforcesChatsProtectionPenultimateSettingsAndLegacySync() {
+        // Default visible tabs (calls hidden): chats, contacts, settings, profile.
+        assertEquals(
+                Arrays.asList(
+                        MainTabsHelper.TAB_CHATS,
+                        MainTabsHelper.TAB_CONTACTS,
+                        MainTabsHelper.TAB_SETTINGS,
+                        MainTabsHelper.TAB_PROFILE
+                ),
+                MainTabsHelper.getVisibleTabs()
+        );
+
+        // Chats tab can never be hidden.
+        MainTabsHelper.setTabVisible(MainTabsHelper.TAB_CHATS, false);
+        assertTrue(MainTabsHelper.isTabVisible(MainTabsHelper.TAB_CHATS));
+
+        // Hiding contacts syncs legacy MainTabsHideContacts=true and updates visibility.
+        MainTabsHelper.setTabVisible(MainTabsHelper.TAB_CONTACTS, false);
+        assertTrue(NavigationConfig.MAIN_TABS_HIDE_CONTACTS.get());
+        assertTrue(MainTabsHelper.isContactsTabHidden());
+        assertEquals(
+                Arrays.asList(
+                        MainTabsHelper.TAB_CHATS,
+                        MainTabsHelper.TAB_SETTINGS,
+                        MainTabsHelper.TAB_PROFILE
+                ),
+                MainTabsHelper.getVisibleTabs()
+        );
+
+        // Reordering puts settings penultimate among visible tabs even if requested first.
+        MainTabsHelper.setTabVisible(MainTabsHelper.TAB_CONTACTS, true);
+        MainTabsHelper.setTabVisible(MainTabsHelper.TAB_CALLS, true);
+        MainTabsHelper.setOrderedAllTabs(Arrays.asList(
+                MainTabsHelper.TAB_SETTINGS,
+                MainTabsHelper.TAB_PROFILE,
+                MainTabsHelper.TAB_CALLS,
+                MainTabsHelper.TAB_CONTACTS,
+                MainTabsHelper.TAB_CHATS
+        ));
+        List<String> visible = MainTabsHelper.getVisibleTabs();
+        assertEquals(5, visible.size());
+        assertEquals(MainTabsHelper.TAB_SETTINGS, visible.get(visible.size() - 2));
+        assertEquals(68 * 5 + (MainTabsHelper.MAIN_TABS_MARGIN + MainTabsHelper.TAB_PADDING) * 2,
+                MainTabsHelper.getTabsViewWidth());
+
+        // Display mode syncs HideBottomNavigationBar and updates signature.
+        MainTabsHelper.setDisplayMode(MainTabsHelper.DISPLAY_MODE_HIDE);
+        assertTrue(NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get());
+        assertTrue(MainTabsHelper.isBottomBarHidden());
+        assertFalse(MainTabsHelper.isHideOnScroll());
+        assertTrue(MainTabsHelper.getTabsSignature().endsWith("|2|false"));
+
+        MainTabsHelper.setDisplayMode(MainTabsHelper.DISPLAY_MODE_HIDE_ON_SCROLL);
+        assertFalse(NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get());
+        assertFalse(MainTabsHelper.isBottomBarHidden());
+        assertTrue(MainTabsHelper.isHideOnScroll());
+    }
+
+    @Test
+    public void avatarRadiusHelperScalesAndClampsConfiguredRadius() {
+        assertEquals(28, AvatarRadiusHelper.getConfiguredRadiusDp());
+        assertEquals(26, AvatarRadiusHelper.computeRadiusPx(52, 28));
+        assertEquals(13, AvatarRadiusHelper.computeRadiusPx(52, 14));
+        assertEquals(0, AvatarRadiusHelper.computeRadiusPx(52, 0));
+        assertEquals(0, AvatarRadiusHelper.computeRadiusPx(52, -10));
+        assertEquals(26, AvatarRadiusHelper.computeRadiusPx(52, 100));
     }
 }

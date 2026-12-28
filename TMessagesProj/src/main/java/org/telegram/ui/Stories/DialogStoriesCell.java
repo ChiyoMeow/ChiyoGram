@@ -103,7 +103,7 @@ import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.animator.ReplaceAnimator;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.TypefaceHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.fonts.TypefaceHelper;
 import io.github.chiyomeow.chiyogram.ui.components.AnimatedTitleView;
 
 @SuppressLint("ViewConstructor")
