@@ -146,10 +146,12 @@ public class EmojiSetCell extends FrameLayout {
             textView.setText(getString(R.string.EmojiSets));
             if (EmojiConfig.isUseSystemEmoji()) {
                 valueTextView.setText(EmojiPackManager.getInstance().getSelectedPackName(), animated);
+                imageView.setRoundRadius(AndroidUtilities.dp(8));
+                imageView.setColorFilter(null);
                 imageView.setImageBitmap(EmojiPackManager.getInstance().getSystemEmojiPreview());
             } else if (emojiPackInfo == null) {
                 valueTextView.setText(EmojiPackManager.getInstance().getSelectedPackName(), animated);
-                imageView.setImageResource(R.drawable.msg_emoji_smiles, Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon));
+                setDefaultPreviewIcon();
             } else {
                 valueTextView.setText(emojiPackInfo.getPackName(), animated);
                 setPackPreview(emojiPackInfo);
@@ -159,10 +161,19 @@ public class EmojiSetCell extends FrameLayout {
 
     private void setPackPreview(EmojiPackManager.EmojiPackBase pack) {
         if (EmojiPackManager.DEFAULT_PACK_ID.equals(pack.getPackId()) || TextUtils.isEmpty(pack.getPreview())) {
-            imageView.setImageResource(R.drawable.msg_emoji_smiles, Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon));
+            setDefaultPreviewIcon();
         } else {
+            imageView.setRoundRadius(AndroidUtilities.dp(8));
+            imageView.setColorFilter(null);
             imageView.setImage(pack.getPreview(), null, null);
         }
+    }
+
+    private void setDefaultPreviewIcon() {
+        int iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon);
+        imageView.setRoundRadius(0);
+        imageView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.MULTIPLY));
+        imageView.setImageResource(R.drawable.msg_emoji_smiles, iconColor);
     }
 
     public void setChecked(boolean checked, boolean animated) {
