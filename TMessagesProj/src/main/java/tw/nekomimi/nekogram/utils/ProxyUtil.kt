@@ -42,7 +42,7 @@ import org.telegram.messenger.R
 import org.telegram.messenger.SharedConfig
 import org.telegram.messenger.TelegramQRCodeWriter
 import org.telegram.messenger.browser.Browser
-import tw.nekomimi.nekogram.ui.BottomBuilder
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder
 import tw.nekomimi.nekogram.utils.AlertUtil.showToast
 import java.io.File
 
@@ -128,7 +128,7 @@ object ProxyUtil {
 
                     setOnLongClickListener {
 
-                        val builder = BottomBuilder(ctx)
+                        val builder = BottomSheetBuilder(ctx)
 
                         builder.addItems(arrayOf(
 
@@ -256,7 +256,7 @@ object ProxyUtil {
     @JvmOverloads
     fun showLinkAlert(ctx: Activity, text: String, tryInternal: Boolean = true) {
 
-        val builder = BottomBuilder(ctx)
+        val builder = BottomSheetBuilder(ctx)
 
         if (tryInternal) {
             runCatching {

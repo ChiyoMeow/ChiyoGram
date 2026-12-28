@@ -126,7 +126,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import kotlin.Unit;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.ui.PinnedReactionsActivity;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.FileUtil;
@@ -1309,7 +1309,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     }
 
     public void exportStickers() {
-        BottomBuilder builder = new BottomBuilder(getParentActivity());
+        BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
         builder.addTitle(getString(R.string.ExportStickers), true);
 
         AtomicBoolean exportSets = new AtomicBoolean(true);
@@ -1327,14 +1327,12 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 exportArchived.set(isChecked);
             }
             exportButton.get().setEnabled(exportSets.get() || exportArchived.get());
-            return Unit.INSTANCE;
         });
 
         builder.addCancelButton();
 
         exportButton.set(builder.addButton(getString(R.string.ExportStickers), (it) -> {
             exportStickersFinal(exportSets.get(), exportArchived.get());
-            return Unit.INSTANCE;
         }));
 
         builder.show();

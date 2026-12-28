@@ -246,7 +246,7 @@ import tw.nekomimi.nekogram.utils.StringUtils;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -9613,7 +9613,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             text = text.subSequence(start, end);
         }
 
-        BottomBuilder builder = new BottomBuilder(getContext());
+        BottomSheetBuilder builder = new BottomSheetBuilder(getContext());
 
         builder.addTitle(getString(R.string.ReplaceText), true);
 
@@ -9627,7 +9627,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             String replaceText = toField.getText().toString();
             if (originText.isEmpty()) {
                 AndroidUtil.showInputError(fromField);
-                return Unit.INSTANCE;
+                return;
             }
             boolean useRegex = regexCheckCell.isChecked();
             AlertDialog progress = AlertUtil.showProgress(getContext());
@@ -9652,7 +9652,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                     builder.dismiss();
                 });
             });
-            return Unit.INSTANCE;
         });
         builder.addCancelButton();
         builder.setOnShowListener(dialog -> {

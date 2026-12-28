@@ -17,11 +17,10 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.LaunchActivity;
 
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
-import kotlin.Unit;
 import tw.nekomimi.nekogram.DatacenterActivity;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
 
 public class NekoAboutActivity extends BaseNekoSettingsActivity {
 
@@ -97,7 +96,7 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
         if (getParentActivity() == null) {
             return;
         }
-        BottomBuilder switchBuilder = new BottomBuilder(getParentActivity());
+        BottomSheetBuilder switchBuilder = new BottomSheetBuilder(getParentActivity());
         switchBuilder.addTitle(getString(R.string.AutoCheckUpdateSwitch));
         switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF, (radioButtonCell) -> {
             UpdateConfig.setChannel(UpdateConfig.CHANNEL_OFF);
@@ -109,7 +108,6 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
                 switchBuilder.dismiss();
                 GitHubUpdateManager.getInstance().cleanAppUpdate();
             }, 300);
-            return Unit.INSTANCE;
         });
         switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_RELEASE, (radioButtonCell) -> {
             UpdateConfig.setChannel(UpdateConfig.CHANNEL_RELEASE);
@@ -122,7 +120,6 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
                 switchBuilder.dismiss();
                 triggerManualUpdateCheck();
             }, 300);
-            return Unit.INSTANCE;
         });
         switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_BETA, (radioButtonCell) -> {
             UpdateConfig.setChannel(UpdateConfig.CHANNEL_BETA);
@@ -135,7 +132,6 @@ public class NekoAboutActivity extends BaseNekoSettingsActivity {
                 switchBuilder.dismiss();
                 triggerManualUpdateCheck();
             }, 300);
-            return Unit.INSTANCE;
         });
         showDialog(switchBuilder.create());
     }

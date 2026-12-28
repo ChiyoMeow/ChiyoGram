@@ -429,7 +429,7 @@ import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import tw.nekomimi.nekogram.ui.BookmarksActivity;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.ui.MessageDetailsActivity;
 import tw.nekomimi.nekogram.ui.components.GroupedIconsView;
 import tw.nekomimi.nekogram.utils.AlertUtil;
@@ -13067,7 +13067,7 @@ public class ChatActivity extends BaseFragment implements
             } else {
                 allowPin = false;
             }
-            BottomBuilder builder = new BottomBuilder(getParentActivity());
+            BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
             if (allowPin) {
                 builder.addItem(LocaleController.getString(R.string.UnpinMessage), R.drawable.msg_unpin, true, c -> {
                     MessageObject messageObject = pinnedMessageObjects.get(currentPinnedMessageId);
@@ -13075,7 +13075,6 @@ public class ChatActivity extends BaseFragment implements
                         messageObject = messagesDict[0].get(currentPinnedMessageId);
                     }
                     unpinMessage(messageObject);
-                    return Unit.INSTANCE;
                 });
             } else if (!pinnedMessageIds.isEmpty()) {
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
@@ -13091,7 +13090,6 @@ public class ChatActivity extends BaseFragment implements
                     preferences.edit().putInt("pin_" + dialog_id, userInfo.pinned_msg_id).apply();
                 }
                 updatePinnedMessageView(true);
-                return Unit.INSTANCE;
             });
             builder.addCancelItem();
             builder.show();
@@ -13114,11 +13112,10 @@ public class ChatActivity extends BaseFragment implements
             } else {
                 allowPin = false;
             }
-            BottomBuilder builder = new BottomBuilder(getParentActivity());
+            BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
             if (allowPin) {
                 builder.addItem(LocaleController.getString(R.string.UnpinAllMessagesNoCaps), R.drawable.msg_unpin, true, c -> {
                     getMessagesController().unpinAllMessages(currentChat, currentUser);
-                    return Unit.INSTANCE;
                 });
             }
             builder.addItem(LocaleController.getString(R.string.HidePinnedMessagesNoCaps), R.drawable.menu_hide_gift, c -> {
@@ -13129,7 +13126,6 @@ public class ChatActivity extends BaseFragment implements
                     preferences.edit().putInt("pin_" + dialog_id, userInfo.pinned_msg_id).apply();
                 }
                 updatePinnedMessageView(true);
-                return Unit.INSTANCE;
             });
             builder.addCancelItem();
             builder.show();

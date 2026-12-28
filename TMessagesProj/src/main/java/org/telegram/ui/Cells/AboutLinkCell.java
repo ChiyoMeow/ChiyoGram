@@ -71,9 +71,8 @@ import org.telegram.ui.Components.URLSpanNoUnderline;
 
 import java.util.concurrent.atomic.AtomicReference;
 
-import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import xyz.nextalone.nagram.NaConfig;
 
 public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
@@ -469,7 +468,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
 
                 if (getContext() != null) {
                     ClickableSpan pressedLinkFinal = (ClickableSpan) pressedLink.getSpan();
-                    BottomBuilder builder = new BottomBuilder(parentFragment.getParentActivity());
+                    BottomSheetBuilder builder = new BottomSheetBuilder(parentFragment.getParentActivity());
                     builder.addTitle(url);
                     builder.addItems(new String[]{LocaleController.getString(R.string.Open), LocaleController.getString(R.string.Copy)},
                             new int[]{R.drawable.msg_openin, R.drawable.msg_copy},
@@ -491,7 +490,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
                                         }
                                     }
                                 }
-                                return Unit.INSTANCE;
+                                return;
                             });
                     builder.setOnPreDismissListener(di -> resetPressedLink());
                     builder.show();

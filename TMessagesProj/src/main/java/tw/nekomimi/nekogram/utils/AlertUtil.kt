@@ -14,7 +14,7 @@ import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.BulletinFactory
 import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.translate.Translator
-import tw.nekomimi.nekogram.ui.BottomBuilder
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder
 import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder
 import java.util.concurrent.atomic.AtomicReference
 
@@ -121,7 +121,7 @@ object AlertUtil {
     @JvmStatic
     @JvmOverloads
     fun showConfirm(ctx: Context, title: String, text: String? = null, icon: Int, button: String, red: Boolean, listener: Runnable) = AndroidUtilities.runOnUIThread {
-        val builder = BottomBuilder(ctx)
+        val builder = BottomSheetBuilder(ctx)
 
         if (text != null) {
             builder.addTitle(title, text)

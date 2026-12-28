@@ -38,8 +38,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 
-import kotlin.Unit;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 
 public class WallpaperUpdater {
 
@@ -62,7 +61,7 @@ public class WallpaperUpdater {
     }
 
     public void showAlert(final boolean fromTheme) {
-        BottomBuilder builder = new BottomBuilder(parentActivity);
+        BottomSheetBuilder builder = new BottomSheetBuilder(parentActivity);
         builder.addTitle(LocaleController.getString(R.string.ChoosePhoto), true);
 
         CharSequence[] items;
@@ -107,7 +106,6 @@ public class WallpaperUpdater {
             } catch (Exception e) {
                 FileLog.e(e);
             }
-            return Unit.INSTANCE;
         });
         builder.show();
     }

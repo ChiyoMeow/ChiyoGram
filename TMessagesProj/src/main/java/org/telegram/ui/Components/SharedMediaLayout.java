@@ -186,8 +186,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Objects;
 
-import kotlin.Unit;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
 import xyz.nextalone.nagram.NaConfig;
@@ -7916,7 +7915,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         @Override
         public void onLinkPress(String urlFinal, boolean longPress) {
             if (longPress) {
-                BottomBuilder builder = new BottomBuilder(profileActivity.getParentActivity());
+                BottomSheetBuilder builder = new BottomSheetBuilder(profileActivity.getParentActivity());
                 builder.addTitle(urlFinal);
                 builder.addItems(
                         new String[]{LocaleController.getString("Open", R.string.Open), LocaleController.getString("Copy", R.string.Copy), LocaleController.getString("ShareQRCode", R.string.ShareQRCode)},
@@ -7937,7 +7936,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                 AndroidUtilities.addToClipboard(url1);
                                 AlertUtil.showToast(LocaleController.getString("LinkCopied", R.string.LinkCopied));
                             }
-                            return Unit.INSTANCE;
                         });
                 profileActivity.showDialog(builder.create());
             } else {

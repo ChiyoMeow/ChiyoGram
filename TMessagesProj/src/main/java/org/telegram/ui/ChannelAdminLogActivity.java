@@ -170,8 +170,7 @@ import java.util.HashSet;
 
 import me.vkryl.core.BitwiseUtils;
 
-import kotlin.Unit;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
@@ -3097,7 +3096,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         } else {
                             final String urlFinal = ((URLSpan) url).getURL();
                             if (longPress) {
-                                BottomBuilder builder = new BottomBuilder(getParentActivity());
+                                BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
                                 builder.addTitle(urlFinal);
                                 builder.addItems(
                                         new String[]{LocaleController.getString(R.string.Open), LocaleController.getString(R.string.Copy), LocaleController.getString("ShareQRCode", R.string.ShareQRCode)},
@@ -3118,7 +3117,6 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                                                 AndroidUtilities.addToClipboard(url1);
                                                 AlertUtil.showToast(LocaleController.getString("LinkCopied", R.string.LinkCopied));
                                             }
-                                            return Unit.INSTANCE;
                                         });
                                 showDialog(builder.create());
                             } else {

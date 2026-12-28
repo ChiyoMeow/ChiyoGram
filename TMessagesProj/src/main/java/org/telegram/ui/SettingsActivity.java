@@ -161,11 +161,10 @@ import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
 
-import kotlin.Unit;
 
 public class SettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, ImageUpdater.ImageUpdaterDelegate, MainTabsActivity.TabFragmentDelegate, FactorAnimator.Target {
 
@@ -1633,25 +1632,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private void showVersionMenu() {
         String message = versionView.getText().toString();
-        BottomBuilder builder = new BottomBuilder(getParentActivity(), false);
+        BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity(), false);
         builder.addTitle(message);
 
         builder.addItem(getString(R.string.Copy), R.drawable.msg_copy_solar, (it) -> {
             if (AndroidUtilities.addToClipboard(message)) {
                 BulletinFactory.of(SettingsActivity.this).createCopyLinkBulletin().show();
             }
-            return Unit.INSTANCE;
         });
 
         builder.addItem(BuildVars.LOGS_ENABLED ? getString(R.string.DebugMenuDisableLogs) : getString(R.string.DebugMenuEnableLogs), R.drawable.bug_solar, (it) -> {
             AndroidUtil.toggleLogs();
             listView.adapter.update(true);
-            return Unit.INSTANCE;
         });
 
         builder.addItem(getString(R.string.CheckUpdate), R.drawable.msg_search_solar, (it) -> {
             Browser.openUrl(getContext(), "tg://update");
-            return Unit.INSTANCE;
         });
 
         String currentChannel = " - ";
@@ -1668,7 +1664,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         builder.addItem(getString(R.string.AutoCheckUpdateSwitch) + currentChannel, R.drawable.sync_outline_28, (it) -> {
-            BottomBuilder switchBuilder = new BottomBuilder(getParentActivity());
+            BottomSheetBuilder switchBuilder = new BottomSheetBuilder(getParentActivity());
             switchBuilder.addTitle(getString(R.string.AutoCheckUpdateSwitch));
             switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF, (radioButtonCell) -> {
                 UpdateConfig.setChannel(UpdateConfig.CHANNEL_OFF);
@@ -1677,7 +1673,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     switchBuilder.dismiss();
                     GitHubUpdateManager.getInstance().cleanAppUpdate();
                 }, 500);
-                return Unit.INSTANCE;
             });
             switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_RELEASE, (radioButtonCell) -> {
                 UpdateConfig.setChannel(UpdateConfig.CHANNEL_RELEASE);
@@ -1687,7 +1682,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     switchBuilder.dismiss();
                     Browser.openUrl(getContext(), "tg://update");
                 }, 500);
-                return Unit.INSTANCE;
             });
             switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_BETA, (radioButtonCell) -> {
                 UpdateConfig.setChannel(UpdateConfig.CHANNEL_BETA);
@@ -1697,10 +1691,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     switchBuilder.dismiss();
                     Browser.openUrl(getContext(), "tg://update");
                 }, 500);
-                return Unit.INSTANCE;
             });
             showDialog(switchBuilder.create());
-            return Unit.INSTANCE;
         });
         builder.show();
     }

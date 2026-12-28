@@ -238,7 +238,6 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.NekoXConfig;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
 import io.github.chiyomeow.chiyogram.ui.components.EditTextAutoFill;
 import io.github.chiyomeow.chiyogram.ui.components.QrView;
 

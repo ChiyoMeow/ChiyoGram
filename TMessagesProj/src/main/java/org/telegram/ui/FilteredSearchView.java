@@ -96,8 +96,7 @@ import java.util.Locale;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
-import kotlin.Unit;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
 
@@ -1223,7 +1222,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
             @Override
             public void onLinkPress(String urlFinal, boolean longPress) {
                 if (longPress) {
-                    BottomBuilder builder = new BottomBuilder(parentActivity);
+                    BottomSheetBuilder builder = new BottomSheetBuilder(parentActivity);
                     builder.addTitle(urlFinal);
                     builder.addItems(
                             new String[]{LocaleController.getString(R.string.Open), LocaleController.getString(R.string.Copy), LocaleController.getString(R.string.ShareQRCode)},
@@ -1244,7 +1243,6 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                                     AndroidUtilities.addToClipboard(url1);
                                     AlertUtil.showToast(LocaleController.getString( R.string.LinkCopied));
                                 }
-                                return Unit.INSTANCE;
                             });
                     parentFragment.showDialog(builder.create());
                 } else {

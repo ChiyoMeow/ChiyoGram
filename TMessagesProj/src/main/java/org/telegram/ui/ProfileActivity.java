@@ -400,7 +400,7 @@ import tw.nekomimi.nekogram.menu.saveDeleted.SaveExclusionPopupWrapper;
 import tw.nekomimi.nekogram.parts.DialogTransKt;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import tw.nekomimi.nekogram.utils.FileUtil;
@@ -5127,7 +5127,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     return;
                 }
                 String username = UserObject.getPublicUsername(user);
-                BottomBuilder builder = new BottomBuilder(getParentActivity());
+                BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
                 builder.addTitle("@" + username);
                 if (userId == getUserConfig().clientUserId && isQrNeedVisible()) {
                     builder.addItem(getString(R.string.QrCode), R.drawable.msg_qrcode, __ -> {
@@ -5135,20 +5135,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         args.putLong("chat_id", chatId);
                         args.putLong("user_id", userId);
                         presentFragment(new QrShareActivity(args));
-                        return Unit.INSTANCE;
                     });
                 }
                 builder.addItem(getString(R.string.Edit), R.drawable.msg_edit, __ -> {
                     presentFragment(new ChangeUsernameActivity());
-                    return Unit.INSTANCE;
                 });
                 builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
                     AlertUtil.copyAndAlert("@" + username, this);
-                    return Unit.INSTANCE;
                 });
                 builder.addItem(getString(R.string.CopyLink), R.drawable.msg_link, __ -> {
                     AlertUtil.copyAndAlert("https://t.me/" + username, this);
-                    return Unit.INSTANCE;
                 });
                 builder.show();
             } else if (position == bioRow) {
@@ -5159,19 +5155,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     return;
                 }
                 String number = PhoneFormat.getInstance().format("+" + user.phone);
-                BottomBuilder builder = new BottomBuilder(getParentActivity());
+                BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
                 builder.addTitle(number);
                 builder.addItem(getString(R.string.Edit), R.drawable.msg_edit, __ -> {
                     presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER));
-                    return Unit.INSTANCE;
                 });
                 builder.addItem(getString(R.string.Call), R.drawable.msg_calls, __ -> {
                     AlertUtil.call(user.phone);
-                    return Unit.INSTANCE;
                 });
                 builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
                     AlertUtil.copyAndAlert(number, this);
-                    return Unit.INSTANCE;
                 });
                 builder.addItem(getString(R.string.ShareContact), R.drawable.msg_share, __ -> {
                     Bundle args = new Bundle();
@@ -5182,12 +5175,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     DialogsActivity fragment = new DialogsActivity(args);
                     fragment.setDelegate(ProfileActivity.this);
                     presentFragment(fragment);
-                    return Unit.INSTANCE;
                 });
                 builder.addItem(getString(R.string.Hide), R.drawable.msg_disable, __ -> {
                     hideNumber = true;
                     updateListAnimated(false);
-                    return Unit.INSTANCE;
                 });
                 showDialog(builder.create());
             } else if (position == phoneRow) {
@@ -5196,15 +5187,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     return;
                 }
                 String number = PhoneFormat.getInstance().format("+" + user.phone);
-                BottomBuilder builder = new BottomBuilder(getParentActivity());
+                BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
                 builder.addTitle(number);
                 builder.addItem(getString(R.string.Call), R.drawable.msg_calls, __ -> {
                     AlertUtil.call(user.phone);
-                    return Unit.INSTANCE;
                 });
                 builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
                     AlertUtil.copyAndAlert(number, this);
-                    return Unit.INSTANCE;
                 });
                 builder.addItem(getString(R.string.ShareContact), R.drawable.msg_share,
                         __ -> {
@@ -5216,12 +5205,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             DialogsActivity fragment = new DialogsActivity(args);
                             fragment.setDelegate(ProfileActivity.this);
                             presentFragment(fragment);
-                            return Unit.INSTANCE;
                         });
                 builder.addItem(getString(R.string.Hide), R.drawable.msg_disable, __ -> {
                     hideNumber = true;
                     updateListAnimated(false);
-                    return Unit.INSTANCE;
                 });
                 showDialog(builder.create());
             } else if (position == setAvatarRow) {
@@ -5229,7 +5216,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (position == versionRow) {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) view;
 
-                BottomBuilder builder = new BottomBuilder(getParentActivity());
+                BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
                 String message = cell.getTextView().getText().toString();
                 builder.addTitle(message);
                 String finalMessage = message;
@@ -5237,7 +5224,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (AndroidUtilities.addToClipboard(finalMessage)) {
                         BulletinFactory.of(ProfileActivity.this).createCopyLinkBulletin().show();
                     }
-                    return Unit.INSTANCE;
                 });
                 builder.addItem(BuildVars.LOGS_ENABLED ? getString(R.string.DebugMenuDisableLogs) : getString(R.string.DebugMenuEnableLogs), R.drawable.bug_solar, (it) -> {
                     AndroidUtil.toggleLogs();
@@ -5245,13 +5231,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (listAdapter != null && versionRow >= 0) {
                         listAdapter.notifyItemChanged(versionRow);
                     }
-                    return Unit.INSTANCE;
                 });
 
                 builder.addItem(getString(R.string.CheckUpdate), R.drawable.msg_search_solar,
                         (it) -> {
                             Browser.openUrl(context, "tg://update");
-                            return Unit.INSTANCE;
                         });
 
                 String currentChannel = " - ";
@@ -5268,7 +5252,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
 
                 builder.addItem(getString(R.string.AutoCheckUpdateSwitch) + currentChannel, R.drawable.sync_outline_28, (it) -> {
-                    BottomBuilder switchBuilder = new BottomBuilder(getParentActivity());
+                    BottomSheetBuilder switchBuilder = new BottomSheetBuilder(getParentActivity());
                     switchBuilder.addTitle(getString(R.string.AutoCheckUpdateSwitch));
                     switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF, (radioButtonCell) -> {
                         UpdateConfig.setChannel(UpdateConfig.CHANNEL_OFF);
@@ -5277,7 +5261,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             switchBuilder.dismiss();
                             GitHubUpdateManager.getInstance().cleanAppUpdate();
                         }, 500);
-                        return Unit.INSTANCE;
                     });
                     switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_RELEASE, (radioButtonCell) -> {
                         UpdateConfig.setChannel(UpdateConfig.CHANNEL_RELEASE);
@@ -5287,7 +5270,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             switchBuilder.dismiss();
                             Browser.openUrl(context, "tg://update");
                         }, 500);
-                        return Unit.INSTANCE;
                     });
                     switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_BETA, (radioButtonCell) -> {
                         UpdateConfig.setChannel(UpdateConfig.CHANNEL_BETA);
@@ -5297,10 +5279,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             switchBuilder.dismiss();
                             Browser.openUrl(context, "tg://update");
                         }, 500);
-                        return Unit.INSTANCE;
                     });
                     showDialog(switchBuilder.create());
-                    return Unit.INSTANCE;
                 });
                 builder.show();
             } else if (position == premiumRow) {
@@ -8403,7 +8383,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
 
-            BottomBuilder builder = new BottomBuilder(getParentActivity());
+            BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
             builder.addTitle("@" + username);
 
             builder.addItem(getString(R.string.QrCode), R.drawable.msg_qrcode, __ -> {
@@ -8411,7 +8391,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 args.putLong("chat_id", chatId);
                 args.putLong("user_id", userId);
                 presentFragment(new QrShareActivity(args));
-                return Unit.INSTANCE;
             });
 
             if (chatInfo != null && chatInfo.can_set_username) {
@@ -8419,18 +8398,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     ChatEditTypeActivity fragment = new ChatEditTypeActivity(chatId, chatInfo.can_set_location);
                     fragment.setInfo(chatInfo);
                     presentFragment(fragment);
-                    return Unit.INSTANCE;
                 });
             }
 
             builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
                 AlertUtil.copyAndAlert("@" + username, this);
-                return Unit.INSTANCE;
             });
 
             builder.addItem(getString(R.string.CopyLink), R.drawable.msg_link, __ -> {
                 AlertUtil.copyAndAlert(link, this);
-                return Unit.INSTANCE;
             });
 
             builder.addItem(getString(R.string.ShareSendTo), R.drawable.msg_share, __ -> {
@@ -8443,7 +8419,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                 };
                 showDialog(shareAlert);
-                return Unit.INSTANCE;
             });
 
             builder.show();
@@ -8558,7 +8533,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else {
                 about = userInfo != null ? userInfo.about : null;
             }
-            BottomBuilder builder = new BottomBuilder(getParentActivity());
+            BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
             builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
                 try {
                     if (!TextUtils.isEmpty(about)) {
@@ -8567,7 +8542,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
-                return Unit.INSTANCE;
             });
             builder.addItem(getString(R.string.Translate), TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate, __ -> {
                 try {
@@ -8577,7 +8551,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
-                return Unit.INSTANCE;
             });
             if (LlmConfig.isLLMTranslatorAvailable() && !TranslatorConfig.isLlmDefaultProvider()) {
                 builder.addItem(getString(R.string.TranslateMessageLLM), R.drawable.magic_stick_solar, __ -> {
@@ -8588,7 +8561,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
-                    return Unit.INSTANCE;
                 });
             }
             builder.show();
@@ -18587,7 +18559,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         long id = getId(true);
         long idForLink = getId(false);
         int dc = getDc();
-        BottomBuilder builder = new BottomBuilder(getParentActivity());
+        BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
         if (userId != 0) {
             builder.addTitle(id + "", ProfileDateHelper.getUserTime(id));
         } else {
@@ -18595,31 +18567,25 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
             AlertUtil.copyAndAlert(id + "", this);
-            return Unit.INSTANCE;
         });
         if (userId != 0) {
             builder.addItem(getString(R.string.CopyLink), R.drawable.profile_link, __ -> {
                 AlertUtil.copyLinkAndAlert("tg://user?id=" + idForLink, this);
-                return Unit.INSTANCE;
             });
             builder.addItem(getString(R.string.CopyLink) + " (Android)", R.drawable.profile_link, __ -> {
                 AlertUtil.copyLinkAndAlert("tg://openmessage?user_id=" + idForLink, this);
-                return Unit.INSTANCE;
             });
             builder.addItem(getString(R.string.CopyLink) + " (iOS)", R.drawable.profile_link, __ -> {
                 AlertUtil.copyLinkAndAlert("https://t.me/@id" + idForLink, this);
-                return Unit.INSTANCE;
             });
         } else {
             builder.addItem(getString(R.string.CopyLink) + " (Android)", R.drawable.profile_link, __ -> {
                 AlertUtil.copyLinkAndAlert("tg://openmessage?chat_id=" + idForLink, this);
-                return Unit.INSTANCE;
             });
         }
         if (dc != 0) {
             builder.addItem(getString(R.string.DatacenterStatus), R.drawable.msg_stats, __ -> {
                 presentFragment(new DatacenterActivity(dc));
-                return Unit.INSTANCE;
             });
         }
         builder.show();

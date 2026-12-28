@@ -26,9 +26,8 @@ import org.telegram.ui.LaunchActivity;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import kotlin.Unit;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 
 public class NekoXConfig {
@@ -97,7 +96,7 @@ public class NekoXConfig {
         if (context == null) return;
 
         AtomicInteger useApiType = new AtomicInteger(-1);
-        BottomBuilder builder = new BottomBuilder(context);
+        BottomSheetBuilder builder = new BottomSheetBuilder(context);
         EditText[] inputs = new EditText[2];
 
         builder.addTitle(getString(R.string.CustomApi), true, getString(R.string.UseCustomApiNotice));
@@ -108,7 +107,6 @@ public class NekoXConfig {
             for (EditText input : inputs) {
                 input.setVisibility(View.GONE);
             }
-            return Unit.INSTANCE;
         });
 
         builder.addRadioItem(getString(R.string.CustomApiInput), NekoXConfig.customApi == API_TYPE_CUSTOM, (cell) -> {
@@ -117,7 +115,6 @@ public class NekoXConfig {
             for (EditText input : inputs) {
                 input.setVisibility(View.VISIBLE);
             }
-            return Unit.INSTANCE;
         });
 
         inputs[0] = builder.addEditText("App ID");
@@ -156,27 +153,27 @@ public class NekoXConfig {
                     PushListenerController.reconcilePushRegistration();
                     resetCustomApi();
                     saveCustomApiAndRestart(context);
-                    return Unit.INSTANCE;
+                    return;
                 }
 
                 if (isAppIdEmpty) {
                     AndroidUtil.showInputError(inputs[0]);
-                    return Unit.INSTANCE;
+                    return;
                 }
                 try {
                     if (Integer.parseInt(appIdStr) == 0) {
                         AndroidUtil.showInputError(inputs[0]);
-                        return Unit.INSTANCE;
+                        return;
                     }
                 } catch (NumberFormatException e) {
                     AndroidUtil.showInputError(inputs[0]);
                     FileLog.e(e);
-                    return Unit.INSTANCE;
+                    return;
                 }
 
                 if (isAppHashEmpty || appHashStr.length() != 32) {
                     AndroidUtil.showInputError(inputs[1]);
-                    return Unit.INSTANCE;
+                    return;
                 }
 
                 NekoXConfig.customApi = API_TYPE_CUSTOM;
@@ -191,7 +188,6 @@ public class NekoXConfig {
 
             PushListenerController.reconcilePushRegistration();
             saveCustomApiAndRestart(context);
-            return Unit.INSTANCE;
         });
         builder.show();
     }
