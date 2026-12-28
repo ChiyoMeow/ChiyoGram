@@ -6,17 +6,26 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
+import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
+import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
+import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
 import tw.nekomimi.nekogram.translate.Translator;
 
 public class TranslationRoutingTest {
@@ -159,5 +168,52 @@ public class TranslationRoutingTest {
         assertEquals(TranslationProviderId.MICROSOFT,
                 TranslatorConfig.resolveBulkTranslateProvider(TranslationProviderId.MICROSOFT));
         assertEquals(TranslationProviderId.GOOGLE, TranslatorConfig.resolveRichMessageProvider());
+    }
+
+    @Test
+    public void crossProviderFallbackToggleIsDeviceOnlyAndNeverOverriddenByBackups() {
+        assertEquals(BackupPolicy.DEVICE_ONLY, TranslatorConfig.ALLOW_CROSS_PROVIDER_FALLBACK.getBackupPolicy());
+        assertEquals(ConfigScope.DEVICE, TranslatorConfig.ALLOW_CROSS_PROVIDER_FALLBACK.getScope());
+        assertEquals(
+                BackupPolicy.DEVICE_ONLY,
+                ConfigRegistry.findBackupPolicy(ConfigStores.STORE_MAIN, "AllowCrossProviderTranslationFallback")
+        );
+
+        // Even with includeApiKeys=true, export omits the device-only privacy toggle.
+        Map<String, Object> neko = new LinkedHashMap<>();
+        neko.put("AllowCrossProviderTranslationFallback", true);
+        neko.put("translationProvider", TranslationProviderId.DEEPL);
+
+        String exported = SettingsBackupCodec.exportSettingsToJson(
+                store -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(store) ? neko : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0,
+                true
+        );
+        JsonObject exportedNeko = JsonParser.parseString(exported).getAsJsonObject()
+                .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertFalse(exportedNeko.has("AllowCrossProviderTranslationFallback"));
+
+        // Importing a crafted backup with AllowCrossProviderTranslationFallback=true is rejected.
+        JsonObject craftedBackup = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"AllowCrossProviderTranslationFallback\":true,\"translationProvider\":7}}"
+        ).getAsJsonObject();
+        Map<String, Integer> legacyTypes = new HashMap<>();
+        legacyTypes.put("AllowCrossProviderTranslationFallback", SettingsBackupCodec.TYPE_BOOL);
+        legacyTypes.put("translationProvider", SettingsBackupCodec.TYPE_INT);
+
+        Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
+                craftedBackup,
+                legacyTypes,
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType"
+        );
+        Map<String, Object> restoredNeko = decoded.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertFalse(restoredNeko.containsKey("AllowCrossProviderTranslationFallback"));
+        assertEquals(TranslationProviderId.DEEPL, restoredNeko.get("translationProvider"));
+        assertFalse(TranslatorConfig.isCrossProviderFallbackAllowed());
+        assertEquals(TranslationProviderId.DEEPL,
+                TranslatorConfig.resolveBulkTranslateProvider(TranslationProviderId.DEEPL));
     }
 }

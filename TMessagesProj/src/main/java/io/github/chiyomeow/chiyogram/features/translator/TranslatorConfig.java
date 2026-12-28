@@ -42,16 +42,18 @@ public final class TranslatorConfig {
     );
 
     /**
-     * Explicit privacy opt-in controlling whether ChiyoGram may automatically fall back to a
-     * different translation provider (such as Google Translate) when the user's selected provider
-     * fails or hits bulk/rate limits. Defaults to {@code false} (retry current provider only).
+     * Explicit device-local privacy opt-in controlling whether ChiyoGram may automatically fall
+     * back to a different translation provider (such as Google Translate) when the user's selected
+     * provider fails or hits bulk/rate limits. Defaults to {@code false} (retry current provider
+     * only) and uses {@link BackupPolicy#DEVICE_ONLY} so restoring an external settings backup
+     * cannot silently enable cross-provider text forwarding.
      */
     public static final ConfigKey.BooleanKey ALLOW_CROSS_PROVIDER_FALLBACK = ConfigKey.booleanKey(
             ConfigStores.STORE_MAIN,
             "AllowCrossProviderTranslationFallback",
             false,
-            BackupPolicy.NORMAL,
-            ConfigScope.GLOBAL
+            BackupPolicy.DEVICE_ONLY,
+            ConfigScope.DEVICE
     );
 
     static {
