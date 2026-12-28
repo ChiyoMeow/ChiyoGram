@@ -245,8 +245,8 @@ public class SettingsFrameworkTest {
                 fragment -> {},
                 Runnable::run
         );
-        // 37 titled rows in Appearance + 4 in BottomBar + 9 in About + 2 in Emoji = 52
-        assertEquals(52, results.size());
+        // 37 titled rows in Appearance + 4 in BottomBar + 9 in About + 2 in Emoji + 5 in Filters = 57
+        assertEquals(57, results.size());
 
         // Indexing Appearance metadata must NEVER mutate persisted CenterActionBarTitleType.
         assertFalse(ConfigStores.get(ConfigStores.STORE_MAIN)

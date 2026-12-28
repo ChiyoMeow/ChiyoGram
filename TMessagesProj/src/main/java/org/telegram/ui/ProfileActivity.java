@@ -379,9 +379,10 @@ import io.github.chiyomeow.chiyogram.settings.screens.DatacenterStatusActivity;
 import tw.nekomimi.nekogram.BackButtonMenuRecent;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
-import tw.nekomimi.nekogram.filters.RegexChatFiltersListActivity;
-import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
-import tw.nekomimi.nekogram.filters.ShadowBanListActivity;
+import io.github.chiyomeow.chiyogram.features.filters.RegexFiltersExclusionPopupWrapper;
+import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexChatFiltersListActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexFiltersSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.filters.ShadowBanListActivity;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import tw.nekomimi.nekogram.helpers.LocalNameHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
@@ -395,7 +396,6 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.folders.CustomForumTabsPopupWrapper;
 import tw.nekomimi.nekogram.menu.ghostmode.GhostModeExclusionPopupWrapper;
-import tw.nekomimi.nekogram.menu.regexfilters.RegexFiltersExclusionPopupWrapper;
 import tw.nekomimi.nekogram.menu.saveDeleted.SaveExclusionPopupWrapper;
 import tw.nekomimi.nekogram.parts.DialogTransKt;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
@@ -13743,7 +13743,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (otherItem != null) {
                 otherItem.toggleSubMenu();
             }
-            AndroidUtilities.runOnUIThread(() -> presentFragment(new RegexFiltersSettingActivity()), 50);
+            AndroidUtilities.runOnUIThread(() -> presentFragment(new RegexFiltersSettingsActivity()), 50);
             return true;
         });
         cell.setRightIcon(R.drawable.msg_arrowright, v -> {

@@ -19,7 +19,6 @@ import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
-import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
 import tw.nekomimi.nekogram.settings.GhostModeActivity;
@@ -79,9 +78,6 @@ public class SettingsHelper {
                     break;
                 case "ghost":
                     fragment = neko_fragment = new GhostModeActivity();
-                    break;
-                case "filters":
-                    fragment = neko_fragment = new RegexFiltersSettingActivity();
                     break;
                 case "chat":
                 case "chats":

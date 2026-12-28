@@ -1,7 +1,8 @@
-package tw.nekomimi.nekogram.menu.regexfilters;
+package io.github.chiyomeow.chiyogram.features.filters;
 
 import static org.telegram.messenger.LocaleController.getString;
 
+import android.content.Context;
 import android.util.TypedValue;
 import android.widget.TextView;
 
@@ -15,23 +16,31 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
 
-import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
-
+/**
+ * Profile overflow submenu for excluding a chat from global regex message filters.
+ */
 public class RegexFiltersExclusionPopupWrapper {
 
     private final long chatId;
     private final ActionBarMenuSubItem defaultItem;
     private final ActionBarMenuSubItem exclusionItem;
-    public ActionBarPopupWindow.ActionBarPopupWindowLayout windowLayout;
+    public final ActionBarPopupWindow.ActionBarPopupWindowLayout windowLayout;
 
-    public RegexFiltersExclusionPopupWrapper(BaseFragment fragment, PopupSwipeBackLayout swipeBackLayout, long chatId, Theme.ResourcesProvider resourcesProvider) {
-        var context = fragment.getParentActivity();
-        windowLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, 0, resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK);
+    public RegexFiltersExclusionPopupWrapper(
+            BaseFragment fragment,
+            PopupSwipeBackLayout swipeBackLayout,
+            long chatId,
+            Theme.ResourcesProvider resourcesProvider
+    ) {
+        Context context = fragment.getParentActivity();
+        windowLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(
+                context, 0, resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK);
         windowLayout.setFitItems(true);
         this.chatId = chatId;
 
         if (swipeBackLayout != null) {
-            var backItem = ActionBarMenuItem.addItem(windowLayout, R.drawable.msg_arrow_back, getString(R.string.Back), false, resourcesProvider);
+            ActionBarMenuSubItem backItem = ActionBarMenuItem.addItem(
+                    windowLayout, R.drawable.msg_arrow_back, getString(R.string.Back), false, resourcesProvider);
             backItem.setOnClickListener(view -> swipeBackLayout.closeForeground());
             ActionBarMenuItem.addColoredGap(windowLayout, resourcesProvider);
         }

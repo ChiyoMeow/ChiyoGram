@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.cells;
+package io.github.chiyomeow.chiyogram.settings.components.filters;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -7,6 +7,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -24,7 +25,15 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.Components.UniversalRecyclerView;
 
+/**
+ * Chat entry row displaying avatar, display title, and configured regex filter count, with a
+ * native {@link UItem.UItemFactory} for {@link UniversalRecyclerView}.
+ */
 public class FiltersChatCell extends FrameLayout {
 
     private final TextView textView;
@@ -65,16 +74,26 @@ public class FiltersChatCell extends FrameLayout {
     protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
         if (needDivider) {
-            canvas.drawLine(LocaleController.isRTL ? 0 : dp(68), getMeasuredHeight() - 1, getMeasuredWidth(), getMeasuredHeight() - 1, Theme.dividerPaint);
+            canvas.drawLine(
+                    LocaleController.isRTL ? 0 : dp(68),
+                    getMeasuredHeight() - 1,
+                    getMeasuredWidth(),
+                    getMeasuredHeight() - 1,
+                    Theme.dividerPaint
+            );
         }
     }
 
     public void setDialog(long dialogId) {
-        setDialog(dialogId, 0);
+        setDialog(dialogId, 0, true);
     }
 
     public void setDialog(long dialogId, int filterCount) {
-        needDivider = true;
+        setDialog(dialogId, filterCount, true);
+    }
+
+    public void setDialog(long dialogId, int filterCount, boolean divider) {
+        needDivider = divider;
         String title = "";
         String subtitle = filterCount + " " + getString(R.string.RegexFiltersHeader);
         if (filterCount == 1) {
@@ -114,7 +133,48 @@ public class FiltersChatCell extends FrameLayout {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
         int height = dp(56) + (needDivider ? 1 : 0);
-        super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+        super.onMeasure(
+                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+        );
         setMeasuredDimension(width, height);
+    }
+
+    public static final class Factory extends UItem.UItemFactory<FiltersChatCell> {
+        static {
+            setup(new Factory());
+        }
+
+        @Override
+        public FiltersChatCell createView(
+                Context context,
+                RecyclerListView listView,
+                int currentAccount,
+                int classGuid,
+                Theme.ResourcesProvider resourcesProvider
+        ) {
+            return new FiltersChatCell(context);
+        }
+
+        @Override
+        public void bindView(
+                View view,
+                UItem item,
+                boolean divider,
+                UniversalAdapter adapter,
+                UniversalRecyclerView listView
+        ) {
+            FiltersChatCell cell = (FiltersChatCell) view;
+            long dialogId = item.object instanceof Long id ? id : 0L;
+            cell.setDialog(dialogId, item.intValue, divider);
+        }
+
+        public static UItem of(int id, long dialogId, int filterCount) {
+            UItem item = UItem.ofFactory(Factory.class);
+            item.id = id;
+            item.object = dialogId;
+            item.intValue = filterCount;
+            return item;
+        }
     }
 }

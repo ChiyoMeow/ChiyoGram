@@ -201,7 +201,6 @@
 }
 
 # TransferData is used via Gson reflection; keep its fields
--keep class tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity$TransferData { *; }
 -keep class io.github.chiyomeow.chiyogram.features.filters.model.FilterTransferData { *; }
 
 # Be explicit for filter models to be safe

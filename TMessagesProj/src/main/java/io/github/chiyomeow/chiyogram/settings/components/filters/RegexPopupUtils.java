@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.filters.popup;
+package io.github.chiyomeow.chiyogram.settings.components.filters;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -17,11 +17,13 @@ final class RegexPopupUtils {
     }
 
     static ActionBarPopupWindow.ActionBarPopupWindowLayout createLayout(BaseFragment fragment) {
-        return new ActionBarPopupWindow.ActionBarPopupWindowLayout(fragment.getContext(), R.drawable.popup_fixed_alert4, fragment.getResourceProvider(), 0);
+        return new ActionBarPopupWindow.ActionBarPopupWindowLayout(
+                fragment.getContext(), R.drawable.popup_fixed_alert4, fragment.getResourceProvider(), 0);
     }
 
     static ActionBarPopupWindow createPopupWindow(ActionBarPopupWindow.ActionBarPopupWindowLayout layout) {
-        ActionBarPopupWindow popupWindow = new ActionBarPopupWindow(layout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+        ActionBarPopupWindow popupWindow = new ActionBarPopupWindow(
+                layout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
         popupWindow.setPauseNotifications(true);
         popupWindow.setDismissAnimationDuration(220);
         popupWindow.setOutsideTouchable(true);
@@ -33,18 +35,24 @@ final class RegexPopupUtils {
         return popupWindow;
     }
 
-    static void showPopupAtTouch(BaseFragment fragment, View anchorView, float touchedX, float touchedY,
-                                 ActionBarPopupWindow popupWindow, View windowLayout) {
+    static void showPopupAtTouch(
+            BaseFragment fragment,
+            View anchorView,
+            float touchedX,
+            float touchedY,
+            ActionBarPopupWindow popupWindow,
+            View windowLayout
+    ) {
         windowLayout.measure(
-            View.MeasureSpec.makeMeasureSpec(dp(1000), View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(dp(1000), View.MeasureSpec.AT_MOST)
+                View.MeasureSpec.makeMeasureSpec(dp(1000), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(dp(1000), View.MeasureSpec.AT_MOST)
         );
 
         float x = touchedX;
         float y = touchedY;
         View view = anchorView;
         while (view != fragment.getFragmentView()) {
-            if (view.getParent() == null) {
+            if (view == null || view.getParent() == null || !(view.getParent() instanceof View)) {
                 return;
             }
             x += view.getX();

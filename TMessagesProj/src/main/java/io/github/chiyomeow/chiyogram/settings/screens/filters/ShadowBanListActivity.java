@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.filters;
+package io.github.chiyomeow.chiyogram.settings.screens.filters;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.formatPluralString;
@@ -60,7 +60,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.model.CustomFilteredUser;
 
@@ -613,18 +613,18 @@ public class ShadowBanListActivity extends BaseFragment {
             String input = editText.getText() == null ? "" : editText.getText().toString();
             ParsedSingleIdResult result = parseSingleCustomFilteredUser(input);
             if (!result.valid) {
-                AndroidUtil.showInputError(editText);
+                InputFeedback.showInputError(editText);
                 return;
             }
             long selfUserId = getUserConfig().getClientUserId();
             if (result.userId == selfUserId) {
-                AndroidUtil.showInputError(editText);
+                InputFeedback.showInputError(editText);
                 return;
             }
 
             HashSet<Long> idSet = new HashSet<>(FilterEngine.getCustomFilteredUsersList());
             if (idSet.contains(result.userId)) {
-                AndroidUtil.showInputError(editText);
+                InputFeedback.showInputError(editText);
                 return;
             }
 
