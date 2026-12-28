@@ -114,7 +114,7 @@ import java.util.regex.Pattern;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
-import xyz.nextalone.nagram.helper.StickerSetHelper;
+import io.github.chiyomeow.chiyogram.features.stickers.StickerSetHelper;
 
 public class StickersAlert extends BottomSheet implements NotificationCenter.NotificationCenterDelegate {
 
@@ -1455,7 +1455,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
             dismiss();
             StickersDialogs.showShortNameEditorDialog(resourcesProvider, containerView.getContext(), short_name -> {
                 StickersDialogs.showNameEditorDialog(null, resourcesProvider, containerView.getContext(), (pack_name, whenDone) -> {
-                    StickerSetHelper.INSTANCE.copyStickerSet(short_name, pack_name, stickerSet, UserConfig.selectedAccount);
+                    StickerSetHelper.copyStickerSet(short_name, pack_name, stickerSet, UserConfig.selectedAccount);
                     if (whenDone != null) {
                         whenDone.run(true);
                     }

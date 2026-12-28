@@ -130,7 +130,7 @@ import tw.nekomimi.nekogram.ui.PinnedReactionsActivity;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
 import io.github.chiyomeow.chiyogram.utils.ShareUtils;
-import tw.nekomimi.nekogram.utils.StickersUtil;
+import io.github.chiyomeow.chiyogram.features.stickers.StickerBackupHelper;
 
 public class StickersActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
@@ -1004,7 +1004,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 pro.show();
 
                 Utilities.globalQueue.postRunnable(() -> {
-                    JsonObject exportObj = StickersUtil.exportStickers(stickerSetList);
+                    JsonObject exportObj = StickerBackupHelper.exportStickers(stickerSetList);
                     File cacheFile = new File(AndroidUtilities.getCacheDir(), new Date().toLocaleString() + ".nekox-stickers.json");
 
                     StringWriter stringWriter = new StringWriter();
@@ -1280,7 +1280,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     return;
                 }
 
-                StickersUtil.importStickers(stickerObj, this, pro);
+                StickerBackupHelper.importStickers(stickerObj, this, pro);
 
                 AndroidUtilities.runOnUIThread(() -> {
                     pro.dismiss();
@@ -1343,7 +1343,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
         Utilities.globalQueue.postRunnable(() -> {
             Activity ctx = getParentActivity();
-            JsonObject exportObj = StickersUtil.exportStickers(currentAccount, exportSets, exportArchived);
+            JsonObject exportObj = StickerBackupHelper.exportStickers(currentAccount, exportSets, exportArchived);
             File cacheFile = new File(AndroidUtilities.getCacheDir(), new Date().toLocaleString() + ".nekox-stickers.json");
 
             StringWriter stringWriter = new StringWriter();
