@@ -45,7 +45,8 @@ import org.telegram.ui.Cells.BaseCell;
 import me.vkryl.android.animator.BoolAnimator;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MonetHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.MonetThemeController;
+import io.github.chiyomeow.chiyogram.ui.theme.MonetColors;
 import xyz.nextalone.nagram.NaConfig;
 
 public class Switch extends View implements Theme.Colorable {
@@ -620,7 +621,7 @@ public class Switch extends View implements Theme.Colorable {
 
         int trackCheckedFillKey = trackCheckedColorKey;
         int thumbCheckedKey = thumbCheckedColorKey;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetHelper.useMonetMd3Colors()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetThemeController.useMonetMd3Colors()) {
             trackCheckedFillKey = Theme.key_dialogRoundCheckBox;
             thumbCheckedKey = Theme.getActiveTheme().isMonetNight()
                     ? Theme.key_statisticChartRipple // a1_800
@@ -637,8 +638,8 @@ public class Switch extends View implements Theme.Colorable {
 
         int trackColor = processColor(Theme.getColor(trackColorKey, resourcesProvider));
         int md3PermissionTrackColor = trackColor;
-        if (isMd3PermissionStyle && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetHelper.useMonetMd3Colors()) {
-            md3PermissionTrackColor = processColor(MonetHelper.harmonizeColor(md3PermissionTrackColor));
+        if (isMd3PermissionStyle && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetThemeController.useMonetMd3Colors()) {
+            md3PermissionTrackColor = processColor(MonetColors.harmonizeColor(md3PermissionTrackColor));
         }
         int md3OffTrackFillColor = 0;
         if (isMd3) {

@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.components;
+package io.github.chiyomeow.chiyogram.features.appearance.icons;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 
 @SuppressLint("ViewConstructor")
 public class GroupedIconsView extends FrameLayout {
@@ -117,7 +117,7 @@ public class GroupedIconsView extends FrameLayout {
     }
 
     public static boolean useGroupedIcons() {
-        return NaConfig.INSTANCE.getGroupedMessageMenu().Bool();
+        return DialogAppearanceConfig.GROUPED_MESSAGE_MENU.get();
     }
 
     private void addOption(OptionConfig config) {

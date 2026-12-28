@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.icons;
+package io.github.chiyomeow.chiyogram.features.appearance.icons;
 
 import android.annotation.SuppressLint;
 import android.content.res.Resources;
@@ -6,12 +6,10 @@ import android.graphics.drawable.Drawable;
 
 import androidx.annotation.Nullable;
 
-import xyz.nextalone.nagram.NaConfig;
-
 @SuppressLint("UseCompatLoadingForDrawables")
 public class IconsResources extends Resources {
 
-    public static final int ICON_REPLACE_SOLAR = 1;
+    public static final int ICON_REPLACE_SOLAR = IconConfig.ICON_PACK_SOLAR;
     private int _iconsType = -1;
 
     public IconsResources(Resources resources) {
@@ -46,13 +44,13 @@ public class IconsResources extends Resources {
 
     private int getConversion(int icon, int forcedIconsType) {
         if (_iconsType == -1) {
-            _iconsType = NaConfig.INSTANCE.getIconReplacements().Int();
+            _iconsType = IconConfig.getIconReplacements();
         }
 
         int consideredIconsType = forcedIconsType == -1 ? _iconsType : forcedIconsType;
 
         if (consideredIconsType == ICON_REPLACE_SOLAR) {
-            return SolarIcons.Companion.getConversion(icon);
+            return SolarIconMap.getConversion(icon);
         }
 
         return icon;

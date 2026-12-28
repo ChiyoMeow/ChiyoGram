@@ -18,10 +18,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import io.github.chiyomeow.chiyogram.features.appearance.icons.SolarIconMap;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.features.messages.LinkPreviewRewriter;
 import io.github.chiyomeow.chiyogram.integrations.telegram.RpcErrorToastHelper;
-import tw.nekomimi.nekogram.ui.icons.SolarIcons;
 
 /**
  * Step 4.0 offline JVM behavior baseline capturing current legacy behavior before Phase 4
@@ -144,15 +144,15 @@ public class Phase4BehaviorBaselineTest {
     @Test
     public void solarIconsBaselineResolvesKnownDuplicateKeysAndPassesThroughUnknown() {
         assertEquals(R.drawable.msg_ask_question_solar,
-                SolarIcons.Companion.getConversion(R.drawable.msg2_ask_question));
+                SolarIconMap.getConversion(R.drawable.msg2_ask_question));
         assertEquals(R.drawable.msg_autodelete_solar,
-                SolarIcons.Companion.getConversion(R.drawable.msg_autodelete));
+                SolarIconMap.getConversion(R.drawable.msg_autodelete));
         assertEquals(R.drawable.msg_videocall_solar,
-                SolarIcons.Companion.getConversion(R.drawable.msg2_videocall));
+                SolarIconMap.getConversion(R.drawable.msg2_videocall));
         assertEquals(R.drawable.arrow_more_solar,
-                SolarIcons.Companion.getConversion(R.drawable.arrow_more));
+                SolarIconMap.getConversion(R.drawable.arrow_more));
 
         // Unknown drawable IDs pass through unchanged.
-        assertEquals(-999999, SolarIcons.Companion.getConversion(-999999));
+        assertEquals(-999999, SolarIconMap.getConversion(-999999));
     }
 }

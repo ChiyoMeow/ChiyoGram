@@ -25,7 +25,7 @@ import org.telegram.ui.Components.CombinedDrawable;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.messenger.Emoji;
 
-import tw.nekomimi.nekogram.ui.icons.IconsResources;
+import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
 import xyz.nextalone.nagram.NaConfig;
 
 public class BookmarksChatCell extends FrameLayout {

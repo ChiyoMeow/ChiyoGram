@@ -24,7 +24,7 @@ import org.telegram.ui.Components.ColoredImageSpan;
 import java.util.Locale;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.ui.icons.IconsResources;
+import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
 import xyz.nextalone.nagram.NaConfig;
 
 public class TimeStringHelper {

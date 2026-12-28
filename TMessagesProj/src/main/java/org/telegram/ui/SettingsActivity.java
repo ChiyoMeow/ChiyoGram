@@ -156,7 +156,7 @@ import java.util.HashSet;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
-import tw.nekomimi.nekogram.helpers.MonetHelper;
+import io.github.chiyomeow.chiyogram.ui.theme.MonetColors;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
@@ -1408,7 +1408,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             subtitleView.setTranslationX(icon == 0 ? dp(2) : 0);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Theme.getActiveTheme().isMonet()) {
-                int flatHarmonizedColor = MonetHelper.harmonizeColor(ColorUtils.blendARGB(iconColorTop, iconColorBottom, 0.5f));
+                int flatHarmonizedColor = MonetColors.harmonizeColor(ColorUtils.blendARGB(iconColorTop, iconColorBottom, 0.5f));
                 iconColorTop = flatHarmonizedColor;
                 iconColorBottom = flatHarmonizedColor;
             }

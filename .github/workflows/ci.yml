@@ -129,7 +129,7 @@ jobs:
         run: |
           python -B Tools/scripts/verify_junit_reports.py \
             --report-dir TMessagesProj/build/test-results/testDebugUnitTest \
-            --min-total 211 \
+            --min-total 214 \
             --require-suite org.telegram.messenger.broadcast.BroadcastControllerTest \
             --require-suite org.telegram.utils.gallery.GalleryChangeSchedulerTest \
             --require-suite org.telegram.utils.gallery.GalleryDiffTest \
@@ -143,6 +143,7 @@ jobs:
             --require-suite io.github.chiyomeow.chiyogram.features.bot.BotHelperTest \
             --require-suite io.github.chiyomeow.chiyogram.features.appearance.Phase4BehaviorBaselineTest \
             --require-suite io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfigTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.appearance.SolarIconAndMonetTest \
             --require-suite io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilderTest \
             --require-suite io.github.chiyomeow.chiyogram.core.config.ConfigFrameworkTest \
             --require-suite io.github.chiyomeow.chiyogram.core.config.ScopedConfigKeyTest \

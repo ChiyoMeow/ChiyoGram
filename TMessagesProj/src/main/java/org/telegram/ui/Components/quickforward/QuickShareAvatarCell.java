@@ -27,7 +27,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.AvatarDrawable;
 
-import tw.nekomimi.nekogram.ui.icons.IconsResources;
+import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
 import xyz.nextalone.nagram.NaConfig;
 
 class QuickShareAvatarCell implements ValueAnimator.AnimatorUpdateListener {
