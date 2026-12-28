@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.cells;
+package io.github.chiyomeow.chiyogram.ui.cells;
 
 import android.content.Context;
 import android.graphics.Canvas;

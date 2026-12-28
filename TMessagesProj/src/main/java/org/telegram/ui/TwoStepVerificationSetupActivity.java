@@ -88,7 +88,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.ui.EditTextAutoFill;
+import io.github.chiyomeow.chiyogram.ui.components.EditTextAutoFill;
 
 public class TwoStepVerificationSetupActivity extends BaseFragment {
 

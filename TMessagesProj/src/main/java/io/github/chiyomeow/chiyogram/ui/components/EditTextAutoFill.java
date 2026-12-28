@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui;
+package io.github.chiyomeow.chiyogram.ui.components;
 
 import android.content.Context;
 import android.view.View;

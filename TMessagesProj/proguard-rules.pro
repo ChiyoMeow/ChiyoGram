@@ -190,7 +190,7 @@
     java.lang.Object writeReplace();
     java.lang.Object readResolve();
 }
--keepclassmembernames,allowshrinking class tw.nekomimi.nekogram.ui.cells.AccountCell { <fields>; }
+-keepclassmembernames,allowshrinking class io.github.chiyomeow.chiyogram.ui.cells.AccountCell { <fields>; }
 -keepclassmembernames,allowshrinking class tw.nekomimi.nekogram.ui.cells.EmojiSetCell { <fields>; }
 -keepclassmembernames,allowshrinking class tw.nekomimi.nekogram.settings.NekoChatSettingsActivity$StickerSizeCell { <fields>; }
 

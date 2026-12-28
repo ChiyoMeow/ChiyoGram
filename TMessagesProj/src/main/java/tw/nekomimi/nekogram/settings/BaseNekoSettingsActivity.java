@@ -59,7 +59,7 @@ import java.util.Locale;
 import java.util.Objects;
 
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
-import tw.nekomimi.nekogram.ui.cells.AccountCell;
+import io.github.chiyomeow.chiyogram.ui.cells.AccountCell;
 import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
 
 public abstract class BaseNekoSettingsActivity extends BaseFragment {

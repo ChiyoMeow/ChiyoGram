@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.components;
+package io.github.chiyomeow.chiyogram.ui.components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 

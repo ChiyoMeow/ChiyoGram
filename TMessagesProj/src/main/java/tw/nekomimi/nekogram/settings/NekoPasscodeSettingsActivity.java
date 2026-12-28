@@ -37,7 +37,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
-import tw.nekomimi.nekogram.ui.cells.AccountCell;
+import io.github.chiyomeow.chiyogram.ui.cells.AccountCell;
 import org.telegram.ui.Cells.HeaderCell;
 import xyz.nextalone.nagram.NaConfig;
 
