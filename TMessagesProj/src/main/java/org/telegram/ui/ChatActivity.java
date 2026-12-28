@@ -432,7 +432,7 @@ import tw.nekomimi.nekogram.ui.BookmarksActivity;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.ui.MessageDetailsActivity;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.GroupedIconsView;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
 import xyz.nextalone.nagram.NaConfig;
@@ -36958,7 +36958,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     } else if (locFile.getName().toLowerCase().endsWith(".nekox-stickers.json") || fileName.endsWith(".nekox-stickers.json")) {
                         File finalLocFile = locFile;
-                        AlertUtil.showConfirm(getParentActivity(),
+                        AlertHelper.showConfirm(getParentActivity(),
                                 getString(R.string.ImportStickersList),
                                 R.drawable.msg_sticker, getString(R.string.Import),
                                 false, () -> {
@@ -45502,12 +45502,12 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (locFile == null || !locFile.isFile()) {
-                    AlertUtil.showToast("FILE_NOT_FOUND");
+                    AlertHelper.showToast("FILE_NOT_FOUND");
                     return;
                 }
                 if (AyuConstants.AYU_DATABASE_EXPORT.equals(message.getDocumentName())) {
                     File finalLocFile = locFile;
-                    AlertUtil.showConfirm(getParentActivity(),
+                    AlertHelper.showConfirm(getParentActivity(),
                             getString(R.string.ImportAyuDB),
                             getString(R.string.ImportAyuDBAlert),
                             R.drawable.msg_photo_settings_solar, getString(R.string.Import), true,
@@ -45522,7 +45522,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 } else if (message.getDocumentName().toLowerCase().endsWith(".nekox-stickers.json")) {
                     File finalLocFile = locFile;
-                    AlertUtil.showConfirm(getParentActivity(),
+                    AlertHelper.showConfirm(getParentActivity(),
                             getString(R.string.ImportStickersList),
                             R.drawable.msg_sticker, getString(R.string.Import), false, () -> {
                                 presentFragment(new StickersActivity(finalLocFile));
@@ -48186,7 +48186,7 @@ public class ChatActivity extends BaseFragment implements
             try {
                 getParentActivity().startActivity(intent);
             } catch (Exception e) {
-                AlertUtil.showToast(e);
+                AlertHelper.showToast(e);
             }
         } else if (id == shortcuts_administrators || id == shortcuts_permissions || id == shortcuts_members) {
             Bundle args = new Bundle();
@@ -48320,7 +48320,7 @@ public class ChatActivity extends BaseFragment implements
                 try {
                     getParentActivity().startActivity(intent);
                 } catch (Exception e) {
-                    AlertUtil.showToast(e);
+                    AlertHelper.showToast(e);
                 }
                 break;
             }

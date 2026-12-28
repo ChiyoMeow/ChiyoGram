@@ -352,7 +352,8 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
 import xyz.nextalone.nagram.NaConfig;
@@ -5269,7 +5270,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         }
                         ProxyUtil.tryReadQR(parentActivity, bitmap);
                     } catch (Exception ignored) {
-                        AlertUtil.showToast(LocaleController.getString("NoQrFound", R.string.NoQrFound));
+                        AlertHelper.showToast(LocaleController.getString("NoQrFound", R.string.NoQrFound));
                     }
                 } else if (id == gallery_menu_showall) {
                     if (currentDialogId != 0) {
@@ -8382,7 +8383,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         Translator.translate(target, origin, provider, new Translator.Companion.TranslateCallBack() {
 
             final AtomicBoolean cancel = new AtomicBoolean();
-            AlertDialog status = AlertUtil.showProgress(parentActivity);
+            AlertDialog status = AlertHelper.showProgress(parentActivity);
 
             {
                 status.setOnCancelListener((__) -> {
@@ -8401,8 +8402,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             @Override
             public void onFailed(boolean unsupported, @NotNull String message) {
                 status.dismiss();
-                AlertUtil.showTransFailedDialog(parentActivity, unsupported, message, () -> {
-                    status = AlertUtil.showProgress(parentActivity);
+                TranslationErrorDialog.showTransFailedDialog(parentActivity, unsupported, message, () -> {
+                    status = AlertHelper.showProgress(parentActivity);
                     status.show();
                     Translator.translate(origin, this);
                 });

@@ -43,7 +43,7 @@ import io.github.chiyomeow.chiyogram.utils.JsonUtils;
 import io.github.chiyomeow.chiyogram.utils.ShareUtils;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 public final class SettingsBackupHelper {
@@ -76,7 +76,7 @@ public final class SettingsBackupHelper {
     }
 
     public static void importSettings(Context context, File settingsFile) {
-        AlertUtil.showConfirm(context,
+        AlertHelper.showConfirm(context,
                 getString(R.string.ImportSettingsAlert),
                 R.drawable.msg_photo_settings_solar,
                 getString(R.string.Import),
@@ -102,7 +102,7 @@ public final class SettingsBackupHelper {
             restart.setPositiveButton(getString(R.string.OK), (__, ___) -> AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class)));
             restart.show();
         } catch (Exception e) {
-            AlertUtil.showSimpleAlert(context, e);
+            AlertHelper.showSimpleAlert(context, e);
         }
     }
 
@@ -195,7 +195,7 @@ public final class SettingsBackupHelper {
                 FileUtils.writeUtf8String(SettingsBackupHelper.backupSettingsJson(false, 4, includeApiKeys), cacheFile);
                 ShareUtils.shareFile(context, cacheFile);
             } catch (Exception e) {
-                AlertUtil.showSimpleAlert(context, e);
+                AlertHelper.showSimpleAlert(context, e);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);

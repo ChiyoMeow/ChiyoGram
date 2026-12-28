@@ -401,7 +401,7 @@ import tw.nekomimi.nekogram.parts.DialogTransKt;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.translate.Translator;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
 import io.github.chiyomeow.chiyogram.utils.ShareUtils;
@@ -5094,7 +5094,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (position == sendLastLogsRow) {
                 sendLogs(getParentActivity(), true);
             } else if (position == clearLogsRow) {
-                AlertDialog pro = AlertUtil.showProgress(getParentActivity());
+                AlertDialog pro = AlertHelper.showProgress(getParentActivity());
                 pro.show();
                 Utilities.globalQueue.postRunnable(() -> {
                     FileUtils.delete(AndroidUtilities.getLogsDir());
@@ -5141,10 +5141,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     presentFragment(new ChangeUsernameActivity());
                 });
                 builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
-                    AlertUtil.copyAndAlert("@" + username, this);
+                    AlertHelper.copyAndAlert("@" + username, this);
                 });
                 builder.addItem(getString(R.string.CopyLink), R.drawable.msg_link, __ -> {
-                    AlertUtil.copyAndAlert("https://t.me/" + username, this);
+                    AlertHelper.copyAndAlert("https://t.me/" + username, this);
                 });
                 builder.show();
             } else if (position == bioRow) {
@@ -5161,10 +5161,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER));
                 });
                 builder.addItem(getString(R.string.Call), R.drawable.msg_calls, __ -> {
-                    AlertUtil.call(user.phone);
+                    AlertHelper.call(user.phone);
                 });
                 builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
-                    AlertUtil.copyAndAlert(number, this);
+                    AlertHelper.copyAndAlert(number, this);
                 });
                 builder.addItem(getString(R.string.ShareContact), R.drawable.msg_share, __ -> {
                     Bundle args = new Bundle();
@@ -5190,10 +5190,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
                 builder.addTitle(number);
                 builder.addItem(getString(R.string.Call), R.drawable.msg_calls, __ -> {
-                    AlertUtil.call(user.phone);
+                    AlertHelper.call(user.phone);
                 });
                 builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
-                    AlertUtil.copyAndAlert(number, this);
+                    AlertHelper.copyAndAlert(number, this);
                 });
                 builder.addItem(getString(R.string.ShareContact), R.drawable.msg_share,
                         __ -> {
@@ -8402,11 +8402,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
 
             builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
-                AlertUtil.copyAndAlert("@" + username, this);
+                AlertHelper.copyAndAlert("@" + username, this);
             });
 
             builder.addItem(getString(R.string.CopyLink), R.drawable.msg_link, __ -> {
-                AlertUtil.copyAndAlert(link, this);
+                AlertHelper.copyAndAlert(link, this);
             });
 
             builder.addItem(getString(R.string.ShareSendTo), R.drawable.msg_share, __ -> {
@@ -8537,7 +8537,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
                 try {
                     if (!TextUtils.isEmpty(about)) {
-                        AlertUtil.copyAndAlert(about, this);
+                        AlertHelper.copyAndAlert(about, this);
                     }
                 } catch (Exception e) {
                     FileLog.e(e);
@@ -14322,7 +14322,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         process2.destroyForcibly();
                     }
                 } catch (Exception e) {
-                    AlertUtil.showToast(e);
+                    AlertHelper.showToast(e);
                 }
 
                 File zipFile = new File(dir, "logs.zip");
@@ -18566,21 +18566,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             builder.addTitle(id + "");
         }
         builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, __ -> {
-            AlertUtil.copyAndAlert(id + "", this);
+            AlertHelper.copyAndAlert(id + "", this);
         });
         if (userId != 0) {
             builder.addItem(getString(R.string.CopyLink), R.drawable.profile_link, __ -> {
-                AlertUtil.copyLinkAndAlert("tg://user?id=" + idForLink, this);
+                AlertHelper.copyLinkAndAlert("tg://user?id=" + idForLink, this);
             });
             builder.addItem(getString(R.string.CopyLink) + " (Android)", R.drawable.profile_link, __ -> {
-                AlertUtil.copyLinkAndAlert("tg://openmessage?user_id=" + idForLink, this);
+                AlertHelper.copyLinkAndAlert("tg://openmessage?user_id=" + idForLink, this);
             });
             builder.addItem(getString(R.string.CopyLink) + " (iOS)", R.drawable.profile_link, __ -> {
-                AlertUtil.copyLinkAndAlert("https://t.me/@id" + idForLink, this);
+                AlertHelper.copyLinkAndAlert("https://t.me/@id" + idForLink, this);
             });
         } else {
             builder.addItem(getString(R.string.CopyLink) + " (Android)", R.drawable.profile_link, __ -> {
-                AlertUtil.copyLinkAndAlert("tg://openmessage?chat_id=" + idForLink, this);
+                AlertHelper.copyLinkAndAlert("tg://openmessage?chat_id=" + idForLink, this);
             });
         }
         if (dc != 0) {
@@ -18695,11 +18695,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             return;
                         }
                         if (error != null) {
-                            AlertUtil.showToast(error);
+                            AlertHelper.showToast(error);
                             return;
                         }
                         if (TextUtils.isEmpty(name)) {
-                            AlertUtil.showToast(getString(R.string.UnknownError));
+                            AlertHelper.showToast(getString(R.string.UnknownError));
                             return;
                         }
                         restoredServerName[0] = name;

@@ -172,7 +172,7 @@ import me.vkryl.core.BitwiseUtils;
 
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
 
 public class ChannelAdminLogActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -3115,7 +3115,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                                                     url1 = url1.substring(4);
                                                 }
                                                 AndroidUtilities.addToClipboard(url1);
-                                                AlertUtil.showToast(LocaleController.getString("LinkCopied", R.string.LinkCopied));
+                                                AlertHelper.showToast(LocaleController.getString("LinkCopied", R.string.LinkCopied));
                                             }
                                         });
                                 showDialog(builder.create());

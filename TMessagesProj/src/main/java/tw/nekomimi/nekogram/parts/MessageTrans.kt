@@ -33,7 +33,7 @@ import tw.nekomimi.nekogram.translate.Translator
 import tw.nekomimi.nekogram.translate.code2Locale
 import tw.nekomimi.nekogram.translate.locale2code
 import tw.nekomimi.nekogram.translate.source.LLMTranslator
-import tw.nekomimi.nekogram.utils.AlertUtil
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog
 import tw.nekomimi.nekogram.utils.AppScope
 import xyz.nextalone.nagram.NaConfig
 import java.util.Locale
@@ -982,7 +982,7 @@ private fun handleTranslationError(
     controller.removeAsManualTranslate(messageObject)
 
     if (parentActivity != null) {
-        AlertUtil.showTransFailedDialog(
+        TranslationErrorDialog.showTransFailedDialog(
             parentActivity,
             throwable is UnsupportedOperationException,
             throwable.message ?: throwable.javaClass.simpleName

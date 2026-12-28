@@ -118,7 +118,8 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 public class PhotoPickerActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -1261,7 +1262,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
         Translator.translate(target, origin, provider, new Translator.Companion.TranslateCallBack() {
 
             final AtomicBoolean cancel = new AtomicBoolean();
-            AlertDialog status = AlertUtil.showProgress(getParentActivity());
+            AlertDialog status = AlertHelper.showProgress(getParentActivity());
 
             {
                 status.setOnCancelListener((__) -> {
@@ -1279,8 +1280,8 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             @Override
             public void onFailed(boolean unsupported, @NotNull String message) {
                 status.dismiss();
-                AlertUtil.showTransFailedDialog(getParentActivity(), unsupported, message, () -> {
-                    status = AlertUtil.showProgress(getParentActivity());
+                TranslationErrorDialog.showTransFailedDialog(getParentActivity(), unsupported, message, () -> {
+                    status = AlertHelper.showProgress(getParentActivity());
                     status.show();
                     Translator.translate(origin, this);
                 });

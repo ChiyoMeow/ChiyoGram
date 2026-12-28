@@ -42,7 +42,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.FiltersChatCell;
 import org.telegram.ui.Cells.HeaderCell;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
@@ -143,7 +143,7 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                             text = clipboard.getPrimaryClip().getItemAt(0).coerceToText(context);
                         }
                         if (text == null) {
-                            AlertUtil.showToast("empty data");
+                            AlertHelper.showToast("empty data");
                             return;
                         }
                         String json = text.toString().trim();

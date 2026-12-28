@@ -279,7 +279,7 @@ import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
 import xyz.nextalone.nagram.NaConfig;
@@ -3987,7 +3987,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                     getActionBarLayout().presentFragment(fragment, removeLast, false, true, false);
                 } else {
-                    AlertUtil.showToast(error);
+                    AlertHelper.showToast(error);
                     if (documentsUrisArray == null) {
                         documentsUrisArray = new ArrayList<>();
                     }

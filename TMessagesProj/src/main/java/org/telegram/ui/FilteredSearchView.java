@@ -97,7 +97,7 @@ import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
 
 @SuppressLint("ViewConstructor")
@@ -1241,7 +1241,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                                         url1 = url1.substring(4);
                                     }
                                     AndroidUtilities.addToClipboard(url1);
-                                    AlertUtil.showToast(LocaleController.getString( R.string.LinkCopied));
+                                    AlertHelper.showToast(LocaleController.getString( R.string.LinkCopied));
                                 }
                             });
                     parentFragment.showDialog(builder.create());

@@ -64,7 +64,7 @@ import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 
 public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
@@ -146,7 +146,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         } else if (id == MENU_EXPORT) {
             SettingsBackupHelper.backupSettings(getParentActivity(), resourceProvider);
         } else if (id == MENU_RESET) {
-            AlertUtil.showConfirm(getParentActivity(),
+            AlertHelper.showConfirm(getParentActivity(),
                     getString(R.string.ResetSettingsAlert),
                     R.drawable.msg_reset,
                     getString(R.string.Reset),
@@ -468,7 +468,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         try {
             startActivityForResult(intent, 21);
         } catch (android.content.ActivityNotFoundException ex) {
-            AlertUtil.showSimpleAlert(getParentActivity(), ex);
+            AlertHelper.showSimpleAlert(getParentActivity(), ex);
         }
     }
 

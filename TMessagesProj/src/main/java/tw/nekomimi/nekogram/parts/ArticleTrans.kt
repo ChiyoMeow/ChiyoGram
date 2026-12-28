@@ -11,7 +11,8 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.tgnet.tl.TL_iv
 import org.telegram.ui.ArticleViewer
 import tw.nekomimi.nekogram.translate.Translator
-import tw.nekomimi.nekogram.utils.AlertUtil
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper
 import tw.nekomimi.nekogram.utils.AppScope
 import tw.nekomimi.nekogram.utils.uUpdate
 import java.util.concurrent.atomic.AtomicInteger
@@ -43,7 +44,7 @@ private fun extractTextPlainLeaves(
 }
 
 fun ArticleViewer.doTransLATE() {
-    val status = AlertUtil.showProgress(parentActivity)
+    val status = AlertHelper.showProgress(parentActivity)
     status.show()
 
     val adapter = pages[0].adapter
@@ -105,7 +106,7 @@ fun ArticleViewer.doTransLATE() {
                                 updatePaintSize()
                                 updateTranslateButton(false)
                                 translatedTextCache.clear()
-                                AlertUtil.showTransFailedDialog(
+                                TranslationErrorDialog.showTransFailedDialog(
                                     parentActivity,
                                     it is UnsupportedOperationException,
                                     it.message ?: it.javaClass.simpleName

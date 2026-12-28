@@ -49,6 +49,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import xyz.nextalone.nagram.NaConfig;
@@ -110,8 +111,7 @@ public class AndroidUtil {
     }
 
     public static void showInputError(View view) {
-        AndroidUtilities.shakeViewSpring(view, -6);
-        BotWebViewVibrationEffect.APP_ERROR.vibrate();
+        InputFeedback.showInputError(view);
     }
 
     public static void setPushService(boolean fcm) {

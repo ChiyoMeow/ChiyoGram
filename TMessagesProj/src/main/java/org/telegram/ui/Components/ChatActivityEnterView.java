@@ -247,7 +247,8 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 import me.vkryl.android.animator.BoolAnimator;
@@ -9507,7 +9508,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (llmContext != null) {
             Translator.translateWithContext(target, origin, new ArrayList<>(), llmContext, provider, new Translator.Companion.TranslateCallBack2() {
                 final AtomicBoolean cancel = new AtomicBoolean();
-                AlertDialog status = AlertUtil.showProgress(parentActivity);
+                AlertDialog status = AlertHelper.showProgress(parentActivity);
 
                 {
                     status.setOnCancelListener((__) -> {
@@ -9527,8 +9528,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                 @Override
                 public void onFailed(boolean unsupported, @NotNull String message) {
                     status.dismiss();
-                    AlertUtil.showTransFailedDialog(parentActivity, unsupported, message, () -> {
-                        status = AlertUtil.showProgress(parentActivity);
+                    TranslationErrorDialog.showTransFailedDialog(parentActivity, unsupported, message, () -> {
+                        status = AlertHelper.showProgress(parentActivity);
                         status.show();
                         Translator.translateWithContext(target, origin, new ArrayList<>(), null, provider, this);
                     });
@@ -9538,7 +9539,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             Translator.translate(target, origin, provider, new Translator.Companion.TranslateCallBack() {
 
                 final AtomicBoolean cancel = new AtomicBoolean();
-                AlertDialog status = AlertUtil.showProgress(parentActivity);
+                AlertDialog status = AlertHelper.showProgress(parentActivity);
 
                 {
 
@@ -9560,8 +9561,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                 @Override
                 public void onFailed(boolean unsupported, @NotNull String message) {
                     status.dismiss();
-                    AlertUtil.showTransFailedDialog(parentActivity, unsupported, message, () -> {
-                        status = AlertUtil.showProgress(parentActivity);
+                    TranslationErrorDialog.showTransFailedDialog(parentActivity, unsupported, message, () -> {
+                        status = AlertHelper.showProgress(parentActivity);
                         status.show();
                         Translator.translate(target, origin, 0, this);
                     });
@@ -9630,7 +9631,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return;
             }
             boolean useRegex = regexCheckCell.isChecked();
-            AlertDialog progress = AlertUtil.showProgress(getContext());
+            AlertDialog progress = AlertHelper.showProgress(getContext());
             progress.show();
             Utilities.globalQueue.postRunnable(() -> {
                 String replaced;
@@ -9639,7 +9640,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         replaced = finalText.replaceAll(originText, replaceText);
                     } catch (Exception e) {
                         AndroidUtilities.runOnUIThread(progress::dismiss);
-                        AlertUtil.showToast(e);
+                        AlertHelper.showToast(e);
                         return;
                     }
                 } else {

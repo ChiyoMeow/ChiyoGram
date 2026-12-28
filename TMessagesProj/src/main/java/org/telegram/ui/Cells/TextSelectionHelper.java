@@ -80,7 +80,8 @@ import tw.nekomimi.nekogram.helpers.EntitiesHelper;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
 
 public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.SelectableView> {
@@ -1711,19 +1712,19 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                     }
                     String urlFinal = textS.toString();
                     Activity activity = ProxyUtil.getOwnerActivity((((View) selectedView).getContext()));
-                    AlertDialog pro = AlertUtil.showProgress(activity);
+                    AlertDialog pro = AlertHelper.showProgress(activity);
                     pro.show();
                     Translator.translate(TranslatorKt.getCode2Locale(NekoConfig.translateToLang.String()), urlFinal, LlmConfig.isLLMTranslatorAvailable() ? Translator.providerLLMTranslator : 0, new Translator.Companion.TranslateCallBack() {
                         @Override
                         public void onSuccess(@NotNull String translation) {
                             pro.dismiss();
-                            AlertUtil.showCopyAlert(activity, translation);
+                            AlertHelper.showCopyAlert(activity, translation);
                         }
 
                         @Override
                         public void onFailed(boolean unsupported, @NotNull String message) {
                             pro.dismiss();
-                            AlertUtil.showTransFailedDialog(activity, unsupported, message, () -> {
+                            TranslationErrorDialog.showTransFailedDialog(activity, unsupported, message, () -> {
                                 pro.show();
                                 Translator.translate(urlFinal, this);
                             });

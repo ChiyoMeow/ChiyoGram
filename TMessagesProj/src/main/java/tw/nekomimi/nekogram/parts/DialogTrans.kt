@@ -11,7 +11,8 @@ import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.helpers.MessageHelper
 import tw.nekomimi.nekogram.translate.Translator
 import tw.nekomimi.nekogram.translate.code2Locale
-import tw.nekomimi.nekogram.utils.AlertUtil
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper
 import tw.nekomimi.nekogram.utils.uDismiss
 import xyz.nextalone.nagram.NaConfig
 import java.util.concurrent.atomic.AtomicBoolean
@@ -24,7 +25,7 @@ fun startTrans(
     provider: Int = 0
 ) {
 
-    val dialog = AlertUtil.showProgress(ctx)
+    val dialog = AlertHelper.showProgress(ctx)
     val canceled = AtomicBoolean(false)
     val finalToLang = toLang.code2Locale
     val finalProvider = provider.takeIf { it != 0 } ?: NekoConfig.translationProvider.Int()
@@ -45,7 +46,7 @@ fun startTrans(
                 withContext(Dispatchers.Main) {
                     dialog.uDismiss()
                     val finalText = MessageHelper.buildTranslatedDisplayText(text, result, appendOriginal)
-                    AlertUtil.showCopyAlert(ctx, finalText)
+                    AlertHelper.showCopyAlert(ctx, finalText)
                 }
             }
         }.onFailure { e ->
@@ -53,7 +54,7 @@ fun startTrans(
             withContext(Dispatchers.Main) {
                 dialog.uDismiss()
                 if (!canceled.get()) {
-                    AlertUtil.showTransFailedDialog(
+                    TranslationErrorDialog.showTransFailedDialog(
                         ctx, e is UnsupportedOperationException, e.message ?: e.javaClass.simpleName
                     ) {
                         startTrans(ctx, text, toLang, finalProvider)

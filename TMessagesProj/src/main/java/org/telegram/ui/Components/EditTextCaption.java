@@ -69,7 +69,8 @@ import java.util.Locale;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 
 public class EditTextCaption extends EditTextBoldCursor implements FloatingToolbar.StyleDelegate {
 
@@ -408,7 +409,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         int provider = LlmConfig.isLLMTranslatorAvailable() ? Translator.providerLLMTranslator : 0;
 
         Translator.translate(toLocale, query, provider, new Translator.Companion.TranslateCallBack() {
-            AlertDialog status = AlertUtil.showProgress(getContext());
+            AlertDialog status = AlertHelper.showProgress(getContext());
 
             {
                 status.show();
@@ -424,8 +425,8 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             @Override
             public void onFailed(boolean unsupported, @NotNull String message) {
                 status.dismiss();
-                AlertUtil.showTransFailedDialog(getContext(), unsupported, message, () -> {
-                    status = AlertUtil.showProgress(getContext());
+                TranslationErrorDialog.showTransFailedDialog(getContext(), unsupported, message, () -> {
+                    status = AlertHelper.showProgress(getContext());
                     status.show();
                     Translator.translate(toLocale, query, 0, this);
                 });

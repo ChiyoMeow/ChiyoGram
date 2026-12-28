@@ -125,10 +125,9 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import kotlin.Unit;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.ui.PinnedReactionsActivity;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
 import io.github.chiyomeow.chiyogram.utils.ShareUtils;
 import tw.nekomimi.nekogram.utils.StickersUtil;
@@ -1220,7 +1219,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         try {
             startActivityForResult(intent, 21);
         } catch (android.content.ActivityNotFoundException ex) {
-            AlertUtil.showSimpleAlert(getParentActivity(), ex);
+            AlertHelper.showSimpleAlert(getParentActivity(), ex);
         }
     }
 
@@ -1300,10 +1299,8 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
     private void showError(String msg, boolean exitOnFail) {
 
-        AlertUtil.showSimpleAlert(getParentActivity(), getString(R.string.InvalidStickersFile) + msg, (__) -> {
+        AlertHelper.showSimpleAlert(getParentActivity(), getString(R.string.InvalidStickersFile) + msg, (__) -> {
             if (exitOnFail) finishFragment();
-
-            return Unit.INSTANCE;
         });
 
     }

@@ -86,7 +86,7 @@ import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import tw.nekomimi.nekogram.ui.cells.NekoMessageCell;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -658,7 +658,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
                     getTranslateController().removeAsManualTranslate(messageObject);
                     messageCell.invalidate();
                     if (getParentActivity() != null) {
-                        AlertUtil.showTransFailedDialog(getParentActivity(), unsupported, message, () -> toggleOrTranslate(messageCell, messageObject, resolvedTargetLocale));
+                        TranslationErrorDialog.showTransFailedDialog(getParentActivity(), unsupported, message, () -> toggleOrTranslate(messageCell, messageObject, resolvedTargetLocale));
                     }
                 }
             });
@@ -721,7 +721,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
                 getTranslateController().removeAsManualTranslate(messageObject);
                 messageCell.invalidate();
                 if (getParentActivity() != null) {
-                    AlertUtil.showTransFailedDialog(getParentActivity(), unsupported, message, () -> toggleOrTranslate(messageCell, messageObject, resolvedTargetLocale));
+                    TranslationErrorDialog.showTransFailedDialog(getParentActivity(), unsupported, message, () -> toggleOrTranslate(messageCell, messageObject, resolvedTargetLocale));
                 }
             }
         });

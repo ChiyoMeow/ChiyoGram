@@ -199,7 +199,8 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -4443,7 +4444,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         Translator.translate(target, origin, provider, new Translator.Companion.TranslateCallBack() {
 
             final AtomicBoolean cancel = new AtomicBoolean();
-            AlertDialog status = AlertUtil.showProgress(ctx);
+            AlertDialog status = AlertHelper.showProgress(ctx);
 
             {
                 status.setOnCancelListener((__) -> {
@@ -4461,8 +4462,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             @Override
             public void onFailed(boolean unsupported, @NotNull String message) {
                 status.dismiss();
-                AlertUtil.showTransFailedDialog(ctx, unsupported, message, () -> {
-                    status = AlertUtil.showProgress(ctx);
+                TranslationErrorDialog.showTransFailedDialog(ctx, unsupported, message, () -> {
+                    status = AlertHelper.showProgress(ctx);
                     status.show();
                     Translator.translate(origin, this);
                 });

@@ -43,7 +43,8 @@ import org.telegram.messenger.SharedConfig
 import org.telegram.messenger.TelegramQRCodeWriter
 import org.telegram.messenger.browser.Browser
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder
-import tw.nekomimi.nekogram.utils.AlertUtil.showToast
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper.showToast
 import java.io.File
 
 
@@ -363,7 +364,7 @@ object ProxyUtil {
 
         } else if (!error) {
 
-            AlertUtil.showSimpleAlert(ctx, getString(R.string.ImportedProxies) + "\n\n" + proxies.joinToString("\n") { it.settings.address })
+            AlertHelper.showSimpleAlert(ctx, getString(R.string.ImportedProxies) + "\n\n" + proxies.joinToString("\n") { it.settings.address })
 
         }
 

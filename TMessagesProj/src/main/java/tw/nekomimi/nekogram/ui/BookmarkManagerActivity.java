@@ -75,7 +75,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import tw.nekomimi.nekogram.ui.cells.BookmarksChatCell;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.helper.BookmarksHelper;
 
 public class BookmarkManagerActivity extends BaseFragment {
@@ -386,7 +386,7 @@ public class BookmarkManagerActivity extends BaseFragment {
         if (ctx == null) {
             return;
         }
-        AlertUtil.showConfirm(ctx, getString(R.string.ClearAllBookmarks), null, R.drawable.msg_delete, getString(R.string.Clear), true, this::clearAllBookmarksConfirmed);
+        AlertHelper.showConfirm(ctx, getString(R.string.ClearAllBookmarks), null, R.drawable.msg_delete, getString(R.string.Clear), true, this::clearAllBookmarksConfirmed);
     }
 
     private void clearAllBookmarksConfirmed() {

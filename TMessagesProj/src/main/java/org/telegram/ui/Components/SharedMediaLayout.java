@@ -187,7 +187,7 @@ import java.util.HashSet;
 import java.util.Objects;
 
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
-import tw.nekomimi.nekogram.utils.AlertUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -7934,7 +7934,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                     url1 = url1.substring(4);
                                 }
                                 AndroidUtilities.addToClipboard(url1);
-                                AlertUtil.showToast(LocaleController.getString("LinkCopied", R.string.LinkCopied));
+                                AlertHelper.showToast(LocaleController.getString("LinkCopied", R.string.LinkCopied));
                             }
                         });
                 profileActivity.showDialog(builder.create());
