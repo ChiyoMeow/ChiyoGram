@@ -5,6 +5,7 @@ import androidx.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
@@ -40,7 +41,7 @@ public final class NetworkConfig {
             ConfigStores.STORE_MAIN,
             KEY_CUSTOM_DOH,
             "",
-            BackupPolicy.NORMAL,
+            BackupPolicy.EXPLICIT_OPT_IN,
             ConfigScope.GLOBAL,
             null
     );
@@ -86,5 +87,54 @@ public final class NetworkConfig {
             }
         }
         return valid;
+    }
+
+    /**
+     * Reconciles {@code DnsType} and {@code CustomDoH} during backup restore so a backup exported
+     * without opt-in secrets never leaves a target device stuck on {@link #DNS_TYPE_CUSTOM_DOH}
+     * without a valid custom DoH endpoint, nor silently activates an inactive leftover local URL.
+     */
+    public static void reconcileImportedPreferences(
+            @Nullable Map<String, Object> importedNeko,
+            @Nullable Map<String, ?> existingNeko
+    ) {
+        if (importedNeko == null) {
+            return;
+        }
+        boolean hasImportedCustomDoh = importedNeko.containsKey(KEY_CUSTOM_DOH);
+        String importedCustomDoh = importedNeko.get(KEY_CUSTOM_DOH) instanceof String s ? s : null;
+        boolean importedCustomDohValid = importedCustomDoh != null
+                && !parseValidCustomDohUrls(importedCustomDoh).isEmpty();
+
+        Object rawImportedDnsType = importedNeko.get(KEY_DNS_TYPE);
+        if (!(rawImportedDnsType instanceof Integer importedDnsType)
+                || importedDnsType != DNS_TYPE_CUSTOM_DOH) {
+            return;
+        }
+
+        if (hasImportedCustomDoh) {
+            if (!importedCustomDohValid) {
+                importedNeko.put(KEY_DNS_TYPE, DNS_TYPE_DEFAULT);
+            }
+            return;
+        }
+
+        // Backup requested DNS_TYPE_CUSTOM_DOH without exporting CustomDoH (e.g. default backup).
+        // Keep CUSTOM_DOH only if this device was already actively using a valid custom DoH URL;
+        // otherwise fall back cleanly to DNS_TYPE_DEFAULT.
+        boolean existingAlreadyUsingValidCustomDoh = false;
+        if (existingNeko != null) {
+            Object rawExistingType = existingNeko.get(KEY_DNS_TYPE);
+            Object rawExistingDoh = existingNeko.get(KEY_CUSTOM_DOH);
+            if (rawExistingType instanceof Integer existingType
+                    && existingType == DNS_TYPE_CUSTOM_DOH
+                    && rawExistingDoh instanceof String existingDoh
+                    && !parseValidCustomDohUrls(existingDoh).isEmpty()) {
+                existingAlreadyUsingValidCustomDoh = true;
+            }
+        }
+        if (!existingAlreadyUsingValidCustomDoh) {
+            importedNeko.put(KEY_DNS_TYPE, DNS_TYPE_DEFAULT);
+        }
     }
 }

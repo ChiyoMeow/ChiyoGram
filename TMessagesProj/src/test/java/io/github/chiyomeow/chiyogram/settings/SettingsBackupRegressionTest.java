@@ -24,6 +24,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
@@ -873,5 +874,105 @@ public class SettingsBackupRegressionTest {
     private static String readPerChatLang(Map<String, Object> store, long chatId, String fallback) {
         Object val = store.get(SettingsBackupCodec.TRANSLATE_INPUT_LANG_PREFIX + chatId);
         return val instanceof String ? (String) val : fallback;
+    }
+
+    @Test
+    public void customDohIsExcludedFromDefaultBackupsAndReconciledOnRestore() {
+        NetworkConfig.registerAll();
+        assertEquals(BackupPolicy.EXPLICIT_OPT_IN,
+                ConfigRegistry.findBackupPolicy(ConfigStores.STORE_MAIN, NetworkConfig.KEY_CUSTOM_DOH));
+
+        Map<String, Object> neko = new LinkedHashMap<>();
+        neko.put(NetworkConfig.KEY_DNS_TYPE, NetworkConfig.DNS_TYPE_CUSTOM_DOH);
+        neko.put(NetworkConfig.KEY_CUSTOM_DOH, "https://dns.nextdns.io/private-profile-marker");
+
+        // Both local and cloud default exports (includeApiKeys=false) MUST omit CustomDoH.
+        for (boolean isCloud : new boolean[]{false, true}) {
+            String exported = SettingsBackupCodec.exportSettingsToJson(
+                    sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? neko : Collections.emptyMap(),
+                    DEVICE_PUSH_KEYS,
+                    isCloud,
+                    0,
+                    false
+            );
+            assertFalse("Private DoH marker leaked when isCloud=" + isCloud,
+                    exported.contains("private-profile-marker"));
+            JsonObject exportedNeko = JsonParser.parseString(exported)
+                    .getAsJsonObject()
+                    .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+            assertFalse(exportedNeko.has(NetworkConfig.KEY_CUSTOM_DOH));
+            assertEquals(NetworkConfig.DNS_TYPE_CUSTOM_DOH,
+                    exportedNeko.get(NetworkConfig.KEY_DNS_TYPE).getAsInt());
+
+            // Restoring that default backup onto a fresh device MUST downgrade DnsType to DEFAULT
+            // instead of leaving DNS_TYPE_CUSTOM_DOH active without an endpoint.
+            SettingsBackupCodec.ImportPlan freshPlan = SettingsBackupCodec.planImport(
+                    JsonParser.parseString(exported).getAsJsonObject(),
+                    sampleConfigTypes(),
+                    DEVICE_PUSH_KEYS,
+                    PUSH_SERVICE_TYPE_KEY,
+                    sp -> Collections.emptyMap()
+            );
+            assertEquals(Integer.valueOf(NetworkConfig.DNS_TYPE_DEFAULT),
+                    freshPlan.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG)
+                            .get(NetworkConfig.KEY_DNS_TYPE));
+
+            // Restoring onto a device that already has an inactive leftover CustomDoH (while on SYSTEM)
+            // MUST also downgrade rather than silently activating the leftover URL.
+            Map<String, Object> inactiveLeftover = new LinkedHashMap<>();
+            inactiveLeftover.put(NetworkConfig.KEY_DNS_TYPE, NetworkConfig.DNS_TYPE_SYSTEM);
+            inactiveLeftover.put(NetworkConfig.KEY_CUSTOM_DOH, "https://old.doh.example/dns-query");
+            SettingsBackupCodec.ImportPlan leftoverPlan = SettingsBackupCodec.planImport(
+                    JsonParser.parseString(exported).getAsJsonObject(),
+                    sampleConfigTypes(),
+                    DEVICE_PUSH_KEYS,
+                    PUSH_SERVICE_TYPE_KEY,
+                    sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? inactiveLeftover : Collections.emptyMap()
+            );
+            assertEquals(Integer.valueOf(NetworkConfig.DNS_TYPE_DEFAULT),
+                    leftoverPlan.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG)
+                            .get(NetworkConfig.KEY_DNS_TYPE));
+
+            // Restoring onto a device ALREADY actively using a valid CustomDoH preserves DNS_TYPE_CUSTOM_DOH.
+            Map<String, Object> activeLocal = new LinkedHashMap<>();
+            activeLocal.put(NetworkConfig.KEY_DNS_TYPE, NetworkConfig.DNS_TYPE_CUSTOM_DOH);
+            activeLocal.put(NetworkConfig.KEY_CUSTOM_DOH, "https://local.doh.example/dns-query");
+            SettingsBackupCodec.ImportPlan activePlan = SettingsBackupCodec.planImport(
+                    JsonParser.parseString(exported).getAsJsonObject(),
+                    sampleConfigTypes(),
+                    DEVICE_PUSH_KEYS,
+                    PUSH_SERVICE_TYPE_KEY,
+                    sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? activeLocal : Collections.emptyMap()
+            );
+            assertEquals(Integer.valueOf(NetworkConfig.DNS_TYPE_CUSTOM_DOH),
+                    activePlan.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG)
+                            .get(NetworkConfig.KEY_DNS_TYPE));
+        }
+
+        // Explicit opt-in (includeApiKeys=true) exports CustomDoH and restores DNS_TYPE_CUSTOM_DOH on fresh device.
+        String optInExport = SettingsBackupCodec.exportSettingsToJson(
+                sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp) ? neko : Collections.emptyMap(),
+                DEVICE_PUSH_KEYS,
+                false,
+                0,
+                true
+        );
+        JsonObject optInRoot = JsonParser.parseString(optInExport).getAsJsonObject();
+        assertEquals("https://dns.nextdns.io/private-profile-marker",
+                optInRoot.getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG)
+                        .get(NetworkConfig.KEY_CUSTOM_DOH).getAsString());
+
+        SettingsBackupCodec.ImportPlan optInPlan = SettingsBackupCodec.planImport(
+                optInRoot,
+                sampleConfigTypes(),
+                DEVICE_PUSH_KEYS,
+                PUSH_SERVICE_TYPE_KEY,
+                sp -> Collections.emptyMap()
+        );
+        Map<String, Object> restoredOptIn = optInPlan.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(NetworkConfig.DNS_TYPE_CUSTOM_DOH),
+                restoredOptIn.get(NetworkConfig.KEY_DNS_TYPE));
+        assertEquals("https://dns.nextdns.io/private-profile-marker",
+                restoredOptIn.get(NetworkConfig.KEY_CUSTOM_DOH));
     }
 }

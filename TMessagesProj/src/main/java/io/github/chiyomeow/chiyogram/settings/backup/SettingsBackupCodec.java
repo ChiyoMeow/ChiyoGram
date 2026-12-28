@@ -20,6 +20,7 @@ import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
+import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
@@ -363,6 +364,7 @@ public final class SettingsBackupCodec {
 
         if (importedNeko != null) {
             AppearanceConfig.reconcileImportedPreferences(importedNeko, existingNeko);
+            NetworkConfig.reconcileImportedPreferences(importedNeko, existingNeko);
         }
 
         Map<String, Set<String>> removals = computeKeysToRemoveOnImport(decodedByStore, existingStoreReader);

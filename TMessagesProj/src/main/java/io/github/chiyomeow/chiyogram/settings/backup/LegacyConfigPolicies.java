@@ -13,6 +13,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
+import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
 
@@ -157,6 +158,7 @@ public final class LegacyConfigPolicies {
      * rules with {@link ConfigRegistry}.
      */
     public static void registerAll() {
+        NetworkConfig.registerAll();
         DialogConfig.registerAll();
         LocalPeerAppearanceConfig.registerAll();
         for (ConfigKey<?> key : LEGACY_POLICY_KEYS) {
