@@ -28,7 +28,7 @@ import org.telegram.ui.Components.RecyclerListView;
 
 import java.util.ArrayList;
 
-import kotlin.Unit;
+import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
@@ -37,7 +37,6 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellDivider;
 import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.config.cell.ConfigCellSelectBox;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
-import tw.nekomimi.nekogram.ui.PopupBuilder;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("RtlHardcoded")
@@ -243,7 +242,6 @@ public class NekoExperimentalSettingsActivity extends BaseNekoXSettingsActivity 
                         break;
                 }
                 listAdapter.notifyItemChanged(position);
-                return Unit.INSTANCE;
             });
             builder.show();
         }

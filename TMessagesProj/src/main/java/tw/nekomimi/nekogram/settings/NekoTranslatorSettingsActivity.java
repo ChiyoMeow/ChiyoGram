@@ -90,7 +90,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextDetail;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.ui.PopupBuilder;
+import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -306,7 +306,6 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         builder.setItems(itemNames, (i, __) -> {
             configItem.setConfigInt(filteredProviders.get(i).providerConstant);
             onSelected.run();
-            return Unit.INSTANCE;
         });
         builder.show();
     }

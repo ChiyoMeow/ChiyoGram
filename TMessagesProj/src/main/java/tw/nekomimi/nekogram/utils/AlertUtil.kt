@@ -15,7 +15,7 @@ import org.telegram.ui.Components.BulletinFactory
 import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.translate.Translator
 import tw.nekomimi.nekogram.ui.BottomBuilder
-import tw.nekomimi.nekogram.ui.PopupBuilder
+import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder
 import java.util.concurrent.atomic.AtomicReference
 
 object AlertUtil {

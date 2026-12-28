@@ -10,10 +10,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.FileLog;
 import org.telegram.ui.Cells.TextSettingsCell;
 
-import kotlin.Unit;
+import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.ConfigItem;
-import tw.nekomimi.nekogram.ui.PopupBuilder;
 
 // TextSettingsCell, select from a list
 // Can be used without select list（custom）
@@ -101,8 +100,6 @@ public class ConfigCellSelectBox extends AbstractConfigCell implements WithBindC
                 cellGroup.thisFragment.getParentLayout().rebuildFragments(0);
 
             cellGroup.runCallback(bindConfig.getKey(), selectedValue);
-
-            return Unit.INSTANCE;
         });
         builder.show();
 

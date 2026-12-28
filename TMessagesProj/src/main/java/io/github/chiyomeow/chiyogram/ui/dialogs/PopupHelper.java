@@ -7,7 +7,7 @@
  * Copyright github.com/arsLan4k1390, 2022-2025.
  */
 
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.ui.dialogs;
 
 import static org.telegram.messenger.LocaleController.getString;
 

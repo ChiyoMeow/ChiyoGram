@@ -46,7 +46,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import kotlin.Unit;
+import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
@@ -62,7 +62,6 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
-import tw.nekomimi.nekogram.ui.PopupBuilder;
 import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
 import tw.nekomimi.nekogram.ui.cells.StickerSizePreviewMessagesCell;
 import xyz.nextalone.nagram.NaConfig;
@@ -599,7 +598,6 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             builder.setItems(types, (i, str) -> {
                 NekoConfig.maxRecentStickerCount.setConfigInt(Integer.parseInt(str.toString()));
                 listAdapter.notifyItemChanged(position);
-                return Unit.INSTANCE;
             });
             builder.show();
         } else if (position == cellGroup.rows.indexOf(doubleTapActionRow) || position == cellGroup.rows.indexOf(doubleTapActionOutRow)) {
@@ -637,7 +635,6 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
                     NaConfig.INSTANCE.getDoubleTapActionOut().setConfigInt(types.get(i));
                 }
                 listAdapter.notifyItemChanged(position);
-                return Unit.INSTANCE;
             });
             builder.show();
         } else if (position == cellGroup.rows.indexOf(emojiSetsRow)) {

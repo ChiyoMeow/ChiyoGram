@@ -25,7 +25,7 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslationResult
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.translate.source.*
-import tw.nekomimi.nekogram.ui.PopupBuilder
+import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder
 import tw.nekomimi.nekogram.utils.AppScope
 import tw.nekomimi.nekogram.utils.receiveLazy
 import xyz.nextalone.nagram.NaConfig

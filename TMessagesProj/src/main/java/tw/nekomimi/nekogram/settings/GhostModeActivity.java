@@ -25,10 +25,9 @@ import org.telegram.ui.Components.BulletinFactory;
 
 import java.util.Locale;
 
-import kotlin.Unit;
+import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
-import tw.nekomimi.nekogram.ui.PopupBuilder;
 import org.telegram.ui.Cells.HeaderCell;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -182,7 +181,6 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
                 NaConfig.INSTANCE.getSilentMessageByDefaultMode().setConfigInt(i);
                 NaConfig.INSTANCE.getSilentMessageByDefault().setConfigBool(i == NaConfig.SILENT_SEND_ALWAYS);
                 listAdapter.notifyItemChanged(position);
-                return Unit.INSTANCE;
             });
             builder.show();
         } else if (position == promptGhostBeforeStoryRow) {
