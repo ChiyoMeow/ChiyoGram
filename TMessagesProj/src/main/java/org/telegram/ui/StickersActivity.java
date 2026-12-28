@@ -1337,13 +1337,29 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     }
 
     public void exportStickersFinal(boolean exportSets, boolean exportArchived) {
+        AtomicBoolean cancelled = new AtomicBoolean(false);
         AlertDialog pro = new AlertDialog(getParentActivity(), 3);
-        pro.setCanCancel(false);
+        pro.setCanCancel(true);
+        pro.setOnCancelListener(d -> cancelled.set(true));
         pro.show();
 
         Utilities.globalQueue.postRunnable(() -> {
             Activity ctx = getParentActivity();
-            JsonObject exportObj = StickerBackupHelper.exportStickers(currentAccount, exportSets, exportArchived);
+            StickerBackupHelper.ExportResult result =
+                    StickerBackupHelper.exportStickersWithResult(currentAccount, exportSets, exportArchived, cancelled);
+            if (result.status() == StickerBackupHelper.LoadStatus.CANCELLED || cancelled.get()) {
+                AndroidUtilities.runOnUIThread(pro::dismiss);
+                return;
+            }
+            if (result.status() != StickerBackupHelper.LoadStatus.SUCCESS || result.payload() == null) {
+                String suffix = result.errorMessage() != null ? ": " + result.errorMessage() : "";
+                AndroidUtilities.runOnUIThread(() -> {
+                    pro.dismiss();
+                    AlertHelper.showToast(getString(R.string.ErrorOccurred) + suffix);
+                });
+                return;
+            }
+
             File cacheFile = new File(AndroidUtilities.getCacheDir(), new Date().toLocaleString() + ".nekox-stickers.json");
 
             StringWriter stringWriter = new StringWriter();
@@ -1352,7 +1368,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             jsonWriter.setIndent("    ");
 
             try {
-                Streams.write(exportObj, jsonWriter);
+                Streams.write(result.payload(), jsonWriter);
             } catch (IOException ignored) {
             }
 
@@ -1360,7 +1376,9 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
             AndroidUtilities.runOnUIThread(() -> {
                 pro.dismiss();
-                ShareUtils.shareFile(ctx, cacheFile);
+                if (!cancelled.get()) {
+                    ShareUtils.shareFile(ctx, cacheFile);
+                }
             });
         });
     }
