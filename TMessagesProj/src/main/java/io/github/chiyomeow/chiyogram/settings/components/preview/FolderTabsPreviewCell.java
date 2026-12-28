@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.cells;
+package io.github.chiyomeow.chiyogram.settings.components.preview;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -21,8 +21,8 @@ import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.utils.glass.source.GlassSourceColor;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 
 @SuppressLint("ViewConstructor")
 public class FolderTabsPreviewCell extends FrameLayout {
@@ -36,10 +36,12 @@ public class FolderTabsPreviewCell extends FrameLayout {
     private final FilterTabsView filterTabsView;
     private final GlassSourceColor glassSourceColor;
     private final BlurredBackgroundDrawable glassBackground;
+    private final Theme.ResourcesProvider resourcesProvider;
     private boolean needDivider = true;
 
     public FolderTabsPreviewCell(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
+        this.resourcesProvider = resourcesProvider;
         setWillNotDraw(false);
         setBackgroundColor(Color.TRANSPARENT);
         setPadding(dp(8), dp(6), dp(8), dp(6));
@@ -77,14 +79,14 @@ public class FolderTabsPreviewCell extends FrameLayout {
 
             @Override
             public int getTabCounter(int tabId) {
-                int ignoreMode = NaConfig.INSTANCE.getIgnoreUnreadCount().Int();
-                if (ignoreMode == NekoConfig.DIALOG_FILTER_EXCLUDE_ALL) {
+                int ignoreMode = DialogAppearanceConfig.getIgnoreUnreadCount();
+                if (ignoreMode == DialogAppearanceConfig.UNREAD_EXCLUDE_ALL) {
                     return 0;
                 }
                 return switch (tabId) {
                     case TAB_ALL -> 56;
-                    case TAB_CONTACTS -> ignoreMode == NekoConfig.DIALOG_FILTER_EXCLUDE_MUTED ? 0 : 28;
-                    case TAB_CHANNELS -> ignoreMode == NekoConfig.DIALOG_FILTER_EXCLUDE_MUTED ? 0 : 14;
+                    case TAB_CONTACTS -> ignoreMode == DialogAppearanceConfig.UNREAD_EXCLUDE_MUTED ? 0 : 28;
+                    case TAB_CHANNELS -> ignoreMode == DialogAppearanceConfig.UNREAD_EXCLUDE_MUTED ? 0 : 14;
                     default -> 0;
                 };
             }
@@ -124,11 +126,11 @@ public class FolderTabsPreviewCell extends FrameLayout {
     }
 
     public void updatePreview() {
-        glassSourceColor.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        glassSourceColor.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
         glassBackground.updateColors();
 
         int previousSelectedId = filterTabsView.getCurrentTabId();
-        boolean hideAll = NekoConfig.hideAllTab.Bool();
+        boolean hideAll = DialogAppearanceConfig.HIDE_ALL_TAB.get();
         if (hideAll && previousSelectedId == TAB_ALL) {
             previousSelectedId = TAB_CONTACTS;
         }
@@ -166,7 +168,7 @@ public class FolderTabsPreviewCell extends FrameLayout {
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
-        if (needDivider && !NaConfig.INSTANCE.getHideDividers().Bool()) {
+        if (needDivider && !ThemeConfig.isHideDividers()) {
             canvas.drawLine(dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - dp(20), getMeasuredHeight() - 1, Theme.dividerPaint);
         }
     }

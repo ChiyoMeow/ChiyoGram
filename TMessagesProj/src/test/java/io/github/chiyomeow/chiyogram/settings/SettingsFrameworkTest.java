@@ -27,7 +27,12 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
@@ -200,5 +205,47 @@ public class SettingsFrameworkTest {
         assertTrue(bottomBar.hasRowKey("ShowTabLabels"));
         assertTrue(bottomBar.hasRowKey("BottomBarDisplayMode"));
         assertTrue(bottomBar.hasRowKey("DisableNewsFeed"));
+    }
+
+    @Test
+    public void chiyoSettingsRegistryExposesAppearanceMetadataWithoutMutatingConfig() {
+        AppearanceConfig.registerAll();
+        ChiyoSettingsRegistry.registerAll();
+
+        SettingsSearchIndex.ScreenDescriptor byKey = SettingsSearchIndex.findByAlias("appearance");
+        SettingsSearchIndex.ScreenDescriptor byAlias = SettingsSearchIndex.findByAlias("a");
+        assertNotNull(byKey);
+        assertSame(byKey, byAlias);
+        assertEquals(AppearanceSettingsActivity.SCREEN_KEY, byKey.screenKey);
+
+        // Both titled rows and untitled visual preview rows must resolve for deep-link routing.
+        assertTrue(byKey.hasRowKey(AvatarConfig.KEY_AVATAR_RADIUS));
+        assertTrue(byKey.hasRowKey(DialogAppearanceConfig.KEY_CUSTOM_TITLE));
+        assertTrue(byKey.hasRowKey(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE));
+        assertTrue(byKey.hasRowKey(DialogAppearanceConfig.KEY_TAB_TITLE_TYPE));
+        assertTrue(byKey.hasRowKey(AppearanceSettingsActivity.ROW_CUSTOMIZE_BOTTOM_BAR));
+        assertTrue(byKey.hasRowKey(ThemeConfig.KEY_STROKE_ON_VIEWS));
+        assertTrue(byKey.hasRowKey(AppearanceSettingsActivity.ROW_DIALOGS_HEADER_PREVIEW));
+        assertTrue(byKey.hasRowKey(DialogAppearanceConfig.KEY_FAB_STYLE_SQUARE));
+        assertTrue(byKey.hasRowKey(AppearanceSettingsActivity.ROW_FOLDER_TABS_PREVIEW));
+
+        // Building search results must skip titleResId == 0 preview rows cleanly.
+        ArrayList<SettingsSearchResult> results = SettingsSearchIndex.buildSearchResults(
+                "Chiyo Settings",
+                resId -> {
+                    assertTrue("Zero resource ID must never be queried", resId != 0);
+                    return "Title_" + resId;
+                },
+                fragment -> {},
+                Runnable::run
+        );
+        // 37 titled rows in Appearance + 4 titled rows in BottomBar = 41
+        assertEquals(41, results.size());
+
+        // Indexing Appearance metadata must NEVER mutate persisted CenterActionBarTitleType.
+        assertFalse(ConfigStores.get(ConfigStores.STORE_MAIN)
+                .contains(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE));
+        assertEquals(DialogAppearanceConfig.CENTER_TITLE_OFF,
+                DialogAppearanceConfig.getEffectiveCenterActionBarTitleType());
     }
 }

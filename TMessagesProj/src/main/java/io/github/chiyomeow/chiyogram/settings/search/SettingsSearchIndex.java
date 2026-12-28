@@ -186,6 +186,9 @@ public final class SettingsSearchIndex {
                 continue;
             }
             for (RowDescriptor row : screen.rows) {
+                if (row.titleResId == 0) {
+                    continue;
+                }
                 String rowTitle = stringResolver.apply(row.titleResId);
                 if (rowTitle == null || rowTitle.isEmpty() || rowTitle.startsWith("LOC_ERR:")) {
                     continue;

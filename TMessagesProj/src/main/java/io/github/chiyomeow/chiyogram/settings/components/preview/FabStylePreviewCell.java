@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.cells;
+package io.github.chiyomeow.chiyogram.settings.components.preview;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -18,7 +18,8 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 
 @SuppressLint("ViewConstructor")
 public class FabStylePreviewCell extends LinearLayout {
@@ -38,15 +39,15 @@ public class FabStylePreviewCell extends LinearLayout {
         squareCard = new FabOptionCard(context, true);
 
         circleCard.setOnClickListener(v -> {
-            if (NaConfig.INSTANCE.getFabStyleSquare().Bool()) {
-                NaConfig.INSTANCE.getFabStyleSquare().setConfigBool(false);
+            if (DialogAppearanceConfig.FAB_STYLE_SQUARE.get()) {
+                DialogAppearanceConfig.FAB_STYLE_SQUARE.set(false);
                 updateSelection();
                 if (onStyleChanged != null) onStyleChanged.run();
             }
         });
         squareCard.setOnClickListener(v -> {
-            if (!NaConfig.INSTANCE.getFabStyleSquare().Bool()) {
-                NaConfig.INSTANCE.getFabStyleSquare().setConfigBool(true);
+            if (!DialogAppearanceConfig.FAB_STYLE_SQUARE.get()) {
+                DialogAppearanceConfig.FAB_STYLE_SQUARE.set(true);
                 updateSelection();
                 if (onStyleChanged != null) onStyleChanged.run();
             }
@@ -69,7 +70,7 @@ public class FabStylePreviewCell extends LinearLayout {
     }
 
     public void updateSelection() {
-        boolean isSquare = NaConfig.INSTANCE.getFabStyleSquare().Bool();
+        boolean isSquare = DialogAppearanceConfig.FAB_STYLE_SQUARE.get();
         circleCard.setSelectedStyle(!isSquare);
         squareCard.setSelectedStyle(isSquare);
     }
@@ -77,7 +78,7 @@ public class FabStylePreviewCell extends LinearLayout {
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
-        if (needDivider && !NaConfig.INSTANCE.getHideDividers().Bool()) {
+        if (needDivider && !ThemeConfig.isHideDividers()) {
             canvas.drawLine(dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - dp(20), getMeasuredHeight() - 1, Theme.dividerPaint);
         }
     }

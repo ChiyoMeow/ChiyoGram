@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.cells;
+package io.github.chiyomeow.chiyogram.settings.components.preview;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -26,8 +26,9 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.SeekBarView;
 
+import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 
 @SuppressLint("ViewConstructor")
 public class AvatarRadiusPreviewCell extends LinearLayout {
@@ -85,7 +86,7 @@ public class AvatarRadiusPreviewCell extends LinearLayout {
             int newRadius = Math.round(progress * AvatarRadiusHelper.MAX_RADIUS_DP);
             int current = AvatarRadiusHelper.getConfiguredRadiusDp();
             if (newRadius != current) {
-                NaConfig.INSTANCE.getAvatarRadius().setConfigInt(newRadius);
+                AvatarConfig.setAvatarRadiusDp(newRadius);
                 updateVisualState();
                 if (this.onRadiusChanged != null) {
                     this.onRadiusChanged.run();
@@ -138,7 +139,7 @@ public class AvatarRadiusPreviewCell extends LinearLayout {
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
-        if (needDivider && !NaConfig.INSTANCE.getHideDividers().Bool()) {
+        if (needDivider && !ThemeConfig.isHideDividers()) {
             canvas.drawLine(dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - dp(20), getMeasuredHeight() - 1, Theme.dividerPaint);
         }
     }

@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.cells;
+package io.github.chiyomeow.chiyogram.settings.components.preview;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -26,7 +26,7 @@ import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundPro
 import org.telegram.utils.glass.source.GlassSourceColor;
 
 import io.github.chiyomeow.chiyogram.features.appearance.fonts.TypefaceHelper;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 
 @SuppressLint("ViewConstructor")
 public class DialogsHeaderPreviewCell extends FrameLayout {
@@ -110,7 +110,7 @@ public class DialogsHeaderPreviewCell extends FrameLayout {
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
-        if (needDivider && !NaConfig.INSTANCE.getHideDividers().Bool()) {
+        if (needDivider && !ThemeConfig.isHideDividers()) {
             canvas.drawLine(dp(20), getMeasuredHeight() - 1, getMeasuredWidth() - dp(20), getMeasuredHeight() - 1, Theme.dividerPaint);
         }
     }

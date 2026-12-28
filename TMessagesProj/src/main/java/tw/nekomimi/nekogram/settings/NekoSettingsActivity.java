@@ -56,6 +56,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.UUID;
 
+import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
@@ -358,7 +359,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         if (position == generalRow) {
             presentFragment(new NekoGeneralSettingsActivity());
         } else if (position == appearanceRow) {
-            presentFragment(new NekoAppearanceSettingsActivity());
+            presentFragment(new AppearanceSettingsActivity());
         } else if (position == ayuRow) {
             presentFragment(new NekoAyuSettingsActivity());
         } else if (position == translatorRow) {
