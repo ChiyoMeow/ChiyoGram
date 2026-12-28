@@ -355,7 +355,7 @@ import tw.nekomimi.nekogram.translate.TranslatorKt;
 import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 import xyz.nextalone.nagram.NaConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.streaming.MediaStreamingProvider;
@@ -5268,7 +5268,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             showDownloadAlert();
                             return;
                         }
-                        ProxyUtil.tryReadQR(parentActivity, bitmap);
+                        QrCodeDialog.tryReadQR(parentActivity, bitmap);
                     } catch (Exception ignored) {
                         AlertHelper.showToast(LocaleController.getString("NoQrFound", R.string.NoQrFound));
                     }

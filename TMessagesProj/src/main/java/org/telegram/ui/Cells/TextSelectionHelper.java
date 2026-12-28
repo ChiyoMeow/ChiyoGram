@@ -82,7 +82,7 @@ import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
 public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.SelectableView> {
 
@@ -1711,7 +1711,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                         return true;
                     }
                     String urlFinal = textS.toString();
-                    Activity activity = ProxyUtil.getOwnerActivity((((View) selectedView).getContext()));
+                    Activity activity = QrCodeDialog.getOwnerActivity((((View) selectedView).getContext()));
                     AlertDialog pro = AlertHelper.showProgress(activity);
                     pro.show();
                     Translator.translate(TranslatorKt.getCode2Locale(NekoConfig.translateToLang.String()), urlFinal, LlmConfig.isLLMTranslatorAvailable() ? Translator.providerLLMTranslator : 0, new Translator.Companion.TranslateCallBack() {

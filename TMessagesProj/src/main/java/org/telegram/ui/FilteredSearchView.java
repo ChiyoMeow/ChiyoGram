@@ -98,7 +98,7 @@ import me.vkryl.android.animator.FactorAnimator;
 
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
 @SuppressLint("ViewConstructor")
 public class FilteredSearchView extends FrameLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
@@ -1231,7 +1231,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                                     if (which == 0) {
                                         openUrl(urlFinal);
                                     } else {
-                                        ProxyUtil.showQrDialog(parentActivity, urlFinal);
+                                        QrCodeDialog.showQrDialog(parentActivity, urlFinal);
                                     }
                                 } else if (which == 1) {
                                     String url1 = urlFinal;

@@ -91,7 +91,7 @@ import io.github.chiyomeow.chiyogram.integrations.telegram.RpcErrorToastHelper;
 
 import tw.nekomimi.nekogram.NekoXConfig;
 import io.github.chiyomeow.chiyogram.core.network.ChiyoDnsResolver;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.core.network.IpAddressUtils;
 import xyz.nextalone.nagram.NaConfig;
 
 public class ConnectionsManager extends BaseController {
@@ -1010,7 +1010,7 @@ public class ConnectionsManager extends BaseController {
             ResolvedDomain resolvedDomain = dnsCache.get(hostName);
             if (resolvedDomain != null && SystemClock.elapsedRealtime() - resolvedDomain.ttl < 5 * 60 * 1000) {
                 String addr = resolvedDomain.getAddress();
-                native_onHostNameResolved(hostName, address, addr, ProxyUtil.isIpv6Address(addr));
+                native_onHostNameResolved(hostName, address, addr, IpAddressUtils.isIpv6Address(addr));
             } else {
                 ResolveHostByNameTask task = resolvingHostnameTasks.get(hostName);
                 if (task == null) {
@@ -1354,7 +1354,7 @@ public class ConnectionsManager extends BaseController {
                 dnsCache.put(currentHostName, result);
                 for (int a = 0, N = addresses.size(); a < N; a++) {
                     String address = result.getAddress();
-                    native_onHostNameResolved(currentHostName, addresses.get(a), address, ProxyUtil.isIpv6Address(address));
+                    native_onHostNameResolved(currentHostName, addresses.get(a), address, IpAddressUtils.isIpv6Address(address));
                 }
             } else {
                 for (int a = 0, N = addresses.size(); a < N; a++) {

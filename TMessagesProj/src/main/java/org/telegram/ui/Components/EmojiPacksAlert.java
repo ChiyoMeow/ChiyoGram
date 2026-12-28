@@ -87,7 +87,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
 public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.NotificationCenterDelegate {
 
@@ -1527,12 +1527,12 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
                     if (((EmojiImageView) child).imageReceiver != null) {
                         Bitmap bitmap = ((EmojiImageView) child).imageReceiver.getBitmap();
                         if (bitmap == null) continue;
-                        ProxyUtil.showQrDialog(getContext(), stickersUrl, imageSize -> Bitmap.createScaledBitmap(bitmap, imageSize, imageSize, true));
+                        QrCodeDialog.showQrDialog(getContext(), stickersUrl, imageSize -> Bitmap.createScaledBitmap(bitmap, imageSize, imageSize, true));
                         return;
                     }
                 }
             }
-            ProxyUtil.showQrDialog(getContext(), stickersUrl);
+            QrCodeDialog.showQrDialog(getContext(), stickersUrl);
         } else if (id == menu_user_profile) {
             // Na: open sticker's admin user profile or copy admin userId
             long userId = stickerSet.set.id >> 32;

@@ -188,7 +188,7 @@ import java.util.Objects;
 
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressWarnings("unchecked")
@@ -7924,7 +7924,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                 if (which == 0) {
                                     openUrl(urlFinal);
                                 } else {
-                                    ProxyUtil.showQrDialog(profileActivity.getParentActivity(), urlFinal);
+                                    QrCodeDialog.showQrDialog(profileActivity.getParentActivity(), urlFinal);
                                 }
                             } else if (which == 1) {
                                 String url1 = urlFinal;

@@ -434,7 +434,7 @@ import tw.nekomimi.nekogram.ui.MessageDetailsActivity;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.GroupedIconsView;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 import xyz.nextalone.nagram.NaConfig;
 import xyz.nextalone.nagram.ToggleResult;
 import xyz.nextalone.nagram.helper.BookmarksHelper;
@@ -39946,7 +39946,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     } else if (which == 2) {
                         // QRCode
-                        ProxyUtil.showQrDialog(getParentActivity(), str);
+                        QrCodeDialog.showQrDialog(getParentActivity(), str);
                     }
                 });
                 builder.setOnPreDismissListener(di -> {
@@ -48988,7 +48988,7 @@ public class ChatActivity extends BaseFragment implements
         });
         options.add(R.drawable.msg_qrcode, getString(R.string.ShareQRCode), () -> {
             // QRCode
-            ProxyUtil.showQrDialog(getParentActivity(), str);
+            QrCodeDialog.showQrDialog(getParentActivity(), str);
         });
         options.add(R.drawable.msg_shareout, getString(R.string.ShareMessages), () -> {
             // ShareMessage

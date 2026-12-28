@@ -173,7 +173,7 @@ import me.vkryl.core.BitwiseUtils;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
 public class ChannelAdminLogActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
@@ -3105,7 +3105,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                                                 if (which == 0) {
                                                     Browser.openUrl(getParentActivity(), urlFinal);
                                                 } else {
-                                                    ProxyUtil.showQrDialog(getParentActivity(), urlFinal);
+                                                    QrCodeDialog.showQrDialog(getParentActivity(), urlFinal);
                                                 }
                                             } else if (which == 1) {
                                                 String url1 = urlFinal;
