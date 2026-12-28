@@ -1,11 +1,15 @@
 package io.github.chiyomeow.chiyogram.features.appearance;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 import org.telegram.messenger.R;
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tgnet.tl.TL_stories;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -109,16 +113,32 @@ public class Phase4BehaviorBaselineTest {
     }
 
     @Test
-    public void legacyErrorDatabaseMethodNameFormattingBaseline() {
-        // Legacy TLRPC$TL_messages_getHistory works because of the 3-char "TL_" prefix after "$".
+    public void rpcErrorToastHelperFormatsLegacyAndModernTlMethodNamesSafely() {
+        // Legacy TLRPC$TL_messages_getHistory -> "messages.getHistory"
         TLRPC.TL_messages_getHistory legacyReq = new TLRPC.TL_messages_getHistory();
         assertEquals("messages.getHistory", RpcErrorToastHelper.getMethodName(legacyReq));
 
-        // Document existing truncation defect on newer TL_account$getWebPagePreview (no "TL_" after "$"):
-        // RpcErrorToastHelper unconditionally skips 3 characters after '$', truncating "get" -> "WebPagePreview".
-        // Fixed in dedicated commit Step 4.1b rather than enshrined as desired behavior.
+        // Modern TL_account$getWebPagePreview -> "account.getWebPagePreview" (no longer truncated!)
         TL_account.getWebPagePreview modernReq = new TL_account.getWebPagePreview();
-        assertEquals("WebPagePreview", RpcErrorToastHelper.getMethodName(modernReq));
+        assertEquals("account.getWebPagePreview", RpcErrorToastHelper.getMethodName(modernReq));
+
+        // Modern nested class whose inner name repeats the namespace prefix avoids double prefix.
+        TL_stories.TL_stories_getAllStories storiesReq = new TL_stories.TL_stories_getAllStories();
+        assertEquals("stories.getAllStories", RpcErrorToastHelper.getMethodName(storiesReq));
+
+        // Direct string edge cases: top-level TL_, no '$', null, and Object.toString() suffix.
+        assertEquals("account.getAuthorizations",
+                RpcErrorToastHelper.formatMethodClassName("org.telegram.tgnet.tl.TL_account$TL_getAuthorizations@1a2b3c"));
+        assertEquals("ping",
+                RpcErrorToastHelper.formatMethodClassName("org.telegram.tgnet.TLRPC$TL_ping"));
+        assertEquals("TLObject", RpcErrorToastHelper.getMethodName(new TLObject()));
+        assertEquals("unknown", RpcErrorToastHelper.getMethodName(null));
+        assertEquals("unknown", RpcErrorToastHelper.formatMethodClassName(""));
+
+        // Toast suppression guard.
+        assertTrue(RpcErrorToastHelper.shouldSuppressToast("FILE_REFERENCE_EXPIRED"));
+        assertFalse(RpcErrorToastHelper.shouldSuppressToast("FLOOD_WAIT_30"));
+        assertFalse(RpcErrorToastHelper.shouldSuppressToast(null));
     }
 
     @Test
