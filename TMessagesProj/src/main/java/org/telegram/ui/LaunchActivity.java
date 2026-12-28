@@ -7445,9 +7445,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         }
 
-        if (NaConfig.INSTANCE.getDisableProxyWhenVpnEnabled().Bool()) {
-            ProxyNetworkMonitor.registerNetworkCallback();
-        }
+        ProxyNetworkMonitor.syncRegistration();
 
         ConnectionsManager.getInstance(currentAccount).setAppPaused(false, false);
         io.github.chiyomeow.chiyogram.features.bot.BotHelper.syncBotForegroundConnections(true, currentAccount);

@@ -23,6 +23,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import java.io.File;
 import java.util.Locale;
 
+import io.github.chiyomeow.chiyogram.features.proxy.ProxyNetworkMonitor;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
@@ -199,6 +200,8 @@ public class NekoGeneralSettingsActivity extends BaseNekoXSettingsActivity {
                 showRestartBulletin();
             } else if (key.equals(NaConfig.INSTANCE.getSaveToChatSubfolder().getKey())) {
                 listAdapter.notifyItemChanged(cellGroup.rows.indexOf(customSavePathRow));
+            } else if (key.equals(NaConfig.INSTANCE.getDisableProxyWhenVpnEnabled().getKey())) {
+                ProxyNetworkMonitor.syncRegistration();
             }
         };
 

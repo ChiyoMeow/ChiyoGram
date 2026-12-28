@@ -14,6 +14,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanc
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
+import io.github.chiyomeow.chiyogram.features.proxy.ProxyConfig
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig
@@ -212,11 +213,7 @@ object NaConfig {
             ""
         )
     val disableProxyWhenVpnEnabled =
-        addConfig(
-            "DisableProxyWhenVpnEnabled",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ProxyConfig.DISABLE_PROXY_WHEN_VPN_ENABLED))
     val notificationIcon = addConfig(LegacyConfigItemAdapter.forInt(IconConfig.NOTIFICATION_ICON))
     val showSetReminder =
         addConfig(
