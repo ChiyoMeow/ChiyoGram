@@ -335,4 +335,93 @@ public class SettingsFrameworkTest {
                 BaseChiyoSettingsActivity.resolveRowKey("5", BottomBarSettingsActivity::mapLegacyRowIndex)
         );
     }
+
+    @Test
+    public void screenDescriptorRejectsDuplicateSearchGuidOffsets() {
+        assertThrows(IllegalArgumentException.class, () -> new SettingsSearchIndex.ScreenDescriptor(
+                "dup-guid",
+                Collections.emptyList(),
+                21000,
+                1,
+                2,
+                Arrays.asList(
+                        new SettingsSearchIndex.RowDescriptor("RowA", 10, 5),
+                        new SettingsSearchIndex.RowDescriptor("RowB", 11, 5)
+                ),
+                () -> null
+        ));
+    }
+
+    @Test
+    public void persistentSearchGuidsMatchLegacyDefaultRowPositions() {
+        AppearanceConfig.registerAll();
+        ChiyoSettingsRegistry.registerAll();
+
+        SettingsSearchIndex.ScreenDescriptor app = SettingsSearchIndex.findByKey(AppearanceSettingsActivity.SCREEN_KEY);
+        SettingsSearchIndex.ScreenDescriptor bottomBar = SettingsSearchIndex.findByKey(BottomBarSettingsActivity.SCREEN_KEY);
+        assertNotNull(app);
+        assertNotNull(bottomBar);
+
+        // Exact legacy GUIDs used by Telegram's persisted settingsSearchRecent2.
+        assertEquals(16000, app.computeSearchGuid(app.findRowByKey(AvatarConfig.KEY_AVATAR_RADIUS)));
+        assertEquals(16001, app.computeSearchGuid(app.findRowByKey(AvatarConfig.KEY_UNIFIED_AVATAR_RADIUS)));
+        assertEquals(16005, app.computeSearchGuid(app.findRowByKey(DialogAppearanceConfig.KEY_ACTION_BAR_DECORATION)));
+        assertEquals(16006, app.computeSearchGuid(app.findRowByKey(DialogAppearanceConfig.KEY_CUSTOM_TITLE)));
+        assertEquals(16009, app.computeSearchGuid(app.findRowByKey(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE)));
+        assertEquals(16038, app.computeSearchGuid(app.findRowByKey(DialogAppearanceConfig.KEY_OPEN_ARCHIVE_ON_PULL)));
+        assertEquals(16049, app.computeSearchGuid(app.findRowByKey(AvatarConfig.KEY_DISABLE_AVATAR_BLUR)));
+
+        assertEquals(19001, bottomBar.computeSearchGuid(bottomBar.findRowByKey("CustomizeBottomBar")));
+        assertEquals(19004, bottomBar.computeSearchGuid(bottomBar.findRowByKey("ShowTabLabels")));
+        assertEquals(19005, bottomBar.computeSearchGuid(bottomBar.findRowByKey("BottomBarDisplayMode")));
+        assertEquals(19007, bottomBar.computeSearchGuid(bottomBar.findRowByKey(NavigationConfig.KEY_DISABLE_NEWS_FEED)));
+    }
+
+    @Test
+    public void conditionalRowsAreFilteredFromSearchWhenHiddenAndExposeParentFallback() {
+        AppearanceConfig.registerAll();
+        ChiyoSettingsRegistry.registerAll();
+
+        // Default: both CustomTitle (16006) and OpenArchiveOnPull (16038) are visible -> 50 results.
+        ArrayList<SettingsSearchResult> allVisible = SettingsSearchIndex.buildSearchResults(
+                "Chiyo Settings", resId -> "Title_" + resId, f -> {}, Runnable::run);
+        assertEquals(50, allVisible.size());
+        assertTrue(containsGuid(allVisible, 16006));
+        assertTrue(containsGuid(allVisible, 16038));
+
+        // Hide CustomTitle by enabling CustomTitleUserName.
+        DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME.set(true);
+        ArrayList<SettingsSearchResult> titleHidden = SettingsSearchIndex.buildSearchResults(
+                "Chiyo Settings", resId -> "Title_" + resId, f -> {}, Runnable::run);
+        assertEquals(49, titleHidden.size());
+        assertFalse("Hidden CustomTitle must not appear in search", containsGuid(titleHidden, 16006));
+        assertTrue(containsGuid(titleHidden, 16038));
+
+        // Hide OpenArchiveOnPull by enabling HideArchive.
+        DialogAppearanceConfig.HIDE_ARCHIVE.set(true);
+        ArrayList<SettingsSearchResult> bothHidden = SettingsSearchIndex.buildSearchResults(
+                "Chiyo Settings", resId -> "Title_" + resId, f -> {}, Runnable::run);
+        assertEquals(48, bothHidden.size());
+        assertFalse(containsGuid(bothHidden, 16006));
+        assertFalse("Hidden OpenArchiveOnPull must not appear in search", containsGuid(bothHidden, 16038));
+
+        // Deep-link fallback points hidden conditional rows to their controlling switches.
+        assertEquals(
+                DialogAppearanceConfig.KEY_CUSTOM_TITLE_USER_NAME,
+                AppearanceSettingsActivity.SEARCH_DESCRIPTOR.findRowByKey(DialogAppearanceConfig.KEY_CUSTOM_TITLE).fallbackRowKey
+        );
+        assertEquals(
+                DialogAppearanceConfig.KEY_HIDE_ARCHIVE,
+                AppearanceSettingsActivity.SEARCH_DESCRIPTOR.findRowByKey(DialogAppearanceConfig.KEY_OPEN_ARCHIVE_ON_PULL).fallbackRowKey
+        );
+    }
+
+    private static boolean containsGuid(ArrayList<SettingsSearchResult> results, int guid) {
+        for (SettingsSearchResult r : results) {
+            if (r.guid == guid) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

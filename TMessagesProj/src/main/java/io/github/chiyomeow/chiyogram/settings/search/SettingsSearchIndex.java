@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
@@ -32,17 +33,48 @@ import io.github.chiyomeow.chiyogram.settings.base.SettingsNavigation;
 public final class SettingsSearchIndex {
 
     public static final class RowDescriptor {
+        /** Permanent logical key used in deep links and row lookup. */
         public final String rowKey;
+        /** Localized title resource ID, or {@code 0} for non-searchable visual rows. */
         public final int titleResId;
-        public final int guidOffset;
+        /**
+         * Stable persistent search GUID offset (strictly decoupled from UI {@code UItem.id})
+         * so reordering UI rows never breaks saved {@code settingsSearchRecent2} entries.
+         */
+        public final int searchGuidOffset;
+        /** Optional visibility predicate evaluated lazily when building search entries. */
+        @Nullable
+        public final BooleanSupplier visibleWhen;
+        /** Optional controlling parent row key to highlight when a deep link targets a hidden row. */
+        @Nullable
+        public final String fallbackRowKey;
 
-        public RowDescriptor(String rowKey, int titleResId, int guidOffset) {
+        public RowDescriptor(String rowKey, int titleResId, int searchGuidOffset) {
+            this(rowKey, titleResId, searchGuidOffset, null, null);
+        }
+
+        public RowDescriptor(
+                String rowKey,
+                int titleResId,
+                int searchGuidOffset,
+                @Nullable BooleanSupplier visibleWhen,
+                @Nullable String fallbackRowKey
+        ) {
             if (rowKey == null || rowKey.isEmpty()) {
                 throw new IllegalArgumentException("rowKey must not be empty");
             }
+            if (searchGuidOffset < 0) {
+                throw new IllegalArgumentException("searchGuidOffset must be non-negative: " + searchGuidOffset);
+            }
             this.rowKey = rowKey;
             this.titleResId = titleResId;
-            this.guidOffset = guidOffset;
+            this.searchGuidOffset = searchGuidOffset;
+            this.visibleWhen = visibleWhen;
+            this.fallbackRowKey = fallbackRowKey;
+        }
+
+        public boolean isVisible() {
+            return visibleWhen == null || visibleWhen.getAsBoolean();
         }
     }
 
@@ -55,6 +87,7 @@ public final class SettingsSearchIndex {
         public final List<RowDescriptor> rows;
         public final Supplier<? extends BaseFragment> fragmentFactory;
         private final Map<String, RowDescriptor> rowsByKey;
+        private final Map<Integer, RowDescriptor> rowsByGuidOffset;
 
         public ScreenDescriptor(
                 String screenKey,
@@ -85,17 +118,38 @@ public final class SettingsSearchIndex {
             this.rows = rows == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(rows));
             this.fragmentFactory = Objects.requireNonNull(fragmentFactory, "fragmentFactory");
 
-            Map<String, RowDescriptor> map = new LinkedHashMap<>();
+            Map<String, RowDescriptor> keyMap = new LinkedHashMap<>();
+            Map<Integer, RowDescriptor> guidMap = new LinkedHashMap<>();
             for (RowDescriptor row : this.rows) {
-                if (map.put(row.rowKey, row) != null) {
+                if (keyMap.put(row.rowKey, row) != null) {
                     throw new IllegalArgumentException("Duplicate rowKey in " + screenKey + ": " + row.rowKey);
                 }
+                if (guidMap.put(row.searchGuidOffset, row) != null) {
+                    throw new IllegalArgumentException(
+                            "Duplicate searchGuidOffset in " + screenKey + ": " + row.searchGuidOffset);
+                }
             }
-            this.rowsByKey = Collections.unmodifiableMap(map);
+            this.rowsByKey = Collections.unmodifiableMap(keyMap);
+            this.rowsByGuidOffset = Collections.unmodifiableMap(guidMap);
         }
 
         public boolean hasRowKey(@Nullable String rowKey) {
             return rowKey != null && rowsByKey.containsKey(rowKey);
+        }
+
+        @Nullable
+        public RowDescriptor findRowByKey(@Nullable String rowKey) {
+            return rowKey != null ? rowsByKey.get(rowKey) : null;
+        }
+
+        @Nullable
+        public String findRowKeyByGuidOffset(int searchGuidOffset) {
+            RowDescriptor row = rowsByGuidOffset.get(searchGuidOffset);
+            return row != null ? row.rowKey : null;
+        }
+
+        public int computeSearchGuid(RowDescriptor row) {
+            return baseGuid + row.searchGuidOffset;
         }
 
         public BaseFragment createFragment() {
@@ -186,14 +240,14 @@ public final class SettingsSearchIndex {
                 continue;
             }
             for (RowDescriptor row : screen.rows) {
-                if (row.titleResId == 0) {
+                if (row.titleResId == 0 || !row.isVisible()) {
                     continue;
                 }
                 String rowTitle = stringResolver.apply(row.titleResId);
                 if (rowTitle == null || rowTitle.isEmpty() || rowTitle.startsWith("LOC_ERR:")) {
                     continue;
                 }
-                int guid = screen.baseGuid + row.guidOffset;
+                int guid = screen.computeSearchGuid(row);
                 String targetRowKey = row.rowKey;
                 Runnable open = () -> {
                     BaseFragment fragment = screen.createFragment();

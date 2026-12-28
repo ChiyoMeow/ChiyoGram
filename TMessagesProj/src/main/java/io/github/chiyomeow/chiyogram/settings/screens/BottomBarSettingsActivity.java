@@ -64,13 +64,7 @@ public class BottomBarSettingsActivity extends BaseChiyoSettingsActivity {
 
     @Nullable
     public static String mapLegacyRowIndex(int legacyIndex) {
-        return switch (legacyIndex) {
-            case 1 -> "CustomizeBottomBar";
-            case 4 -> "ShowTabLabels";
-            case 5 -> "BottomBarDisplayMode";
-            case 7 -> NavigationConfig.KEY_DISABLE_NEWS_FEED;
-            default -> null;
-        };
+        return SEARCH_DESCRIPTOR.findRowKeyByGuidOffset(legacyIndex);
     }
 
     @Nullable

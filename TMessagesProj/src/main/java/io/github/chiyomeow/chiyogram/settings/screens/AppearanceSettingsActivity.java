@@ -15,9 +15,6 @@ import org.telegram.ui.Components.UniversalAdapter;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
@@ -93,6 +90,11 @@ public class AppearanceSettingsActivity extends BaseChiyoSettingsActivity {
     private static final int ID_STROKE_ON_VIEWS = 39;
     private static final int ID_DISABLE_AVATAR_BLUR = 40;
 
+    /**
+     * Static search metadata preserving legacy {@code 16000 + defaultRowPosition} GUIDs so
+     * persisted {@code settingsSearchRecent2} entries continue pointing to the exact same setting
+     * across upgrades, strictly decoupled from {@code UItem.id}.
+     */
     public static final SettingsSearchIndex.ScreenDescriptor SEARCH_DESCRIPTOR =
             new SettingsSearchIndex.ScreenDescriptor(
                     SCREEN_KEY,
@@ -101,105 +103,70 @@ public class AppearanceSettingsActivity extends BaseChiyoSettingsActivity {
                     R.drawable.msg_theme,
                     R.string.Appearance,
                     Arrays.asList(
-                            new SettingsSearchIndex.RowDescriptor(AvatarConfig.KEY_AVATAR_RADIUS, R.string.AvatarRadius, ID_AVATAR_RADIUS_PREVIEW),
-                            new SettingsSearchIndex.RowDescriptor(AvatarConfig.KEY_UNIFIED_AVATAR_RADIUS, R.string.UnifiedAvatarRadius, ID_UNIFIED_AVATAR_RADIUS),
+                            new SettingsSearchIndex.RowDescriptor(AvatarConfig.KEY_AVATAR_RADIUS, R.string.AvatarRadius, 0),
+                            new SettingsSearchIndex.RowDescriptor(AvatarConfig.KEY_UNIFIED_AVATAR_RADIUS, R.string.UnifiedAvatarRadius, 1),
 
-                            new SettingsSearchIndex.RowDescriptor(ROW_DIALOGS_HEADER_PREVIEW, 0, ID_DIALOGS_PREVIEW),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_ACTION_BAR_DECORATION, R.string.ActionBarDecoration, ID_ACTION_BAR_DECORATION),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_CUSTOM_TITLE, R.string.CustomTitle, ID_CUSTOM_TITLE),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_CUSTOM_TITLE_USER_NAME, R.string.CustomTitleUserName, ID_CUSTOM_TITLE_USER_NAME),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_FOLDER_NAME_AS_TITLE, R.string.FolderNameAsTitle, ID_FOLDER_NAME_AS_TITLE),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE, R.string.CenterActionBarTitleType, ID_CENTER_ACTION_BAR_TITLE),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_ADAPTIVE_TITLE_GLASS_WIDTH, R.string.AdaptiveTitleGlassWidth, ID_ADAPTIVE_TITLE_GLASS_WIDTH),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_SORT_BY_UNREAD, R.string.SortByUnread, ID_SORT_BY_UNREAD),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_HIDE_DIALOGS_SEARCH_FIELD, R.string.HideDialogsSearchField, ID_HIDE_DIALOGS_SEARCH_FIELD),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_MEDIA_PREVIEW, R.string.MediaPreview, ID_MEDIA_PREVIEW),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_SHOW_AVATAR_IN_MESSAGE_PREVIEW, R.string.ShowAvatarInMessagePreview, ID_SHOW_AVATAR_IN_MESSAGE_PREVIEW),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_DISABLE_BOT_OPEN_BUTTON, R.string.DisableBotOpenButton, ID_DISABLE_BOT_OPEN_BUTTON),
+                            new SettingsSearchIndex.RowDescriptor(ROW_DIALOGS_HEADER_PREVIEW, 0, 4),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_ACTION_BAR_DECORATION, R.string.ActionBarDecoration, 5),
+                            new SettingsSearchIndex.RowDescriptor(
+                                    DialogAppearanceConfig.KEY_CUSTOM_TITLE,
+                                    R.string.CustomTitle,
+                                    6,
+                                    () -> !DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME.get(),
+                                    DialogAppearanceConfig.KEY_CUSTOM_TITLE_USER_NAME
+                            ),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_CUSTOM_TITLE_USER_NAME, R.string.CustomTitleUserName, 7),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_FOLDER_NAME_AS_TITLE, R.string.FolderNameAsTitle, 8),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE, R.string.CenterActionBarTitleType, 9),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_ADAPTIVE_TITLE_GLASS_WIDTH, R.string.AdaptiveTitleGlassWidth, 10),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_SORT_BY_UNREAD, R.string.SortByUnread, 11),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_HIDE_DIALOGS_SEARCH_FIELD, R.string.HideDialogsSearchField, 12),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_MEDIA_PREVIEW, R.string.MediaPreview, 13),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_SHOW_AVATAR_IN_MESSAGE_PREVIEW, R.string.ShowAvatarInMessagePreview, 14),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_DISABLE_BOT_OPEN_BUTTON, R.string.DisableBotOpenButton, 15),
 
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_FAB_STYLE_SQUARE, 0, ID_FAB_STYLE_PREVIEW),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_DISABLE_DIALOGS_FLOATING_BUTTON, R.string.DisableDialogsFloatingButton, ID_DISABLE_DIALOGS_FLOATING_BUTTON),
-                            new SettingsSearchIndex.RowDescriptor(IconConfig.KEY_ICON_REPLACEMENTS, R.string.IconReplacements, ID_ICON_REPLACEMENTS),
-                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_SWITCH_STYLE, R.string.SwitchStyle, ID_SWITCH_STYLE),
-                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_SLIDER_STYLE, R.string.SliderStyle, ID_SLIDER_STYLE),
-                            new SettingsSearchIndex.RowDescriptor(IconConfig.KEY_NOTIFICATION_ICON, R.string.NotificationIcon, ID_NOTIFICATION_ICON),
-                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_CHAT_DECORATION, R.string.ChatDecoration, ID_CHAT_DECORATION),
-                            new SettingsSearchIndex.RowDescriptor(FontConfig.KEY_TYPEFACE_USE_DEFAULT, R.string.TypefaceUseDefault, ID_TYPEFACE),
-                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_HIDE_DIVIDERS, R.string.HideDividers, ID_HIDE_DIVIDERS),
-                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_ALWAYS_SHOW_DOWNLOAD_ICON, R.string.AlwaysShowDownloadIcon, ID_ALWAYS_SHOW_DOWNLOAD_ICON),
-                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_TABLET_MODE, R.string.TabletMode, ID_TABLET_MODE),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_FAB_STYLE_SQUARE, 0, 18),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_DISABLE_DIALOGS_FLOATING_BUTTON, R.string.DisableDialogsFloatingButton, 19),
+                            new SettingsSearchIndex.RowDescriptor(IconConfig.KEY_ICON_REPLACEMENTS, R.string.IconReplacements, 20),
+                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_SWITCH_STYLE, R.string.SwitchStyle, 21),
+                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_SLIDER_STYLE, R.string.SliderStyle, 22),
+                            new SettingsSearchIndex.RowDescriptor(IconConfig.KEY_NOTIFICATION_ICON, R.string.NotificationIcon, 23),
+                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_CHAT_DECORATION, R.string.ChatDecoration, 24),
+                            new SettingsSearchIndex.RowDescriptor(FontConfig.KEY_TYPEFACE_USE_DEFAULT, R.string.TypefaceUseDefault, 25),
+                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_HIDE_DIVIDERS, R.string.HideDividers, 26),
+                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_ALWAYS_SHOW_DOWNLOAD_ICON, R.string.AlwaysShowDownloadIcon, 27),
+                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_TABLET_MODE, R.string.TabletMode, 28),
 
-                            new SettingsSearchIndex.RowDescriptor(ROW_FOLDER_TABS_PREVIEW, 0, ID_FOLDER_PREVIEW),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_TAB_TITLE_TYPE, R.string.TabTitleType, ID_TAB_TITLE_TYPE),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_FOLDER_TAB_INDICATOR_STROKE, R.string.FolderTabIndicatorStroke, ID_FOLDER_TAB_INDICATOR_STROKE),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT, R.string.IgnoreUnreadCount, ID_IGNORE_UNREAD_COUNT),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_HIDE_ALL_TAB, R.string.HideAllTab, ID_HIDE_ALL_TAB),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_FOLDER_TABS_AT_BOTTOM, R.string.FolderTabsAtBottom, ID_FOLDER_TABS_AT_BOTTOM),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_DO_NOT_UNARCHIVE_BY_SWIPE, R.string.DoNotUnarchiveBySwipe, ID_DO_NOT_UNARCHIVE_BY_SWIPE),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_OPEN_ARCHIVE_ON_PULL, R.string.OpenArchiveOnPull, ID_OPEN_ARCHIVE_ON_PULL),
-                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_HIDE_ARCHIVE, R.string.HideArchive, ID_HIDE_ARCHIVE),
+                            new SettingsSearchIndex.RowDescriptor(ROW_FOLDER_TABS_PREVIEW, 0, 31),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_TAB_TITLE_TYPE, R.string.TabTitleType, 32),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_FOLDER_TAB_INDICATOR_STROKE, R.string.FolderTabIndicatorStroke, 33),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT, R.string.IgnoreUnreadCount, 34),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_HIDE_ALL_TAB, R.string.HideAllTab, 35),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_FOLDER_TABS_AT_BOTTOM, R.string.FolderTabsAtBottom, 36),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_DO_NOT_UNARCHIVE_BY_SWIPE, R.string.DoNotUnarchiveBySwipe, 37),
+                            new SettingsSearchIndex.RowDescriptor(
+                                    DialogAppearanceConfig.KEY_OPEN_ARCHIVE_ON_PULL,
+                                    R.string.OpenArchiveOnPull,
+                                    38,
+                                    () -> !DialogAppearanceConfig.HIDE_ARCHIVE.get(),
+                                    DialogAppearanceConfig.KEY_HIDE_ARCHIVE
+                            ),
+                            new SettingsSearchIndex.RowDescriptor(DialogAppearanceConfig.KEY_HIDE_ARCHIVE, R.string.HideArchive, 39),
 
-                            new SettingsSearchIndex.RowDescriptor(ROW_CUSTOMIZE_BOTTOM_BAR, R.string.CustomizeBottomBar, ID_CUSTOMIZE_BOTTOM_BAR),
-                            new SettingsSearchIndex.RowDescriptor(NavigationConfig.KEY_SHOW_STICKERS_ROW_TOPLEVEL, R.string.ShowStickersRowToplevel, ID_SHOW_STICKERS_TOPLEVEL),
-                            new SettingsSearchIndex.RowDescriptor(NavigationConfig.KEY_HIDE_PREMIUM_SECTION, R.string.HidePremiumSection, ID_HIDE_PREMIUM_SECTION),
-                            new SettingsSearchIndex.RowDescriptor(NavigationConfig.KEY_HIDE_HELP_SECTION, R.string.HideHelpSection, ID_HIDE_HELP_SECTION),
+                            new SettingsSearchIndex.RowDescriptor(ROW_CUSTOMIZE_BOTTOM_BAR, R.string.CustomizeBottomBar, 42),
+                            new SettingsSearchIndex.RowDescriptor(NavigationConfig.KEY_SHOW_STICKERS_ROW_TOPLEVEL, R.string.ShowStickersRowToplevel, 43),
+                            new SettingsSearchIndex.RowDescriptor(NavigationConfig.KEY_HIDE_PREMIUM_SECTION, R.string.HidePremiumSection, 44),
+                            new SettingsSearchIndex.RowDescriptor(NavigationConfig.KEY_HIDE_HELP_SECTION, R.string.HideHelpSection, 45),
 
-                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_STROKE_ON_VIEWS, R.string.StrokeOnViews, ID_STROKE_ON_VIEWS),
-                            new SettingsSearchIndex.RowDescriptor(AvatarConfig.KEY_DISABLE_AVATAR_BLUR, R.string.DisableAvatarBlur, ID_DISABLE_AVATAR_BLUR)
+                            new SettingsSearchIndex.RowDescriptor(ThemeConfig.KEY_STROKE_ON_VIEWS, R.string.StrokeOnViews, 48),
+                            new SettingsSearchIndex.RowDescriptor(AvatarConfig.KEY_DISABLE_AVATAR_BLUR, R.string.DisableAvatarBlur, 49)
                     ),
                     AppearanceSettingsActivity::new
             );
 
-    private static final Map<Integer, String> LEGACY_ROW_INDEX_TO_KEY = buildLegacyRowIndexMap();
-
-    private static Map<Integer, String> buildLegacyRowIndexMap() {
-        Map<Integer, String> map = new LinkedHashMap<>();
-        map.put(0, AvatarConfig.KEY_AVATAR_RADIUS);
-        map.put(1, AvatarConfig.KEY_UNIFIED_AVATAR_RADIUS);
-        map.put(4, ROW_DIALOGS_HEADER_PREVIEW);
-        map.put(5, DialogAppearanceConfig.KEY_ACTION_BAR_DECORATION);
-        map.put(6, DialogAppearanceConfig.KEY_CUSTOM_TITLE);
-        map.put(7, DialogAppearanceConfig.KEY_CUSTOM_TITLE_USER_NAME);
-        map.put(8, DialogAppearanceConfig.KEY_FOLDER_NAME_AS_TITLE);
-        map.put(9, DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE);
-        map.put(10, DialogAppearanceConfig.KEY_ADAPTIVE_TITLE_GLASS_WIDTH);
-        map.put(11, DialogAppearanceConfig.KEY_SORT_BY_UNREAD);
-        map.put(12, DialogAppearanceConfig.KEY_HIDE_DIALOGS_SEARCH_FIELD);
-        map.put(13, DialogAppearanceConfig.KEY_MEDIA_PREVIEW);
-        map.put(14, DialogAppearanceConfig.KEY_SHOW_AVATAR_IN_MESSAGE_PREVIEW);
-        map.put(15, DialogAppearanceConfig.KEY_DISABLE_BOT_OPEN_BUTTON);
-        map.put(18, DialogAppearanceConfig.KEY_FAB_STYLE_SQUARE);
-        map.put(19, DialogAppearanceConfig.KEY_DISABLE_DIALOGS_FLOATING_BUTTON);
-        map.put(20, IconConfig.KEY_ICON_REPLACEMENTS);
-        map.put(21, ThemeConfig.KEY_SWITCH_STYLE);
-        map.put(22, ThemeConfig.KEY_SLIDER_STYLE);
-        map.put(23, IconConfig.KEY_NOTIFICATION_ICON);
-        map.put(24, ThemeConfig.KEY_CHAT_DECORATION);
-        map.put(25, FontConfig.KEY_TYPEFACE_USE_DEFAULT);
-        map.put(26, ThemeConfig.KEY_HIDE_DIVIDERS);
-        map.put(27, ThemeConfig.KEY_ALWAYS_SHOW_DOWNLOAD_ICON);
-        map.put(28, ThemeConfig.KEY_TABLET_MODE);
-        map.put(31, ROW_FOLDER_TABS_PREVIEW);
-        map.put(32, DialogAppearanceConfig.KEY_TAB_TITLE_TYPE);
-        map.put(33, DialogAppearanceConfig.KEY_FOLDER_TAB_INDICATOR_STROKE);
-        map.put(34, DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT);
-        map.put(35, DialogAppearanceConfig.KEY_HIDE_ALL_TAB);
-        map.put(36, DialogAppearanceConfig.KEY_FOLDER_TABS_AT_BOTTOM);
-        map.put(37, DialogAppearanceConfig.KEY_DO_NOT_UNARCHIVE_BY_SWIPE);
-        map.put(38, DialogAppearanceConfig.KEY_OPEN_ARCHIVE_ON_PULL);
-        map.put(39, DialogAppearanceConfig.KEY_HIDE_ARCHIVE);
-        map.put(42, ROW_CUSTOMIZE_BOTTOM_BAR);
-        map.put(43, NavigationConfig.KEY_SHOW_STICKERS_ROW_TOPLEVEL);
-        map.put(44, NavigationConfig.KEY_HIDE_PREMIUM_SECTION);
-        map.put(45, NavigationConfig.KEY_HIDE_HELP_SECTION);
-        map.put(48, ThemeConfig.KEY_STROKE_ON_VIEWS);
-        map.put(49, AvatarConfig.KEY_DISABLE_AVATAR_BLUR);
-        return Collections.unmodifiableMap(map);
-    }
-
     @Nullable
     public static String mapLegacyRowIndex(int legacyIndex) {
-        return LEGACY_ROW_INDEX_TO_KEY.get(legacyIndex);
+        return SEARCH_DESCRIPTOR.findRowKeyByGuidOffset(legacyIndex);
     }
 
     private AvatarRadiusPreviewCell avatarRadiusPreviewCell;
@@ -216,6 +183,13 @@ public class AppearanceSettingsActivity extends BaseChiyoSettingsActivity {
     @Override
     protected String resolveLegacyRowIndex(int legacyIndex) {
         return mapLegacyRowIndex(legacyIndex);
+    }
+
+    @Nullable
+    @Override
+    protected String resolveHiddenRowFallback(String rowKey) {
+        SettingsSearchIndex.RowDescriptor descriptor = SEARCH_DESCRIPTOR.findRowByKey(rowKey);
+        return descriptor != null ? descriptor.fallbackRowKey : null;
     }
 
     @Override

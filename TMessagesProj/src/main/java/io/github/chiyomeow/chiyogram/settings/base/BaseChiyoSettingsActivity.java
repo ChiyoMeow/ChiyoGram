@@ -123,6 +123,15 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
         return null;
     }
 
+    /**
+     * Optional fallback row key (for example, a controlling parent toggle) to highlight when a
+     * deep link targets a conditional row that is currently hidden.
+     */
+    @Nullable
+    protected String resolveHiddenRowFallback(String rowKey) {
+        return null;
+    }
+
     @Override
     public View createView(Context context) {
         onPrepareViews(context);
@@ -358,19 +367,37 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
 
     private int resolveAdapterPosition(String key) {
         String effectiveKey = resolveRowKey(key, this::resolveLegacyRowIndex);
-        Integer itemId = effectiveKey != null ? rowIdByKey.get(effectiveKey) : null;
-        if (itemId != null) {
-            int count = listView.adapter.getItemCount();
-            for (int i = 0; i < count; i++) {
-                UItem item = listView.adapter.getItem(i);
-                if (item != null && item.id == itemId) {
-                    return i;
+        int position = findAdapterPositionByRowKey(effectiveKey);
+        if (position >= 0) {
+            return position;
+        }
+        if (effectiveKey != null) {
+            String fallbackKey = resolveHiddenRowFallback(effectiveKey);
+            if (fallbackKey != null && !fallbackKey.equals(effectiveKey)) {
+                int fallbackPos = findAdapterPositionByRowKey(fallbackKey);
+                if (fallbackPos >= 0) {
+                    return fallbackPos;
                 }
             }
         }
         Integer numericPos = parseNonNegativeInt(key);
         if (numericPos != null && numericPos < listView.adapter.getItemCount()) {
             return numericPos;
+        }
+        return -1;
+    }
+
+    private int findAdapterPositionByRowKey(@Nullable String rowKey) {
+        Integer itemId = rowKey != null ? rowIdByKey.get(rowKey) : null;
+        if (itemId == null) {
+            return -1;
+        }
+        int count = listView.adapter.getItemCount();
+        for (int i = 0; i < count; i++) {
+            UItem item = listView.adapter.getItem(i);
+            if (item != null && item.id == itemId) {
+                return i;
+            }
         }
         return -1;
     }

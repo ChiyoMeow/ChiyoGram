@@ -54,15 +54,15 @@ public class AboutSettingsActivity extends BaseChiyoSettingsActivity {
                     R.drawable.msg_info,
                     R.string.About,
                     Arrays.asList(
-                            new SettingsSearchIndex.RowDescriptor("AnnouncementChannel", R.string.ChiyoGramAnnouncementChannel, ID_ANNOUNCEMENT),
-                            new SettingsSearchIndex.RowDescriptor("FeedbackGroup", R.string.ChiyoGramFeedbackGroup, ID_FEEDBACK),
-                            new SettingsSearchIndex.RowDescriptor("CiChannel", R.string.ChiyoGramCiChannel, ID_CI_CHANNEL),
-                            new SettingsSearchIndex.RowDescriptor("CheckUpdate", R.string.CheckUpdate, ID_CHECK_UPDATE),
-                            new SettingsSearchIndex.RowDescriptor(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, R.string.AutoCheckUpdateSwitch, ID_UPDATE_CHANNEL),
-                            new SettingsSearchIndex.RowDescriptor("Releases", R.string.ChiyoGramReleases, ID_RELEASES),
-                            new SettingsSearchIndex.RowDescriptor("SourceCode", R.string.SourceCode, ID_SOURCE_CODE),
-                            new SettingsSearchIndex.RowDescriptor("License", R.string.ChiyoGramLicense, ID_LICENSE),
-                            new SettingsSearchIndex.RowDescriptor("DatacenterStatus", R.string.DatacenterStatus, ID_DATACENTER_STATUS)
+                            new SettingsSearchIndex.RowDescriptor("AnnouncementChannel", R.string.ChiyoGramAnnouncementChannel, 1),
+                            new SettingsSearchIndex.RowDescriptor("FeedbackGroup", R.string.ChiyoGramFeedbackGroup, 2),
+                            new SettingsSearchIndex.RowDescriptor("CiChannel", R.string.ChiyoGramCiChannel, 3),
+                            new SettingsSearchIndex.RowDescriptor("CheckUpdate", R.string.CheckUpdate, 4),
+                            new SettingsSearchIndex.RowDescriptor(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, R.string.AutoCheckUpdateSwitch, 5),
+                            new SettingsSearchIndex.RowDescriptor("Releases", R.string.ChiyoGramReleases, 6),
+                            new SettingsSearchIndex.RowDescriptor("SourceCode", R.string.SourceCode, 7),
+                            new SettingsSearchIndex.RowDescriptor("License", R.string.ChiyoGramLicense, 8),
+                            new SettingsSearchIndex.RowDescriptor("DatacenterStatus", R.string.DatacenterStatus, 9)
                     ),
                     AboutSettingsActivity::new
             );
