@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 import io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClient;
@@ -34,6 +35,7 @@ import okhttp3.ResponseBody;
 public final class LlmTransport {
 
     public static final String API_KEY_NOT_SET_FALLBACK = "API key not set";
+    public static final String STALE_CREDENTIALS_ERROR = "LLM configuration changed before retry";
 
     static final OkHttpClient HTTP_CLIENT = ChiyoHttpClient.llmClient();
     static final OkHttpClient TEST_HTTP_CLIENT = HTTP_CLIENT.newBuilder()
@@ -142,13 +144,32 @@ public final class LlmTransport {
         return RequestBody.create(json, ChiyoHttpClient.MEDIA_TYPE_JSON);
     }
 
-    static LlmResponse<String> executeWithOptionalParameters(String baseUrl, String model, OptionalParametersRequest request) {
+    static LlmResponse<String> executeWithOptionalParameters(
+            String baseUrl,
+            String model,
+            OptionalParametersRequest request
+    ) {
+        return executeWithOptionalParameters(baseUrl, model, null, request);
+    }
+
+    static LlmResponse<String> executeWithOptionalParameters(
+            String baseUrl,
+            String model,
+            BooleanSupplier preRetryValidator,
+            OptionalParametersRequest request
+    ) {
         String key = baseUrl + "|" + (model != null ? model.trim() : "");
         boolean withOptionalParameters = !optionalParametersDisabledModels.contains(key);
         try {
+            if (preRetryValidator != null && !preRetryValidator.getAsBoolean()) {
+                return error(STALE_CREDENTIALS_ERROR);
+            }
             LlmResponse<String> response = request.execute(withOptionalParameters);
             if (!response.isSuccess() && response.httpCode() == 400 && withOptionalParameters) {
                 optionalParametersDisabledModels.add(key);
+                if (preRetryValidator != null && !preRetryValidator.getAsBoolean()) {
+                    return error(STALE_CREDENTIALS_ERROR);
+                }
                 logDebugSafe(LlmLogSanitizer.formatOptionalParamsFallback(model));
                 return request.execute(false);
             }

@@ -19,6 +19,7 @@ public abstract class ConfigKey<T> {
     private final BackupPolicy backupPolicy;
     private final ConfigScope scope;
     private final Predicate<T> validator;
+    private final Runnable onModified;
 
     protected ConfigKey(
             String storeName,
@@ -28,6 +29,19 @@ public abstract class ConfigKey<T> {
             BackupPolicy backupPolicy,
             ConfigScope scope,
             Predicate<T> validator
+    ) {
+        this(storeName, key, valueType, defaultValue, backupPolicy, scope, validator, null);
+    }
+
+    protected ConfigKey(
+            String storeName,
+            String key,
+            ConfigValueType valueType,
+            T defaultValue,
+            BackupPolicy backupPolicy,
+            ConfigScope scope,
+            Predicate<T> validator,
+            Runnable onModified
     ) {
         if (storeName == null || storeName.isEmpty()) {
             throw new IllegalArgumentException("storeName must not be empty");
@@ -42,6 +56,7 @@ public abstract class ConfigKey<T> {
         this.backupPolicy = Objects.requireNonNull(backupPolicy, "backupPolicy");
         this.scope = Objects.requireNonNull(scope, "scope");
         this.validator = validator;
+        this.onModified = onModified;
     }
 
     public final String getStoreName() {
@@ -97,12 +112,19 @@ public abstract class ConfigKey<T> {
         return ConfigStores.get(storeName);
     }
 
+    protected final void notifyModified() {
+        if (onModified != null) {
+            onModified.run();
+        }
+    }
+
     public abstract T get();
 
     public abstract void set(T value);
 
     public final void reset() {
         store().remove(key);
+        notifyModified();
     }
 
     public static BooleanKey booleanKey(
@@ -112,7 +134,18 @@ public abstract class ConfigKey<T> {
             BackupPolicy backupPolicy,
             ConfigScope scope
     ) {
-        return new BooleanKey(storeName, key, defaultValue, backupPolicy, scope);
+        return new BooleanKey(storeName, key, defaultValue, backupPolicy, scope, null);
+    }
+
+    public static BooleanKey booleanKey(
+            String storeName,
+            String key,
+            boolean defaultValue,
+            BackupPolicy backupPolicy,
+            ConfigScope scope,
+            Runnable onModified
+    ) {
+        return new BooleanKey(storeName, key, defaultValue, backupPolicy, scope, onModified);
     }
 
     public static IntKey intKey(
@@ -123,7 +156,19 @@ public abstract class ConfigKey<T> {
             ConfigScope scope,
             Predicate<Integer> validator
     ) {
-        return new IntKey(storeName, key, defaultValue, backupPolicy, scope, validator);
+        return new IntKey(storeName, key, defaultValue, backupPolicy, scope, validator, null);
+    }
+
+    public static IntKey intKey(
+            String storeName,
+            String key,
+            int defaultValue,
+            BackupPolicy backupPolicy,
+            ConfigScope scope,
+            Predicate<Integer> validator,
+            Runnable onModified
+    ) {
+        return new IntKey(storeName, key, defaultValue, backupPolicy, scope, validator, onModified);
     }
 
     public static LongKey longKey(
@@ -134,7 +179,19 @@ public abstract class ConfigKey<T> {
             ConfigScope scope,
             Predicate<Long> validator
     ) {
-        return new LongKey(storeName, key, defaultValue, backupPolicy, scope, validator);
+        return new LongKey(storeName, key, defaultValue, backupPolicy, scope, validator, null);
+    }
+
+    public static LongKey longKey(
+            String storeName,
+            String key,
+            long defaultValue,
+            BackupPolicy backupPolicy,
+            ConfigScope scope,
+            Predicate<Long> validator,
+            Runnable onModified
+    ) {
+        return new LongKey(storeName, key, defaultValue, backupPolicy, scope, validator, onModified);
     }
 
     public static FloatKey floatKey(
@@ -145,7 +202,19 @@ public abstract class ConfigKey<T> {
             ConfigScope scope,
             Predicate<Float> validator
     ) {
-        return new FloatKey(storeName, key, defaultValue, backupPolicy, scope, validator);
+        return new FloatKey(storeName, key, defaultValue, backupPolicy, scope, validator, null);
+    }
+
+    public static FloatKey floatKey(
+            String storeName,
+            String key,
+            float defaultValue,
+            BackupPolicy backupPolicy,
+            ConfigScope scope,
+            Predicate<Float> validator,
+            Runnable onModified
+    ) {
+        return new FloatKey(storeName, key, defaultValue, backupPolicy, scope, validator, onModified);
     }
 
     public static StringKey stringKey(
@@ -156,12 +225,24 @@ public abstract class ConfigKey<T> {
             ConfigScope scope,
             Predicate<String> validator
     ) {
-        return new StringKey(storeName, key, defaultValue, backupPolicy, scope, validator);
+        return new StringKey(storeName, key, defaultValue, backupPolicy, scope, validator, null);
+    }
+
+    public static StringKey stringKey(
+            String storeName,
+            String key,
+            String defaultValue,
+            BackupPolicy backupPolicy,
+            ConfigScope scope,
+            Predicate<String> validator,
+            Runnable onModified
+    ) {
+        return new StringKey(storeName, key, defaultValue, backupPolicy, scope, validator, onModified);
     }
 
     public static final class BooleanKey extends ConfigKey<Boolean> {
-        BooleanKey(String storeName, String key, boolean defaultValue, BackupPolicy policy, ConfigScope scope) {
-            super(storeName, key, ConfigValueType.BOOLEAN, defaultValue, policy, scope, null);
+        BooleanKey(String storeName, String key, boolean defaultValue, BackupPolicy policy, ConfigScope scope, Runnable onModified) {
+            super(storeName, key, ConfigValueType.BOOLEAN, defaultValue, policy, scope, null, onModified);
         }
 
         @Override
@@ -172,6 +253,7 @@ public abstract class ConfigKey<T> {
         @Override
         public void set(Boolean value) {
             store().putBoolean(getKey(), value != null ? value : getDefaultValue());
+            notifyModified();
         }
 
         public boolean toggle() {
@@ -182,8 +264,8 @@ public abstract class ConfigKey<T> {
     }
 
     public static final class IntKey extends ConfigKey<Integer> {
-        IntKey(String storeName, String key, int defaultValue, BackupPolicy policy, ConfigScope scope, Predicate<Integer> validator) {
-            super(storeName, key, ConfigValueType.INT, defaultValue, policy, scope, validator);
+        IntKey(String storeName, String key, int defaultValue, BackupPolicy policy, ConfigScope scope, Predicate<Integer> validator, Runnable onModified) {
+            super(storeName, key, ConfigValueType.INT, defaultValue, policy, scope, validator, onModified);
         }
 
         @Override
@@ -199,12 +281,13 @@ public abstract class ConfigKey<T> {
                 throw new IllegalArgumentException("Invalid value for " + getKey() + ": " + candidate);
             }
             store().putInt(getKey(), candidate);
+            notifyModified();
         }
     }
 
     public static final class LongKey extends ConfigKey<Long> {
-        LongKey(String storeName, String key, long defaultValue, BackupPolicy policy, ConfigScope scope, Predicate<Long> validator) {
-            super(storeName, key, ConfigValueType.LONG, defaultValue, policy, scope, validator);
+        LongKey(String storeName, String key, long defaultValue, BackupPolicy policy, ConfigScope scope, Predicate<Long> validator, Runnable onModified) {
+            super(storeName, key, ConfigValueType.LONG, defaultValue, policy, scope, validator, onModified);
         }
 
         @Override
@@ -220,12 +303,13 @@ public abstract class ConfigKey<T> {
                 throw new IllegalArgumentException("Invalid value for " + getKey() + ": " + candidate);
             }
             store().putLong(getKey(), candidate);
+            notifyModified();
         }
     }
 
     public static final class FloatKey extends ConfigKey<Float> {
-        FloatKey(String storeName, String key, float defaultValue, BackupPolicy policy, ConfigScope scope, Predicate<Float> validator) {
-            super(storeName, key, ConfigValueType.FLOAT, defaultValue, policy, scope, validator);
+        FloatKey(String storeName, String key, float defaultValue, BackupPolicy policy, ConfigScope scope, Predicate<Float> validator, Runnable onModified) {
+            super(storeName, key, ConfigValueType.FLOAT, defaultValue, policy, scope, validator, onModified);
         }
 
         @Override
@@ -241,12 +325,13 @@ public abstract class ConfigKey<T> {
                 throw new IllegalArgumentException("Invalid value for " + getKey() + ": " + candidate);
             }
             store().putFloat(getKey(), candidate);
+            notifyModified();
         }
     }
 
     public static final class StringKey extends ConfigKey<String> {
-        StringKey(String storeName, String key, String defaultValue, BackupPolicy policy, ConfigScope scope, Predicate<String> validator) {
-            super(storeName, key, ConfigValueType.STRING, defaultValue, policy, scope, validator);
+        StringKey(String storeName, String key, String defaultValue, BackupPolicy policy, ConfigScope scope, Predicate<String> validator, Runnable onModified) {
+            super(storeName, key, ConfigValueType.STRING, defaultValue, policy, scope, validator, onModified);
         }
 
         @Override
@@ -262,6 +347,7 @@ public abstract class ConfigKey<T> {
                 throw new IllegalArgumentException("Invalid value for " + getKey() + ": " + candidate);
             }
             store().putString(getKey(), candidate);
+            notifyModified();
         }
     }
 }

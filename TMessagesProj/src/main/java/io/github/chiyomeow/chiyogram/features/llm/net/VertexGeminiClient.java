@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer;
 import io.github.chiyomeow.chiyogram.features.llm.LlmMessage;
@@ -51,7 +52,17 @@ public final class VertexGeminiClient {
             String model,
             List<LlmMessage> messages
     ) {
-        return generateContent(baseUrl, apiKey, model, messages, LlmTransport.HTTP_CLIENT);
+        return generateContent(baseUrl, apiKey, model, messages, LlmTransport.HTTP_CLIENT, null);
+    }
+
+    public static LlmResponse<String> generateContent(
+            String baseUrl,
+            String apiKey,
+            String model,
+            List<LlmMessage> messages,
+            BooleanSupplier preRequestValidator
+    ) {
+        return generateContent(baseUrl, apiKey, model, messages, LlmTransport.HTTP_CLIENT, preRequestValidator);
     }
 
     public static LlmResponse<String> generateContent(
@@ -61,9 +72,23 @@ public final class VertexGeminiClient {
             List<LlmMessage> messages,
             OkHttpClient client
     ) {
+        return generateContent(baseUrl, apiKey, model, messages, client, null);
+    }
+
+    public static LlmResponse<String> generateContent(
+            String baseUrl,
+            String apiKey,
+            String model,
+            List<LlmMessage> messages,
+            OkHttpClient client,
+            BooleanSupplier preRequestValidator
+    ) {
         LlmTransport.Credentials credentials = LlmTransport.prepareCredentials(baseUrl, apiKey);
         if (credentials.isInvalid()) {
             return LlmTransport.error(credentials.error());
+        }
+        if (preRequestValidator != null && !preRequestValidator.getAsBoolean()) {
+            return LlmTransport.error(LlmTransport.STALE_CREDENTIALS_ERROR);
         }
         try {
             return generateContent(credentials, model, buildRequestJson(credentials.baseUrl(), model, messages), client);

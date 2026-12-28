@@ -10,6 +10,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,11 +20,21 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.llm.net.LlmResponse;
+import io.github.chiyomeow.chiyogram.features.llm.net.LlmTransport;
+import io.github.chiyomeow.chiyogram.features.llm.net.OpenAICompatClient;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Protocol;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
 
 public class LlmConcurrencyTest {
 
@@ -203,6 +214,134 @@ public class LlmConcurrencyTest {
         // Direct legacy store mutation removing key (without bumping epoch) still invalidates session.
         ConfigStores.main().remove("LlmApiKey");
         assertFalse(LlmConfig.isSnapshotStillValid(session, "https://default.example/v1"));
+    }
+
+    @Test
+    public void revokingSecondaryKeyInMultiKeyPoolInvalidatesRetryAttemptAndLegacyAdapterBumpsEpoch() {
+        LlmConfig.setActivePreset(LlmPresetRegistry.OPENAI);
+        LegacyConfigItemAdapter<String> legacyKeyAdapter =
+                LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_OPENAI_KEY);
+        legacyKeyAdapter.setConfigString("sk-key-A, sk-key-B");
+
+        LlmProviderConfig session = LlmConfig.captureRequestConfig(
+                null, new LlmApiKeyRotator(), "https://default.example/v1", "gpt-5-mini");
+        assertEquals("sk-key-A", session.getApiKeyForAttempt(0));
+        assertEquals("sk-key-B", session.getApiKeyForAttempt(1));
+        assertTrue(LlmConfig.isSnapshotStillValid(session, 0, "https://default.example/v1"));
+        assertTrue(LlmConfig.isSnapshotStillValid(session, 1, "https://default.example/v1"));
+
+        // 1. Direct raw store mutation removing B while keeping A (without bumping epoch) MUST invalidate retry.
+        ConfigStores.main().putString("LlmProviderOpenAIKey", "sk-key-A");
+        assertFalse("Key pool mutation removing B must invalidate attempt 1",
+                LlmConfig.isSnapshotStillValid(session, 1, "https://default.example/v1"));
+        assertFalse("Key pool mutation removing B must invalidate entire session",
+                LlmConfig.isSnapshotStillValid(session, 0, "https://default.example/v1"));
+
+        // 2. Re-capture with [A, B], then revoke B via LegacyConfigItemAdapter -> MUST bump CONFIG_EPOCH too.
+        legacyKeyAdapter.setConfigString("sk-key-A, sk-key-B");
+        LlmProviderConfig session2 = LlmConfig.captureRequestConfig(
+                null, new LlmApiKeyRotator(), "https://default.example/v1", "gpt-5-mini");
+        long epochBefore = LlmConfig.getConfigEpoch();
+        assertTrue(LlmConfig.isSnapshotStillValid(session2, 1, "https://default.example/v1"));
+
+        legacyKeyAdapter.setConfigString("sk-key-A");
+        assertTrue("LegacyConfigItemAdapter credential edit must bump CONFIG_EPOCH",
+                LlmConfig.getConfigEpoch() > epochBefore);
+        assertFalse(LlmConfig.isSnapshotStillValid(session2, 1, "https://default.example/v1"));
+    }
+
+    @Test
+    public void http400OptionalParameterFallbackRevalidatesCredentialsAndAbortsWhenStale() {
+        LlmConfig.setActivePreset(LlmPresetRegistry.CUSTOM);
+        LlmConfig.updateCustomBaseUrl("https://old-400-host.example/v1", false);
+        LlmConfig.LLM_API_KEY.set("sk-old-400-secret");
+
+        LlmProviderConfig session = LlmConfig.captureRequestConfig(
+                null, new LlmApiKeyRotator(), "https://default.example/v1", "custom-stale-400-model");
+        assertTrue(LlmConfig.isSnapshotStillValid(session, 0, "https://default.example/v1"));
+
+        AtomicInteger httpAttempts = new AtomicInteger(0);
+        OkHttpClient mockClient = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    int attempt = httpAttempts.incrementAndGet();
+                    if (attempt == 1) {
+                        // During the first HTTP call, user changes URL and revokes the old key.
+                        LlmConfig.updateCustomBaseUrl("https://new-400-host.example/v1", true);
+                        return new Response.Builder()
+                                .request(chain.request())
+                                .protocol(Protocol.HTTP_1_1)
+                                .code(400)
+                                .message("Bad Request")
+                                .body(ResponseBody.create("{\"error\":\"unsupported reasoning_effort\"}",
+                                        MediaType.get("application/json; charset=utf-8")))
+                                .build();
+                    }
+                    throw new AssertionError("Stale credential must never be resent on HTTP 400 retry");
+                })
+                .build();
+
+        LlmResponse<String> response = OpenAICompatClient.chatCompletions(
+                session.getBaseUrl(),
+                session.getApiKeyForAttempt(0),
+                "custom-stale-400-model",
+                Collections.singletonList(new LlmMessage("user", "Hello")),
+                0.7f,
+                mockClient,
+                () -> LlmConfig.isSnapshotStillValid(session, 0, "https://default.example/v1")
+        );
+
+        assertFalse(response.isSuccess());
+        assertEquals(1, httpAttempts.get());
+        assertEquals(LlmTransport.STALE_CREDENTIALS_ERROR, response.error());
+    }
+
+    @Test
+    public void http400OptionalParameterFallbackProceedsWhenCredentialsRemainValid() {
+        LlmConfig.setActivePreset(LlmPresetRegistry.CUSTOM);
+        LlmConfig.updateCustomBaseUrl("https://valid-400-host.example/v1", false);
+        LlmConfig.LLM_API_KEY.set("sk-valid-400-secret");
+
+        LlmProviderConfig session = LlmConfig.captureRequestConfig(
+                null, new LlmApiKeyRotator(), "https://default.example/v1", "custom-valid-400-model");
+
+        AtomicInteger httpAttempts = new AtomicInteger(0);
+        OkHttpClient mockClient = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    int attempt = httpAttempts.incrementAndGet();
+                    if (attempt == 1) {
+                        return new Response.Builder()
+                                .request(chain.request())
+                                .protocol(Protocol.HTTP_1_1)
+                                .code(400)
+                                .message("Bad Request")
+                                .body(ResponseBody.create("{\"error\":\"unsupported reasoning_effort\"}",
+                                        MediaType.get("application/json; charset=utf-8")))
+                                .build();
+                    }
+                    return new Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(ResponseBody.create("{\"choices\":[{\"message\":{\"content\":\"Salut\"}}]}",
+                                    MediaType.get("application/json; charset=utf-8")))
+                            .build();
+                })
+                .build();
+
+        LlmResponse<String> response = OpenAICompatClient.chatCompletions(
+                session.getBaseUrl(),
+                session.getApiKeyForAttempt(0),
+                "custom-valid-400-model",
+                Collections.singletonList(new LlmMessage("user", "Hello")),
+                0.7f,
+                mockClient,
+                () -> LlmConfig.isSnapshotStillValid(session, 0, "https://default.example/v1")
+        );
+
+        assertTrue(response.isSuccess());
+        assertEquals("Salut", response.data());
+        assertEquals(2, httpAttempts.get());
     }
 
     private static class DelegatingStore implements ConfigStore {

@@ -15,6 +15,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer
 import io.github.chiyomeow.chiyogram.features.llm.LlmMessage
 import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig
+import io.github.chiyomeow.chiyogram.features.llm.net.LlmTransport
 import io.github.chiyomeow.chiyogram.features.llm.net.OpenAICompatClient
 import io.github.chiyomeow.chiyogram.features.llm.net.VertexGeminiClient
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
@@ -93,8 +94,8 @@ object LLMTranslator : Translator {
         }
 
         while (retryCount < MAX_RETRY) {
-            if (retryCount > 0 && !LlmConfig.isSnapshotStillValid(session)) {
-                throw CancellationException("LLM configuration changed during retry")
+            if (!LlmConfig.isSnapshotStillValid(session, retryCount)) {
+                throw CancellationException(LlmTransport.STALE_CREDENTIALS_ERROR)
             }
             try {
                 val translatedText = doLLMTranslate(session, to.code2Locale.displayName, textToTranslate, retryCount)
@@ -198,10 +199,13 @@ object LLMTranslator : Translator {
             )
         )
 
+        val validator = java.util.function.BooleanSupplier {
+            LlmConfig.isSnapshotStillValid(session, retryIndex)
+        }
         val response = if (session.isVertexPreset) {
-            VertexGeminiClient.generateContent(apiUrl, apiKey, model, messages)
+            VertexGeminiClient.generateContent(apiUrl, apiKey, model, messages, validator)
         } else {
-            OpenAICompatClient.chatCompletions(apiUrl, apiKey, model, messages, session.temperature)
+            OpenAICompatClient.chatCompletions(apiUrl, apiKey, model, messages, session.temperature, validator)
         }
         FileLog.d(
             LlmLogSanitizer.formatRequestResult(
@@ -215,6 +219,9 @@ object LLMTranslator : Translator {
         if (!response.isSuccess) {
             val code = response.httpCode()
             val error = response.error() ?: getString(R.string.UnknownError)
+            if (code == 0 && error == LlmTransport.STALE_CREDENTIALS_ERROR) {
+                throw CancellationException(error)
+            }
             val apiKeyNotSet = getString(R.string.ApiKeyNotSet)
             when {
                 code == 429 -> throw RateLimitException("LLM API rate limit exceeded")

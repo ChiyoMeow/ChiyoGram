@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmMessage;
@@ -71,7 +72,18 @@ public final class OpenAICompatClient {
             List<LlmMessage> messages,
             Float temperature
     ) {
-        return chatCompletions(baseUrl, apiKey, model, messages, temperature, LlmTransport.HTTP_CLIENT);
+        return chatCompletions(baseUrl, apiKey, model, messages, temperature, LlmTransport.HTTP_CLIENT, null);
+    }
+
+    public static LlmResponse<String> chatCompletions(
+            String baseUrl,
+            String apiKey,
+            String model,
+            List<LlmMessage> messages,
+            Float temperature,
+            BooleanSupplier preRetryValidator
+    ) {
+        return chatCompletions(baseUrl, apiKey, model, messages, temperature, LlmTransport.HTTP_CLIENT, preRetryValidator);
     }
 
     public static LlmResponse<String> chatCompletions(
@@ -82,6 +94,18 @@ public final class OpenAICompatClient {
             Float temperature,
             OkHttpClient client
     ) {
+        return chatCompletions(baseUrl, apiKey, model, messages, temperature, client, null);
+    }
+
+    public static LlmResponse<String> chatCompletions(
+            String baseUrl,
+            String apiKey,
+            String model,
+            List<LlmMessage> messages,
+            Float temperature,
+            OkHttpClient client,
+            BooleanSupplier preRetryValidator
+    ) {
         LlmTransport.Credentials credentials = LlmTransport.prepareCredentials(baseUrl, apiKey);
         if (credentials.isInvalid()) {
             return LlmTransport.error(credentials.error());
@@ -89,6 +113,7 @@ public final class OpenAICompatClient {
         return LlmTransport.executeWithOptionalParameters(
                 credentials.baseUrl(),
                 model,
+                preRetryValidator,
                 withOptionalParameters -> chatCompletions(
                         credentials,
                         buildRequestJson(credentials.baseUrl(), model, messages, temperature, withOptionalParameters),

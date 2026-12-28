@@ -64,7 +64,8 @@ public final class LlmConfig {
             "",
             BackupPolicy.NORMAL,
             ConfigScope.GLOBAL,
-            LlmUrlNormalizer::isValidBaseUrl
+            LlmUrlNormalizer::isValidBaseUrl,
+            LlmConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.StringKey LLM_API_KEY = apiKey(KEY_LLM_API_KEY);
@@ -78,7 +79,8 @@ public final class LlmConfig {
             LlmPresetRegistry.CUSTOM,
             BackupPolicy.NORMAL,
             ConfigScope.GLOBAL,
-            LlmPresetRegistry::isValidPreset
+            LlmPresetRegistry::isValidPreset,
+            LlmConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.StringKey LLM_PROVIDER_OPENAI_KEY = apiKey("LlmProviderOpenAIKey");
@@ -108,7 +110,8 @@ public final class LlmConfig {
             0.7f,
             BackupPolicy.NORMAL,
             ConfigScope.GLOBAL,
-            v -> v != null && Float.isFinite(v) && v >= 0.0f && v <= 2.0f
+            v -> v != null && Float.isFinite(v) && v >= 0.0f && v <= 2.0f,
+            LlmConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.BooleanKey LLM_USE_CONTEXT = ConfigKey.booleanKey(
@@ -116,7 +119,8 @@ public final class LlmConfig {
             "LlmUseContext",
             false,
             BackupPolicy.NORMAL,
-            ConfigScope.GLOBAL
+            ConfigScope.GLOBAL,
+            LlmConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.IntKey LLM_CONTEXT_SIZE = ConfigKey.intKey(
@@ -125,7 +129,8 @@ public final class LlmConfig {
             DEFAULT_CONTEXT_SIZE_INDEX,
             BackupPolicy.NORMAL,
             ConfigScope.GLOBAL,
-            v -> v != null && v >= 0 && v < CONTEXT_MESSAGE_LIMIT_OPTIONS.length
+            v -> v != null && v >= 0 && v < CONTEXT_MESSAGE_LIMIT_OPTIONS.length,
+            LlmConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.BooleanKey LLM_USE_CONTEXT_IN_AUTO_TRANSLATE = ConfigKey.booleanKey(
@@ -133,7 +138,8 @@ public final class LlmConfig {
             "LlmUseContextInAutoTranslate",
             false,
             BackupPolicy.NORMAL,
-            ConfigScope.GLOBAL
+            ConfigScope.GLOBAL,
+            LlmConfig::bumpConfigEpoch
     );
 
     public static final List<ConfigKey.StringKey> ALL_API_KEYS = Collections.unmodifiableList(Arrays.asList(
@@ -208,7 +214,8 @@ public final class LlmConfig {
                 "",
                 BackupPolicy.EXPLICIT_OPT_IN,
                 ConfigScope.GLOBAL,
-                null
+                null,
+                LlmConfig::bumpConfigEpoch
         );
     }
 
@@ -219,7 +226,8 @@ public final class LlmConfig {
                 "",
                 BackupPolicy.NORMAL,
                 ConfigScope.GLOBAL,
-                null
+                null,
+                LlmConfig::bumpConfigEpoch
         );
     }
 
@@ -525,22 +533,39 @@ public final class LlmConfig {
     }
 
     /**
-     * Verifies before each retry attempt that the pinned {@link LlmProviderConfig} is still valid
-     * against both {@link #getConfigEpoch()} and the live store snapshot (same active preset,
-     * same valid base URL, and key not revoked).
+     * Verifies before each attempt or retry that the pinned {@link LlmProviderConfig} is still
+     * valid against both {@link #getConfigEpoch()} and the live store snapshot: same active
+     * preset, same valid base URL, unchanged key pool, and the specific key selected for
+     * {@code attemptOffset} still present.
      */
     public static boolean isSnapshotStillValid(LlmProviderConfig session) {
+        return isSnapshotStillValid(session, 0);
+    }
+
+    public static boolean isSnapshotStillValid(LlmProviderConfig session, int attemptOffset) {
         if (session == null) {
             return false;
         }
         String customDefault = session.getPresetId() == LlmPresetRegistry.CUSTOM
                 ? LocaleController.getString(R.string.LlmApiUrlDefault)
                 : "";
-        return isSnapshotStillValid(session, customDefault);
+        return isSnapshotStillValid(session, attemptOffset, customDefault);
     }
 
     public static boolean isSnapshotStillValid(LlmProviderConfig session, String customDefaultUrl) {
+        return isSnapshotStillValid(session, 0, customDefaultUrl);
+    }
+
+    public static boolean isSnapshotStillValid(
+            LlmProviderConfig session,
+            int attemptOffset,
+            String customDefaultUrl
+    ) {
         if (session == null || !session.isValid() || !session.hasApiKey()) {
+            return false;
+        }
+        String candidateKey = session.getApiKeyForAttempt(attemptOffset);
+        if (candidateKey == null || candidateKey.isEmpty()) {
             return false;
         }
         final long currentEpoch;
@@ -567,7 +592,9 @@ public final class LlmConfig {
         }
         List<String> currentKeys = LlmApiKeyRotator.parseKeys(
                 readStringOrEmpty(storeSnapshot, getApiKeyKey(currentPreset).getKey()));
-        return !currentKeys.isEmpty() && currentKeys.contains(session.getApiKey());
+        return !currentKeys.isEmpty()
+                && currentKeys.equals(session.getApiKeyPool())
+                && currentKeys.contains(candidateKey);
     }
 
     private static int readValidInt(Map<String, ?> snapshot, ConfigKey.IntKey key) {

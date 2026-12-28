@@ -129,7 +129,7 @@ jobs:
         run: |
           python -B Tools/scripts/verify_junit_reports.py \
             --report-dir TMessagesProj/build/test-results/testDebugUnitTest \
-            --min-total 190 \
+            --min-total 193 \
             --require-suite org.telegram.messenger.broadcast.BroadcastControllerTest \
             --require-suite org.telegram.utils.gallery.GalleryChangeSchedulerTest \
             --require-suite org.telegram.utils.gallery.GalleryDiffTest \
