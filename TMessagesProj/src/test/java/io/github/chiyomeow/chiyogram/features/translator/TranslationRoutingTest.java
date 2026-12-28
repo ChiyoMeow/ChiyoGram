@@ -2,6 +2,7 @@ package io.github.chiyomeow.chiyogram.features.translator;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
@@ -25,6 +26,8 @@ import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
+import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
 import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
@@ -286,5 +289,96 @@ public class TranslationRoutingTest {
         assertNull(cache.getActiveTranslation(richMsg, "zh-CN", "Hello"));
         assertFalse(cache.hasActiveFullCache(richMsg, "zh-cn", segments));
         assertTrue(cache.hasFullCache(richMsg, TranslationProviderId.LLM, "zh-cn", segments));
+    }
+
+    @Test
+    public void llmRichTranslationsNeverReuseCrossMessageGlobalCacheOrLeakAcrossChatsAndAccounts() {
+        RichMessageTranslationCache<Object> cache = new RichMessageTranslationCache<>();
+        Object chatAMessage = new Object();
+        Object chatBMessage = new Object();
+        List<String> segments = Collections.singletonList("He agreed.");
+
+        LlmProviderConfig sessionA = new LlmProviderConfig(
+                LlmPresetRegistry.OPENAI, "https://api.openai.com/v1", "sk-a",
+                Collections.singletonList("sk-a"), 0, "gpt-5-mini", 0.7f,
+                "", "", true, 5, 10L, null);
+
+        String variantChatA = RichMessageTranslationCache.buildLlmVariantKey(sessionA, "Zhang San proposed the plan.");
+        String variantChatB = RichMessageTranslationCache.buildLlmVariantKey(sessionA, "Li Si proposed another plan.");
+
+        // Variant key must be opaque and must NEVER expose raw chat context text.
+        assertFalse(variantChatA.contains("Zhang San"));
+        assertNotEquals(variantChatA, variantChatB);
+
+        // Even if someone passes allowGlobalCache=true for LLM, cache enforces per-message isolation.
+        cache.put(chatAMessage, 1001L, TranslationProviderId.LLM, variantChatA, true, "zh-CN", "He agreed.", "张三同意了。");
+        cache.setActiveSelection(chatAMessage, 1001L, TranslationProviderId.LLM, variantChatA);
+
+        assertEquals("张三同意了。", cache.getActiveTranslation(chatAMessage, "zh-CN", "He agreed."));
+        // Different message (even with same account & identical variant key) MUST NOT reuse Chat A's LLM result.
+        assertNull(cache.get(chatBMessage, 1001L, TranslationProviderId.LLM, variantChatA, true, "zh-CN", "He agreed."));
+        assertNull(cache.get(chatBMessage, 1001L, TranslationProviderId.LLM, variantChatB, true, "zh-CN", "He agreed."));
+        assertFalse(cache.hasFullCache(chatBMessage, 1001L, TranslationProviderId.LLM, variantChatA, true, "zh-CN", segments));
+
+        // Different account on non-LLM provider ALSO never shares global cache across accounts.
+        cache.put(chatAMessage, 1001L, TranslationProviderId.GOOGLE, "", true, "zh-CN", "He agreed.", "他同意了。");
+        assertEquals("他同意了。",
+                cache.get(chatBMessage, 1001L, TranslationProviderId.GOOGLE, "", true, "zh-CN", "He agreed."));
+        assertNull("Account 2002 must not read Account 1001's cached translation",
+                cache.get(chatBMessage, 2002L, TranslationProviderId.GOOGLE, "", true, "zh-CN", "He agreed."));
+    }
+
+    @Test
+    public void llmRichCacheInvalidatesWhenPresetModelPromptOrContextChanges() {
+        RichMessageTranslationCache<Object> cache = new RichMessageTranslationCache<>();
+        Object msg = new Object();
+        List<String> segments = Collections.singletonList("Hello");
+
+        LlmProviderConfig gpt5 = new LlmProviderConfig(
+                LlmPresetRegistry.OPENAI, "https://api.openai.com/v1", "sk-1",
+                Collections.singletonList("sk-1"), 0, "gpt-5-mini", 0.7f,
+                "sys1", "", true, 5, 1L, null);
+        LlmProviderConfig deepseek = new LlmProviderConfig(
+                LlmPresetRegistry.DEEPSEEK, "https://api.deepseek.com/v1", "sk-2",
+                Collections.singletonList("sk-2"), 0, "deepseek-chat", 0.7f,
+                "sys1", "", true, 5, 2L, null);
+        LlmProviderConfig gpt5NoContext = new LlmProviderConfig(
+                LlmPresetRegistry.OPENAI, "https://api.openai.com/v1", "sk-1",
+                Collections.singletonList("sk-1"), 0, "gpt-5-mini", 0.7f,
+                "sys1", "", false, 5, 3L, null);
+
+        String v1 = RichMessageTranslationCache.buildLlmVariantKey(gpt5, "Context A");
+        String v2Model = RichMessageTranslationCache.buildLlmVariantKey(deepseek, "Context A");
+        String v3Context = RichMessageTranslationCache.buildLlmVariantKey(gpt5, "Context B");
+        String v4NoContext = RichMessageTranslationCache.buildLlmVariantKey(gpt5NoContext, "Context A");
+
+        cache.put(msg, 42L, TranslationProviderId.LLM, v1, false, "zh-CN", "Hello", "你好-gpt5");
+        cache.setActiveSelection(msg, 42L, TranslationProviderId.LLM, v1);
+
+        assertTrue(cache.hasFullCache(msg, 42L, TranslationProviderId.LLM, v1, false, "zh-CN", segments));
+        assertFalse(cache.hasFullCache(msg, 42L, TranslationProviderId.LLM, v2Model, false, "zh-CN", segments));
+        assertFalse(cache.hasFullCache(msg, 42L, TranslationProviderId.LLM, v3Context, false, "zh-CN", segments));
+        assertFalse(cache.hasFullCache(msg, 42L, TranslationProviderId.LLM, v4NoContext, false, "zh-CN", segments));
+        assertNotEquals(
+                new RichMessageTranslationCache.ActiveSelection(42L, TranslationProviderId.LLM, v1).toLayoutToken(),
+                new RichMessageTranslationCache.ActiveSelection(42L, TranslationProviderId.LLM, v2Model).toLayoutToken()
+        );
+    }
+
+    @Test
+    public void googleFallbackAttributionDoesNotLabelResultAsLlmOrPolluteGlobalCache() {
+        RichMessageTranslationCache<Object> cache = new RichMessageTranslationCache<>();
+        Object msg1 = new Object();
+        Object msg2 = new Object();
+
+        // When LLM falls back to Google, commit under GOOGLE with allowGlobalCache=false.
+        cache.put(msg1, 42L, TranslationProviderId.GOOGLE, "", false, "zh-CN", "Hi", "嗨-fallback");
+        cache.setActiveSelection(msg1, 42L, TranslationProviderId.GOOGLE, "");
+
+        assertEquals(TranslationProviderId.GOOGLE, cache.getActiveProvider(msg1));
+        assertFalse(cache.matchesActiveSelection(msg1, 42L, TranslationProviderId.LLM, "any"));
+        assertEquals("嗨-fallback", cache.getActiveTranslation(msg1, "zh-CN", "Hi"));
+        // Fallback entry was stored per-message only, never polluting cross-message global cache.
+        assertNull(cache.get(msg2, 42L, TranslationProviderId.GOOGLE, "", true, "zh-CN", "Hi"));
     }
 }

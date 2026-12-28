@@ -25,7 +25,7 @@ import tw.nekomimi.nekogram.translate.code2Locale
 import tw.nekomimi.nekogram.utils.AndroidUtil
 import xyz.nextalone.nagram.NaConfig
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
@@ -35,7 +35,13 @@ object LLMTranslator : Translator {
     private const val MAX_RETRY = 3
     private const val BASE_WAIT = 1000L
     private val translationContextThreadLocal = ThreadLocal<String?>()
+    private val pinnedSessionThreadLocal = ThreadLocal<PinnedSessionState?>()
     private val apiKeyRotator = LlmApiKeyRotator()
+
+    class PinnedSessionState(
+        val session: LlmProviderConfig,
+        val fallbackUsed: AtomicBoolean = AtomicBoolean(false)
+    )
 
     private class TranslationContextElement(
         private val translationContext: String?
@@ -56,13 +62,40 @@ object LLMTranslator : Translator {
         }
     }
 
+    private class PinnedSessionContextElement(
+        private val pinnedState: PinnedSessionState?
+    ) : ThreadContextElement<PinnedSessionState?> {
+        companion object Key : CoroutineContext.Key<PinnedSessionContextElement>
+
+        override val key: CoroutineContext.Key<PinnedSessionContextElement>
+            get() = Key
+
+        override fun updateThreadContext(context: CoroutineContext): PinnedSessionState? {
+            val oldState = pinnedSessionThreadLocal.get()
+            pinnedSessionThreadLocal.set(pinnedState)
+            return oldState
+        }
+
+        override fun restoreThreadContext(context: CoroutineContext, oldState: PinnedSessionState?) {
+            pinnedSessionThreadLocal.set(oldState)
+        }
+    }
+
     @JvmStatic
     fun getContextMessageLimit(): Int {
         return LlmConfig.getContextMessageLimit()
     }
 
+    fun capturePinnedSession(): LlmProviderConfig {
+        return LlmConfig.captureRequestConfig(apiKeyRotator)
+    }
+
     suspend fun <T> withTranslationContext(context: String?, block: suspend () -> T): T {
         return withContext(TranslationContextElement(context)) { block() }
+    }
+
+    suspend fun <T> withPinnedSession(state: PinnedSessionState?, block: suspend () -> T): T {
+        return withContext(PinnedSessionContextElement(state)) { block() }
     }
 
     private fun currentTranslationContext(): String? = translationContextThreadLocal.get()
@@ -85,7 +118,8 @@ object LLMTranslator : Translator {
             false
         ) else query
 
-        val session = LlmConfig.captureRequestConfig(apiKeyRotator)
+        val pinnedState = pinnedSessionThreadLocal.get()
+        val session = pinnedState?.session ?: LlmConfig.captureRequestConfig(apiKeyRotator)
         if (!session.isValid) {
             throw UnsupportedOperationException(session.validationError ?: LlmConfig.INVALID_CUSTOM_BASE_URL_ERROR)
         }
@@ -131,6 +165,7 @@ object LLMTranslator : Translator {
                         if (BuildVars.LOGS_ENABLED) {
                             AndroidUtil.showErrorDialog("Max retry count reached due to network errors, falling back to GoogleAppTranslator")
                         }
+                        pinnedState?.fallbackUsed?.set(true)
                         return GoogleAppTranslator.doTranslate(from, to, query, entities)
                     }
                     throw e
@@ -144,6 +179,7 @@ object LLMTranslator : Translator {
                     if (BuildVars.LOGS_ENABLED) {
                         AndroidUtil.showErrorDialog("Error during LLM translation, falling back to GoogleAppTranslator.\n$e")
                     }
+                    pinnedState?.fallbackUsed?.set(true)
                     return GoogleAppTranslator.doTranslate(from, to, query, entities)
                 }
                 throw e
@@ -153,6 +189,7 @@ object LLMTranslator : Translator {
             if (BuildVars.LOGS_ENABLED) {
                 AndroidUtil.showErrorDialog("Max retry count reached, falling back to GoogleAppTranslator")
             }
+            pinnedState?.fallbackUsed?.set(true)
             return GoogleAppTranslator.doTranslate(from, to, query, entities)
         }
         throw IOException("LLM translation failed after $MAX_RETRY retries")

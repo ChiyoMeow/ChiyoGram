@@ -1,6 +1,7 @@
 package tw.nekomimi.nekogram.parts
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -17,9 +18,12 @@ import org.telegram.messenger.MessageObject
 import org.telegram.messenger.MessagesStorage
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.TranslateController
+import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_iv
 import org.telegram.ui.ChatActivity
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig
+import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig
 import io.github.chiyomeow.chiyogram.features.translator.RichMessageTranslationCache
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
@@ -67,6 +71,12 @@ object RichMessageTransHelper {
     }
 
     @JvmStatic
+    fun getTranslatedCacheToken(messageObject: MessageObject?): String? {
+        if (!isTranslated(messageObject)) return null
+        return cache.getActiveLayoutToken(messageObject?.messageOwner?.rich_message)
+    }
+
+    @JvmStatic
     fun getCachedTranslation(messageObject: MessageObject?, text: String?): String? {
         val language = getTranslatedLanguage(messageObject) ?: return null
         val richMessage = messageObject?.messageOwner?.rich_message
@@ -74,37 +84,71 @@ object RichMessageTransHelper {
         return cache.getActiveTranslation(richMessage, language, text)
     }
 
+    fun resolveAccountScopeId(accountSlot: Int): Long {
+        val userId = runCatching {
+            UserConfig.getInstance(accountSlot).getClientUserId()
+        }.getOrDefault(0L)
+        return if (userId > 0L) userId else (-1L - accountSlot.toLong())
+    }
+
     fun getCachedTranslation(
         richMessage: TL_iv.RichMessage?,
+        accountId: Long,
         providerId: Int,
+        variantKey: String,
+        allowGlobalCache: Boolean,
         language: String,
         text: String
     ): String? {
-        return cache.get(richMessage, providerId, language, text)
+        return cache.get(richMessage, accountId, providerId, variantKey, allowGlobalCache, language, text)
     }
 
     fun putCachedTranslation(
         richMessage: TL_iv.RichMessage?,
+        accountId: Long,
         providerId: Int,
+        variantKey: String,
+        allowGlobalCache: Boolean,
         language: String,
         text: String,
         translated: String
     ) {
-        cache.put(richMessage, providerId, language, text, translated)
+        cache.put(richMessage, accountId, providerId, variantKey, allowGlobalCache, language, text, translated)
     }
 
-    fun setActiveProvider(richMessage: TL_iv.RichMessage?, providerId: Int) {
-        cache.setActiveProvider(richMessage, providerId)
+    fun setActiveSelection(
+        richMessage: TL_iv.RichMessage?,
+        accountId: Long,
+        providerId: Int,
+        variantKey: String
+    ) {
+        cache.setActiveSelection(richMessage, accountId, providerId, variantKey)
     }
 
     fun clearActiveProvider(richMessage: TL_iv.RichMessage?) {
         cache.clearActiveProvider(richMessage)
     }
 
-    fun hasFullCache(richMessage: TL_iv.RichMessage?, providerId: Int, language: String): Boolean {
+    fun hasFullCache(
+        richMessage: TL_iv.RichMessage?,
+        accountId: Long,
+        providerId: Int,
+        variantKey: String,
+        allowGlobalCache: Boolean,
+        language: String
+    ): Boolean {
         if (richMessage == null) return false
         val texts = collectPlainTexts(richMessage)
-        return cache.hasFullCache(richMessage, providerId, language, texts)
+        return cache.hasFullCache(richMessage, accountId, providerId, variantKey, allowGlobalCache, language, texts)
+    }
+
+    fun matchesActiveSelection(
+        richMessage: TL_iv.RichMessage?,
+        accountId: Long,
+        providerId: Int,
+        variantKey: String
+    ): Boolean {
+        return cache.matchesActiveSelection(richMessage, accountId, providerId, variantKey)
     }
 
     fun hasActiveTranslation(messageObject: MessageObject?): Boolean {
@@ -241,6 +285,13 @@ fun ChatActivity.translateMessages(
     val translatorMode = NaConfig.translatorMode.Int()
     val canReuseCache = provider == 0
     val effectiveRichProvider = TranslatorConfig.resolveRichMessageProvider(provider)
+    val accountScopeId = RichMessageTransHelper.resolveAccountScopeId(currentAccount)
+    val canPreApplyRichCache = effectiveRichProvider != TranslationProviderId.LLM || !NaConfig.llmUseContext.Bool()
+    val preflightRichVariant = if (effectiveRichProvider == TranslationProviderId.LLM && canPreApplyRichCache) {
+        RichMessageTranslationCache.buildLlmVariantKey(LlmConfig.captureRequestConfig(null), null)
+    } else {
+        ""
+    }
 
     // Check if all messages are already translated, hide translation if so
     val allTranslated = messages.all { msg ->
@@ -260,12 +311,28 @@ fun ChatActivity.translateMessages(
 
     // Try to use cached translation if available
     if (canReuseCache) {
-        applyCachedTranslations(messages, targetLanguage, translatorMode, effectiveRichProvider)
+        applyCachedTranslations(
+            messages,
+            targetLanguage,
+            translatorMode,
+            accountScopeId,
+            effectiveRichProvider,
+            preflightRichVariant,
+            canPreApplyRichCache
+        )
     }
 
     // Filter messages that actually need translation
     val messagesToTranslate = messages.filter { msg ->
-        msg.needsTranslation(canReuseCache, targetLanguage, effectiveRichProvider, translateController)
+        msg.needsTranslation(
+            canReuseCache,
+            targetLanguage,
+            accountScopeId,
+            effectiveRichProvider,
+            preflightRichVariant,
+            canPreApplyRichCache,
+            translateController
+        )
     }
 
     if (messagesToTranslate.isEmpty()) return
@@ -289,6 +356,7 @@ fun ChatActivity.translateMessages(
                     translateSingleMessage(
                         msg,
                         provider,
+                        accountScopeId,
                         effectiveRichProvider,
                         targetLocale,
                         targetLanguage,
@@ -304,6 +372,7 @@ fun ChatActivity.translateMessages(
 private suspend fun ChatActivity.translateSingleMessage(
     msg: MessageObject,
     provider: Int,
+    accountScopeId: Long,
     effectiveRichProvider: Int,
     targetLocale: Locale,
     targetLanguage: String,
@@ -311,7 +380,11 @@ private suspend fun ChatActivity.translateSingleMessage(
     canReuseCache: Boolean,
 ) {
     val needsSummary = msg.needsSummaryTranslation(canReuseCache, targetLanguage)
-    val needsOriginal = msg.needsOriginalTranslation(canReuseCache, targetLanguage, effectiveRichProvider)
+    val needsOriginal = if (msg.isRich) {
+        true
+    } else {
+        msg.needsOriginalTranslation(canReuseCache, targetLanguage, accountScopeId, effectiveRichProvider, "", false)
+    }
 
     val effectiveProviderForContext = if (msg.isRich) {
         effectiveRichProvider
@@ -337,6 +410,7 @@ private suspend fun ChatActivity.translateSingleMessage(
                 msg,
                 targetLocale,
                 provider,
+                accountScopeId,
                 effectiveRichProvider,
                 canReuseCache,
                 llmContext
@@ -391,6 +465,7 @@ private suspend fun ChatActivity.translateRichMessageContent(
     msg: MessageObject,
     target: Locale,
     requestedProvider: Int,
+    accountScopeId: Long,
     effectiveProvider: Int,
     canReuseCache: Boolean,
     llmContext: String?,
@@ -398,43 +473,136 @@ private suspend fun ChatActivity.translateRichMessageContent(
     val richMessage = msg.messageOwner.rich_message ?: return false
     val targetLanguage = target.locale2code
     val allTexts = RichMessageTransHelper.collectPlainTexts(richMessage)
+    if (allTexts.isEmpty()) return false
+
+    val isLlm = effectiveProvider == TranslationProviderId.LLM
+    val pinnedLlmSession: LlmProviderConfig? = if (isLlm) {
+        LLMTranslator.capturePinnedSession()
+    } else {
+        null
+    }
+    val pinnedState = pinnedLlmSession?.let { LLMTranslator.PinnedSessionState(it) }
+    val variantKey = if (isLlm) {
+        RichMessageTranslationCache.buildLlmVariantKey(pinnedLlmSession, llmContext)
+    } else {
+        ""
+    }
+    val allowGlobalCache = RichMessageTranslationCache.allowsGlobalCache(effectiveProvider, isLlm && llmContext != null)
+
+    if (canReuseCache && RichMessageTransHelper.hasFullCache(
+            richMessage,
+            accountScopeId,
+            effectiveProvider,
+            variantKey,
+            allowGlobalCache,
+            targetLanguage
+        )
+    ) {
+        RichMessageTransHelper.setActiveSelection(richMessage, accountScopeId, effectiveProvider, variantKey)
+        return true
+    }
+
+    val cachedSegments = LinkedHashMap<String, String>()
     val texts = if (canReuseCache) {
-        allTexts.filter {
-            RichMessageTransHelper.getCachedTranslation(richMessage, effectiveProvider, targetLanguage, it) == null
+        allTexts.filter { text ->
+            val hit = RichMessageTransHelper.getCachedTranslation(
+                richMessage,
+                accountScopeId,
+                effectiveProvider,
+                variantKey,
+                allowGlobalCache,
+                targetLanguage,
+                text
+            )
+            if (hit != null) {
+                cachedSegments[text] = hit
+                false
+            } else {
+                true
+            }
         }
     } else {
         allTexts.toList()
     }
 
     val dispatcher = Dispatchers.IO.limitedParallelism(5)
-    return runCatching {
-        supervisorScope {
+    return try {
+        val translatedPairs = supervisorScope {
             texts.map { text ->
                 async(dispatcher) {
-                    if (!isActive) return@async
-                    val translated = if (effectiveProvider == TranslationProviderId.LLM && llmContext != null) {
-                        LLMTranslator.withTranslationContext(llmContext) {
-                            Translator.translate(target, text, effectiveProvider)
+                    if (!isActive) return@async null
+                    val translated = if (isLlm) {
+                        LLMTranslator.withPinnedSession(pinnedState) {
+                            if (llmContext != null) {
+                                LLMTranslator.withTranslationContext(llmContext) {
+                                    Translator.translate(target, text, effectiveProvider)
+                                }
+                            } else {
+                                Translator.translate(target, text, effectiveProvider)
+                            }
                         }
                     } else {
                         Translator.translate(target, text, effectiveProvider)
                     }
-                    RichMessageTransHelper.putCachedTranslation(
-                        richMessage,
-                        effectiveProvider,
-                        targetLanguage,
-                        text,
-                        translated
-                    )
+                    text to translated
                 }
             }.awaitAll()
+        }.filterNotNull()
+
+        val usedGoogleFallback = pinnedState?.fallbackUsed?.get() == true
+        val attributedProvider = if (usedGoogleFallback) TranslationProviderId.GOOGLE else effectiveProvider
+        val attributedVariant = if (usedGoogleFallback) "" else variantKey
+        val attributedAllowGlobal = !usedGoogleFallback && allowGlobalCache
+
+        if (usedGoogleFallback) {
+            cachedSegments.forEach { (text, translated) ->
+                RichMessageTransHelper.putCachedTranslation(
+                    richMessage,
+                    accountScopeId,
+                    attributedProvider,
+                    attributedVariant,
+                    false,
+                    targetLanguage,
+                    text,
+                    translated
+                )
+            }
         }
-        val complete = RichMessageTransHelper.hasFullCache(richMessage, effectiveProvider, targetLanguage)
+        translatedPairs.forEach { (text, translated) ->
+            RichMessageTransHelper.putCachedTranslation(
+                richMessage,
+                accountScopeId,
+                attributedProvider,
+                attributedVariant,
+                attributedAllowGlobal,
+                targetLanguage,
+                text,
+                translated
+            )
+        }
+
+        val complete = RichMessageTransHelper.hasFullCache(
+            richMessage,
+            accountScopeId,
+            attributedProvider,
+            attributedVariant,
+            attributedAllowGlobal,
+            targetLanguage
+        )
         if (complete) {
-            RichMessageTransHelper.setActiveProvider(richMessage, effectiveProvider)
+            RichMessageTransHelper.setActiveSelection(
+                richMessage,
+                accountScopeId,
+                attributedProvider,
+                attributedVariant
+            )
         }
         complete
-    }.getOrElse { e ->
+    } catch (e: CancellationException) {
+        translateController.removeAsTranslatingItem(msg)
+        translateController.removeAsManualTranslate(msg)
+        false
+    } catch (e: Throwable) {
         handleTranslationError(parentActivity, e, msg, translateController) {
             translateMessages(target, requestedProvider, listOf(msg))
         }
@@ -588,13 +756,23 @@ private fun ChatActivity.applyCachedTranslations(
     messages: List<MessageObject>,
     targetLanguage: String,
     translatorMode: Int,
+    accountScopeId: Long,
     effectiveRichProvider: Int,
+    preflightRichVariant: String,
+    canPreApplyRichCache: Boolean,
 ) {
+    val allowGlobalRichCache = RichMessageTranslationCache.allowsGlobalCache(
+        effectiveRichProvider,
+        preflightRichVariant.isNotEmpty()
+    )
     val hasCachedTranslation = messages.any { msg ->
         msg.isTranslatedPoll() ||
-            (msg.isRich && RichMessageTransHelper.hasFullCache(
+            (msg.isRich && canPreApplyRichCache && RichMessageTransHelper.hasFullCache(
                 msg.messageOwner.rich_message,
+                accountScopeId,
                 effectiveRichProvider,
+                preflightRichVariant,
+                allowGlobalRichCache,
                 targetLanguage
             )) ||
             (msg.messageOwner.translatedText?.text?.isNotEmpty() == true) ||
@@ -607,15 +785,23 @@ private fun ChatActivity.applyCachedTranslations(
 
     messages.forEach { msg ->
         if (msg.isRich) {
-            if (!RichMessageTransHelper.hasFullCache(
+            if (!canPreApplyRichCache || !RichMessageTransHelper.hasFullCache(
                     msg.messageOwner.rich_message,
+                    accountScopeId,
                     effectiveRichProvider,
+                    preflightRichVariant,
+                    allowGlobalRichCache,
                     targetLanguage
                 )
             ) {
                 return@forEach
             }
-            RichMessageTransHelper.setActiveProvider(msg.messageOwner.rich_message, effectiveRichProvider)
+            RichMessageTransHelper.setActiveSelection(
+                msg.messageOwner.rich_message,
+                accountScopeId,
+                effectiveRichProvider,
+                preflightRichVariant
+            )
             translateController.removeAsTranslatingItem(msg)
             translateController.addAsManualTranslate(msg)
             msg.messageOwner.translated = true
@@ -672,7 +858,10 @@ private fun ChatActivity.applyCachedTranslations(
 private fun MessageObject.needsTranslation(
     canReuseCache: Boolean,
     targetLanguage: String,
+    accountScopeId: Long,
     effectiveRichProvider: Int,
+    preflightRichVariant: String,
+    canPreApplyRichCache: Boolean,
     controller: TranslateController
 ): Boolean {
     if (controller.isTranslating(this)) return false
@@ -682,7 +871,14 @@ private fun MessageObject.needsTranslation(
     if (!(hasRichText || isPoll || messageOwner.message.isNotEmpty())) return false
 
     val needsSummary = needsSummaryTranslation(canReuseCache, targetLanguage)
-    val needsOriginal = needsOriginalTranslation(canReuseCache, targetLanguage, effectiveRichProvider)
+    val needsOriginal = needsOriginalTranslation(
+        canReuseCache,
+        targetLanguage,
+        accountScopeId,
+        effectiveRichProvider,
+        preflightRichVariant,
+        canPreApplyRichCache
+    )
 
     return needsSummary || needsOriginal
 }
@@ -701,7 +897,10 @@ private fun MessageObject.needsSummaryTranslation(
 private fun MessageObject.needsOriginalTranslation(
     canReuseCache: Boolean,
     targetLanguage: String,
+    accountScopeId: Long,
     effectiveRichProvider: Int,
+    preflightRichVariant: String,
+    canPreApplyRichCache: Boolean,
 ): Boolean {
     if (!canReuseCache) return true
 
@@ -710,12 +909,27 @@ private fun MessageObject.needsOriginalTranslation(
 
     return when {
         isRich -> {
+            if (!canPreApplyRichCache) {
+                return true
+            }
+            val allowGlobal = RichMessageTranslationCache.allowsGlobalCache(
+                effectiveRichProvider,
+                preflightRichVariant.isNotEmpty()
+            )
             !RichMessageTransHelper.isTranslated(this)
                     || !languageMatches
-                    || RichMessageTransHelper.getTranslatedProvider(this) != effectiveRichProvider
+                    || !RichMessageTransHelper.matchesActiveSelection(
+                        messageOwner.rich_message,
+                        accountScopeId,
+                        effectiveRichProvider,
+                        preflightRichVariant
+                    )
                     || !RichMessageTransHelper.hasFullCache(
                         messageOwner.rich_message,
+                        accountScopeId,
                         effectiveRichProvider,
+                        preflightRichVariant,
+                        allowGlobal,
                         targetLanguage
                     )
         }
