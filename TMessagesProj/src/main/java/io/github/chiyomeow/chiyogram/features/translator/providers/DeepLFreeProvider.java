@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClient;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationCallback;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationEngine;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationException;
@@ -23,12 +24,9 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslationLanguageNorm
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationResult;
-import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
-import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /**
  * Pure-Java replacement for the legacy external {@code app.nekogram.translator.DeepLTranslator}
@@ -96,9 +94,34 @@ public final class DeepLFreeProvider implements TranslationEngine {
         if (request == null) {
             throw new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Translation request must not be null");
         }
-        TranslationCancellationToken token = request.getCancellationToken();
-        token.throwIfCancelled();
+        return ProviderHttpExecutor.executeSync(
+                httpClient,
+                request.getCancellationToken(),
+                () -> buildHttpRequest(request),
+                DeepLFreeProvider::handleHttpResponse,
+                DeepLFreeProvider::mapNetworkError
+        );
+    }
 
+    @Override
+    public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+        if (request == null) {
+            TranslationCallback.guarded(callback, TranslationCancellationToken.NONE).onError(
+                    new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Translation request must not be null")
+            );
+            return;
+        }
+        ProviderHttpExecutor.executeAsync(
+                httpClient,
+                request.getCancellationToken(),
+                () -> buildHttpRequest(request),
+                DeepLFreeProvider::handleHttpResponse,
+                DeepLFreeProvider::mapNetworkError,
+                callback
+        );
+    }
+
+    private Request buildHttpRequest(TranslationRequest request) throws TranslationException {
         String targetNormalized = TranslationLanguageNormalizer.toDeepLFreeTarget(request.getTargetLanguage());
         if (!supportsTargetLanguage(targetNormalized)) {
             throw TranslationException.unsupportedLanguage(request.getTargetLanguage());
@@ -110,7 +133,7 @@ public final class DeepLFreeProvider implements TranslationEngine {
         String wireTarget = toWireLanguage(targetNormalized);
 
         String requestBodyJson = buildRequestJson(request.getText(), wireSource, wireTarget);
-        Request httpRequest = new Request.Builder()
+        return new Request.Builder()
                 .url(endpoint)
                 .header("accept", "*/*")
                 .header("accept-language", "en-US,en;q=0.9")
@@ -124,47 +147,36 @@ public final class DeepLFreeProvider implements TranslationEngine {
                 .header("user-agent", EXTENSION_USER_AGENT)
                 .post(RequestBody.create(requestBodyJson, ChiyoHttpClient.MEDIA_TYPE_JSON))
                 .build();
+    }
 
-        Call call = httpClient.newCall(httpRequest);
-        token.registerOnCancel(call::cancel);
-        token.throwIfCancelled();
-
-        try (Response response = call.execute()) {
-            token.throwIfCancelled();
-            int code = response.code();
-            ResponseBody responseBody = response.body();
-            String bodyString = responseBody != null ? responseBody.string() : "";
-
-            if (code == 429) {
-                throw TranslationException.rateLimited(
-                        "DeepL free service rate limited (HTTP 429). Please retry later or configure a DeepL API key.",
-                        code
-                );
-            }
-            if (code == 401 || code == 403 || code == 456 || code >= 500) {
-                throw TranslationException.serviceUnavailable(
-                        "DeepL free service is currently unavailable (HTTP " + code
-                                + "). You can configure your own DeepL API key in Translator settings.",
-                        code,
-                        true
-                );
-            }
-            if (!response.isSuccessful()) {
-                throw TranslationException.serviceUnavailable(
-                        "DeepL free request failed (HTTP " + code + ").",
-                        code,
-                        true
-                );
-            }
-            return parseResponse(bodyString);
-        } catch (TranslationException e) {
-            throw e;
-        } catch (IOException e) {
-            if (token.isCancelled() || call.isCanceled()) {
-                throw TranslationException.cancelled();
-            }
-            throw TranslationException.networkError("DeepL free network error: " + e.getMessage(), e);
+    private static TranslationResult handleHttpResponse(int code, boolean successful, String bodyString)
+            throws TranslationException {
+        if (code == 429) {
+            throw TranslationException.rateLimited(
+                    "DeepL free service rate limited (HTTP 429). Please retry later or configure a DeepL API key.",
+                    code
+            );
         }
+        if (code == 401 || code == 403 || code == 456 || code >= 500) {
+            throw TranslationException.serviceUnavailable(
+                    "DeepL free service is currently unavailable (HTTP " + code
+                            + "). You can configure your own DeepL API key in Translator settings.",
+                    code,
+                    true
+            );
+        }
+        if (!successful) {
+            throw TranslationException.serviceUnavailable(
+                    "DeepL free request failed (HTTP " + code + ").",
+                    code,
+                    true
+            );
+        }
+        return parseResponse(bodyString);
+    }
+
+    private static TranslationException mapNetworkError(IOException e) {
+        return TranslationException.networkError("DeepL free network error: " + e.getMessage(), e);
     }
 
     public static String buildRequestJson(String text, String wireSource, String wireTarget) {

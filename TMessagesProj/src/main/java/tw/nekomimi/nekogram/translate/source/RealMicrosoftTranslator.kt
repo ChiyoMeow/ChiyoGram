@@ -1,19 +1,16 @@
 package tw.nekomimi.nekogram.translate.source
 
-import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken
 import io.github.chiyomeow.chiyogram.features.translator.TranslationException
 import io.github.chiyomeow.chiyogram.features.translator.TranslationLanguageNormalizer
-import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest
 import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
 import io.github.chiyomeow.chiyogram.features.translator.providers.MicrosoftCognitiveProvider
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.TranslateAlert2
 import tw.nekomimi.nekogram.translate.Translator
+import tw.nekomimi.nekogram.translate.translateSuspend
 
 object RealMicrosoftTranslator : Translator {
 
@@ -43,21 +40,13 @@ object RealMicrosoftTranslator : Translator {
             false
         ) else query
 
-        val cancelToken = TranslationCancellationToken()
-        val handle = currentCoroutineContext().job.invokeOnCompletion { cause ->
-            if (cause is CancellationException) {
-                cancelToken.cancel()
-            }
-        }
         try {
-            val request = TranslationRequest(
+            val translatedText = provider.translateSuspend(
                 textToTranslate,
                 fromLang,
                 toLang,
-                entities.isNotEmpty(),
-                cancelToken
-            )
-            val translatedText = provider.translate(request).translatedText()
+                entities.isNotEmpty()
+            ).translatedText()
 
             var finalText = TLRPC.TL_textWithEntities()
             if (entities.isNotEmpty()) {
@@ -70,6 +59,8 @@ object RealMicrosoftTranslator : Translator {
             }
 
             return finalText
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: TranslationException) {
             when (e.errorCode) {
                 TranslationException.ErrorCode.CANCELLED -> throw CancellationException(e.message)
@@ -77,12 +68,8 @@ object RealMicrosoftTranslator : Translator {
                     throw UnsupportedOperationException(getString(R.string.TranslateApiUnsupported) + " " + to)
                 else -> error(e.message ?: "Failed to translate")
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             error(e.message ?: "Failed to translate")
-        } finally {
-            handle.dispose()
         }
     }
 }

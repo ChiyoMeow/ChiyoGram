@@ -2,14 +2,10 @@ package tw.nekomimi.nekogram.translate.source
 
 import androidx.core.util.component1
 import androidx.core.util.component2
-import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken
 import io.github.chiyomeow.chiyogram.features.translator.TranslationException
-import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest
 import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
 import io.github.chiyomeow.chiyogram.features.translator.providers.GoogleFallbackProvider
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
 import okhttp3.HttpUrl
 import okhttp3.Request
 import org.json.JSONException
@@ -20,6 +16,7 @@ import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.TranslateAlert2
 import tw.nekomimi.nekogram.translate.Translator
+import tw.nekomimi.nekogram.translate.translateSuspend
 import tw.nekomimi.nekogram.utils.HttpClient
 import java.io.IOException
 
@@ -50,22 +47,16 @@ object GoogleTranslator : Translator {
         } catch (e: CancellationException) {
             throw e
         } catch (e: RuntimeException) {
-            val cancelToken = TranslationCancellationToken()
-            val handle = currentCoroutineContext().job.invokeOnCompletion { cause ->
-                if (cause is CancellationException) {
-                    cancelToken.cancel()
-                }
-            }
             try {
                 FileLog.e("Cloud Translation API request failed, falling back to GoogleFallbackProvider...", e)
-                val fallbackRequest = TranslationRequest(
+                GoogleFallbackProvider.getInstance().translateSuspend(
                     textToTranslate,
                     from,
                     to,
-                    entities.isNotEmpty(),
-                    cancelToken
-                )
-                GoogleFallbackProvider.getInstance().translate(fallbackRequest).translatedText()
+                    entities.isNotEmpty()
+                ).translatedText()
+            } catch (fallbackEx: CancellationException) {
+                throw fallbackEx
             } catch (fallbackEx: TranslationException) {
                 if (fallbackEx.isCancelled) {
                     throw CancellationException(fallbackEx.message)
@@ -73,8 +64,6 @@ object GoogleTranslator : Translator {
                 error("Cloud Translation API request failed: ${fallbackEx.message}")
             } catch (fallbackEx: Exception) {
                 error("Cloud Translation API request failed: ${fallbackEx.message}")
-            } finally {
-                handle.dispose()
             }
         }
 

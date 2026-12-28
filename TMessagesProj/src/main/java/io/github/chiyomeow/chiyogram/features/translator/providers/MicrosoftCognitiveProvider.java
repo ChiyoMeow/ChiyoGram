@@ -25,6 +25,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClient;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationCallback;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationEngine;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationException;
@@ -32,12 +33,9 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslationLanguageNorm
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationResult;
-import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
-import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /**
  * Pure-Java replacement for legacy {@code app.nekogram.translator.MicrosoftTranslator}
@@ -111,9 +109,34 @@ public final class MicrosoftCognitiveProvider implements TranslationEngine {
         if (request == null) {
             throw new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Translation request must not be null");
         }
-        TranslationCancellationToken token = request.getCancellationToken();
-        token.throwIfCancelled();
+        return ProviderHttpExecutor.executeSync(
+                httpClient,
+                request.getCancellationToken(),
+                () -> buildHttpRequest(request),
+                MicrosoftCognitiveProvider::handleHttpResponse,
+                MicrosoftCognitiveProvider::mapNetworkError
+        );
+    }
 
+    @Override
+    public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+        if (request == null) {
+            TranslationCallback.guarded(callback, TranslationCancellationToken.NONE).onError(
+                    new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Translation request must not be null")
+            );
+            return;
+        }
+        ProviderHttpExecutor.executeAsync(
+                httpClient,
+                request.getCancellationToken(),
+                () -> buildHttpRequest(request),
+                MicrosoftCognitiveProvider::handleHttpResponse,
+                MicrosoftCognitiveProvider::mapNetworkError,
+                callback
+        );
+    }
+
+    private Request buildHttpRequest(TranslationRequest request) throws TranslationException {
         String normalizedTarget = TranslationLanguageNormalizer.toMicrosoftCognitiveTarget(request.getTargetLanguage());
         if (!supportsTargetLanguage(normalizedTarget)) {
             throw TranslationException.unsupportedLanguage(request.getTargetLanguage());
@@ -128,43 +151,32 @@ public final class MicrosoftCognitiveProvider implements TranslationEngine {
         String signatureHeader = computeSignatureHeader(urlWithoutScheme, dateHeader, uuid);
 
         String requestBodyJson = buildRequestJson(request.getText());
-        Request httpRequest = new Request.Builder()
+        return new Request.Builder()
                 .url("https://" + urlWithoutScheme)
                 .header("X-Mt-Signature", signatureHeader)
                 .header("User-Agent", USER_AGENT)
                 .post(RequestBody.create(requestBodyJson, ChiyoHttpClient.MEDIA_TYPE_JSON))
                 .build();
+    }
 
-        Call call = httpClient.newCall(httpRequest);
-        token.registerOnCancel(call::cancel);
-        token.throwIfCancelled();
-
-        try (Response response = call.execute()) {
-            token.throwIfCancelled();
-            int code = response.code();
-            ResponseBody responseBody = response.body();
-            String bodyString = responseBody != null ? responseBody.string() : "";
-
-            if (code == 429) {
-                throw TranslationException.rateLimited("Microsoft Cognitive translator rate limited (HTTP 429)", code);
-            }
-            if (!response.isSuccessful()) {
-                String detail = extractErrorMessage(bodyString);
-                throw TranslationException.serviceUnavailable(
-                        detail != null ? detail : ("Microsoft Cognitive request failed (HTTP " + code + ")"),
-                        code,
-                        false
-                );
-            }
-            return parseResponse(bodyString);
-        } catch (TranslationException e) {
-            throw e;
-        } catch (IOException e) {
-            if (token.isCancelled() || call.isCanceled()) {
-                throw TranslationException.cancelled();
-            }
-            throw TranslationException.networkError("Microsoft Cognitive network error: " + e.getMessage(), e);
+    private static TranslationResult handleHttpResponse(int code, boolean successful, String bodyString)
+            throws TranslationException {
+        if (code == 429) {
+            throw TranslationException.rateLimited("Microsoft Cognitive translator rate limited (HTTP 429)", code);
         }
+        if (!successful) {
+            String detail = extractErrorMessage(bodyString);
+            throw TranslationException.serviceUnavailable(
+                    detail != null ? detail : ("Microsoft Cognitive request failed (HTTP " + code + ")"),
+                    code,
+                    false
+            );
+        }
+        return parseResponse(bodyString);
+    }
+
+    private static TranslationException mapNetworkError(IOException e) {
+        return TranslationException.networkError("Microsoft Cognitive network error: " + e.getMessage(), e);
     }
 
     public static String formatGmtDate(long epochMillis) {

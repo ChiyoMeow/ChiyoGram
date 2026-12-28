@@ -1,13 +1,9 @@
 package tw.nekomimi.nekogram.translate.source
 
-import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken
 import io.github.chiyomeow.chiyogram.features.translator.TranslationException
-import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest
 import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
 import io.github.chiyomeow.chiyogram.features.translator.providers.DeepLFreeProvider
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
 import okhttp3.FormBody
 import okhttp3.Request
 import org.json.JSONException
@@ -17,6 +13,7 @@ import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.TranslateAlert2
 import tw.nekomimi.nekogram.translate.Translator
+import tw.nekomimi.nekogram.translate.translateSuspend
 import tw.nekomimi.nekogram.utils.HttpClient
 import xyz.nextalone.nagram.NaConfig
 import java.io.IOException
@@ -44,14 +41,8 @@ object DeepLTranslator : Translator {
 
         val apiKey = NaConfig.deepLTranslateKey.String().trim()
         val translatedText = if (apiKey.isEmpty()) {
-            val cancelToken = TranslationCancellationToken()
-            val handle = currentCoroutineContext().job.invokeOnCompletion { cause ->
-                if (cause is CancellationException) {
-                    cancelToken.cancel()
-                }
-            }
             try {
-                val request = TranslationRequest(
+                DeepLFreeProvider.getInstance().translateSuspend(
                     textToTranslate,
                     from,
                     when (to.lowercase(Locale.ROOT)) {
@@ -59,10 +50,10 @@ object DeepLTranslator : Translator {
                         "zh-tw", "zh-hk", "zh-hant" -> "zh-TW"
                         else -> to
                     },
-                    entities.isNotEmpty(),
-                    cancelToken
-                )
-                DeepLFreeProvider.getInstance().translate(request).translatedText()
+                    entities.isNotEmpty()
+                ).translatedText()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: TranslationException) {
                 when (e.errorCode) {
                     TranslationException.ErrorCode.CANCELLED -> throw CancellationException(e.message)
@@ -70,8 +61,6 @@ object DeepLTranslator : Translator {
                         throw UnsupportedOperationException(getString(R.string.TranslateApiUnsupported) + " " + to)
                     else -> error(e.message ?: "DeepL free translation failed")
                 }
-            } finally {
-                handle.dispose()
             }
         } else {
             translateWithApiKey(apiKey, textToTranslate, from, to, entities.isNotEmpty())
@@ -124,6 +113,8 @@ object DeepLTranslator : Translator {
 
         val response = try {
             httpClient.newCall(request).await()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: IOException) {
             error("DeepL API request failed due to network issue: ${e.message}")
         } catch (e: Exception) {

@@ -3,6 +3,7 @@ package tw.nekomimi.nekogram.translate
 import android.text.TextUtils
 import android.view.View
 import androidx.core.content.edit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
@@ -15,6 +16,12 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.messenger.TranslateController
 import org.telegram.tgnet.TLRPC
+import io.github.chiyomeow.chiyogram.features.translator.TranslationCallback
+import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken
+import io.github.chiyomeow.chiyogram.features.translator.TranslationEngine
+import io.github.chiyomeow.chiyogram.features.translator.TranslationException
+import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest
+import io.github.chiyomeow.chiyogram.features.translator.TranslationResult
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.translate.source.*
@@ -488,5 +495,41 @@ interface Translator {
                 }
             }
         }
+    }
+}
+
+/**
+ * Suspends until the pure-Java {@link TranslationEngine} finishes asynchronously while wiring
+ * coroutine cancellation directly to {@link TranslationCancellationToken#cancel()} and the
+ * underlying in-flight OkHttp {@link Call}.
+ */
+suspend fun TranslationEngine.translateSuspend(
+    text: String,
+    sourceLanguage: String?,
+    targetLanguage: String,
+    html: Boolean
+): TranslationResult {
+    return suspendCancellableCoroutine { continuation ->
+        val cancelToken = TranslationCancellationToken()
+        continuation.invokeOnCancellation {
+            cancelToken.cancel()
+        }
+        val request = TranslationRequest(text, sourceLanguage, targetLanguage, html, cancelToken)
+        translateAsync(request, object : TranslationCallback {
+            override fun onSuccess(result: TranslationResult) {
+                if (continuation.isActive) {
+                    continuation.resume(result)
+                }
+            }
+
+            override fun onError(error: TranslationException) {
+                if (!continuation.isActive) return
+                if (error.isCancelled) {
+                    continuation.cancel(CancellationException(error.message))
+                } else {
+                    continuation.resumeWithException(error)
+                }
+            }
+        })
     }
 }

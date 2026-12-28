@@ -13,6 +13,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClient;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationCallback;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationEngine;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationException;
@@ -20,13 +21,10 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslationLanguageNorm
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationResult;
-import okhttp3.Call;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
-import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /**
  * Pure-Java replacement for legacy {@code app.nekogram.translator.GoogleAppTranslator}
@@ -87,9 +85,34 @@ public final class GoogleFallbackProvider implements TranslationEngine {
         if (request == null) {
             throw new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Translation request must not be null");
         }
-        TranslationCancellationToken token = request.getCancellationToken();
-        token.throwIfCancelled();
+        return ProviderHttpExecutor.executeSync(
+                httpClient,
+                request.getCancellationToken(),
+                () -> buildHttpRequest(request),
+                GoogleFallbackProvider::handleHttpResponse,
+                GoogleFallbackProvider::mapNetworkError
+        );
+    }
 
+    @Override
+    public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+        if (request == null) {
+            TranslationCallback.guarded(callback, TranslationCancellationToken.NONE).onError(
+                    new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Translation request must not be null")
+            );
+            return;
+        }
+        ProviderHttpExecutor.executeAsync(
+                httpClient,
+                request.getCancellationToken(),
+                () -> buildHttpRequest(request),
+                GoogleFallbackProvider::handleHttpResponse,
+                GoogleFallbackProvider::mapNetworkError,
+                callback
+        );
+    }
+
+    private Request buildHttpRequest(TranslationRequest request) throws TranslationException {
         String targetLang = TranslationLanguageNormalizer.toGoogleTarget(request.getTargetLanguage());
         if (targetLang.isEmpty() || TranslationLanguageNormalizer.AUTO.equals(targetLang)) {
             throw TranslationException.unsupportedLanguage(request.getTargetLanguage());
@@ -125,36 +148,26 @@ public final class GoogleFallbackProvider implements TranslationEngine {
         } else {
             requestBuilder.get();
         }
+        return requestBuilder.build();
+    }
 
-        Call call = httpClient.newCall(requestBuilder.build());
-        token.registerOnCancel(call::cancel);
-        token.throwIfCancelled();
-
-        try (Response response = call.execute()) {
-            token.throwIfCancelled();
-            int code = response.code();
-            ResponseBody responseBody = response.body();
-            String bodyString = responseBody != null ? responseBody.string() : "";
-
-            if (code == 429) {
-                throw TranslationException.rateLimited("Google fallback endpoint rate limited (HTTP 429)", code);
-            }
-            if (!response.isSuccessful()) {
-                throw TranslationException.serviceUnavailable(
-                        "Google fallback request failed (HTTP " + code + ")",
-                        code,
-                        false
-                );
-            }
-            return parseResponse(bodyString);
-        } catch (TranslationException e) {
-            throw e;
-        } catch (IOException e) {
-            if (token.isCancelled() || call.isCanceled()) {
-                throw TranslationException.cancelled();
-            }
-            throw TranslationException.networkError("Google fallback network error: " + e.getMessage(), e);
+    private static TranslationResult handleHttpResponse(int code, boolean successful, String bodyString)
+            throws TranslationException {
+        if (code == 429) {
+            throw TranslationException.rateLimited("Google fallback endpoint rate limited (HTTP 429)", code);
         }
+        if (!successful) {
+            throw TranslationException.serviceUnavailable(
+                    "Google fallback request failed (HTTP " + code + ")",
+                    code,
+                    false
+            );
+        }
+        return parseResponse(bodyString);
+    }
+
+    private static TranslationException mapNetworkError(IOException e) {
+        return TranslationException.networkError("Google fallback network error: " + e.getMessage(), e);
     }
 
     public static String computeRequestToken(String text, int initialSeed) throws TranslationException {
