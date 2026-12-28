@@ -26,16 +26,21 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import okhttp3.Call;
 import okhttp3.MediaType;
@@ -46,10 +51,11 @@ import okhttp3.Response;
 import okhttp3.ResponseBody;
 
 /**
- * Pure-Java DNS-over-HTTPS (RFC 8484) resolver with in-memory DNS caching, concurrent provider
- * racing with immediate loser cancellation, CNAME loop protection, and strict privacy log
- * redaction (never logs queried domains, resolved IPs, custom DoH URLs, CNAME targets, or TXT
- * payloads). Replaces legacy Kotlin coroutine {@code DnsFactory.kt}.
+ * Pure-Java DNS-over-HTTPS (RFC 8484) resolver with in-memory DNS caching, bounded concurrent
+ * provider racing with immediate loser cancellation, winner-only cache commits, cycle-safe and
+ * deadline-bounded CNAME resolution, and strict privacy log redaction (never logs queried
+ * domains, resolved IPs, custom DoH URLs, CNAME targets, or TXT payloads).
+ * Replaces legacy Kotlin coroutine {@code DnsFactory.kt}.
  */
 public final class ChiyoDnsResolver {
 
@@ -57,7 +63,10 @@ public final class ChiyoDnsResolver {
     public static final int USE_IPV6_ONLY = 1;
     public static final int USE_IPV4_IPV6_RANDOM = 2;
 
-    private static final int MAX_CNAME_DEPTH = 8;
+    static final int MAX_CNAME_DEPTH = 8;
+    static final int MAX_CONCURRENT_PROVIDERS_PER_QUERY = 6;
+    private static final int DEFAULT_POOL_MAX_THREADS = 12;
+    private static final int DEFAULT_POOL_QUEUE_CAPACITY = 64;
     private static final long DEFAULT_QUERY_TIMEOUT_MS = 5_000L;
     private static final MediaType DNS_MESSAGE_MEDIA_TYPE = MediaType.get("application/dns-message");
 
@@ -94,6 +103,24 @@ public final class ChiyoDnsResolver {
             FileLog.e(message);
         }
     };
+
+    private static final class ResolutionContext {
+        final Set<String> visitedCnameDomains = new HashSet<>();
+        final Set<String> visitedQueryKeys = new HashSet<>();
+        final long deadlineNanos;
+
+        ResolutionContext(long timeoutMs) {
+            this.deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        }
+
+        long remainingMillis() {
+            long remainingNanos = deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0L) {
+                return 0L;
+            }
+            return Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos));
+        }
+    }
 
     private static volatile ChiyoDnsResolver defaultInstance;
 
@@ -136,11 +163,20 @@ public final class ChiyoDnsResolver {
                     OkHttpClient client = new OkHttpClient.Builder()
                             .callTimeout(10, TimeUnit.SECONDS)
                             .build();
-                    ExecutorService pool = Executors.newCachedThreadPool(r -> {
-                        Thread t = new Thread(r, "ChiyoDnsResolver");
-                        t.setDaemon(true);
-                        return t;
-                    });
+                    ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                            DEFAULT_POOL_MAX_THREADS,
+                            DEFAULT_POOL_MAX_THREADS,
+                            30L,
+                            TimeUnit.SECONDS,
+                            new LinkedBlockingQueue<>(DEFAULT_POOL_QUEUE_CAPACITY),
+                            r -> {
+                                Thread t = new Thread(r, "ChiyoDnsResolver");
+                                t.setDaemon(true);
+                                return t;
+                            },
+                            new ThreadPoolExecutor.AbortPolicy()
+                    );
+                    pool.allowCoreThreadTimeOut(true);
                     local = new ChiyoDnsResolver(
                             client,
                             pool,
@@ -194,49 +230,17 @@ public final class ChiyoDnsResolver {
     }
 
     public List<InetAddress> resolve(String domain, boolean fallback) {
-        return resolveInternal(domain, fallback, 0);
-    }
-
-    private List<InetAddress> resolveInternal(String domain, boolean fallback, int cnameDepth) {
         if (domain == null || domain.trim().isEmpty()) {
-            return Collections.emptyList();
-        }
-        if (cnameDepth > MAX_CNAME_DEPTH) {
-            logSink.w("DoH CNAME recursion depth limit reached");
             return Collections.emptyList();
         }
 
         if (NetworkConfig.DNS_TYPE.get() != NetworkConfig.DNS_TYPE_SYSTEM) {
-            try {
-                int type = getDnsQueryType(fallback);
-                int dc = DClass.IN;
-                Name name = new Name(domain, Name.root);
-
-                SetResponse cachedSr = cache.lookupRecords(name, type, dc);
-                List<InetAddress> cachedResult = setResponseToAddresses(cachedSr, domain, fallback, cnameDepth);
-                if (cachedResult != null) {
-                    logSink.d("DoH cache hit (type=" + Type.string(type) + ", count=" + cachedResult.size() + ")");
-                    return cachedResult;
-                }
-
-                byte[] wireQuery = Message.newQuery(Record.newRecord(name, type, dc)).toWire();
-                List<String> providers = resolveActiveProviders();
-                logSink.d("DoH query started (type=" + Type.string(type)
-                        + ", providers=" + providers.size() + ", fallback=" + fallback + ")");
-
-                List<InetAddress> dohResult = raceProviders(
-                        providers,
-                        wireQuery,
-                        resultMessage -> setResponseToAddresses(
-                                cache.addMessage(resultMessage), domain, fallback, cnameDepth)
-                );
-                if (dohResult != null) {
-                    return dohResult;
-                }
-                logSink.w("All DoH providers failed or timed out; falling back to system DNS");
-            } catch (Exception e) {
-                logSink.e("DoH lookup setup failed: " + e.getClass().getSimpleName());
+            ResolutionContext ctx = new ResolutionContext(queryTimeoutMs);
+            List<InetAddress> dohResult = resolveViaDoh(domain, fallback, ctx);
+            if (dohResult != null && !dohResult.isEmpty()) {
+                return dohResult;
             }
+            logSink.w("All DoH providers failed or timed out; falling back to system DNS");
         }
 
         try {
@@ -253,6 +257,104 @@ public final class ChiyoDnsResolver {
         return Collections.emptyList();
     }
 
+    @Nullable
+    private List<InetAddress> resolveViaDoh(String initialDomain, boolean initialFallback, ResolutionContext ctx) {
+        String currentDomain = initialDomain;
+        boolean currentFallback = initialFallback;
+        int cnameDepth = 0;
+
+        while (true) {
+            if (currentDomain == null || currentDomain.trim().isEmpty()) {
+                return null;
+            }
+            if (cnameDepth > MAX_CNAME_DEPTH) {
+                logSink.w("DoH CNAME recursion depth limit reached");
+                return null;
+            }
+            if (ctx.remainingMillis() <= 0L) {
+                logSink.d("DoH resolution deadline exhausted");
+                return null;
+            }
+
+            String normalizedDomain = normalizeDomain(currentDomain);
+            int type = getDnsQueryType(currentFallback);
+            String queryKey = normalizedDomain + ":" + type;
+            if (!ctx.visitedQueryKeys.add(queryKey)) {
+                logSink.w("DoH repeated query or CNAME loop detected");
+                return null;
+            }
+            ctx.visitedCnameDomains.add(normalizedDomain);
+
+            try {
+                int dc = DClass.IN;
+                Name name = new Name(currentDomain, Name.root);
+
+                SetResponse sr = cache.lookupRecords(name, type, dc);
+                boolean fromCache = sr != null && (sr.isSuccessful() || sr.isCNAME() || sr.isNXRRSET());
+                if (!fromCache) {
+                    byte[] wireQuery = Message.newQuery(Record.newRecord(name, type, dc)).toWire();
+                    List<String> providers = resolveActiveProviders();
+                    boolean canFallback = hasIPv4 && hasIPv6 && !currentFallback;
+                    logSink.d("DoH query started (type=" + Type.string(type)
+                            + ", providers=" + Math.min(providers.size(), MAX_CONCURRENT_PROVIDERS_PER_QUERY)
+                            + ", fallback=" + currentFallback + ")");
+
+                    Message winningMessage = raceProviders(
+                            providers,
+                            wireQuery,
+                            ctx.remainingMillis(),
+                            candidate -> isUsefulAddressResponse(candidate, canFallback)
+                    );
+                    if (winningMessage == null) {
+                        return null;
+                    }
+                    // Commit to shared DNS cache strictly ONCE after winning the provider race.
+                    sr = cache.addMessage(winningMessage);
+                }
+
+                if (sr == null) {
+                    return null;
+                }
+
+                if (sr.isSuccessful()) {
+                    List<InetAddress> addresses = extractAddresses(sr);
+                    if (!addresses.isEmpty()) {
+                        if (fromCache) {
+                            logSink.d("DoH cache hit (type=" + Type.string(type)
+                                    + ", count=" + addresses.size() + ")");
+                        }
+                        return addresses;
+                    }
+                    return null;
+                }
+
+                if (sr.isCNAME()) {
+                    String cnameTarget = sr.getCNAME().getTarget().toString(true);
+                    String normalizedTarget = normalizeDomain(cnameTarget);
+                    if (ctx.visitedCnameDomains.contains(normalizedTarget)) {
+                        logSink.w("DoH CNAME loop detected");
+                        return null;
+                    }
+                    currentDomain = cnameTarget;
+                    currentFallback = false;
+                    cnameDepth++;
+                    continue;
+                }
+
+                boolean noFallbackAvailable = !hasIPv4 || !hasIPv6;
+                if (sr.isNXRRSET() && !noFallbackAvailable && !currentFallback) {
+                    currentFallback = true;
+                    continue;
+                }
+
+                return null;
+            } catch (Exception e) {
+                logSink.e("DoH lookup setup failed: " + e.getClass().getSimpleName());
+                return null;
+            }
+        }
+    }
+
     public List<String> resolveTxtRecords(String domain) {
         if (domain == null || domain.trim().isEmpty()) {
             return Collections.emptyList();
@@ -262,7 +364,7 @@ public final class ChiyoDnsResolver {
             int dc = DClass.IN;
             Name name = new Name(domain, Name.root);
 
-            List<String> cachedResult = setResponseToTxtRecords(cache.lookupRecords(name, type, dc));
+            List<String> cachedResult = extractTxtRecords(cache.lookupRecords(name, type, dc));
             if (cachedResult != null) {
                 logSink.d("DoH TXT cache hit (count=" + cachedResult.size() + ")");
                 return cachedResult;
@@ -270,15 +372,20 @@ public final class ChiyoDnsResolver {
 
             byte[] wireQuery = Message.newQuery(Record.newRecord(name, type, dc)).toWire();
             List<String> providers = resolveActiveProviders();
-            logSink.d("DoH TXT query started (providers=" + providers.size() + ")");
+            logSink.d("DoH TXT query started (providers="
+                    + Math.min(providers.size(), MAX_CONCURRENT_PROVIDERS_PER_QUERY) + ")");
 
-            List<String> result = raceProviders(
+            Message winningMessage = raceProviders(
                     providers,
                     wireQuery,
-                    resultMessage -> setResponseToTxtRecords(cache.addMessage(resultMessage))
+                    queryTimeoutMs,
+                    ChiyoDnsResolver::isUsefulTxtResponse
             );
-            if (result != null) {
-                return result;
+            if (winningMessage != null) {
+                List<String> result = extractTxtRecords(cache.addMessage(winningMessage));
+                if (result != null) {
+                    return result;
+                }
             }
             logSink.w("All DoH TXT providers failed or timed out");
         } catch (Exception e) {
@@ -288,76 +395,81 @@ public final class ChiyoDnsResolver {
     }
 
     @Nullable
-    private <T> List<T> raceProviders(
+    private Message raceProviders(
             List<String> providers,
             byte[] wireQuery,
-            Function<Message, List<T>> responseExtractor
+            long timeoutMs,
+            Predicate<Message> responseAcceptor
     ) {
-        if (providers == null || providers.isEmpty()) {
+        if (providers == null || providers.isEmpty() || timeoutMs <= 0L) {
             return null;
         }
-        CompletableFuture<List<T>> future = new CompletableFuture<>();
+        int totalProviders = Math.min(providers.size(), MAX_CONCURRENT_PROVIDERS_PER_QUERY);
+        CompletableFuture<Message> future = new CompletableFuture<>();
         AtomicInteger completedCount = new AtomicInteger(0);
-        AtomicReference<List<T>> winner = new AtomicReference<>(null);
+        AtomicReference<Message> winner = new AtomicReference<>(null);
         CopyOnWriteArrayList<Call> calls = new CopyOnWriteArrayList<>();
-        int totalProviders = providers.size();
 
         for (int i = 0; i < totalProviders; i++) {
             final int providerIdx = i;
             final String providerUrl = providers.get(i);
-            executor.execute(() -> {
-                if (future.isDone()) {
-                    return;
-                }
-                Request request = new Request.Builder()
-                        .url(providerUrl)
-                        .header("accept", "application/dns-message")
-                        .post(RequestBody.create(wireQuery, DNS_MESSAGE_MEDIA_TYPE))
-                        .build();
-                Call call = httpClient.newCall(request);
-                calls.add(call);
-                if (future.isDone()) {
-                    call.cancel();
-                    return;
-                }
-                try (Response response = call.execute()) {
-                    if (!response.isSuccessful()) {
-                        logSink.d("DoH provider #" + providerIdx + " failed: HTTP " + response.code());
+            try {
+                executor.execute(() -> {
+                    if (future.isDone()) {
+                        finishProviderTask(completedCount, totalProviders, winner, future);
                         return;
                     }
-                    ResponseBody body = response.body();
-                    if (body == null) {
-                        logSink.d("DoH provider #" + providerIdx + " returned empty body");
+                    Request request = new Request.Builder()
+                            .url(providerUrl)
+                            .header("accept", "application/dns-message")
+                            .post(RequestBody.create(wireQuery, DNS_MESSAGE_MEDIA_TYPE))
+                            .build();
+                    Call call = httpClient.newCall(request);
+                    calls.add(call);
+                    if (future.isDone()) {
+                        call.cancel();
+                        finishProviderTask(completedCount, totalProviders, winner, future);
                         return;
                     }
-                    byte[] responseBytes = body.bytes();
-                    Message resultMessage = new Message(responseBytes);
-                    int rcode = resultMessage.getHeader().getRcode();
-                    if (rcode != Rcode.NOERROR && rcode != Rcode.NXDOMAIN && rcode != Rcode.NXRRSET) {
-                        logSink.d("DoH provider #" + providerIdx + " failed: DNS " + Rcode.string(rcode));
-                        return;
+                    try (Response response = call.execute()) {
+                        if (!response.isSuccessful()) {
+                            logSink.d("DoH provider #" + providerIdx + " failed: HTTP " + response.code());
+                            return;
+                        }
+                        ResponseBody body = response.body();
+                        if (body == null) {
+                            logSink.d("DoH provider #" + providerIdx + " returned empty body");
+                            return;
+                        }
+                        byte[] responseBytes = body.bytes();
+                        Message resultMessage = new Message(responseBytes);
+                        int rcode = resultMessage.getHeader().getRcode();
+                        if (rcode != Rcode.NOERROR && rcode != Rcode.NXDOMAIN && rcode != Rcode.NXRRSET) {
+                            logSink.d("DoH provider #" + providerIdx + " failed: DNS " + Rcode.string(rcode));
+                            return;
+                        }
+                        if (!future.isDone() && responseAcceptor.test(resultMessage)
+                                && winner.compareAndSet(null, resultMessage)) {
+                            logSink.d("DoH query succeeded (providerIdx=" + providerIdx + ")");
+                            future.complete(resultMessage);
+                            cancelOtherCalls(calls, call);
+                        }
+                    } catch (Exception e) {
+                        if (!future.isDone() && !call.isCanceled()) {
+                            logSink.d("DoH provider #" + providerIdx + " failed: " + e.getClass().getSimpleName());
+                        }
+                    } finally {
+                        finishProviderTask(completedCount, totalProviders, winner, future);
                     }
-                    List<T> extracted = responseExtractor.apply(resultMessage);
-                    if (extracted != null && winner.compareAndSet(null, extracted)) {
-                        logSink.d("DoH query succeeded (providerIdx=" + providerIdx
-                                + ", count=" + extracted.size() + ")");
-                        future.complete(extracted);
-                        cancelOtherCalls(calls, call);
-                    }
-                } catch (Exception e) {
-                    if (!future.isDone() && !call.isCanceled()) {
-                        logSink.d("DoH provider #" + providerIdx + " failed: " + e.getClass().getSimpleName());
-                    }
-                } finally {
-                    if (completedCount.incrementAndGet() == totalProviders && winner.get() == null) {
-                        future.complete(null);
-                    }
-                }
-            });
+                });
+            } catch (RuntimeException rejected) {
+                logSink.d("DoH provider #" + providerIdx + " rejected: " + rejected.getClass().getSimpleName());
+                finishProviderTask(completedCount, totalProviders, winner, future);
+            }
         }
 
         try {
-            List<T> result = future.get(queryTimeoutMs, TimeUnit.MILLISECONDS);
+            Message result = future.get(timeoutMs, TimeUnit.MILLISECONDS);
             if (result == null) {
                 logSink.d("DoH query completed without a conclusive answer");
             }
@@ -370,6 +482,17 @@ public final class ChiyoDnsResolver {
         }
     }
 
+    private static void finishProviderTask(
+            AtomicInteger completedCount,
+            int totalProviders,
+            AtomicReference<Message> winner,
+            CompletableFuture<Message> future
+    ) {
+        if (completedCount.incrementAndGet() == totalProviders && winner.get() == null) {
+            future.complete(null);
+        }
+    }
+
     private static void cancelOtherCalls(CopyOnWriteArrayList<Call> calls, @Nullable Call winnerCall) {
         for (Call c : calls) {
             if (c != null && c != winnerCall) {
@@ -378,49 +501,43 @@ public final class ChiyoDnsResolver {
         }
     }
 
-    @Nullable
-    private List<InetAddress> setResponseToAddresses(
-            @Nullable SetResponse sr,
-            String domain,
-            boolean fallback,
-            int cnameDepth
-    ) {
+    private static boolean isUsefulAddressResponse(Message candidate, boolean canFallback) {
+        Cache probeCache = new Cache();
+        SetResponse sr = probeCache.addMessage(candidate);
         if (sr == null) {
-            return null;
+            return false;
         }
         if (sr.isSuccessful()) {
-            List<InetAddress> addresses = new ArrayList<>();
-            for (RRset rrset : sr.answers()) {
-                for (Record record : rrset.rrs(true)) {
-                    if (record instanceof ARecord aRecord) {
-                        addresses.add(aRecord.getAddress());
-                    } else if (record instanceof AAAARecord aaaaRecord) {
-                        addresses.add(aaaaRecord.getAddress());
-                    }
+            return !extractAddresses(sr).isEmpty();
+        }
+        if (sr.isCNAME()) {
+            return sr.getCNAME() != null && sr.getCNAME().getTarget() != null;
+        }
+        return sr.isNXRRSET() && canFallback;
+    }
+
+    private static boolean isUsefulTxtResponse(Message candidate) {
+        Cache probeCache = new Cache();
+        SetResponse sr = probeCache.addMessage(candidate);
+        return extractTxtRecords(sr) != null;
+    }
+
+    private static List<InetAddress> extractAddresses(SetResponse sr) {
+        List<InetAddress> addresses = new ArrayList<>();
+        for (RRset rrset : sr.answers()) {
+            for (Record record : rrset.rrs(true)) {
+                if (record instanceof ARecord aRecord) {
+                    addresses.add(aRecord.getAddress());
+                } else if (record instanceof AAAARecord aaaaRecord) {
+                    addresses.add(aaaaRecord.getAddress());
                 }
             }
-            if (!addresses.isEmpty()) {
-                return addresses;
-            }
         }
-
-        if (sr.isCNAME()) {
-            String cname = sr.getCNAME().getTarget().toString(true);
-            List<InetAddress> resolved = resolveInternal(cname, false, cnameDepth + 1);
-            return resolved.isEmpty() ? null : resolved;
-        }
-
-        boolean noFallbackAvailable = !hasIPv4 || !hasIPv6;
-        if (sr.isNXRRSET() && !noFallbackAvailable && !fallback) {
-            List<InetAddress> resolved = resolveInternal(domain, true, cnameDepth);
-            return resolved.isEmpty() ? null : resolved;
-        }
-
-        return null;
+        return addresses;
     }
 
     @Nullable
-    private static List<String> setResponseToTxtRecords(@Nullable SetResponse sr) {
+    private static List<String> extractTxtRecords(@Nullable SetResponse sr) {
         if (sr == null || !sr.isSuccessful()) {
             return null;
         }
@@ -433,6 +550,14 @@ public final class ChiyoDnsResolver {
             }
         }
         return strings;
+    }
+
+    private static String normalizeDomain(String domain) {
+        String normalized = domain.trim().toLowerCase(Locale.ROOT);
+        while (normalized.endsWith(".")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
     }
 
     private int getIpStrategy() {

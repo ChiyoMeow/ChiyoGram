@@ -258,12 +258,15 @@ public class ChiyoDnsResolverTest {
     }
 
     @Test
-    public void cnameLoopTerminatesSafelyWithoutStackOverflow() throws Exception {
+    public void cnameLoopTerminatesImmediatelyWithBoundedRequestsAndZeroRepeatQueriesOnCache() throws Exception {
         NetworkConfig.DNS_TYPE.set(NetworkConfig.DNS_TYPE_CUSTOM_DOH);
         NetworkConfig.CUSTOM_DOH.set("https://cname.doh.test/dns-query");
 
+        AtomicInteger dohRequests = new AtomicInteger(0);
+        AtomicInteger systemFallbackCalls = new AtomicInteger(0);
         OkHttpClient mockClient = new OkHttpClient.Builder()
                 .addInterceptor(chain -> {
+                    dohRequests.incrementAndGet();
                     Request req = chain.request();
                     Message query = new Message(readRequestBytes(req));
                     Name qname = query.getQuestion().getName();
@@ -280,14 +283,149 @@ public class ChiyoDnsResolverTest {
                 .build();
 
         ChiyoDnsResolver resolver = new ChiyoDnsResolver(
-                mockClient, executor, 1_000L, () -> false, d -> Collections.emptyList(), capturingSink);
+                mockClient, executor, 1_000L, () -> false,
+                d -> {
+                    systemFallbackCalls.incrementAndGet();
+                    return Collections.emptyList();
+                },
+                capturingSink);
         resolver.setNetworkCapabilitiesForTesting(true, false, false, ChiyoDnsResolver.USE_IPV4_ONLY);
 
         List<InetAddress> result = resolver.resolve("a.loop.test", false);
         assertTrue(result.isEmpty());
+        assertEquals("2-node CNAME loop must make at most 2 DoH requests (a -> b -> loop detected)",
+                2, dohRequests.get());
+        assertEquals("System fallback should run once at top-level only", 1, systemFallbackCalls.get());
+
+        // Second call hits cached CNAMEs and detects the loop with ZERO extra DoH requests.
+        List<InetAddress> second = resolver.resolve("a.loop.test", false);
+        assertTrue(second.isEmpty());
+        assertEquals("Cached CNAME loop must trigger zero additional DoH requests", 2, dohRequests.get());
+
         for (String line : capturedLogs) {
             assertFalse("CNAME domain leaked: " + line, line.contains("loop.test"));
         }
+    }
+
+    @Test
+    public void cnameChainResolvesAndSharesTotalTimeoutAndLosingProviderDoesNotPolluteCache() throws Exception {
+        NetworkConfig.DNS_TYPE.set(NetworkConfig.DNS_TYPE_CUSTOM_DOH);
+        String fastUrl = "https://fast.chain.test/dns-query";
+        String slowUrl = "https://slow.chain.test/dns-query";
+        NetworkConfig.CUSTOM_DOH.set(fastUrl + ", " + slowUrl);
+
+        CountDownLatch slowStarted = new CountDownLatch(1);
+        CountDownLatch slowCancelled = new CountDownLatch(1);
+        AtomicInteger requests = new AtomicInteger(0);
+
+        OkHttpClient mockClient = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    requests.incrementAndGet();
+                    Request req = chain.request();
+                    Message query = new Message(readRequestBytes(req));
+                    String qname = query.getQuestion().getName().toString(true);
+                    if (req.url().toString().equals(slowUrl)) {
+                        slowStarted.countDown();
+                        try {
+                            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+                            while (System.nanoTime() < end) {
+                                if (chain.call().isCanceled()) {
+                                    slowCancelled.countDown();
+                                    throw new IOException("Canceled");
+                                }
+                                Thread.sleep(10);
+                            }
+                        } catch (InterruptedException e) {
+                            slowCancelled.countDown();
+                            throw new IOException("Interrupted");
+                        }
+                        // Even if it somehow finished, it would return a wrong IP.
+                        return buildOkResponse(req, buildAResponse(readRequestBytes(req), qname, "198.51.100.250"));
+                    }
+                    if (qname.equals("alias.chain.test")) {
+                        try {
+                            slowStarted.await(300, TimeUnit.MILLISECONDS);
+                        } catch (InterruptedException ignored) {
+                        }
+                        Message resp = new Message(query.getHeader().getID());
+                        resp.getHeader().setFlag(Flags.QR);
+                        resp.getHeader().setRcode(Rcode.NOERROR);
+                        resp.addRecord(query.getQuestion(), Section.QUESTION);
+                        resp.addRecord(new CNAMERecord(query.getQuestion().getName(), DClass.IN, 60,
+                                Name.fromString("target.chain.test.")), Section.ANSWER);
+                        return buildOkResponse(req, resp.toWire());
+                    }
+                    return buildOkResponse(req, buildAResponse(readRequestBytes(req), qname, "203.0.113.99"));
+                })
+                .build();
+
+        ChiyoDnsResolver resolver = new ChiyoDnsResolver(
+                mockClient, executor, 1_500L, () -> false, d -> Collections.emptyList(), capturingSink);
+        resolver.setNetworkCapabilitiesForTesting(true, false, false, ChiyoDnsResolver.USE_IPV4_ONLY);
+
+        List<InetAddress> resolved = resolver.resolve("alias.chain.test", false);
+        assertEquals(1, resolved.size());
+        assertEquals("203.0.113.99", resolved.get(0).getHostAddress());
+        assertTrue(slowCancelled.await(2, TimeUnit.SECONDS));
+
+        // Subsequent query resolves directly from winner-committed cache with zero extra requests.
+        int countAfterFirst = requests.get();
+        List<InetAddress> cached = resolver.resolve("alias.chain.test", false);
+        assertEquals(1, cached.size());
+        assertEquals("203.0.113.99", cached.get(0).getHostAddress());
+        assertEquals(countAfterFirst, requests.get());
+    }
+
+    @Test
+    public void multiHopCnameRespectsSharedTotalTimeoutAndCapsConcurrentProviders() throws Exception {
+        NetworkConfig.DNS_TYPE.set(NetworkConfig.DNS_TYPE_CUSTOM_DOH);
+        StringBuilder manyProviders = new StringBuilder();
+        for (int i = 0; i < 10; i++) {
+            if (i > 0) manyProviders.append(", ");
+            manyProviders.append("https://p").append(i).append(".doh.test/dns-query");
+        }
+        NetworkConfig.CUSTOM_DOH.set(manyProviders.toString());
+
+        AtomicInteger launched = new AtomicInteger(0);
+        OkHttpClient slowChainClient = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    launched.incrementAndGet();
+                    Request req = chain.request();
+                    try {
+                        Thread.sleep(120);
+                    } catch (InterruptedException e) {
+                        throw new IOException("Interrupted");
+                    }
+                    if (chain.call().isCanceled()) {
+                        throw new IOException("Canceled");
+                    }
+                    Message query = new Message(readRequestBytes(req));
+                    Name qname = query.getQuestion().getName();
+                    int hop = Integer.parseInt(qname.toString(true).replace("hop", "").replace(".slow.test", ""));
+                    Message resp = new Message(query.getHeader().getID());
+                    resp.getHeader().setFlag(Flags.QR);
+                    resp.getHeader().setRcode(Rcode.NOERROR);
+                    resp.addRecord(query.getQuestion(), Section.QUESTION);
+                    resp.addRecord(new CNAMERecord(qname, DClass.IN, 60,
+                            Name.fromString("hop" + (hop + 1) + ".slow.test.")), Section.ANSWER);
+                    return buildOkResponse(req, resp.toWire());
+                })
+                .build();
+
+        // Single hop with 10 providers: must cap concurrent fan-out to MAX_CONCURRENT_PROVIDERS_PER_QUERY (6).
+        ChiyoDnsResolver resolver = new ChiyoDnsResolver(
+                slowChainClient, executor, 200L, () -> false, d -> Collections.emptyList(), capturingSink);
+        resolver.setNetworkCapabilitiesForTesting(true, false, false, ChiyoDnsResolver.USE_IPV4_ONLY);
+
+        long startMs = System.nanoTime();
+        List<InetAddress> res = resolver.resolve("hop0.slow.test", false);
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startMs);
+
+        assertTrue(res.isEmpty());
+        assertTrue("Total resolution must stay bounded by shared deadline (elapsed=" + elapsedMs + "ms)",
+                elapsedMs < 800L);
+        assertTrue("Provider fan-out must be bounded per hop (launched=" + launched.get() + ")",
+                launched.get() <= ChiyoDnsResolver.MAX_CONCURRENT_PROVIDERS_PER_QUERY * 2);
     }
 
     private static byte[] readRequestBytes(Request request) throws IOException {
