@@ -152,7 +152,7 @@ import tw.nekomimi.nekogram.helpers.LocalNameHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
-import xyz.nextalone.nagram.helper.LocalPremiumStatusHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPremiumStatusHelper;
 
 import com.radolyn.ayugram.AyuConstants;
 import com.radolyn.ayugram.messages.AyuSavePreferences;

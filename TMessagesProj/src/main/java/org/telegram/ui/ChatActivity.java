@@ -438,7 +438,7 @@ import tw.nekomimi.nekogram.utils.ProxyUtil;
 import xyz.nextalone.nagram.NaConfig;
 import xyz.nextalone.nagram.ToggleResult;
 import xyz.nextalone.nagram.helper.BookmarksHelper;
-import xyz.nextalone.nagram.helper.DoubleTap;
+import io.github.chiyomeow.chiyogram.features.gestures.DoubleTapAction;
 
 @SuppressWarnings("unchecked")
 public class ChatActivity extends BaseFragment implements
@@ -1882,7 +1882,7 @@ public class ChatActivity extends BaseFragment implements
             if (isTryingTextSelection() || hasTextSelection() || inPreviewMode || isInsideContainer) {
                 return false;
             }
-            if((scrimPopupWindow != null && NaConfig.INSTANCE.getDoubleTapAction().Int() == DoubleTap.DOUBLE_TAP_ACTION_SHOW_REACTIONS))
+            if((scrimPopupWindow != null && NaConfig.INSTANCE.getDoubleTapAction().Int() == DoubleTapAction.SHOW_REACTIONS))
                 return false;
             wasManualScroll = true;
             boolean result = true;
@@ -2122,10 +2122,10 @@ public class ChatActivity extends BaseFragment implements
                 return false;
             }
             var doubleTapAction = message.isOutOwner() ? NaConfig.INSTANCE.getDoubleTapActionOut().Int() : NaConfig.INSTANCE.getDoubleTapAction().Int();
-            if (doubleTapAction == DoubleTap.DOUBLE_TAP_ACTION_NONE) {
+            if (doubleTapAction == DoubleTapAction.NONE) {
                 return false;
             }
-            if (doubleTapAction == DoubleTap.DOUBLE_TAP_ACTION_SEND_REACTIONS || doubleTapAction == DoubleTap.DOUBLE_TAP_ACTION_SHOW_REACTIONS) {
+            if (doubleTapAction == DoubleTapAction.SEND_REACTIONS || doubleTapAction == DoubleTapAction.SHOW_REACTIONS) {
                 String reactionStringSetting = getMediaDataController().getDoubleTapReaction();
                 TLRPC.TL_availableReaction reaction = getMediaDataController().getReactionsMap().get(reactionStringSetting);
                 if (reaction == null && (reactionStringSetting == null || !reactionStringSetting.startsWith("animated_"))) {
@@ -2169,28 +2169,28 @@ public class ChatActivity extends BaseFragment implements
                 boolean allowDelete = message.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat);
                 boolean allowRepeat;
                 switch (doubleTapAction) {
-                    case DoubleTap.DOUBLE_TAP_ACTION_TRANSLATE:
-                    case DoubleTap.DOUBLE_TAP_ACTION_TRANSLATE_LLM:
+                    case DoubleTapAction.TRANSLATE:
+                    case DoubleTapAction.TRANSLATE_LLM:
                         MessageObject messageObject = getMessageForTranslate();
                         if (messageObject != null) {
                             return true;
                         }
                         break;
-                    case DoubleTap.DOUBLE_TAP_ACTION_REPLY:
+                    case DoubleTapAction.REPLY:
                         return message.getId() > 0 && allowChatActions && !isAyuDeleted;
-                    case DoubleTap.DOUBLE_TAP_ACTION_SAVE:
+                    case DoubleTapAction.SAVE:
                         return !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16 && !noforwards && !UserObject.isUserSelf(currentUser) && (!isAyuDeleted || getMessageHelper().canSendMessageAsCopy(message, selectedObjectGroup));
-                    case DoubleTap.DOUBLE_TAP_ACTION_REPEAT:
+                    case DoubleTapAction.REPEAT:
                         allowRepeat = allowChatActions && (currentChat == null || ((!ChatObject.isNotInChat(currentChat) || isThreadChat()) && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && ChatObject.canSendMessages(currentChat))) && !isAyuDeleted &&
                                 (!isThreadChat() && !noforwards || getMessageHelper().getMessageForRepeat(message, selectedObjectGroup) != null);
                         return allowRepeat && !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16;
-                    case DoubleTap.DOUBLE_TAP_ACTION_REPEAT_AS_COPY:
+                    case DoubleTapAction.REPEAT_AS_COPY:
                         allowRepeat = allowChatActions && (currentChat == null || ((!ChatObject.isNotInChat(currentChat) || isThreadChat()) && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && ChatObject.canSendMessages(currentChat))) &&
                                 ((!noforwards && !isAyuDeleted) || getMessageHelper().canSendMessageAsCopy(message, selectedObjectGroup)) && (!isThreadChat() || getMessageHelper().getMessageForRepeat(message, selectedObjectGroup) != null);
                         return allowRepeat && !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16;
-                    case DoubleTap.DOUBLE_TAP_ACTION_EDIT:
+                    case DoubleTapAction.EDIT:
                         return allowEdit && !isAyuDeleted;
-                    case DoubleTap.DOUBLE_TAP_ACTION_DELETE:
+                    case DoubleTapAction.DELETE:
                         return allowDelete;
                 }
             }
@@ -2214,10 +2214,10 @@ public class ChatActivity extends BaseFragment implements
                 return;
             }
             var doubleTapAction = messageObject.isOutOwner() ? NaConfig.INSTANCE.getDoubleTapActionOut().Int() : NaConfig.INSTANCE.getDoubleTapAction().Int();
-            if (doubleTapAction == DoubleTap.DOUBLE_TAP_ACTION_NONE) {
+            if (doubleTapAction == DoubleTapAction.NONE) {
                 return;
             }
-            if (doubleTapAction == DoubleTap.DOUBLE_TAP_ACTION_SEND_REACTIONS) {
+            if (doubleTapAction == DoubleTapAction.SEND_REACTIONS) {
                 if (messageObject.isSecret() || !messageObject.canSetReaction() || messageObject.isExpiredStory() || messageObject.type == MessageObject.TYPE_JOINED_CHANNEL) {
                     return;
                 }
@@ -2248,7 +2248,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     selectReaction(view, messageObject, null, null, x, y, ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(reaction), true, false, false, false);
                 }
-            } else if (doubleTapAction == DoubleTap.DOUBLE_TAP_ACTION_SHOW_REACTIONS) {
+            } else if (doubleTapAction == DoubleTapAction.SHOW_REACTIONS) {
                 createMenu(view, true, false, x, y, true, false, false, true);
             } else {
                 if (!(view instanceof ChatMessageCell)) {
@@ -2256,35 +2256,35 @@ public class ChatActivity extends BaseFragment implements
                 }
                 selectedObjectGroup = getValidGroupedMessage(selectedObject = ((ChatMessageCell) view).getMessageObject());
                 switch (doubleTapAction) {
-                    case DoubleTap.DOUBLE_TAP_ACTION_TRANSLATE:
+                    case DoubleTapAction.TRANSLATE:
                         MessageTransKt.translateMessages(ChatActivity.this);
                         break;
-                    case DoubleTap.DOUBLE_TAP_ACTION_TRANSLATE_LLM:
+                    case DoubleTapAction.TRANSLATE_LLM:
                         if (handleTranslateDuringAutoTrans(null)) {
                             return;
                         }
                         MessageTransKt.translateMessages(ChatActivity.this, Translator.providerLLMTranslator);
                         break;
-                    case DoubleTap.DOUBLE_TAP_ACTION_REPLY:
+                    case DoubleTapAction.REPLY:
                         processSelectedOption(OPTION_REPLY);
                         break;
-                    case DoubleTap.DOUBLE_TAP_ACTION_SAVE:
+                    case DoubleTapAction.SAVE:
                         processSelectedOption(nkbtn_savemessage);
                         break;
-                    case DoubleTap.DOUBLE_TAP_ACTION_REPEAT:
+                    case DoubleTapAction.REPEAT:
                         processSelectedOption(nkbtn_repeat);
                         break;
-                    case DoubleTap.DOUBLE_TAP_ACTION_REPEAT_AS_COPY:
+                    case DoubleTapAction.REPEAT_AS_COPY:
                         processSelectedOption(nkbtn_repeatascopy);
                         break;
-                    case DoubleTap.DOUBLE_TAP_ACTION_EDIT:
+                    case DoubleTapAction.EDIT:
                         if (messageObject.isTodo()) {
                             processSelectedOption(OPTION_EDIT_TODO);
                         } else {
                             processSelectedOption(OPTION_EDIT);
                         }
                         break;
-                    case DoubleTap.DOUBLE_TAP_ACTION_DELETE:
+                    case DoubleTapAction.DELETE:
                         processSelectedOption(OPTION_DELETE);
                         break;
                 }

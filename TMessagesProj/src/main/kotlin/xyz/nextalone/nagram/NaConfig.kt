@@ -10,6 +10,8 @@ import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.SharedConfig
 import tw.nekomimi.nekogram.NekoConfig
+import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig
+import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig
@@ -161,17 +163,9 @@ object NaConfig {
             false
         )
     val doubleTapAction =
-        addConfig(
-            "DoubleTapAction",
-            ConfigItem.configTypeInt,
-            3
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(GestureConfig.DOUBLE_TAP_ACTION))
     val doubleTapActionOut =
-        addConfig(
-            "DoubleTapActionOut",
-            ConfigItem.configTypeInt,
-            8
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(GestureConfig.DOUBLE_TAP_ACTION_OUT))
     val showCopyPhoto =
         addConfig(
             "CopyPhoto",
@@ -302,17 +296,9 @@ object NaConfig {
             false
         )
     val useLocalQuoteColorData =
-        addConfig(
-            "useLocalQuoteColorData",
-            ConfigItem.configTypeString,
-            ""
-        )
+        addConfig(LegacyConfigItemAdapter.forString(LocalPeerAppearanceConfig.LEGACY_LOCAL_QUOTE_COLOR_DATA))
     val useLocalEmojiStatusData =
-        addConfig(
-            "useLocalEmojiStatusData",
-            ConfigItem.configTypeString,
-            ""
-        )
+        addConfig(LegacyConfigItemAdapter.forString(LocalPeerAppearanceConfig.LEGACY_LOCAL_EMOJI_STATUS_DATA))
     val disableMarkdown =
         addConfig(
             "DisableMarkdown",

@@ -19,8 +19,8 @@ import org.telegram.tgnet.tl.TL_account;
 import java.util.Locale;
 
 import tw.nekomimi.nekogram.helpers.MessageHelper;
-import xyz.nextalone.nagram.helper.LocalPeerColorHelper;
-import xyz.nextalone.nagram.helper.LocalPremiumStatusHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerColorHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPremiumStatusHelper;
 
 public class UserObject {
 

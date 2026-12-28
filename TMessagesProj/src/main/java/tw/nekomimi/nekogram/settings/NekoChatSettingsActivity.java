@@ -65,7 +65,7 @@ import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
 import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
 import tw.nekomimi.nekogram.ui.cells.StickerSizePreviewMessagesCell;
 import xyz.nextalone.nagram.NaConfig;
-import xyz.nextalone.nagram.helper.DoubleTap;
+import io.github.chiyomeow.chiyogram.features.gestures.DoubleTapAction;
 
 @SuppressLint("RtlHardcoded")
 @SuppressWarnings({"unused", "FieldCanBeLocal"})
@@ -604,29 +604,29 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             ArrayList<String> arrayList = new ArrayList<>();
             ArrayList<Integer> types = new ArrayList<>();
             arrayList.add(getString(R.string.Disable));
-            types.add(DoubleTap.DOUBLE_TAP_ACTION_NONE);
+            types.add(DoubleTapAction.NONE);
             arrayList.add(getString(R.string.SendReactions));
-            types.add(DoubleTap.DOUBLE_TAP_ACTION_SEND_REACTIONS);
+            types.add(DoubleTapAction.SEND_REACTIONS);
             arrayList.add(getString(R.string.ShowReactions));
-            types.add(DoubleTap.DOUBLE_TAP_ACTION_SHOW_REACTIONS);
+            types.add(DoubleTapAction.SHOW_REACTIONS);
             arrayList.add(getString(R.string.TranslateMessage));
-            types.add(DoubleTap.DOUBLE_TAP_ACTION_TRANSLATE);
+            types.add(DoubleTapAction.TRANSLATE);
             arrayList.add(getString(R.string.TranslateMessageLLM));
-            types.add(DoubleTap.DOUBLE_TAP_ACTION_TRANSLATE_LLM);
+            types.add(DoubleTapAction.TRANSLATE_LLM);
             arrayList.add(getString(R.string.Reply));
-            types.add(DoubleTap.DOUBLE_TAP_ACTION_REPLY);
+            types.add(DoubleTapAction.REPLY);
             arrayList.add(getString(R.string.AddToSavedMessages));
-            types.add(DoubleTap.DOUBLE_TAP_ACTION_SAVE);
+            types.add(DoubleTapAction.SAVE);
             arrayList.add(getString(R.string.Repeat));
-            types.add(DoubleTap.DOUBLE_TAP_ACTION_REPEAT);
+            types.add(DoubleTapAction.REPEAT);
             arrayList.add(getString(R.string.RepeatAsCopy));
-            types.add(DoubleTap.DOUBLE_TAP_ACTION_REPEAT_AS_COPY);
+            types.add(DoubleTapAction.REPEAT_AS_COPY);
             if (position == cellGroup.rows.indexOf(doubleTapActionOutRow)) {
                 arrayList.add(getString(R.string.Edit));
-                types.add(DoubleTap.DOUBLE_TAP_ACTION_EDIT);
+                types.add(DoubleTapAction.EDIT);
             }
             arrayList.add(getString(R.string.Delete));
-            types.add(DoubleTap.DOUBLE_TAP_ACTION_DELETE);
+            types.add(DoubleTapAction.DELETE);
             PopupBuilder builder = new PopupBuilder(view);
             builder.setItems(arrayList, (i, str) -> {
                 if (position == cellGroup.rows.indexOf(doubleTapActionRow)) {
@@ -777,9 +777,9 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
                 if (position == cellGroup.rows.indexOf(maxRecentStickerCountRow)) {
                     textCell.setTextAndValue(getString(R.string.maxRecentStickerCount), String.valueOf(NekoConfig.maxRecentStickerCount.Int()), true);
                 } else if (position == cellGroup.rows.indexOf(doubleTapActionRow)) {
-                    textCell.setTextAndValue(getString(R.string.DoubleTapIncoming), DoubleTap.doubleTapActionMap.get(NaConfig.INSTANCE.getDoubleTapAction().Int()), true);
+                    textCell.setTextAndValue(getString(R.string.DoubleTapIncoming), DoubleTapAction.getActionLabel(NaConfig.INSTANCE.getDoubleTapAction().Int()), true);
                 } else if (position == cellGroup.rows.indexOf(doubleTapActionOutRow)) {
-                    textCell.setTextAndValue(getString(R.string.DoubleTapOutgoing), DoubleTap.doubleTapActionMap.get(NaConfig.INSTANCE.getDoubleTapActionOut().Int()), true);
+                    textCell.setTextAndValue(getString(R.string.DoubleTapOutgoing), DoubleTapAction.getActionLabel(NaConfig.INSTANCE.getDoubleTapActionOut().Int()), true);
                 } else if (position == cellGroup.rows.indexOf(transcribeProviderCfCredentialsRow)) {
                     textCell.setTextAndValue(getString(R.string.CloudflareCredentials), "", true);
                 } else if (position == cellGroup.rows.indexOf(transcribeProviderGeminiApiKeyRow)) {

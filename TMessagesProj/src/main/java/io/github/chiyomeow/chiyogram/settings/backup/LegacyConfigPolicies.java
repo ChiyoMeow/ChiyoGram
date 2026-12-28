@@ -13,6 +13,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
+import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
 
 /**
@@ -123,22 +124,6 @@ public final class LegacyConfigPolicies {
                 ),
                 new ConfigRegistry.DynamicKeyRule(
                         ConfigStores.STORE_MAIN,
-                        "localQuoteColorData",
-                        k -> matchesSignedLongSuffix(k, PREFIX_LOCAL_QUOTE_COLOR),
-                        ConfigValueType.STRING,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_ID
-                ),
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
-                        "localEmojiStatusData",
-                        k -> matchesSignedLongSuffix(k, PREFIX_LOCAL_EMOJI_STATUS),
-                        ConfigValueType.STRING,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_ID
-                ),
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
                         "bookmarksV1",
                         k -> matchesBookmarkSuffix(k, PREFIX_BOOKMARKS_V1, true),
                         ConfigValueType.STRING,
@@ -173,6 +158,7 @@ public final class LegacyConfigPolicies {
      */
     public static void registerAll() {
         DialogConfig.registerAll();
+        LocalPeerAppearanceConfig.registerAll();
         for (ConfigKey<?> key : LEGACY_POLICY_KEYS) {
             ConfigRegistry.register(key);
         }

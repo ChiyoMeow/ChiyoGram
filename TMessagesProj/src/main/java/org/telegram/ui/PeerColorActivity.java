@@ -149,7 +149,7 @@ import java.util.HashSet;
 import java.util.List;
 
 import me.vkryl.core.reference.ReferenceList;
-import xyz.nextalone.nagram.helper.LocalPeerColorHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerColorHelper;
 
 public class PeerColorActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
