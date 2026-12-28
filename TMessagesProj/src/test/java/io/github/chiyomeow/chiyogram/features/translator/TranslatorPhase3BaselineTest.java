@@ -23,8 +23,8 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmModelUtil;
 import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
-import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
-import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
+import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 import tw.nekomimi.nekogram.translate.Translator;
 
 /**

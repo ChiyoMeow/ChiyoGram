@@ -26,7 +26,7 @@ import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
-import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 
 public class UpdateConfigAndCacheTest {
 

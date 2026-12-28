@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.settings.backup;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -22,12 +22,12 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
-import io.github.chiyomeow.chiyogram.integrations.telegram.TelegramBackupSchema;
+import io.github.chiyomeow.chiyogram.settings.backup.telegram.TelegramBackupSchema;
 
 /**
  * Pure-Java stateless codec for settings backup export and import filtering.
  *
- * <p>Separated from {@link SettingsBackupHelper} so backup serialization, key filtering,
+ * <p>Separated from Android {@code SettingsBackupHelper} so backup serialization, key filtering,
  * and type validation can be tested offline on the JVM without Android framework stubs.
  */
 public final class SettingsBackupCodec {

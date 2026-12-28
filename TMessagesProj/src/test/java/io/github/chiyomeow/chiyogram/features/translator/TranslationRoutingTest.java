@@ -28,10 +28,10 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
 import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
+import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
-import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
-import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
 import tw.nekomimi.nekogram.translate.Translator;
 
 public class TranslationRoutingTest {

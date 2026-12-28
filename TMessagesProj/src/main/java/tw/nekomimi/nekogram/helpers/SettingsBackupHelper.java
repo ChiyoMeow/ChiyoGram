@@ -34,6 +34,8 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 
 import tw.nekomimi.nekogram.NekoConfig;

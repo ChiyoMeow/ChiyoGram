@@ -17,8 +17,8 @@ import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
-import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
-import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
+import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 
 public class LlmPrivacyTest {
 

@@ -1,4 +1,4 @@
-package io.github.chiyomeow.chiyogram.integrations.telegram;
+package io.github.chiyomeow.chiyogram.settings.backup.telegram;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -16,8 +16,9 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
  * Explicit two-level backup/restore schema for Telegram Core's {@code SharedPreferences}
  * namespaces ({@code userconfing}, {@code mainconfig}, {@code themeconfig}).
  *
- * <p>Kept under {@code integrations/telegram} so Telegram's historical preference names,
- * exact value types, and security exclusions stay decoupled from {@code core/config}.
+ * <p>Kept under {@code settings/backup/telegram} so Telegram's historical preference names,
+ * exact value types, and security exclusions stay decoupled from {@code core/config} while
+ * respecting the {@code settings -/-> integrations} layer boundary.
  */
 public final class TelegramBackupSchema {
 

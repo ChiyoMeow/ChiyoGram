@@ -25,8 +25,8 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
-import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
-import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
+import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
 
 public class SettingsBackupRegressionTest {

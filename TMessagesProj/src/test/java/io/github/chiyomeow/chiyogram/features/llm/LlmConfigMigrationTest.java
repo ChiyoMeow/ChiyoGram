@@ -27,11 +27,11 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.llm.net.LlmResponse;
 import io.github.chiyomeow.chiyogram.features.llm.net.OpenAICompatClient;
+import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 import okhttp3.OkHttpClient;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
-import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
-import tw.nekomimi.nekogram.helpers.SettingsBackupCodec;
 
 public class LlmConfigMigrationTest {
 
