@@ -26,6 +26,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import io.github.chiyomeow.chiyogram.integrations.maps.GeodeticTransform;
+import io.github.chiyomeow.chiyogram.integrations.maps.LocationTransformHelper;
 import io.github.chiyomeow.chiyogram.integrations.unifiedpush.WebPushDecryptor;
 
 /**
@@ -52,6 +53,19 @@ public class MapsAndWebPushTest {
         GeodeticTransform.Coordinates shanghai = GeodeticTransform.transform(31.2304, 121.4737);
         assertTrue("Shanghai GCJ-02 latitude shifts", Math.abs(shanghai.latitude() - 31.2304) > 0.0005);
         assertTrue("Shanghai GCJ-02 longitude shifts", Math.abs(shanghai.longitude() - 121.4737) > 0.002);
+    }
+
+    @Test
+    public void locationTransformCacheCompilesOnJdk21AndEvictsBeyondCapacity() {
+        // Ensures LocationTransformHelper.Cache (explicit Map.Entry override) compiles cleanly
+        // under standard JDK 21 and enforces its 128-entry LRU cap.
+        LocationTransformHelper.Cache<Integer, Boolean> cache = new LocationTransformHelper.Cache<>();
+        for (int i = 0; i < 150; i++) {
+            cache.put(i, Boolean.TRUE);
+        }
+        assertEquals(128, cache.size());
+        assertFalse(cache.containsKey(0));
+        assertTrue(cache.containsKey(149));
     }
 
     @Test

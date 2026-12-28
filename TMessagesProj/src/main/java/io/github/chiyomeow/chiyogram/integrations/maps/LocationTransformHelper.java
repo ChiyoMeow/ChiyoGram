@@ -4,6 +4,7 @@ import android.location.Location;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -37,13 +38,13 @@ public final class LocationTransformHelper {
         RECENT.add(trans);
     }
 
-    static class Cache<K, V> extends LinkedHashMap<K, V> {
+    public static class Cache<K, V> extends LinkedHashMap<K, V> {
 
         private static final int KMaxEntries = 128;
         private static final long serialVersionUID = 1L;
 
         @Override
-        protected boolean removeEldestEntry(final Entry<K, V> eldest) {
+        protected boolean removeEldestEntry(final Map.Entry<K, V> eldest) {
             return (size() > KMaxEntries);
         }
     }
