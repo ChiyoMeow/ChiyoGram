@@ -3,6 +3,7 @@ package io.github.chiyomeow.chiyogram.features.appearance;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig;
@@ -56,5 +57,17 @@ public final class AppearanceConfig {
         NavigationConfig.migrateLegacy();
         DialogAppearanceConfig.migrateLegacy();
         ThemeConfig.migrateLegacy(defaultStrokeOnViews);
+    }
+
+    /**
+     * Reconciles linked appearance preference pairs in a decoded {@code nkmrcfg} backup map
+     * prior to committing restored values to disk.
+     */
+    public static void reconcileImportedPreferences(
+            Map<String, Object> importedNeko,
+            Map<String, ?> existingNeko
+    ) {
+        NavigationConfig.reconcileImportedPreferences(importedNeko, existingNeko);
+        DialogAppearanceConfig.reconcileImportedPreferences(importedNeko, existingNeko);
     }
 }

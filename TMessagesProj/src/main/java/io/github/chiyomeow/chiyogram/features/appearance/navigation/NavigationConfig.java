@@ -1,8 +1,12 @@
 package io.github.chiyomeow.chiyogram.features.appearance.navigation;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
@@ -142,12 +146,33 @@ public final class NavigationConfig {
 
     public static void migrateLegacy() {
         ConfigStore store = ConfigStores.get(ConfigStores.STORE_MAIN);
-        if (!store.contains(KEY_MAIN_TABS_HIDDEN) && store.getBoolean(KEY_MAIN_TABS_HIDE_CONTACTS, false)) {
-            MAIN_TABS_HIDDEN.set(LEGACY_HIDDEN_WITH_CONTACTS);
+        if (store.contains(KEY_MAIN_TABS_HIDDEN)) {
+            String rawHidden = store.getString(KEY_MAIN_TABS_HIDDEN, DEFAULT_MAIN_TABS_HIDDEN);
+            boolean shouldHideContacts = containsContactsTab(rawHidden);
+            if (!store.contains(KEY_MAIN_TABS_HIDE_CONTACTS)
+                    || store.getBoolean(KEY_MAIN_TABS_HIDE_CONTACTS, false) != shouldHideContacts) {
+                MAIN_TABS_HIDE_CONTACTS.set(shouldHideContacts);
+            }
+        } else if (store.getBoolean(KEY_MAIN_TABS_HIDE_CONTACTS, false)) {
+            setHiddenTabs(LEGACY_HIDDEN_WITH_CONTACTS, true);
         }
-        if (!store.contains(KEY_MAIN_TABS_DISPLAY_MODE) && store.getBoolean(KEY_HIDE_BOTTOM_NAVIGATION_BAR, false)) {
-            MAIN_TABS_DISPLAY_MODE.set(DISPLAY_MODE_HIDE);
+
+        if (store.contains(KEY_MAIN_TABS_DISPLAY_MODE)) {
+            int mode = store.getInt(KEY_MAIN_TABS_DISPLAY_MODE, DISPLAY_MODE_SHOW);
+            if (isValidDisplayMode(mode)) {
+                boolean shouldHide = (mode == DISPLAY_MODE_HIDE);
+                if (!store.contains(KEY_HIDE_BOTTOM_NAVIGATION_BAR)
+                        || store.getBoolean(KEY_HIDE_BOTTOM_NAVIGATION_BAR, false) != shouldHide) {
+                    HIDE_BOTTOM_NAVIGATION_BAR.set(shouldHide);
+                }
+            }
+        } else if (store.getBoolean(KEY_HIDE_BOTTOM_NAVIGATION_BAR, false)) {
+            setDisplayMode(DISPLAY_MODE_HIDE);
         }
+    }
+
+    public static boolean isValidDisplayMode(int mode) {
+        return mode >= DISPLAY_MODE_SHOW && mode <= DISPLAY_MODE_HIDE;
     }
 
     public static int getEffectiveDisplayMode() {
@@ -156,24 +181,34 @@ public final class NavigationConfig {
             return HIDE_BOTTOM_NAVIGATION_BAR.get() ? DISPLAY_MODE_HIDE : DISPLAY_MODE_SHOW;
         }
         int mode = store.getInt(KEY_MAIN_TABS_DISPLAY_MODE, DISPLAY_MODE_SHOW);
-        if (mode < DISPLAY_MODE_SHOW || mode > DISPLAY_MODE_HIDE) {
+        if (!isValidDisplayMode(mode)) {
             return HIDE_BOTTOM_NAVIGATION_BAR.get() ? DISPLAY_MODE_HIDE : DISPLAY_MODE_SHOW;
         }
         return mode;
     }
 
     public static void setDisplayMode(int mode) {
-        int normalized = (mode < DISPLAY_MODE_SHOW || mode > DISPLAY_MODE_HIDE) ? DISPLAY_MODE_SHOW : mode;
-        MAIN_TABS_DISPLAY_MODE.set(normalized);
-        HIDE_BOTTOM_NAVIGATION_BAR.set(normalized == DISPLAY_MODE_HIDE);
+        int normalized = isValidDisplayMode(mode) ? mode : DISPLAY_MODE_SHOW;
+        ConfigStores.get(ConfigStores.STORE_MAIN).edit(editor -> {
+            editor.putInt(KEY_MAIN_TABS_DISPLAY_MODE, normalized);
+            editor.putBoolean(KEY_HIDE_BOTTOM_NAVIGATION_BAR, normalized == DISPLAY_MODE_HIDE);
+        });
+    }
+
+    public static void setHiddenTabs(String hiddenRaw, boolean hideContacts) {
+        String normalized = hiddenRaw != null ? hiddenRaw : "";
+        ConfigStores.get(ConfigStores.STORE_MAIN).edit(editor -> {
+            editor.putString(KEY_MAIN_TABS_HIDDEN, normalized);
+            editor.putBoolean(KEY_MAIN_TABS_HIDE_CONTACTS, hideContacts);
+        });
     }
 
     public static boolean isBottomBarHidden() {
-        return getEffectiveDisplayMode() == DISPLAY_MODE_HIDE || HIDE_BOTTOM_NAVIGATION_BAR.get();
+        return getEffectiveDisplayMode() == DISPLAY_MODE_HIDE;
     }
 
     public static boolean isHideOnScroll() {
-        return getEffectiveDisplayMode() == DISPLAY_MODE_HIDE_ON_SCROLL && !isBottomBarHidden();
+        return getEffectiveDisplayMode() == DISPLAY_MODE_HIDE_ON_SCROLL;
     }
 
     public static String getEffectiveHiddenTabsRaw() {
@@ -182,5 +217,76 @@ public final class NavigationConfig {
             return LEGACY_HIDDEN_WITH_CONTACTS;
         }
         return MAIN_TABS_HIDDEN.get();
+    }
+
+    public static boolean containsContactsTab(String rawHidden) {
+        if (rawHidden == null || rawHidden.isEmpty()) {
+            return false;
+        }
+        for (String part : rawHidden.split(",")) {
+            if (MainTabsHelper.TAB_CONTACTS.equals(part.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Reconciles linked navigation preference pairs during backup import so restored state
+     * never leaves new keys and legacy boolean mirrors contradicting each other.
+     */
+    public static void reconcileImportedPreferences(
+            Map<String, Object> imported,
+            Map<String, ?> existing
+    ) {
+        if (imported == null) {
+            return;
+        }
+
+        // 1. MainTabsDisplayMode <-> HideBottomNavigationBar (valid new key wins on conflict)
+        Object importedModeObj = imported.get(KEY_MAIN_TABS_DISPLAY_MODE);
+        Object importedHideBarObj = imported.get(KEY_HIDE_BOTTOM_NAVIGATION_BAR);
+        if (importedModeObj instanceof Integer mode && isValidDisplayMode(mode)) {
+            imported.put(KEY_HIDE_BOTTOM_NAVIGATION_BAR, mode == DISPLAY_MODE_HIDE);
+        } else if (importedHideBarObj instanceof Boolean hideBar) {
+            imported.put(KEY_MAIN_TABS_DISPLAY_MODE, hideBar ? DISPLAY_MODE_HIDE : DISPLAY_MODE_SHOW);
+        }
+
+        // 2. MainTabsHidden <-> MainTabsHideContacts (new key wins on conflict)
+        Object importedHiddenObj = imported.get(KEY_MAIN_TABS_HIDDEN);
+        Object importedHideContactsObj = imported.get(KEY_MAIN_TABS_HIDE_CONTACTS);
+        if (importedHiddenObj instanceof String hiddenRaw) {
+            imported.put(KEY_MAIN_TABS_HIDE_CONTACTS, containsContactsTab(hiddenRaw));
+        } else if (importedHideContactsObj instanceof Boolean hideContacts) {
+            String baseHidden = DEFAULT_MAIN_TABS_HIDDEN;
+            if (existing != null && existing.get(KEY_MAIN_TABS_HIDDEN) instanceof String existingHidden) {
+                baseHidden = existingHidden;
+            }
+            imported.put(KEY_MAIN_TABS_HIDDEN, deriveHiddenTabsForHideContacts(baseHidden, hideContacts));
+        }
+    }
+
+    private static String deriveHiddenTabsForHideContacts(String baseHiddenRaw, boolean hideContacts) {
+        Set<String> hidden = new LinkedHashSet<>();
+        if (baseHiddenRaw != null && !baseHiddenRaw.isEmpty()) {
+            for (String part : baseHiddenRaw.split(",")) {
+                String key = part.trim();
+                if (MainTabsHelper.ALL_TABS.contains(key) && !MainTabsHelper.TAB_CHATS.equals(key)) {
+                    hidden.add(key);
+                }
+            }
+        }
+        if (hideContacts) {
+            hidden.add(MainTabsHelper.TAB_CONTACTS);
+        } else {
+            hidden.remove(MainTabsHelper.TAB_CONTACTS);
+        }
+        List<String> ordered = new ArrayList<>();
+        for (String key : MainTabsHelper.ALL_TABS) {
+            if (hidden.contains(key)) {
+                ordered.add(key);
+            }
+        }
+        return String.join(",", ordered);
     }
 }

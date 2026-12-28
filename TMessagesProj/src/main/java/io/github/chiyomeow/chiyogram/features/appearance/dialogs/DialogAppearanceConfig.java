@@ -3,6 +3,7 @@ package io.github.chiyomeow.chiyogram.features.appearance.dialogs;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
@@ -346,12 +347,61 @@ public final class DialogAppearanceConfig {
 
     /**
      * Persists an explicit user selection for ActionBar title centering, syncing both the
-     * enum key and legacy boolean flag in lockstep.
+     * enum key and legacy boolean flag atomically in a single store batch edit.
      */
     public static void setCenterActionBarTitleType(int type) {
-        int clamped = (type >= CENTER_TITLE_OFF && type <= CENTER_TITLE_CHATS_ONLY) ? type : CENTER_TITLE_OFF;
-        CENTER_ACTION_BAR_TITLE_TYPE.set(clamped);
-        CENTER_ACTION_BAR_TITLE.set(clamped != CENTER_TITLE_OFF);
+        int clamped = isValidCenterTitleType(type) ? type : CENTER_TITLE_OFF;
+        ConfigStores.get(ConfigStores.STORE_MAIN).edit(editor -> {
+            editor.putInt(KEY_CENTER_ACTION_BAR_TITLE_TYPE, clamped);
+            editor.putBoolean(KEY_CENTER_ACTION_BAR_TITLE, clamped != CENTER_TITLE_OFF);
+        });
+    }
+
+    public static boolean isValidCenterTitleType(int type) {
+        return type >= CENTER_TITLE_OFF && type <= CENTER_TITLE_CHATS_ONLY;
+    }
+
+    /**
+     * Reconciles {@code CenterActionBarTitleType} and legacy {@code CenterActionBarTitle}
+     * during backup restore while preserving the legacy invariant that {@code false + 1} means OFF.
+     */
+    public static void reconcileImportedPreferences(
+            Map<String, Object> imported,
+            Map<String, ?> existing
+    ) {
+        if (imported == null) {
+            return;
+        }
+        Object importedTypeObj = imported.get(KEY_CENTER_ACTION_BAR_TITLE_TYPE);
+        Object importedBoolObj = imported.get(KEY_CENTER_ACTION_BAR_TITLE);
+        boolean hasValidType = importedTypeObj instanceof Integer t && isValidCenterTitleType(t);
+        boolean hasBool = importedBoolObj instanceof Boolean;
+
+        if (hasValidType && hasBool) {
+            int type = (Integer) importedTypeObj;
+            boolean enabled = (Boolean) importedBoolObj;
+            if (!enabled || type == CENTER_TITLE_OFF) {
+                imported.put(KEY_CENTER_ACTION_BAR_TITLE_TYPE, CENTER_TITLE_OFF);
+                imported.put(KEY_CENTER_ACTION_BAR_TITLE, false);
+            }
+        } else if (hasValidType) {
+            int type = (Integer) importedTypeObj;
+            imported.put(KEY_CENTER_ACTION_BAR_TITLE, type != CENTER_TITLE_OFF);
+        } else if (hasBool) {
+            boolean enabled = (Boolean) importedBoolObj;
+            if (!enabled) {
+                imported.put(KEY_CENTER_ACTION_BAR_TITLE_TYPE, CENTER_TITLE_OFF);
+            } else {
+                int derivedType = CENTER_TITLE_ALWAYS;
+                if (existing != null
+                        && existing.get(KEY_CENTER_ACTION_BAR_TITLE_TYPE) instanceof Integer existingType
+                        && existingType >= CENTER_TITLE_ALWAYS
+                        && existingType <= CENTER_TITLE_CHATS_ONLY) {
+                    derivedType = existingType;
+                }
+                imported.put(KEY_CENTER_ACTION_BAR_TITLE_TYPE, derivedType);
+            }
+        }
     }
 
     public static boolean isSettingsTitleCentered() {

@@ -343,4 +343,174 @@ public class AppearanceConfigTest {
         assertEquals(0, AvatarRadiusHelper.computeRadiusPx(52, -10));
         assertEquals(26, AvatarRadiusHelper.computeRadiusPx(52, 100));
     }
+
+    @Test
+    public void bottomBarDisplayModeWinsOverStaleLegacyHideFlagOnRestoreAndMigration() {
+        ConfigStores.InMemoryConfigStore store = stores.computeIfAbsent(
+                ConfigStores.STORE_MAIN, ConfigStores.InMemoryConfigStore::new);
+
+        // Device originally hid bottom bar completely.
+        MainTabsHelper.setDisplayMode(NavigationConfig.DISPLAY_MODE_HIDE);
+        assertTrue(NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get());
+        assertTrue(MainTabsHelper.isBottomBarHidden());
+
+        // 1. Backup carries ONLY MainTabsDisplayMode=1 (hide on scroll).
+        JsonObject partialBackup = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"MainTabsDisplayMode\":1}}").getAsJsonObject();
+        SettingsBackupCodec.ImportPlan plan = SettingsBackupCodec.planImport(
+                partialBackup,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                sp -> ConfigStores.STORE_MAIN.equals(sp) ? store.getAll() : Collections.emptyMap()
+        );
+        Map<String, Object> restored = plan.decodedByStore.get(ConfigStores.STORE_MAIN);
+        assertEquals(Integer.valueOf(NavigationConfig.DISPLAY_MODE_HIDE_ON_SCROLL),
+                restored.get(NavigationConfig.KEY_MAIN_TABS_DISPLAY_MODE));
+        assertEquals(Boolean.FALSE, restored.get(NavigationConfig.KEY_HIDE_BOTTOM_NAVIGATION_BAR));
+
+        // Apply plan to store and verify both new & legacy flags agree.
+        applyDecodedToStore(store, restored);
+        assertEquals(NavigationConfig.DISPLAY_MODE_HIDE_ON_SCROLL, MainTabsHelper.getDisplayMode());
+        assertFalse(NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get());
+        assertFalse(MainTabsHelper.isBottomBarHidden());
+        assertTrue(MainTabsHelper.isHideOnScroll());
+
+        // 2. Conflicting backup (MainTabsDisplayMode=1 + HideBottomNavigationBar=true): valid new mode wins.
+        JsonObject conflictingBackup = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"MainTabsDisplayMode\":1,\"HideBottomNavigationBar\":true}}").getAsJsonObject();
+        Map<String, Object> resolvedConflict = SettingsBackupCodec.planImport(
+                conflictingBackup,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                sp -> Collections.emptyMap()
+        ).decodedByStore.get(ConfigStores.STORE_MAIN);
+        assertEquals(Integer.valueOf(1), resolvedConflict.get(NavigationConfig.KEY_MAIN_TABS_DISPLAY_MODE));
+        assertEquals(Boolean.FALSE, resolvedConflict.get(NavigationConfig.KEY_HIDE_BOTTOM_NAVIGATION_BAR));
+
+        // 3. Legacy-only backup with HideBottomNavigationBar=true derives MainTabsDisplayMode=2.
+        JsonObject legacyHideOnly = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"HideBottomNavigationBar\":true}}").getAsJsonObject();
+        Map<String, Object> derivedHide = SettingsBackupCodec.planImport(
+                legacyHideOnly,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                sp -> Collections.emptyMap()
+        ).decodedByStore.get(ConfigStores.STORE_MAIN);
+        assertEquals(Integer.valueOf(NavigationConfig.DISPLAY_MODE_HIDE),
+                derivedHide.get(NavigationConfig.KEY_MAIN_TABS_DISPLAY_MODE));
+        assertEquals(Boolean.TRUE, derivedHide.get(NavigationConfig.KEY_HIDE_BOTTOM_NAVIGATION_BAR));
+
+        // 4. Even if store was directly corrupted with conflicting pair before migration,
+        // isBottomBarHidden() and migrateLegacy() prioritize the valid new display mode.
+        store.putInt(NavigationConfig.KEY_MAIN_TABS_DISPLAY_MODE, NavigationConfig.DISPLAY_MODE_HIDE_ON_SCROLL);
+        store.putBoolean(NavigationConfig.KEY_HIDE_BOTTOM_NAVIGATION_BAR, true);
+        assertFalse(MainTabsHelper.isBottomBarHidden());
+        assertTrue(MainTabsHelper.isHideOnScroll());
+        NavigationConfig.migrateLegacy();
+        assertFalse(NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get());
+    }
+
+    @Test
+    public void hiddenTabsAndHideContactsReconcileBidirectionallyOnImport() {
+        ConfigStores.InMemoryConfigStore store = stores.computeIfAbsent(
+                ConfigStores.STORE_MAIN, ConfigStores.InMemoryConfigStore::new);
+        MainTabsHelper.setTabVisible(MainTabsHelper.TAB_CONTACTS, false);
+        assertTrue(NavigationConfig.MAIN_TABS_HIDE_CONTACTS.get());
+
+        // Importing MainTabsHidden="calls" (contacts visible) must flip legacy MainTabsHideContacts=false.
+        JsonObject showContactsBackup = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"MainTabsHidden\":\"calls\"}}").getAsJsonObject();
+        Map<String, Object> restored = SettingsBackupCodec.planImport(
+                showContactsBackup,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                sp -> ConfigStores.STORE_MAIN.equals(sp) ? store.getAll() : Collections.emptyMap()
+        ).decodedByStore.get(ConfigStores.STORE_MAIN);
+        assertEquals("calls", restored.get(NavigationConfig.KEY_MAIN_TABS_HIDDEN));
+        assertEquals(Boolean.FALSE, restored.get(NavigationConfig.KEY_MAIN_TABS_HIDE_CONTACTS));
+
+        // Importing legacy MainTabsHideContacts=true without MainTabsHidden derives "contacts,calls".
+        JsonObject legacyContactsOnly = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"MainTabsHideContacts\":true}}").getAsJsonObject();
+        Map<String, Object> derived = SettingsBackupCodec.planImport(
+                legacyContactsOnly,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                sp -> Collections.singletonMap(NavigationConfig.KEY_MAIN_TABS_HIDDEN, "calls")
+        ).decodedByStore.get(ConfigStores.STORE_MAIN);
+        assertEquals("contacts,calls", derived.get(NavigationConfig.KEY_MAIN_TABS_HIDDEN));
+        assertEquals(Boolean.TRUE, derived.get(NavigationConfig.KEY_MAIN_TABS_HIDE_CONTACTS));
+    }
+
+    @Test
+    public void centerActionBarTitlePairsReconcileSafelyOnImport() {
+        // Legacy backup with CenterActionBarTitle=false + CenterActionBarTitleType=1 must stay OFF (0).
+        JsonObject legacyOffBackup = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"CenterActionBarTitle\":false,\"CenterActionBarTitleType\":1}}").getAsJsonObject();
+        Map<String, Object> restoredOff = SettingsBackupCodec.planImport(
+                legacyOffBackup,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                sp -> Collections.emptyMap()
+        ).decodedByStore.get(ConfigStores.STORE_MAIN);
+        assertEquals(Integer.valueOf(DialogAppearanceConfig.CENTER_TITLE_OFF),
+                restoredOff.get(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE));
+        assertEquals(Boolean.FALSE, restoredOff.get(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE));
+
+        // Backup with only CenterActionBarTitleType=2 derives CenterActionBarTitle=true.
+        JsonObject typeOnlyBackup = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"CenterActionBarTitleType\":2}}").getAsJsonObject();
+        Map<String, Object> restoredSettingsOnly = SettingsBackupCodec.planImport(
+                typeOnlyBackup,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                sp -> Collections.singletonMap(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE, false)
+        ).decodedByStore.get(ConfigStores.STORE_MAIN);
+        assertEquals(Integer.valueOf(DialogAppearanceConfig.CENTER_TITLE_SETTINGS_ONLY),
+                restoredSettingsOnly.get(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE));
+        assertEquals(Boolean.TRUE, restoredSettingsOnly.get(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE));
+
+        // Backup with only CenterActionBarTitle=false derives CenterActionBarTitleType=0.
+        JsonObject boolOffOnly = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"CenterActionBarTitle\":false}}").getAsJsonObject();
+        Map<String, Object> derivedOff = SettingsBackupCodec.planImport(
+                boolOffOnly,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                sp -> Collections.singletonMap(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE, 2)
+        ).decodedByStore.get(ConfigStores.STORE_MAIN);
+        assertEquals(Integer.valueOf(DialogAppearanceConfig.CENTER_TITLE_OFF),
+                derivedOff.get(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE));
+        assertEquals(Boolean.FALSE, derivedOff.get(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE));
+    }
+
+    private static void applyDecodedToStore(
+            ConfigStores.InMemoryConfigStore store,
+            Map<String, Object> values
+    ) {
+        store.edit(editor -> {
+            for (Map.Entry<String, Object> entry : values.entrySet()) {
+                Object v = entry.getValue();
+                if (v instanceof Boolean b) {
+                    editor.putBoolean(entry.getKey(), b);
+                } else if (v instanceof Integer i) {
+                    editor.putInt(entry.getKey(), i);
+                } else if (v instanceof Long l) {
+                    editor.putLong(entry.getKey(), l);
+                } else if (v instanceof Float f) {
+                    editor.putFloat(entry.getKey(), f);
+                } else if (v instanceof String s) {
+                    editor.putString(entry.getKey(), s);
+                }
+            }
+        });
+    }
 }

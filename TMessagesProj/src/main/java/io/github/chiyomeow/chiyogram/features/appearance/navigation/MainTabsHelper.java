@@ -161,8 +161,7 @@ public final class MainTabsHelper {
                 sorted.add(k);
             }
         }
-        NavigationConfig.MAIN_TABS_HIDDEN.set(String.join(",", sorted));
-        NavigationConfig.MAIN_TABS_HIDE_CONTACTS.set(hidden.contains(TAB_CONTACTS));
+        NavigationConfig.setHiddenTabs(String.join(",", sorted), hidden.contains(TAB_CONTACTS));
     }
 
     public static List<String> getVisibleTabs() {

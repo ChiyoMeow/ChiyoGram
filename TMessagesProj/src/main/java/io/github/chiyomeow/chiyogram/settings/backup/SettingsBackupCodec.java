@@ -20,6 +20,7 @@ import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
+import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
 import io.github.chiyomeow.chiyogram.settings.backup.telegram.TelegramBackupSchema;
@@ -358,6 +359,10 @@ public final class SettingsBackupCodec {
                 importedNeko.remove(LlmConfig.KEY_LLM_API_KEY);
                 unpairedCustomLlmKeySkipped = true;
             }
+        }
+
+        if (importedNeko != null) {
+            AppearanceConfig.reconcileImportedPreferences(importedNeko, existingNeko);
         }
 
         Map<String, Set<String>> removals = computeKeysToRemoveOnImport(decodedByStore, existingStoreReader);
