@@ -8,8 +8,8 @@ import android.content.DialogInterface;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -78,18 +78,43 @@ public class BottomSheetBuilder {
         void onItemClick(int index, CharSequence text, TextCell cell);
     }
 
+    /**
+     * Explicit horizontal button-bar ordering for LTR vs RTL (required because the app manifest
+     * declares {@code android:supportsRtl="false"} and Telegram mirrors layouts via
+     * {@link LocaleController#isRTL}).
+     */
+    public enum ActionBarOrder {
+        /** LTR: [leading (left=true)] — [spacer] — [trailing (left=false)]. */
+        LEADING_LEFT_TRAILING_RIGHT,
+        /** RTL: [trailing (left=false)] — [spacer] — [leading (left=true)]. */
+        TRAILING_LEFT_LEADING_RIGHT
+    }
+
+    public static ActionBarOrder resolveActionBarOrder(boolean isRtl) {
+        return isRtl
+                ? ActionBarOrder.TRAILING_LEFT_LEADING_RIGHT
+                : ActionBarOrder.LEADING_LEFT_TRAILING_RIGHT;
+    }
+
+    public static int resolveButtonInsertIndex(int currentCount, boolean isRtl) {
+        return isRtl ? 0 : Math.max(0, currentCount);
+    }
+
     private final Context ctx;
     private final int bgColor;
     private final BottomSheet.Builder builder;
     private final LinearLayout rootView;
+    private final boolean isRtl;
     private final int rtlGravity;
 
     @Nullable
     private DialogInterface.OnShowListener onShowListener;
     @Nullable
-    private FrameLayout buttonsView;
+    private LinearLayout buttonsView;
     @Nullable
-    private LinearLayout rightButtonsView;
+    private LinearLayout leadingButtonsView;
+    @Nullable
+    private LinearLayout trailingButtonsView;
     @Nullable
     private LinkedList<RadioButtonCell> radioButtonGroup;
 
@@ -105,7 +130,8 @@ public class BottomSheetBuilder {
         this.ctx = ctx;
         this.bgColor = bgColor;
         this.builder = new BottomSheet.Builder(ctx, needFocus);
-        this.rtlGravity = LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT;
+        this.isRtl = LocaleController.isRTL;
+        this.rtlGravity = isRtl ? Gravity.RIGHT : Gravity.LEFT;
 
         this.rootView = new LinearLayout(ctx);
         this.rootView.setOrientation(LinearLayout.VERTICAL);
@@ -123,23 +149,37 @@ public class BottomSheetBuilder {
         this.builder.setCustomView(container);
     }
 
-    private LinearLayout getRightButtonsView() {
-        if (rightButtonsView == null) {
-            rightButtonsView = new LinearLayout(ctx);
-            rightButtonsView.setOrientation(LinearLayout.HORIZONTAL);
-            rightButtonsView.setWeightSum(1f);
-        }
-        return rightButtonsView;
-    }
-
-    private FrameLayout getButtonsView() {
+    private LinearLayout getButtonsView() {
         if (buttonsView == null) {
-            buttonsView = new FrameLayout(ctx);
+            buttonsView = new LinearLayout(ctx);
+            buttonsView.setOrientation(LinearLayout.HORIZONTAL);
+            buttonsView.setGravity(Gravity.CENTER_VERTICAL);
             buttonsView.setBackgroundColor(bgColor);
-            rootView.addView(buttonsView, LayoutHelper.createFrame(
-                    LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.BOTTOM));
-            buttonsView.addView(getRightButtonsView(), LayoutHelper.createFrame(
-                    LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.RIGHT));
+
+            leadingButtonsView = new LinearLayout(ctx);
+            leadingButtonsView.setOrientation(LinearLayout.HORIZONTAL);
+
+            trailingButtonsView = new LinearLayout(ctx);
+            trailingButtonsView.setOrientation(LinearLayout.HORIZONTAL);
+
+            View spacer = new View(ctx);
+            LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+            LinearLayout.LayoutParams groupParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT);
+
+            if (resolveActionBarOrder(isRtl) == ActionBarOrder.TRAILING_LEFT_LEADING_RIGHT) {
+                buttonsView.addView(trailingButtonsView, groupParams);
+                buttonsView.addView(spacer, spacerParams);
+                buttonsView.addView(leadingButtonsView, groupParams);
+            } else {
+                buttonsView.addView(leadingButtonsView, groupParams);
+                buttonsView.addView(spacer, spacerParams);
+                buttonsView.addView(trailingButtonsView, groupParams);
+            }
+
+            rootView.addView(buttonsView, LayoutHelper.createLinear(
+                    LayoutHelper.MATCH_PARENT, 50));
         }
         return buttonsView;
     }
@@ -341,15 +381,18 @@ public class BottomSheetBuilder {
         button.setText(text);
         button.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
 
-        // Ensure buttonsView is initialized and attached before adding to either side.
-        FrameLayout bar = getButtonsView();
-        if (left) {
-            bar.addView(button, LayoutHelper.createFrame(
-                    LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, rtlGravity));
-        } else {
-            getRightButtonsView().addView(button, LayoutHelper.createLinear(
-                    LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, rtlGravity));
-        }
+        // Ensure non-overlapping horizontal action bar is initialized before attaching to either side.
+        getButtonsView();
+        LinearLayout targetGroup = left ? leadingButtonsView : trailingButtonsView;
+        int insertIndex = resolveButtonInsertIndex(targetGroup.getChildCount(), isRtl);
+        targetGroup.addView(
+                button,
+                insertIndex,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.MATCH_PARENT
+                )
+        );
 
         button.setOnClickListener(v -> {
             if (!noAutoDismiss) {
