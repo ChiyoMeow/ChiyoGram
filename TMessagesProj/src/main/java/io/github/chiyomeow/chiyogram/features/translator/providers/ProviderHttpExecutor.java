@@ -61,7 +61,7 @@ final class ProviderHttpExecutor {
         } catch (TranslationException e) {
             throw e;
         } catch (IOException e) {
-            if (safeToken.isCancelled() || call.isCanceled()) {
+            if (safeToken.isCancelled()) {
                 throw TranslationException.cancelled();
             }
             throw networkErrorMapper.map(e);
@@ -113,7 +113,7 @@ final class ProviderHttpExecutor {
         call.enqueue(new Callback() {
             @Override
             public void onFailure(Call c, IOException e) {
-                if (safeToken.isCancelled() || c.isCanceled()) {
+                if (safeToken.isCancelled()) {
                     return;
                 }
                 guarded.onError(networkErrorMapper.map(e));
@@ -122,27 +122,27 @@ final class ProviderHttpExecutor {
             @Override
             public void onResponse(Call c, Response response) {
                 try (Response res = response) {
-                    if (safeToken.isCancelled() || c.isCanceled()) {
+                    if (safeToken.isCancelled()) {
                         return;
                     }
                     int code = res.code();
                     ResponseBody responseBody = res.body();
                     String bodyString = responseBody != null ? responseBody.string() : "";
-                    if (safeToken.isCancelled() || c.isCanceled()) {
+                    if (safeToken.isCancelled()) {
                         return;
                     }
                     TranslationResult result = responseHandler.handle(code, res.isSuccessful(), bodyString);
                     guarded.onSuccess(result);
                 } catch (TranslationException e) {
-                    if (!safeToken.isCancelled() && !c.isCanceled()) {
+                    if (!safeToken.isCancelled()) {
                         guarded.onError(e);
                     }
                 } catch (IOException e) {
-                    if (!safeToken.isCancelled() && !c.isCanceled()) {
+                    if (!safeToken.isCancelled()) {
                         guarded.onError(networkErrorMapper.map(e));
                     }
                 } catch (RuntimeException e) {
-                    if (!safeToken.isCancelled() && !c.isCanceled()) {
+                    if (!safeToken.isCancelled()) {
                         guarded.onError(new TranslationException(
                                 TranslationException.ErrorCode.UNKNOWN,
                                 e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName(),
