@@ -274,4 +274,91 @@ public class LlmConfigMigrationTest {
         assertEquals(LlmConfig.BaseUrlState.USE_DEFAULT, clearedRes.state());
         assertEquals(defaultGeminiUrl, clearedRes.effectiveUrl());
     }
+
+    @Test
+    public void backupImportEnforcesBidirectionalCustomUrlAndApiKeyPairing() {
+        // Direction 2: Backup has LlmApiKey with NO LlmApiUrl (legacy export from default endpoint)
+        // restored onto Device B which has a custom LlmApiUrl -> must skip unpaired LlmApiKey!
+        JsonObject keyOnlyBackup = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"LlmApiKey\":\"sk-from-device-a\"}}"
+        ).getAsJsonObject();
+        Map<String, Object> deviceB = new LinkedHashMap<>();
+        deviceB.put("LlmApiUrl", "https://device-b-custom.example/v1");
+
+        SettingsBackupCodec.ImportPlan planOnCustomDevice = SettingsBackupCodec.planImport(
+                keyOnlyBackup,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                store -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(store) ? deviceB : Collections.emptyMap()
+        );
+        assertTrue(planOnCustomDevice.unpairedCustomLlmKeySkipped);
+        assertFalse(planOnCustomDevice.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG)
+                .containsKey("LlmApiKey"));
+
+        // Same key-only backup onto Device C (using default empty URL) is safe and allowed.
+        SettingsBackupCodec.ImportPlan planOnDefaultDevice = SettingsBackupCodec.planImport(
+                keyOnlyBackup,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                store -> Collections.emptyMap()
+        );
+        assertFalse(planOnDefaultDevice.unpairedCustomLlmKeySkipped);
+        assertEquals("sk-from-device-a",
+                planOnDefaultDevice.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG).get("LlmApiKey"));
+
+        // Direction 2b: Backup has an INVALID LlmApiUrl (rejected) alongside LlmApiKey ->
+        // must also skip LlmApiKey rather than pairing it with the device's existing URL.
+        JsonObject invalidUrlWithKeyBackup = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"LlmApiUrl\":\"https://u:p@bad.example/v1\",\"LlmApiKey\":\"sk-orphan\"}}"
+        ).getAsJsonObject();
+        SettingsBackupCodec.ImportPlan invalidUrlPlan = SettingsBackupCodec.planImport(
+                invalidUrlWithKeyBackup,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                store -> Collections.emptyMap()
+        );
+        assertTrue(invalidUrlPlan.unpairedCustomLlmKeySkipped);
+        assertFalse(invalidUrlPlan.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG)
+                .containsKey("LlmApiKey"));
+
+        // Export with includeApiKeys=true and non-empty LlmApiKey always pairs explicit LlmApiUrl.
+        Map<String, Object> defaultUrlWithKey = new LinkedHashMap<>();
+        defaultUrlWithKey.put("LlmApiKey", "sk-opt-in");
+        String exported = SettingsBackupCodec.exportSettingsToJson(
+                store -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(store)
+                        ? defaultUrlWithKey : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0,
+                true
+        );
+        JsonObject exportedNeko = JsonParser.parseString(exported).getAsJsonObject()
+                .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals("sk-opt-in", exportedNeko.get("LlmApiKey").getAsString());
+        assertTrue(exportedNeko.has("LlmApiUrl"));
+        assertEquals("", exportedNeko.get("LlmApiUrl").getAsString());
+    }
+
+    @Test
+    public void manualCustomUrlChangeDetectsExistingKeyAndClearsAtomicallyWhenConfirmed() {
+        LlmConfig.updateCustomBaseUrl("https://first-host.example/v1", false);
+        LlmConfig.LLM_API_KEY.set("sk-first-secret");
+
+        assertFalse(LlmConfig.shouldPromptClearCustomKeyOnUrlChange(
+                "https://first-host.example/v1", "https://first-host.example/v1/", "sk-first-secret"));
+        assertTrue(LlmConfig.shouldPromptClearCustomKeyOnUrlChange(
+                "https://first-host.example/v1", "https://second-host.example/v1", "sk-first-secret"));
+        assertFalse(LlmConfig.shouldPromptClearCustomKeyOnUrlChange(
+                "https://first-host.example/v1", "https://second-host.example/v1", ""));
+
+        long beforeEpoch = LlmConfig.getConfigEpoch();
+        LlmConfig.updateCustomBaseUrl("https://second-host.example/v1", true);
+
+        assertEquals("https://second-host.example/v1", LlmConfig.LLM_API_URL.get());
+        assertEquals("", LlmConfig.LLM_API_KEY.get());
+        assertTrue(LlmConfig.getConfigEpoch() > beforeEpoch);
+    }
 }

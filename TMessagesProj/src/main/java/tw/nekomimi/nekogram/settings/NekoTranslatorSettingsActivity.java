@@ -794,7 +794,35 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
                         AndroidUtil.showInputError(editText);
                         return;
                     }
-                    LlmConfig.setSavedCustomBaseUrl(value);
+                    String existingRawUrl = io.github.chiyomeow.chiyogram.core.config.ConfigStores.main()
+                            .getString(LlmConfig.KEY_LLM_API_URL, null);
+                    String existingKey = LlmConfig.LLM_API_KEY.get();
+                    if (LlmConfig.shouldPromptClearCustomKeyOnUrlChange(existingRawUrl, value, existingKey)) {
+                        final String targetUrl = value;
+                        AlertDialog.Builder confirmBuilder = new AlertDialog.Builder(context, resourcesProvider);
+                        confirmBuilder.setTitle(getString(R.string.LlmCustomUrlChangedTitle));
+                        confirmBuilder.setMessage(getString(R.string.LlmCustomUrlChangedMessage));
+                        confirmBuilder.setPositiveButton(getString(R.string.LlmCustomUrlClearKey), (d2, w2) -> {
+                            LlmConfig.updateCustomBaseUrl(targetUrl, true);
+                            if (listAdapter != null) {
+                                listAdapter.notifyDataSetChanged();
+                            }
+                            AndroidUtilities.runOnUIThread(this::checkTemperatureRows, 500);
+                            dialog.dismiss();
+                        });
+                        confirmBuilder.setNeutralButton(getString(R.string.LlmCustomUrlKeepKey), (d2, w2) -> {
+                            LlmConfig.updateCustomBaseUrl(targetUrl, false);
+                            if (listAdapter != null) {
+                                listAdapter.notifyItemChanged(position);
+                            }
+                            AndroidUtilities.runOnUIThread(this::checkTemperatureRows, 500);
+                            dialog.dismiss();
+                        });
+                        confirmBuilder.setNegativeButton(getString(R.string.Cancel), null);
+                        showDialog(confirmBuilder.create());
+                        return;
+                    }
+                    LlmConfig.updateCustomBaseUrl(value, false);
                 } else {
                     if (value.trim().isEmpty()) value = null;
                     bind.setConfigString(value);

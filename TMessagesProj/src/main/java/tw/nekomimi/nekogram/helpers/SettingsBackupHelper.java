@@ -83,15 +83,18 @@ public final class SettingsBackupHelper {
     public static void importSettingsConfirmed(Context context, File settingsFile) {
         try {
             JsonObject configJson = GsonUtil.toJsonObject(FileUtil.readUtf8String(settingsFile));
-            boolean customLlmKeyCleared = importSettingsInternal(configJson);
+            SettingsBackupCodec.ImportPlan plan = importSettingsInternal(configJson);
 
             AlertDialog restart = new AlertDialog(context, 0);
             restart.setTitle(getString(R.string.NagramX));
-            String message = getString(R.string.RestartAppToTakeEffect);
-            if (customLlmKeyCleared) {
-                message = message + "\n\nCustom LLM API URL changed; existing local custom API key was cleared for safety. Please re-enter it in Translator settings if needed.";
+            StringBuilder message = new StringBuilder(getString(R.string.RestartAppToTakeEffect));
+            if (plan.customLlmKeyCleared) {
+                message.append("\n\n").append(getString(R.string.LlmBackupClearedLocalKeyNotice));
             }
-            restart.setMessage(message);
+            if (plan.unpairedCustomLlmKeySkipped) {
+                message.append("\n\n").append(getString(R.string.LlmBackupSkippedUnpairedKeyNotice));
+            }
+            restart.setMessage(message.toString());
             restart.setPositiveButton(getString(R.string.OK), (__, ___) -> AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class)));
             restart.show();
         } catch (Exception e) {
@@ -105,7 +108,7 @@ public final class SettingsBackupHelper {
     }
 
     @SuppressLint("ApplySharedPref")
-    private static boolean importSettingsInternal(JsonObject configJson) throws JSONException {
+    private static SettingsBackupCodec.ImportPlan importSettingsInternal(JsonObject configJson) throws JSONException {
         UpdateConfig.register();
         TranslatorConfig.registerAll();
         LlmConfig.registerAll();
@@ -117,26 +120,21 @@ public final class SettingsBackupHelper {
             configTypes.putAll(ConfigRegistry.getRestorableTypesForStore(ConfigStores.STORE_MAIN));
         } catch (Throwable ignore) {
         }
-        Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
+        SettingsBackupCodec.ImportPlan plan = SettingsBackupCodec.planImport(
                 configJson,
                 configTypes,
                 getDeviceSpecificPushKeys(),
-                NaConfig.INSTANCE.getPushServiceType().getKey()
-        );
-        Map<String, Set<String>> keysToRemove = SettingsBackupCodec.computeKeysToRemoveOnImport(
-                decoded,
+                NaConfig.INSTANCE.getPushServiceType().getKey(),
                 sp -> ApplicationLoader.applicationContext
                         .getSharedPreferences(sp, Activity.MODE_PRIVATE)
                         .getAll()
         );
-        Set<String> nekoRemovals = keysToRemove.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
-        boolean customLlmKeyCleared = nekoRemovals != null && nekoRemovals.contains(LlmConfig.KEY_LLM_API_KEY);
 
-        for (Map.Entry<String, Map<String, Object>> storeEntry : decoded.entrySet()) {
+        for (Map.Entry<String, Map<String, Object>> storeEntry : plan.decodedByStore.entrySet()) {
             SharedPreferences preferences = ApplicationLoader.applicationContext
                     .getSharedPreferences(storeEntry.getKey(), Activity.MODE_PRIVATE);
             SharedPreferences.Editor editor = preferences.edit();
-            Set<String> storeRemovals = keysToRemove.get(storeEntry.getKey());
+            Set<String> storeRemovals = plan.keysToRemoveByStore.get(storeEntry.getKey());
             if (storeRemovals != null) {
                 for (String removeKey : storeRemovals) {
                     editor.remove(removeKey);
@@ -161,7 +159,7 @@ public final class SettingsBackupHelper {
         }
         LlmConfig.bumpConfigEpoch();
         PushListenerController.reconcilePushRegistration();
-        return customLlmKeyCleared;
+        return plan;
     }
 
     public static void backupSettings(Context context, Theme.ResourcesProvider resourceProvider) {

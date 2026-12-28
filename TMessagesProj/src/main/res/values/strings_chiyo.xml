@@ -2,4 +2,10 @@
 <resources>
     <string name="AllowCrossProviderTranslationFallback">Allow Fallback Translation Provider</string>
     <string name="AllowCrossProviderTranslationFallbackNotice">When disabled (recommended for privacy), ChiyoGram retries only your selected provider and will never silently send text to Google Translate on errors or bulk requests.</string>
+    <string name="LlmCustomUrlChangedTitle">Custom LLM API URL Changed</string>
+    <string name="LlmCustomUrlChangedMessage">You already have a custom API key saved. Keeping it will send that key to the new endpoint. Clear the old API key for safety?</string>
+    <string name="LlmCustomUrlClearKey">Clear API Key</string>
+    <string name="LlmCustomUrlKeepKey">Keep Key</string>
+    <string name="LlmBackupClearedLocalKeyNotice">Custom LLM API URL changed; existing local custom API key was cleared for safety. Please re-enter it in Translator settings if needed.</string>
+    <string name="LlmBackupSkippedUnpairedKeyNotice">Backup contained a custom LLM API key without a matching API URL while this device uses a custom endpoint; that key was skipped for safety.</string>
 </resources>

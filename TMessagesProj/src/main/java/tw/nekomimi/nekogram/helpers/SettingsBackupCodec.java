@@ -149,6 +149,16 @@ public final class SettingsBackupCodec {
                 putJsonValue(jsonConfig, outKey, valueToExport);
             }
         }
+        // When explicitly exporting a non-empty custom LlmApiKey, always include LlmApiUrl
+        // (even empty string for default endpoint) so the endpoint+credential pair stays self-describing.
+        if (STORE_NEKO_CONFIG.equals(storeName)
+                && includeApiKeys
+                && jsonConfig.has(LlmConfig.KEY_LLM_API_KEY)
+                && jsonConfig.get(LlmConfig.KEY_LLM_API_KEY).isJsonPrimitive()
+                && !jsonConfig.get(LlmConfig.KEY_LLM_API_KEY).getAsString().trim().isEmpty()
+                && !jsonConfig.has(LlmConfig.KEY_LLM_API_URL)) {
+            jsonConfig.addProperty(LlmConfig.KEY_LLM_API_URL, "");
+        }
         targetRoot.add(storeName, jsonConfig);
     }
 
@@ -265,6 +275,79 @@ public final class SettingsBackupCodec {
         }
 
         return decodedByStore;
+    }
+
+    public static final class ImportPlan {
+        public final Map<String, Map<String, Object>> decodedByStore;
+        public final Map<String, Set<String>> keysToRemoveByStore;
+        public final boolean customLlmKeyCleared;
+        public final boolean unpairedCustomLlmKeySkipped;
+
+        public ImportPlan(
+                Map<String, Map<String, Object>> decodedByStore,
+                Map<String, Set<String>> keysToRemoveByStore,
+                boolean customLlmKeyCleared,
+                boolean unpairedCustomLlmKeySkipped
+        ) {
+            this.decodedByStore = decodedByStore;
+            this.keysToRemoveByStore = keysToRemoveByStore;
+            this.customLlmKeyCleared = customLlmKeyCleared;
+            this.unpairedCustomLlmKeySkipped = unpairedCustomLlmKeySkipped;
+        }
+    }
+
+    /**
+     * Builds a complete, bidirectional-safe import plan pairing {@code LlmApiUrl} and
+     * {@code LlmApiKey}:
+     * <ul>
+     *     <li>Imported URL changed without imported key: clears stale local {@code LlmApiKey}.</li>
+     *     <li>Imported key without paired URL (or with invalid/rejected URL) on a device with a
+     *         non-empty custom URL: skips importing the unpaired {@code LlmApiKey}.</li>
+     * </ul>
+     */
+    public static ImportPlan planImport(
+            JsonObject configJson,
+            Map<String, Integer> configTypes,
+            Set<String> deviceSpecificPushKeys,
+            String pushServiceTypeKey,
+            Function<String, Map<String, ?>> existingStoreReader
+    ) {
+        Map<String, Map<String, Object>> decodedByStore = decodeImport(
+                configJson, configTypes, deviceSpecificPushKeys, pushServiceTypeKey);
+        Map<String, Object> importedNeko = decodedByStore.get(STORE_NEKO_CONFIG);
+        Map<String, ?> existingNeko = existingStoreReader != null
+                ? existingStoreReader.apply(STORE_NEKO_CONFIG)
+                : null;
+        Object rawExistingUrl = existingNeko != null ? existingNeko.get(LlmConfig.KEY_LLM_API_URL) : null;
+        String existingUrl = rawExistingUrl instanceof String ? (String) rawExistingUrl : "";
+
+        boolean rawBackupDeclaredUrl = false;
+        if (configJson != null
+                && configJson.has(STORE_NEKO_CONFIG)
+                && configJson.get(STORE_NEKO_CONFIG).isJsonObject()) {
+            rawBackupDeclaredUrl = configJson.getAsJsonObject(STORE_NEKO_CONFIG)
+                    .has(LlmConfig.KEY_LLM_API_URL);
+        }
+
+        boolean unpairedCustomLlmKeySkipped = false;
+        if (importedNeko != null && importedNeko.containsKey(LlmConfig.KEY_LLM_API_KEY)) {
+            Object rawImportedKey = importedNeko.get(LlmConfig.KEY_LLM_API_KEY);
+            boolean importedKeyNonEmpty = rawImportedKey instanceof String
+                    && !((String) rawImportedKey).trim().isEmpty();
+            boolean backupHasValidUrl = importedNeko.containsKey(LlmConfig.KEY_LLM_API_URL);
+            boolean backupHadInvalidUrl = rawBackupDeclaredUrl && !backupHasValidUrl;
+            if (importedKeyNonEmpty && LlmConfig.shouldSkipUnpairedCustomApiKeyOnRestore(
+                    existingUrl, backupHasValidUrl, backupHadInvalidUrl)) {
+                importedNeko.remove(LlmConfig.KEY_LLM_API_KEY);
+                unpairedCustomLlmKeySkipped = true;
+            }
+        }
+
+        Map<String, Set<String>> removals = computeKeysToRemoveOnImport(decodedByStore, existingStoreReader);
+        Set<String> nekoRemovals = removals.get(STORE_NEKO_CONFIG);
+        boolean customLlmKeyCleared = nekoRemovals != null && nekoRemovals.contains(LlmConfig.KEY_LLM_API_KEY);
+
+        return new ImportPlan(decodedByStore, removals, customLlmKeyCleared, unpairedCustomLlmKeySkipped);
     }
 
     /**

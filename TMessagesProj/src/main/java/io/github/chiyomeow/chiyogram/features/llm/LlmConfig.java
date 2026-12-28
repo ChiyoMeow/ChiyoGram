@@ -651,4 +651,46 @@ public final class LlmConfig {
         String normalizedImported = LlmUrlNormalizer.normalizeBaseUrl(importedUrl);
         return !normalizedExisting.equals(normalizedImported);
     }
+
+    /**
+     * Returns {@code true} when an incoming backup contains {@code LlmApiKey} without a paired
+     * {@code LlmApiUrl} (or with an invalid/rejected {@code LlmApiUrl}) and restoring that key
+     * would silently pair it with a different local endpoint.
+     */
+    public static boolean shouldSkipUnpairedCustomApiKeyOnRestore(
+            String existingLocalUrl,
+            boolean backupHasValidUrl,
+            boolean backupHadInvalidUrl
+    ) {
+        if (backupHadInvalidUrl) {
+            return true;
+        }
+        if (backupHasValidUrl) {
+            return false;
+        }
+        // Legacy backup had LlmApiKey with no LlmApiUrl at all: only safe if target device also
+        // uses the default (empty) URL. If target device has any custom URL configured, skip key.
+        return existingLocalUrl != null && !existingLocalUrl.trim().isEmpty();
+    }
+
+    /**
+     * Returns {@code true} when manually changing {@code LlmApiUrl} in settings would pair an
+     * existing saved custom {@code LlmApiKey} with a different endpoint.
+     */
+    public static boolean shouldPromptClearCustomKeyOnUrlChange(
+            String existingRawUrl,
+            String newCandidateUrl,
+            String existingCustomApiKey
+    ) {
+        if (existingCustomApiKey == null || existingCustomApiKey.trim().isEmpty()) {
+            return false;
+        }
+        if (existingRawUrl != null && !existingRawUrl.trim().isEmpty()
+                && !LlmUrlNormalizer.isValidBaseUrl(existingRawUrl)) {
+            return true;
+        }
+        String normalizedExisting = LlmUrlNormalizer.normalizeBaseUrl(existingRawUrl);
+        String normalizedCandidate = LlmUrlNormalizer.normalizeBaseUrl(newCandidateUrl);
+        return !normalizedExisting.equals(normalizedCandidate);
+    }
 }

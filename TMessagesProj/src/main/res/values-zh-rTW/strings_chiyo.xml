@@ -2,4 +2,10 @@
 <resources>
     <string name="AllowCrossProviderTranslationFallback">允許使用備用翻譯服務</string>
     <string name="AllowCrossProviderTranslationFallbackNotice">關閉時（推薦，更保護隱私）僅重試目前所選翻譯服務，失敗或批次翻譯時不會靜默將文字改送至 Google 翻譯。</string>
+    <string name="LlmCustomUrlChangedTitle">自訂 LLM 位址已變更</string>
+    <string name="LlmCustomUrlChangedMessage">目前已儲存自訂 API 金鑰。繼續保留會將舊金鑰傳送到新的服務位址，是否為了安全清除舊金鑰？</string>
+    <string name="LlmCustomUrlClearKey">清除舊金鑰</string>
+    <string name="LlmCustomUrlKeepKey">保留金鑰</string>
+    <string name="LlmBackupClearedLocalKeyNotice">備份變更了自訂 LLM 服務位址，為防止憑證外洩已自動清除本機舊自訂 API 金鑰，如需使用請於翻譯設定中重新填寫。</string>
+    <string name="LlmBackupSkippedUnpairedKeyNotice">備份包含缺少配對服務位址的自訂 LLM API 金鑰，而本機已設定自訂位址；為安全起見已略過該金鑰匯入。</string>
 </resources>
