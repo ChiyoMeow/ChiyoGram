@@ -1,6 +1,8 @@
 package io.github.chiyomeow.chiyogram.features.filters;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.After;
@@ -9,9 +11,17 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.filters.model.FilterModel;
 
 /**
  * End-to-end pure-JVM tests for {@link FilterEngine} and {@link FilterConfig}, covering single
@@ -33,6 +43,8 @@ public class FilterEngineTest {
 
     @After
     public void tearDown() {
+        FilterEngine.onBeforeRuleMatchForTesting = null;
+        FilterEngine.onAfterRuleMatchBeforeCacheCommitForTesting = null;
         FilterEngine.rebuildCache();
         ConfigRegistry.clearForTesting();
         ConfigStores.resetForTesting();
@@ -98,5 +110,167 @@ public class FilterEngineTest {
         FilterConfig.IGNORE_BLOCKED.set(true);
         assertTrue(FilterEngine.isBlockedChannel(-100999L));
         assertTrue(FilterEngine.isCustomFilteredPeer(7777L));
+    }
+
+    @Test
+    public void concurrentRebuildCacheNeverCausesNullPointerOnCustomFilteredReads() throws Exception {
+        FilterConfig.IGNORE_BLOCKED.set(true);
+        FilterEngine.setCustomFilteredUsers(new ArrayList<>(Collections.singletonList(4242L)));
+        FilterEngine.blockPeer(-1004242L);
+
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        AtomicBoolean stop = new AtomicBoolean(false);
+        AtomicReference<Throwable> failure = new AtomicReference<>(null);
+        CountDownLatch ready = new CountDownLatch(4);
+        try {
+            Future<?> rebuilder = pool.submit(() -> {
+                ready.countDown();
+                for (int i = 0; i < 400 && failure.get() == null; i++) {
+                    try {
+                        FilterEngine.rebuildCache();
+                    } catch (Throwable t) {
+                        failure.compareAndSet(null, t);
+                    }
+                }
+                stop.set(true);
+            });
+
+            ArrayList<Future<?>> readers = new ArrayList<>();
+            for (int r = 0; r < 3; r++) {
+                readers.add(pool.submit(() -> {
+                    ready.countDown();
+                    while (!stop.get() && failure.get() == null) {
+                        try {
+                            assertTrue(FilterEngine.isCustomFilteredPeer(4242L));
+                            assertTrue(FilterEngine.isBlockedChannel(-1004242L));
+                            assertEquals(1, FilterEngine.getCustomFilteredUsersDataList().size());
+                            assertEquals(1, FilterEngine.getCustomFilteredUsersList().size());
+                        } catch (Throwable t) {
+                            failure.compareAndSet(null, t);
+                        }
+                    }
+                }));
+            }
+
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            rebuilder.get(15, TimeUnit.SECONDS);
+            for (Future<?> f : readers) {
+                f.get(15, TimeUnit.SECONDS);
+            }
+            assertNull("Unexpected concurrent failure: " + failure.get(), failure.get());
+        } finally {
+            stop.set(true);
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    public void staleMatchResultCannotWriteIntoCacheAfterRuleRemoval() throws Exception {
+        FilterConfig.REGEX_FILTERS_ENABLED.set(true);
+        FilterEngine.addFilter("stale-keyword", true);
+
+        long dialogId = -100555L;
+        int msgId = 77;
+        CountDownLatch matchedAndPaused = new CountDownLatch(1);
+        CountDownLatch releaseCommit = new CountDownLatch(1);
+
+        FilterEngine.onAfterRuleMatchBeforeCacheCommitForTesting = () -> {
+            matchedAndPaused.countDown();
+            try {
+                releaseCommit.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> inFlight = pool.submit(() ->
+                    FilterEngine.evaluateText(0, dialogId, msgId, null, "this has stale-keyword"));
+
+            // Wait until worker finishes matching under the old rule and pauses before cache write.
+            assertTrue(matchedAndPaused.await(5, TimeUnit.SECONDS));
+
+            // Remove the only rule (clears cache and bumps epoch).
+            FilterEngine.removeFilter(0);
+            assertEquals(0, FilterEngine.getRegexFilters().size());
+
+            // Clear hook so subsequent evaluation does not block, then resume old worker.
+            FilterEngine.onAfterRuleMatchBeforeCacheCommitForTesting = null;
+            releaseCommit.countDown();
+
+            // Old in-flight call returned its match from the old snapshot, but MUST NOT pollute cache.
+            assertTrue(inFlight.get(5, TimeUnit.SECONDS));
+
+            // Querying the same message after removal MUST observe false (not stale cached true!).
+            assertFalse("Stale verdict polluted cache after filter removal",
+                    FilterEngine.evaluateText(0, dialogId, msgId, null, "this has stale-keyword"));
+        } finally {
+            FilterEngine.onAfterRuleMatchBeforeCacheCommitForTesting = null;
+            releaseCommit.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    public void concurrentChatFilterEditsDuringMatchingNeverThrowConcurrentModification() throws Exception {
+        FilterConfig.REGEX_FILTERS_ENABLED.set(true);
+        long dialogId = -100666L;
+        for (int i = 0; i < 20; i++) {
+            FilterEngine.addChatFilter(dialogId, "pattern-" + i, true);
+        }
+
+        // Verify caller mutating returned copies cannot corrupt live snapshot.
+        ArrayList<FilterModel> copy = FilterEngine.getChatFiltersForDialog(dialogId);
+        copy.clear();
+        assertEquals(20, FilterEngine.getChatFiltersForDialog(dialogId).size());
+
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        AtomicBoolean stop = new AtomicBoolean(false);
+        AtomicReference<Throwable> failure = new AtomicReference<>(null);
+        try {
+            Future<?> writer = pool.submit(() -> {
+                for (int i = 0; i < 200 && failure.get() == null; i++) {
+                    try {
+                        FilterEngine.addChatFilter(dialogId, "dynamic-" + i, true);
+                        FilterEngine.editChatFilter(dialogId, 0, "edited-" + i, false);
+                        FilterEngine.removeChatFilter(dialogId, 0);
+                    } catch (Throwable t) {
+                        failure.compareAndSet(null, t);
+                    }
+                }
+                stop.set(true);
+            });
+
+            Future<?> matcherA = pool.submit(() -> {
+                int msg = 1;
+                while (!stop.get() && failure.get() == null) {
+                    try {
+                        FilterEngine.evaluateText(0, dialogId, msg++, null, "does not match anything");
+                    } catch (Throwable t) {
+                        failure.compareAndSet(null, t);
+                    }
+                }
+            });
+
+            Future<?> matcherB = pool.submit(() -> {
+                int msg = 100000;
+                while (!stop.get() && failure.get() == null) {
+                    try {
+                        FilterEngine.evaluateText(0, dialogId, msg++, null, "pattern-19 hit");
+                    } catch (Throwable t) {
+                        failure.compareAndSet(null, t);
+                    }
+                }
+            });
+
+            writer.get(15, TimeUnit.SECONDS);
+            matcherA.get(15, TimeUnit.SECONDS);
+            matcherB.get(15, TimeUnit.SECONDS);
+            assertNull("Unexpected concurrent modification failure: " + failure.get(), failure.get());
+        } finally {
+            stop.set(true);
+            pool.shutdownNow();
+        }
     }
 }

@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import io.github.chiyomeow.chiyogram.features.filters.model.ChatFilterEntry;
 import io.github.chiyomeow.chiyogram.features.filters.model.CustomFilteredUser;
@@ -27,72 +29,129 @@ import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
  * Regex message filter, dialog exclusion, and shadow-ban engine replacing legacy
  * {@code tw.nekomimi.nekogram.filters.AyuFilter}.
  *
- * <p>Uses {@link FilterCodec} (JDK 21 Gson-safe, corrupted-JSON tolerant) and {@link FilterCache}
- * (account-isolated, single-vs-album isolated, and sibling-edit aware).
+ * <p>Uses immutable {@link FilterRulesSnapshot} publications and generation-guarded cache commits
+ * under a single synchronization boundary so concurrent reads, rule edits, cache rebuilds,
+ * message edits, and account logouts never trigger {@link NullPointerException},
+ * {@link java.util.ConcurrentModificationException}, or stale cache writes.
  */
 public final class FilterEngine {
 
-    private static final Object CACHE_LOCK = new Object();
+    private static final Object STATE_LOCK = new Object();
     private static final FilterCache FILTER_CACHE = new FilterCache();
 
-    private static volatile ArrayList<FilterModel> filterModels;
-    private static volatile ArrayList<ChatFilterEntry> chatFilterEntries;
-    private static volatile HashSet<Long> excludedDialogs;
-    private static volatile HashSet<Long> blockedChannels;
-    private static volatile HashSet<Long> customFilteredUsers;
-    private static volatile HashMap<Long, CustomFilteredUser> customFilteredUsersData;
+    private static volatile FilterRulesSnapshot currentSnapshot;
+    private static long cacheEpoch = 0L;
+
+    // Package-private deterministic interleaving hooks for JVM concurrency tests.
+    static volatile Runnable onBeforeRuleMatchForTesting;
+    static volatile Runnable onAfterRuleMatchBeforeCacheCommitForTesting;
 
     private FilterEngine() {
     }
 
-    public static ArrayList<FilterModel> getRegexFilters() {
-        ArrayList<FilterModel> current = filterModels;
-        if (current == null) {
-            synchronized (CACHE_LOCK) {
-                current = filterModels;
-                if (current == null) {
-                    FilterCodec.DecodedList<FilterModel> decoded =
-                            FilterCodec.decodeSharedFilters(FilterConfig.REGEX_FILTERS_DATA.get());
-                    current = decoded.items();
-                    if (decoded.migrated()) {
-                        FilterConfig.REGEX_FILTERS_DATA.set(FilterCodec.encodeSharedFilters(current));
-                    }
-                    filterModels = current;
-                }
-            }
+    private static FilterRulesSnapshot getSnapshot() {
+        FilterRulesSnapshot snap = currentSnapshot;
+        if (snap != null) {
+            return snap;
         }
-        return current;
+        synchronized (STATE_LOCK) {
+            return ensureSnapshotLocked();
+        }
+    }
+
+    private static FilterRulesSnapshot ensureSnapshotLocked() {
+        FilterRulesSnapshot snap = currentSnapshot;
+        if (snap != null) {
+            return snap;
+        }
+        FilterCodec.DecodedList<FilterModel> sharedDecoded =
+                FilterCodec.decodeSharedFilters(FilterConfig.REGEX_FILTERS_DATA.get());
+        if (sharedDecoded.migrated()) {
+            FilterConfig.REGEX_FILTERS_DATA.set(FilterCodec.encodeSharedFilters(sharedDecoded.items()));
+        }
+
+        FilterCodec.DecodedList<ChatFilterEntry> chatsDecoded =
+                FilterCodec.decodeChatFilterEntries(FilterConfig.REGEX_CHAT_FILTERS_DATA.get());
+        if (chatsDecoded.migrated()) {
+            FilterConfig.REGEX_CHAT_FILTERS_DATA.set(FilterCodec.encodeChatFilterEntries(chatsDecoded.items()));
+        }
+
+        HashSet<Long> excluded = FilterCodec.decodeLongSet(FilterConfig.REGEX_FILTERS_EXCLUDED_DIALOGS.get());
+        HashSet<Long> blocked = FilterCodec.decodeLongSet(FilterConfig.BLOCKED_CHANNELS_DATA.get());
+        FilterCodec.DecodedCustomUsers customUsers =
+                FilterCodec.decodeCustomFilteredUsers(FilterConfig.CUSTOM_FILTERED_USERS_DATA.get());
+
+        snap = new FilterRulesSnapshot(
+                cacheEpoch,
+                sharedDecoded.items(),
+                chatsDecoded.items(),
+                excluded,
+                blocked,
+                customUsers.ids(),
+                customUsers.dataById()
+        );
+        currentSnapshot = snap;
+        return snap;
+    }
+
+    public static ArrayList<FilterModel> getRegexFilters() {
+        return getSnapshot().copySharedFilters();
     }
 
     public static void addFilter(String text, boolean caseInsensitive) {
-        ArrayList<FilterModel> list = new ArrayList<>(getRegexFilters());
-        list.add(0, new FilterModel(text, caseInsensitive, true));
-        saveFilter(list);
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            ArrayList<FilterModel> list = snap.copySharedFilters();
+            FilterModel created = new FilterModel(text, caseInsensitive, true);
+            created.buildPattern();
+            list.add(0, created);
+            saveFilterLocked(snap, list);
+        }
     }
 
     public static void editFilter(int filterIdx, String text, boolean caseInsensitive) {
-        ArrayList<FilterModel> list = new ArrayList<>(getRegexFilters());
-        if (filterIdx < 0 || filterIdx >= list.size()) {
-            return;
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            ArrayList<FilterModel> list = snap.copySharedFilters();
+            if (filterIdx < 0 || filterIdx >= list.size()) {
+                return;
+            }
+            FilterModel filterModel = list.get(filterIdx);
+            filterModel.regex = text;
+            filterModel.caseInsensitive = caseInsensitive;
+            filterModel.buildPattern();
+            saveFilterLocked(snap, list);
         }
-        FilterModel filterModel = list.get(filterIdx);
-        filterModel.regex = text;
-        filterModel.caseInsensitive = caseInsensitive;
-        saveFilter(list);
     }
 
     public static void saveFilter(ArrayList<FilterModel> models) {
-        FilterConfig.REGEX_FILTERS_DATA.set(FilterCodec.encodeSharedFilters(models));
-        rebuildCache();
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            saveFilterLocked(snap, models);
+        }
+    }
+
+    private static void saveFilterLocked(FilterRulesSnapshot snap, @Nullable List<FilterModel> models) {
+        ArrayList<FilterModel> sanitized = FilterRulesSnapshot.deepCopyFilterModels(models);
+        for (FilterModel model : sanitized) {
+            model.buildPattern();
+        }
+        FilterConfig.REGEX_FILTERS_DATA.set(FilterCodec.encodeSharedFilters(sanitized));
+        cacheEpoch++;
+        currentSnapshot = snap.withSharedFilters(cacheEpoch, sanitized);
+        FILTER_CACHE.clearAll();
     }
 
     public static void removeFilter(int filterIdx) {
-        ArrayList<FilterModel> list = new ArrayList<>(getRegexFilters());
-        if (filterIdx < 0 || filterIdx >= list.size()) {
-            return;
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            ArrayList<FilterModel> list = snap.copySharedFilters();
+            if (filterIdx < 0 || filterIdx >= list.size()) {
+                return;
+            }
+            list.remove(filterIdx);
+            saveFilterLocked(snap, list);
         }
-        list.remove(filterIdx);
-        saveFilter(list);
     }
 
     @Nullable
@@ -126,37 +185,44 @@ public final class FilterEngine {
     }
 
     public static void rebuildCache() {
-        synchronized (CACHE_LOCK) {
-            filterModels = null;
-            chatFilterEntries = null;
-            excludedDialogs = null;
-            blockedChannels = null;
-            customFilteredUsers = null;
-            customFilteredUsersData = null;
+        synchronized (STATE_LOCK) {
+            cacheEpoch++;
+            currentSnapshot = null;
             FILTER_CACHE.clearAll();
         }
     }
 
     public static void invalidateFilteredCache() {
-        synchronized (CACHE_LOCK) {
+        synchronized (STATE_LOCK) {
+            cacheEpoch++;
             FILTER_CACHE.clearAll();
         }
     }
 
     public static void onAccountLogout(int accountId) {
-        FILTER_CACHE.clearAccount(accountId);
+        synchronized (STATE_LOCK) {
+            cacheEpoch++;
+            FILTER_CACHE.clearAccount(accountId);
+        }
     }
 
     public static void onMessageEdited(int accountId, long dialogId, int msgId) {
-        FILTER_CACHE.invalidateMessage(accountId, dialogId, msgId);
+        synchronized (STATE_LOCK) {
+            cacheEpoch++;
+            FILTER_CACHE.invalidateMessage(accountId, dialogId, msgId);
+        }
     }
 
     public static void onMessageEdited(int msgId, long dialogId) {
-        FILTER_CACHE.invalidateMessageAllAccounts(dialogId, msgId);
+        synchronized (STATE_LOCK) {
+            cacheEpoch++;
+            FILTER_CACHE.invalidateMessageAllAccounts(dialogId, msgId);
+        }
     }
 
     /**
-     * Pure-JVM testable evaluation path backed by {@link FilterConfig} and {@link FilterCache}.
+     * Pure-JVM testable evaluation path backed by {@link FilterConfig}, immutable
+     * {@link FilterRulesSnapshot}, and epoch-guarded {@link FilterCache}.
      * When {@code albumMemberIds} is non-null and non-empty, uses the album cache namespace so
      * single-message evaluations never pollute grouped-album results.
      */
@@ -174,26 +240,47 @@ public final class FilterEngine {
             return false;
         }
 
-        getRegexFilters();
-        getChatFilterEntries();
-
-        if (isDialogExcluded(dialogId)) {
-            return false;
-        }
-
         boolean isAlbum = albumMemberIds != null && albumMemberIds.length > 0;
-        Boolean cached = isAlbum
-                ? FILTER_CACHE.getAlbum(accountId, dialogId, albumMemberIds)
-                : FILTER_CACHE.getSingle(accountId, dialogId, msgId);
-        if (cached != null) {
-            return cached;
+        FilterRulesSnapshot snap;
+        long capturedEpoch;
+        boolean enableInChats;
+        synchronized (STATE_LOCK) {
+            snap = ensureSnapshotLocked();
+            capturedEpoch = cacheEpoch;
+            enableInChats = FilterConfig.REGEX_FILTERS_ENABLE_IN_CHATS.get();
+
+            if (snap.excludedDialogs.contains(dialogId)) {
+                return false;
+            }
+
+            Boolean cached = isAlbum
+                    ? FILTER_CACHE.getAlbum(accountId, dialogId, albumMemberIds)
+                    : FILTER_CACHE.getSingle(accountId, dialogId, msgId);
+            if (cached != null) {
+                return cached;
+            }
         }
 
-        boolean matched = matchesActiveRules(text, dialogId);
-        if (isAlbum) {
-            FILTER_CACHE.putAlbum(accountId, dialogId, albumMemberIds, matched);
-        } else {
-            FILTER_CACHE.putSingle(accountId, dialogId, msgId, matched);
+        Runnable beforeMatch = onBeforeRuleMatchForTesting;
+        if (beforeMatch != null) {
+            beforeMatch.run();
+        }
+
+        boolean matched = matchesActiveRules(snap, enableInChats, text, dialogId);
+
+        Runnable beforeCommit = onAfterRuleMatchBeforeCacheCommitForTesting;
+        if (beforeCommit != null) {
+            beforeCommit.run();
+        }
+
+        synchronized (STATE_LOCK) {
+            if (cacheEpoch == capturedEpoch) {
+                if (isAlbum) {
+                    FILTER_CACHE.putAlbum(accountId, dialogId, albumMemberIds, matched);
+                } else {
+                    FILTER_CACHE.putSingle(accountId, dialogId, msgId, matched);
+                }
+            }
         }
         return matched;
     }
@@ -222,34 +309,15 @@ public final class FilterEngine {
         return evaluateText(msg.currentAccount, msg.getDialogId(), msg.getId(), albumMemberIds, text);
     }
 
-    private static boolean matchesActiveRules(CharSequence text, long dialogId) {
-        ArrayList<ChatFilterEntry> chats = chatFilterEntries;
-        if (chats != null) {
-            for (ChatFilterEntry entry : chats) {
-                if (entry.dialogId == dialogId) {
-                    if (entry.filters != null) {
-                        for (FilterModel model : entry.filters) {
-                            if (!model.enabled) {
-                                continue;
-                            }
-                            if (model.pattern != null && model.pattern.matcher(text).find()) {
-                                return true;
-                            }
-                        }
-                    }
-                    break;
-                }
-            }
-        }
-
-        boolean isPrivateDialog = dialogId > 0;
-        if (isPrivateDialog && !FilterConfig.REGEX_FILTERS_ENABLE_IN_CHATS.get()) {
-            return false;
-        }
-
-        ArrayList<FilterModel> globals = filterModels;
-        if (globals != null) {
-            for (FilterModel model : globals) {
+    private static boolean matchesActiveRules(
+            FilterRulesSnapshot snap,
+            boolean enableInChats,
+            CharSequence text,
+            long dialogId
+    ) {
+        List<FilterModel> chatFilters = snap.chatFiltersByDialog.get(dialogId);
+        if (chatFilters != null) {
+            for (FilterModel model : chatFilters) {
                 if (!model.enabled) {
                     continue;
                 }
@@ -258,147 +326,151 @@ public final class FilterEngine {
                 }
             }
         }
+
+        boolean isPrivateDialog = dialogId > 0;
+        if (isPrivateDialog && !enableInChats) {
+            return false;
+        }
+
+        for (FilterModel model : snap.sharedFilters) {
+            if (!model.enabled) {
+                continue;
+            }
+            if (model.pattern != null && model.pattern.matcher(text).find()) {
+                return true;
+            }
+        }
         return false;
     }
 
     public static ArrayList<ChatFilterEntry> getChatFilterEntries() {
-        ArrayList<ChatFilterEntry> current = chatFilterEntries;
-        if (current == null) {
-            synchronized (CACHE_LOCK) {
-                current = chatFilterEntries;
-                if (current == null) {
-                    FilterCodec.DecodedList<ChatFilterEntry> decoded =
-                            FilterCodec.decodeChatFilterEntries(FilterConfig.REGEX_CHAT_FILTERS_DATA.get());
-                    current = decoded.items();
-                    if (decoded.migrated()) {
-                        FilterConfig.REGEX_CHAT_FILTERS_DATA.set(FilterCodec.encodeChatFilterEntries(current));
-                    }
-                    chatFilterEntries = current;
-                }
-            }
-        }
-        return current;
+        return getSnapshot().copyChatFilterEntries();
     }
 
     public static void saveChatFilterEntries(ArrayList<ChatFilterEntry> entries) {
-        FilterConfig.REGEX_CHAT_FILTERS_DATA.set(FilterCodec.encodeChatFilterEntries(entries));
-        rebuildCache();
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            saveChatFilterEntriesLocked(snap, entries);
+        }
+    }
+
+    private static void saveChatFilterEntriesLocked(
+            FilterRulesSnapshot snap,
+            @Nullable List<ChatFilterEntry> entries
+    ) {
+        ArrayList<ChatFilterEntry> sanitized = FilterRulesSnapshot.deepCopyChatFilterEntries(entries);
+        for (ChatFilterEntry entry : sanitized) {
+            if (entry.filters != null) {
+                for (FilterModel model : entry.filters) {
+                    model.buildPattern();
+                }
+            }
+        }
+        FilterConfig.REGEX_CHAT_FILTERS_DATA.set(FilterCodec.encodeChatFilterEntries(sanitized));
+        cacheEpoch++;
+        currentSnapshot = snap.withChatFilterEntries(cacheEpoch, sanitized);
+        FILTER_CACHE.clearAll();
     }
 
     public static ArrayList<FilterModel> getChatFiltersForDialog(long dialogId) {
-        for (ChatFilterEntry entry : getChatFilterEntries()) {
-            if (entry.dialogId == dialogId) {
-                return entry.filters != null ? entry.filters : new ArrayList<>();
-            }
-        }
-        return new ArrayList<>();
+        return getSnapshot().copyChatFiltersForDialog(dialogId);
     }
 
     public static void addChatFilter(long dialogId, String text, boolean caseInsensitive) {
-        ArrayList<ChatFilterEntry> entries = new ArrayList<>(getChatFilterEntries());
-        ChatFilterEntry target = null;
-        for (ChatFilterEntry entry : entries) {
-            if (entry.dialogId == dialogId) {
-                target = entry;
-                break;
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            ArrayList<ChatFilterEntry> entries = snap.copyChatFilterEntries();
+            ChatFilterEntry target = null;
+            for (ChatFilterEntry entry : entries) {
+                if (entry.dialogId == dialogId) {
+                    target = entry;
+                    break;
+                }
             }
+            if (target == null) {
+                target = new ChatFilterEntry(dialogId, new ArrayList<>());
+                entries.add(target);
+            }
+            if (target.filters == null) {
+                target.filters = new ArrayList<>();
+            }
+            FilterModel created = new FilterModel(text, caseInsensitive, true);
+            created.buildPattern();
+            target.filters.add(0, created);
+            saveChatFilterEntriesLocked(snap, entries);
         }
-        if (target == null) {
-            target = new ChatFilterEntry(dialogId, new ArrayList<>());
-            entries.add(target);
-        }
-        if (target.filters == null) {
-            target.filters = new ArrayList<>();
-        }
-        target.filters.add(0, new FilterModel(text, caseInsensitive, true));
-        saveChatFilterEntries(entries);
     }
 
     public static void editChatFilter(long dialogId, int filterIdx, String text, boolean caseInsensitive) {
-        ArrayList<ChatFilterEntry> entries = new ArrayList<>(getChatFilterEntries());
-        for (ChatFilterEntry entry : entries) {
-            if (entry.dialogId == dialogId) {
-                if (entry.filters != null && filterIdx >= 0 && filterIdx < entry.filters.size()) {
-                    FilterModel fm = entry.filters.get(filterIdx);
-                    fm.regex = text;
-                    fm.caseInsensitive = caseInsensitive;
-                    saveChatFilterEntries(entries);
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            ArrayList<ChatFilterEntry> entries = snap.copyChatFilterEntries();
+            for (ChatFilterEntry entry : entries) {
+                if (entry.dialogId == dialogId) {
+                    if (entry.filters != null && filterIdx >= 0 && filterIdx < entry.filters.size()) {
+                        FilterModel fm = entry.filters.get(filterIdx);
+                        fm.regex = text;
+                        fm.caseInsensitive = caseInsensitive;
+                        fm.buildPattern();
+                        saveChatFilterEntriesLocked(snap, entries);
+                    }
+                    return;
                 }
-                return;
             }
         }
     }
 
     public static void removeChatFilter(long dialogId, int filterIdx) {
-        ArrayList<ChatFilterEntry> entries = new ArrayList<>(getChatFilterEntries());
-        for (int i = 0; i < entries.size(); i++) {
-            ChatFilterEntry entry = entries.get(i);
-            if (entry.dialogId == dialogId) {
-                if (entry.filters != null && filterIdx >= 0 && filterIdx < entry.filters.size()) {
-                    entry.filters.remove(filterIdx);
-                    if (entry.filters.isEmpty()) {
-                        entries.remove(i);
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            ArrayList<ChatFilterEntry> entries = snap.copyChatFilterEntries();
+            for (int i = 0; i < entries.size(); i++) {
+                ChatFilterEntry entry = entries.get(i);
+                if (entry.dialogId == dialogId) {
+                    if (entry.filters != null && filterIdx >= 0 && filterIdx < entry.filters.size()) {
+                        entry.filters.remove(filterIdx);
+                        if (entry.filters.isEmpty()) {
+                            entries.remove(i);
+                        }
+                        saveChatFilterEntriesLocked(snap, entries);
                     }
-                    saveChatFilterEntries(entries);
-                }
-                return;
-            }
-        }
-    }
-
-    private static HashSet<Long> getExcludedDialogs() {
-        HashSet<Long> current = excludedDialogs;
-        if (current == null) {
-            synchronized (CACHE_LOCK) {
-                current = excludedDialogs;
-                if (current == null) {
-                    current = FilterCodec.decodeLongSet(FilterConfig.REGEX_FILTERS_EXCLUDED_DIALOGS.get());
-                    excludedDialogs = current;
+                    return;
                 }
             }
         }
-        return current;
     }
 
     public static boolean isDialogExcluded(long dialogId) {
-        return getExcludedDialogs().contains(dialogId);
+        return getSnapshot().excludedDialogs.contains(dialogId);
     }
 
     public static void setDialogExcluded(long dialogId, boolean excluded) {
-        HashSet<Long> set = new HashSet<>(getExcludedDialogs());
-        boolean changed = excluded ? set.add(dialogId) : set.remove(dialogId);
-        if (changed) {
-            FilterConfig.REGEX_FILTERS_EXCLUDED_DIALOGS.set(FilterCodec.encodeLongSet(set, false, false));
-            synchronized (CACHE_LOCK) {
-                excludedDialogs = set;
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            HashSet<Long> set = new HashSet<>(snap.excludedDialogs);
+            boolean changed = excluded ? set.add(dialogId) : set.remove(dialogId);
+            if (changed) {
+                FilterConfig.REGEX_FILTERS_EXCLUDED_DIALOGS.set(FilterCodec.encodeLongSet(set, false, false));
+                cacheEpoch++;
+                currentSnapshot = snap.withExcludedDialogs(cacheEpoch, set);
+                FILTER_CACHE.invalidateDialogAllAccounts(dialogId);
             }
-            FILTER_CACHE.invalidateDialogAllAccounts(dialogId);
         }
     }
 
     public static void clearAllFilters() {
-        FilterConfig.REGEX_FILTERS_DATA.set("[]");
-        FilterConfig.REGEX_CHAT_FILTERS_DATA.set("[]");
-        FilterConfig.REGEX_FILTERS_EXCLUDED_DIALOGS.set("[]");
-        FilterConfig.CUSTOM_FILTERED_USERS_DATA.set("[]");
-        rebuildCache();
-    }
-
-    private static HashSet<Long> getBlockedChannels() {
-        HashSet<Long> current = blockedChannels;
-        if (current == null) {
-            synchronized (CACHE_LOCK) {
-                current = blockedChannels;
-                if (current == null) {
-                    current = FilterCodec.decodeLongSet(FilterConfig.BLOCKED_CHANNELS_DATA.get());
-                    blockedChannels = current;
-                }
-            }
+        synchronized (STATE_LOCK) {
+            FilterConfig.REGEX_FILTERS_DATA.set("[]");
+            FilterConfig.REGEX_CHAT_FILTERS_DATA.set("[]");
+            FilterConfig.REGEX_FILTERS_EXCLUDED_DIALOGS.set("[]");
+            FilterConfig.CUSTOM_FILTERED_USERS_DATA.set("[]");
+            cacheEpoch++;
+            currentSnapshot = null;
+            FILTER_CACHE.clearAll();
         }
-        return current;
     }
 
-    private static void saveBlockedChannels(HashSet<Long> ids) {
+    private static void saveBlockedChannelsLocked(FilterRulesSnapshot snap, @Nullable Set<Long> ids) {
         HashSet<Long> normalized = new HashSet<>();
         if (ids != null) {
             for (Long id : ids) {
@@ -408,61 +480,72 @@ public final class FilterEngine {
             }
         }
         FilterConfig.BLOCKED_CHANNELS_DATA.set(FilterCodec.encodeLongSet(normalized, true, true));
-        synchronized (CACHE_LOCK) {
-            blockedChannels = normalized;
-        }
+        cacheEpoch++;
+        currentSnapshot = snap.withBlockedChannels(cacheEpoch, normalized);
     }
 
     public static boolean isBlockedChannel(long dialogId) {
-        return FilterConfig.IGNORE_BLOCKED.get() && getBlockedChannels().contains(dialogId);
+        return FilterConfig.IGNORE_BLOCKED.get() && getSnapshot().blockedChannels.contains(dialogId);
     }
 
     public static boolean isCustomFilteredPeer(long peerId) {
-        return FilterConfig.IGNORE_BLOCKED.get() && peerId > 0L && getCustomFilteredUsers().contains(peerId);
+        return FilterConfig.IGNORE_BLOCKED.get() && peerId > 0L && getSnapshot().customFilteredUsers.contains(peerId);
     }
 
     public static void blockPeer(long dialogId) {
-        HashSet<Long> set = new HashSet<>(getBlockedChannels());
-        if (set.add(dialogId)) {
-            saveBlockedChannels(set);
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            HashSet<Long> set = new HashSet<>(snap.blockedChannels);
+            if (set.add(dialogId)) {
+                saveBlockedChannelsLocked(snap, set);
+            }
         }
     }
 
     public static void unblockPeer(long dialogId) {
-        HashSet<Long> set = new HashSet<>(getBlockedChannels());
-        if (set.remove(dialogId)) {
-            saveBlockedChannels(set);
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            HashSet<Long> set = new HashSet<>(snap.blockedChannels);
+            if (set.remove(dialogId)) {
+                saveBlockedChannelsLocked(snap, set);
+            }
         }
     }
 
     public static ArrayList<Long> getBlockedChannelsList() {
-        return checkBlockedChannels(getBlockedChannels());
+        return checkBlockedChannels(new HashSet<>(getSnapshot().blockedChannels));
     }
 
     public static ArrayList<Long> getAllBlockedChannelsList() {
-        ArrayList<Long> list = new ArrayList<>(getBlockedChannels());
+        ArrayList<Long> list = new ArrayList<>(getSnapshot().blockedChannels);
         Collections.sort(list);
         return list;
     }
 
     public static int getBlockedChannelsCount() {
-        return getBlockedChannels().size();
+        return getSnapshot().blockedChannels.size();
     }
 
     public static void clearBlockedChannels() {
-        saveBlockedChannels(new HashSet<>());
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            saveBlockedChannelsLocked(snap, Collections.emptySet());
+        }
     }
 
     public static void setBlockedChannels(ArrayList<Long> dialogIds) {
-        HashSet<Long> set = new HashSet<>();
-        if (dialogIds != null) {
-            for (Long dialogId : dialogIds) {
-                if (dialogId != null && dialogId < 0L) {
-                    set.add(dialogId);
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            HashSet<Long> set = new HashSet<>();
+            if (dialogIds != null) {
+                for (Long dialogId : dialogIds) {
+                    if (dialogId != null && dialogId < 0L) {
+                        set.add(dialogId);
+                    }
                 }
             }
+            saveBlockedChannelsLocked(snap, set);
         }
-        saveBlockedChannels(set);
     }
 
     public static ArrayList<Long> checkBlockedChannels(HashSet<Long> blockedChannelsSet) {
@@ -492,32 +575,11 @@ public final class FilterEngine {
         return filtered;
     }
 
-    private static void ensureCustomFilteredUsersLoaded() {
-        if (customFilteredUsers != null && customFilteredUsersData != null) {
-            return;
-        }
-        synchronized (CACHE_LOCK) {
-            if (customFilteredUsers != null && customFilteredUsersData != null) {
-                return;
-            }
-            FilterCodec.DecodedCustomUsers decoded =
-                    FilterCodec.decodeCustomFilteredUsers(FilterConfig.CUSTOM_FILTERED_USERS_DATA.get());
-            customFilteredUsers = decoded.ids();
-            customFilteredUsersData = decoded.dataById();
-        }
-    }
-
-    private static HashSet<Long> getCustomFilteredUsers() {
-        ensureCustomFilteredUsersLoaded();
-        return customFilteredUsers;
-    }
-
-    private static HashMap<Long, CustomFilteredUser> getCustomFilteredUsersDataMap() {
-        ensureCustomFilteredUsersLoaded();
-        return customFilteredUsersData;
-    }
-
-    private static void saveCustomFilteredUsers(HashSet<Long> ids, HashMap<Long, CustomFilteredUser> dataMap) {
+    private static void saveCustomFilteredUsersLocked(
+            FilterRulesSnapshot snap,
+            @Nullable Set<Long> ids,
+            @Nullable HashMap<Long, CustomFilteredUser> dataMap
+    ) {
         HashMap<Long, CustomFilteredUser> resultMap = new HashMap<>();
         if (ids != null) {
             for (Long id : ids) {
@@ -527,33 +589,34 @@ public final class FilterEngine {
                 CustomFilteredUser user = dataMap != null ? dataMap.get(id) : null;
                 if (user == null) {
                     user = new CustomFilteredUser(id);
+                } else {
+                    user = FilterRulesSnapshot.copyCustomFilteredUser(user);
                 }
                 resultMap.put(user.id, user);
             }
         }
         FilterConfig.CUSTOM_FILTERED_USERS_DATA.set(
                 FilterCodec.encodeCustomFilteredUsers(resultMap.keySet(), resultMap));
-        synchronized (CACHE_LOCK) {
-            customFilteredUsers = new HashSet<>(resultMap.keySet());
-            customFilteredUsersData = resultMap;
-        }
+        cacheEpoch++;
+        currentSnapshot = snap.withCustomFilteredUsers(cacheEpoch, resultMap.keySet(), resultMap);
     }
 
     public static ArrayList<Long> getCustomFilteredUsersList() {
-        ArrayList<Long> list = new ArrayList<>(getCustomFilteredUsers());
+        ArrayList<Long> list = new ArrayList<>(getSnapshot().customFilteredUsers);
         Collections.sort(list);
         return list;
     }
 
     public static ArrayList<CustomFilteredUser> getCustomFilteredUsersDataList() {
-        HashMap<Long, CustomFilteredUser> map = getCustomFilteredUsersDataMap();
-        ArrayList<Long> sortedIds = getCustomFilteredUsersList();
+        FilterRulesSnapshot snap = getSnapshot();
+        ArrayList<Long> sortedIds = new ArrayList<>(snap.customFilteredUsers);
+        Collections.sort(sortedIds);
         ArrayList<CustomFilteredUser> list = new ArrayList<>(sortedIds.size());
         for (Long id : sortedIds) {
             if (id == null || id <= 0L) {
                 continue;
             }
-            CustomFilteredUser item = map.get(id);
+            CustomFilteredUser item = snap.copyCustomFilteredUser(id);
             if (item == null) {
                 item = new CustomFilteredUser(id);
             }
@@ -567,70 +630,82 @@ public final class FilterEngine {
         if (userId <= 0L) {
             return null;
         }
-        return getCustomFilteredUsersDataMap().get(userId);
+        return getSnapshot().copyCustomFilteredUser(userId);
     }
 
     public static void setCustomFilteredUsersData(ArrayList<CustomFilteredUser> users) {
-        HashSet<Long> ids = new HashSet<>();
-        HashMap<Long, CustomFilteredUser> map = new HashMap<>();
-        if (users != null) {
-            for (CustomFilteredUser item : users) {
-                if (item != null && item.id > 0L) {
-                    ids.add(item.id);
-                    map.put(item.id, item);
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            HashSet<Long> ids = new HashSet<>();
+            HashMap<Long, CustomFilteredUser> map = new HashMap<>();
+            if (users != null) {
+                for (CustomFilteredUser item : users) {
+                    if (item != null && item.id > 0L) {
+                        ids.add(item.id);
+                        map.put(item.id, FilterRulesSnapshot.copyCustomFilteredUser(item));
+                    }
                 }
             }
+            saveCustomFilteredUsersLocked(snap, ids, map);
         }
-        saveCustomFilteredUsers(ids, map);
     }
 
     public static void setCustomFilteredUsers(ArrayList<Long> ids) {
-        HashSet<Long> set = new HashSet<>();
-        HashMap<Long, CustomFilteredUser> current = new HashMap<>(getCustomFilteredUsersDataMap());
-        HashMap<Long, CustomFilteredUser> data = new HashMap<>();
-        if (ids != null) {
-            for (Long id : ids) {
-                if (id != null && id > 0L) {
-                    set.add(id);
-                    CustomFilteredUser item = current.get(id);
-                    if (item == null) {
-                        item = new CustomFilteredUser(id);
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            HashSet<Long> set = new HashSet<>();
+            HashMap<Long, CustomFilteredUser> data = new HashMap<>();
+            if (ids != null) {
+                for (Long id : ids) {
+                    if (id != null && id > 0L) {
+                        set.add(id);
+                        CustomFilteredUser existing = snap.copyCustomFilteredUser(id);
+                        data.put(id, existing != null ? existing : new CustomFilteredUser(id));
                     }
-                    data.put(id, item);
                 }
             }
+            saveCustomFilteredUsersLocked(snap, set, data);
         }
-        saveCustomFilteredUsers(set, data);
     }
 
     public static void updateCustomFilteredUserFromLocalUser(@Nullable TLRPC.User user) {
-        if (user == null || user.id <= 0L || !getCustomFilteredUsers().contains(user.id)) {
+        if (user == null || user.id <= 0L) {
             return;
         }
-        HashSet<Long> ids = new HashSet<>(getCustomFilteredUsers());
-        HashMap<Long, CustomFilteredUser> map = new HashMap<>(getCustomFilteredUsersDataMap());
-        CustomFilteredUser current = map.get(user.id);
-        if (current == null) {
-            current = new CustomFilteredUser(user.id);
-        }
-        boolean changed = false;
-        String username = UserObject.getPublicUsername(user);
-        String displayName = UserObject.getUserName(user);
-        if (user.access_hash != 0L && current.accessHash != user.access_hash) {
-            current.accessHash = user.access_hash;
-            changed = true;
-        }
-        if (!TextUtils.equals(current.username, username)) {
-            current.username = username;
-            changed = true;
-        }
-        if (!TextUtils.equals(current.displayName, displayName)) {
-            current.displayName = displayName;
-            changed = true;
-        }
-        if (changed) {
-            map.put(user.id, current);
-            saveCustomFilteredUsers(ids, map);
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+            if (!snap.customFilteredUsers.contains(user.id)) {
+                return;
+            }
+            HashSet<Long> ids = new HashSet<>(snap.customFilteredUsers);
+            HashMap<Long, CustomFilteredUser> map = new HashMap<>();
+            for (Long id : ids) {
+                CustomFilteredUser existing = snap.copyCustomFilteredUser(id);
+                map.put(id, existing != null ? existing : new CustomFilteredUser(id));
+            }
+            CustomFilteredUser current = map.get(user.id);
+            if (current == null) {
+                current = new CustomFilteredUser(user.id);
+            }
+            boolean changed = false;
+            String username = UserObject.getPublicUsername(user);
+            String displayName = UserObject.getUserName(user);
+            if (user.access_hash != 0L && current.accessHash != user.access_hash) {
+                current.accessHash = user.access_hash;
+                changed = true;
+            }
+            if (!TextUtils.equals(current.username, username)) {
+                current.username = username;
+                changed = true;
+            }
+            if (!TextUtils.equals(current.displayName, displayName)) {
+                current.displayName = displayName;
+                changed = true;
+            }
+            if (changed) {
+                map.put(user.id, current);
+                saveCustomFilteredUsersLocked(snap, ids, map);
+            }
         }
     }
 }
