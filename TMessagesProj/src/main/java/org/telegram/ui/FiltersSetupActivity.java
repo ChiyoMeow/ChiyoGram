@@ -78,7 +78,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.folder.FolderIconHelper;
+import io.github.chiyomeow.chiyogram.features.folders.FolderIconHelper;
 
 public class FiltersSetupActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 

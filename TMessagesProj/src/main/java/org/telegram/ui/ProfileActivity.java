@@ -393,7 +393,7 @@ import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
-import tw.nekomimi.nekogram.menu.forum.CustomForumTabsPopupWrapper;
+import io.github.chiyomeow.chiyogram.features.folders.CustomForumTabsPopupWrapper;
 import tw.nekomimi.nekogram.menu.ghostmode.GhostModeExclusionPopupWrapper;
 import tw.nekomimi.nekogram.menu.regexfilters.RegexFiltersExclusionPopupWrapper;
 import tw.nekomimi.nekogram.menu.saveDeleted.SaveExclusionPopupWrapper;

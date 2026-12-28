@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.menu.forum;
+package io.github.chiyomeow.chiyogram.features.folders;
 
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -12,30 +12,36 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
 
-import tw.nekomimi.nekogram.DialogConfig;
-
+/**
+ * Profile overflow submenu for switching per-forum topics layout between Default, Tabs, and List.
+ */
 public class CustomForumTabsPopupWrapper {
 
     private final long dialogId;
     private final ActionBarMenuSubItem defaultItem;
     private final ActionBarMenuSubItem enableItem;
     private final ActionBarMenuSubItem disableItem;
-    public ActionBarPopupWindow.ActionBarPopupWindowLayout windowLayout;
+    public final ActionBarPopupWindow.ActionBarPopupWindowLayout windowLayout;
 
-    public CustomForumTabsPopupWrapper(BaseFragment fragment, PopupSwipeBackLayout swipeBackLayout, long dialogId, Theme.ResourcesProvider resourcesProvider) {
+    public CustomForumTabsPopupWrapper(
+            BaseFragment fragment,
+            PopupSwipeBackLayout swipeBackLayout,
+            long dialogId,
+            Theme.ResourcesProvider resourcesProvider
+    ) {
         Context context = fragment.getParentActivity();
         windowLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, 0, resourcesProvider);
         windowLayout.setFitItems(true);
         this.dialogId = dialogId;
 
         if (swipeBackLayout != null) {
-            var backItem = ActionBarMenuItem.addItem(windowLayout, R.drawable.msg_arrow_back, getString(R.string.Back), false, resourcesProvider);
+            ActionBarMenuSubItem backItem = ActionBarMenuItem.addItem(
+                    windowLayout, R.drawable.msg_arrow_back, getString(R.string.Back), false, resourcesProvider);
             backItem.setOnClickListener(view -> swipeBackLayout.closeForeground());
             ActionBarMenuItem.addColoredGap(windowLayout, resourcesProvider);
         }
 
         defaultItem = ActionBarMenuItem.addItem(windowLayout, 0, getString(R.string.Default), true, resourcesProvider);
-
         defaultItem.setOnClickListener(view -> {
             DialogConfig.removeCustomForumTabsConfig(dialogId);
             updateItems();
@@ -43,7 +49,6 @@ public class CustomForumTabsPopupWrapper {
         defaultItem.setAlpha(1.0f);
 
         enableItem = ActionBarMenuItem.addItem(windowLayout, 0, getString(R.string.TopicsLayoutTabs), true, resourcesProvider);
-        enableItem.setChecked(DialogConfig.hasCustomForumTabsConfig(dialogId) && DialogConfig.isCustomForumTabsEnable(dialogId));
         enableItem.setOnClickListener(view -> {
             DialogConfig.setCustomForumTabsEnable(dialogId, true);
             updateItems();
@@ -51,7 +56,6 @@ public class CustomForumTabsPopupWrapper {
         enableItem.setAlpha(1.0f);
 
         disableItem = ActionBarMenuItem.addItem(windowLayout, 0, getString(R.string.TopicsLayoutList), true, resourcesProvider);
-        disableItem.setChecked(DialogConfig.hasCustomForumTabsConfig(dialogId) && !DialogConfig.isCustomForumTabsEnable(dialogId));
         disableItem.setOnClickListener(view -> {
             DialogConfig.setCustomForumTabsEnable(dialogId, false);
             updateItems();
@@ -61,8 +65,10 @@ public class CustomForumTabsPopupWrapper {
     }
 
     public void updateItems() {
-        defaultItem.setChecked(!DialogConfig.hasCustomForumTabsConfig(dialogId));
-        enableItem.setChecked(DialogConfig.hasCustomForumTabsConfig(dialogId) && DialogConfig.isCustomForumTabsEnable(dialogId));
-        disableItem.setChecked(DialogConfig.hasCustomForumTabsConfig(dialogId) && !DialogConfig.isCustomForumTabsEnable(dialogId));
+        boolean configured = DialogConfig.hasCustomForumTabsConfig(dialogId);
+        boolean enabled = configured && DialogConfig.isCustomForumTabsEnable(dialogId);
+        defaultItem.setChecked(!configured);
+        enableItem.setChecked(configured && enabled);
+        disableItem.setChecked(configured && !enabled);
     }
 }

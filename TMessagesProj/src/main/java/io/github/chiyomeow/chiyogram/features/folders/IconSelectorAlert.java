@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.folder;
+package io.github.chiyomeow.chiyogram.features.folders;
 
 import android.content.Context;
 import android.graphics.PorterDuff;
@@ -17,10 +17,19 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ExtendedGridLayoutManager;
 import org.telegram.ui.Components.RecyclerListView;
 
-public class IconSelectorAlert {
+/**
+ * Grid dialog for selecting a custom folder icon emoticon.
+ */
+public final class IconSelectorAlert {
+
+    private IconSelectorAlert() {
+    }
 
     public static void show(BaseFragment fragment, OnIconSelectedListener onIconSelectedListener) {
         Context context = fragment.getParentActivity();
+        if (context == null) {
+            return;
+        }
 
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
 
@@ -32,8 +41,13 @@ public class IconSelectorAlert {
         recyclerListView.setAdapter(gridAdapter);
         recyclerListView.setSelectorDrawableColor(0);
         recyclerListView.setOnItemClickListener((view, position) -> {
-            onIconSelectedListener.onIconSelected((String) view.getTag());
-            builder.getDismissRunnable().run();
+            if (onIconSelectedListener != null) {
+                onIconSelectedListener.onIconSelected((String) view.getTag());
+            }
+            Runnable dismiss = builder.getDismissRunnable();
+            if (dismiss != null) {
+                dismiss.run();
+            }
         });
 
         builder.setView(recyclerListView);
@@ -46,22 +60,34 @@ public class IconSelectorAlert {
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            var view = new AppCompatImageView(parent.getContext()) {
+            AppCompatImageView view = new AppCompatImageView(parent.getContext()) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                     int iconSize = MeasureSpec.makeMeasureSpec(parent.getMeasuredWidth() / 6, MeasureSpec.EXACTLY);
                     super.onMeasure(iconSize, iconSize);
                 }
             };
-            view.setBackground(Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector), AndroidUtilities.dp(2), AndroidUtilities.dp(2)));
-            view.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon), PorterDuff.Mode.MULTIPLY));
-            view.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(10), AndroidUtilities.dp(10), AndroidUtilities.dp(10));
+            view.setBackground(Theme.createRadSelectorDrawable(
+                    Theme.getColor(Theme.key_listSelector),
+                    AndroidUtilities.dp(2),
+                    AndroidUtilities.dp(2)
+            ));
+            view.setColorFilter(new PorterDuffColorFilter(
+                    Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon),
+                    PorterDuff.Mode.MULTIPLY
+            ));
+            view.setPadding(
+                    AndroidUtilities.dp(10),
+                    AndroidUtilities.dp(10),
+                    AndroidUtilities.dp(10),
+                    AndroidUtilities.dp(10)
+            );
             return new RecyclerListView.Holder(view);
         }
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            var imageView = (ImageView) holder.itemView;
+            ImageView imageView = (ImageView) holder.itemView;
             imageView.setTag(icons[position]);
             imageView.setImageResource(FolderIconHelper.getTabIcon(icons[position]));
         }

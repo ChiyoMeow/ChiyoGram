@@ -42,7 +42,7 @@ import java.util.List;
 
 import me.vkryl.core.BitwiseUtils;
 
-import tw.nekomimi.nekogram.DialogConfig;
+import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
 import xyz.nextalone.nagram.NaConfig;
 
 public class ChatObject {

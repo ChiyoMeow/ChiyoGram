@@ -13,6 +13,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
+import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
 
 /**
  * Registers explicit {@link BackupPolicy} declarations and typed
@@ -106,14 +107,6 @@ public final class LegacyConfigPolicies {
                 ),
                 new ConfigRegistry.DynamicKeyRule(
                         ConfigStores.STORE_MAIN,
-                        "customForumTabs",
-                        k -> matchesSignedLongSuffix(k, PREFIX_CUSTOM_FORUM_TABS),
-                        ConfigValueType.BOOLEAN,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_DIALOG
-                ),
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
                         "chatNameOverride",
                         k -> matchesSignedLongSuffix(k, PREFIX_CHAT_NAME_OVERRIDE),
                         ConfigValueType.STRING,
@@ -179,6 +172,7 @@ public final class LegacyConfigPolicies {
      * rules with {@link ConfigRegistry}.
      */
     public static void registerAll() {
+        DialogConfig.registerAll();
         for (ConfigKey<?> key : LEGACY_POLICY_KEYS) {
             ConfigRegistry.register(key);
         }
