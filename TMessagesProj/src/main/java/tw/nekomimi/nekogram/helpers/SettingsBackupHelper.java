@@ -34,6 +34,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
@@ -63,6 +64,7 @@ public final class SettingsBackupHelper {
         AppearanceConfig.registerAll();
         TranslatorConfig.registerAll();
         LlmConfig.registerAll();
+        MediaConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
@@ -117,6 +119,7 @@ public final class SettingsBackupHelper {
         AppearanceConfig.registerAll();
         TranslatorConfig.registerAll();
         LlmConfig.registerAll();
+        MediaConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         Map<String, Integer> configTypes = new HashMap<>();
         try {

@@ -10,6 +10,7 @@ import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.SharedConfig
 import tw.nekomimi.nekogram.NekoConfig
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig
@@ -146,11 +147,7 @@ object NaConfig {
             0
         )
     val noiseSuppressAndVoiceEnhance =
-        addConfig(
-            "NoiseSuppressAndVoiceEnhance",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(MediaConfig.NOISE_SUPPRESS_AND_VOICE_ENHANCE))
     val showNoQuoteForward =
         addConfig(
             "NoQuoteForward",
