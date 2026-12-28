@@ -403,8 +403,8 @@ import tw.nekomimi.nekogram.translate.Translator;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
-import tw.nekomimi.nekogram.utils.FileUtil;
-import tw.nekomimi.nekogram.utils.ShareUtil;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
+import io.github.chiyomeow.chiyogram.utils.ShareUtils;
 import xyz.nextalone.nagram.NaConfig;
 
 public class ProfileActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate, SharedMediaLayout.SharedMediaPreloaderDelegate, ImageUpdater.ImageUpdaterDelegate, SharedMediaLayout.Delegate, MainTabsActivity.TabFragmentDelegate {
@@ -5097,7 +5097,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 AlertDialog pro = AlertUtil.showProgress(getParentActivity());
                 pro.show();
                 Utilities.globalQueue.postRunnable(() -> {
-                    FileUtil.delete(AndroidUtilities.getLogsDir());
+                    FileUtils.delete(AndroidUtilities.getLogsDir());
                     try {
                         Thread.sleep(100L);
                     } catch (InterruptedException ignored) {}
@@ -14390,7 +14390,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
                     }
                     if (finished[0]) {
-                        ShareUtil.shareFile(activity, zipFile);
+                        ShareUtils.shareFile(activity, zipFile);
                     } else {
                         if (activity != null) {
                             Toast.makeText(activity, LocaleController.getString(R.string.ErrorOccurred), Toast.LENGTH_SHORT).show();

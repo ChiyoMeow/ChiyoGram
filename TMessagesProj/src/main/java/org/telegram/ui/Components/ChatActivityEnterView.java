@@ -242,7 +242,7 @@ import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
-import tw.nekomimi.nekogram.utils.StringUtils;
+import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
@@ -8210,7 +8210,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         AndroidUtilities.runOnUIThread(dismissSendPreview, 500);
                     }
                 });
-            } else if (StringUtils.canUsePangu(messageEditText.getText().toString())) {
+            } else if (TextSpacingUtils.canUsePangu(messageEditText.getText().toString())) {
                 boolean shouldUsePangu = !NaConfig.INSTANCE.getEnablePanguOnSending().Bool();
                 int markdownButtonDrawable = shouldUsePangu ? R.drawable.round_code_white : R.drawable.round_code_off_white;
                 String markdownButtonStr = shouldUsePangu ? getString(R.string.SendWithPangu) : getString(R.string.SendWithoutPangu);

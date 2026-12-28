@@ -129,8 +129,8 @@ import kotlin.Unit;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.ui.PinnedReactionsActivity;
 import tw.nekomimi.nekogram.utils.AlertUtil;
-import tw.nekomimi.nekogram.utils.FileUtil;
-import tw.nekomimi.nekogram.utils.ShareUtil;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
+import io.github.chiyomeow.chiyogram.utils.ShareUtils;
 import tw.nekomimi.nekogram.utils.StickersUtil;
 
 public class StickersActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -1018,11 +1018,11 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     } catch (IOException ignored) {
                     }
 
-                    FileUtil.writeUtf8String(stringWriter.toString(), cacheFile);
+                    FileUtils.writeUtf8String(stringWriter.toString(), cacheFile);
 
                     AndroidUtilities.runOnUIThread(() -> {
                         pro.dismiss();
-                        ShareUtil.shareFile(getParentActivity(), cacheFile);
+                        ShareUtils.shareFile(getParentActivity(), cacheFile);
                     });
                 });
                 clearSelected();
@@ -1271,7 +1271,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                JsonObject stickerObj = new Gson().fromJson(FileUtil.readUtf8String(file), JsonObject.class);
+                JsonObject stickerObj = new Gson().fromJson(FileUtils.readUtf8String(file), JsonObject.class);
 
                 if (stickerObj == null || !stickerObj.has("stickerSets") && !stickerObj.has("archivedStickers")) {
                     AndroidUtilities.runOnUIThread(() -> {
@@ -1359,11 +1359,11 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             } catch (IOException ignored) {
             }
 
-            FileUtil.writeUtf8String(stringWriter.toString(), cacheFile);
+            FileUtils.writeUtf8String(stringWriter.toString(), cacheFile);
 
             AndroidUtilities.runOnUIThread(() -> {
                 pro.dismiss();
-                ShareUtil.shareFile(ctx, cacheFile);
+                ShareUtils.shareFile(ctx, cacheFile);
             });
         });
     }

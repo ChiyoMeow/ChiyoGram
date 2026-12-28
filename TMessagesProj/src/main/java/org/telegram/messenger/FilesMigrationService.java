@@ -38,7 +38,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.utils.FileUtil;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
 
 @RequiresApi(api = Build.VERSION_CODES.R)
 public class FilesMigrationService extends Service {
@@ -131,7 +131,7 @@ public class FilesMigrationService extends Service {
 
         File oldCacheDir = new File(path, "caches");
         if (oldCacheDir.exists()) {
-            FileUtil.deleteDirectory(oldCacheDir);
+            FileUtils.deleteDirectory(oldCacheDir);
         }
 
         long dt = System.currentTimeMillis() - moveStart;

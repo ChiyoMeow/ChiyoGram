@@ -38,12 +38,12 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
+import io.github.chiyomeow.chiyogram.utils.JsonUtils;
+import io.github.chiyomeow.chiyogram.utils.ShareUtils;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.utils.AlertUtil;
-import tw.nekomimi.nekogram.utils.FileUtil;
-import tw.nekomimi.nekogram.utils.GsonUtil;
-import tw.nekomimi.nekogram.utils.ShareUtil;
 import xyz.nextalone.nagram.NaConfig;
 
 public final class SettingsBackupHelper {
@@ -86,7 +86,7 @@ public final class SettingsBackupHelper {
 
     public static void importSettingsConfirmed(Context context, File settingsFile) {
         try {
-            JsonObject configJson = GsonUtil.toJsonObject(FileUtil.readUtf8String(settingsFile));
+            JsonObject configJson = JsonUtils.toJsonObject(FileUtils.readUtf8String(settingsFile));
             SettingsBackupCodec.ImportPlan plan = importSettingsInternal(configJson);
 
             AlertDialog restart = new AlertDialog(context, 0);
@@ -192,8 +192,8 @@ public final class SettingsBackupHelper {
             boolean includeApiKeys = checkBoxCell.isChecked();
             try {
                 File cacheFile = new File(AndroidUtilities.getCacheDir(), new Date() + ".nekox-settings.json");
-                FileUtil.writeUtf8String(SettingsBackupHelper.backupSettingsJson(false, 4, includeApiKeys), cacheFile);
-                ShareUtil.shareFile(context, cacheFile);
+                FileUtils.writeUtf8String(SettingsBackupHelper.backupSettingsJson(false, 4, includeApiKeys), cacheFile);
+                ShareUtils.shareFile(context, cacheFile);
             } catch (Exception e) {
                 AlertUtil.showSimpleAlert(context, e);
             }

@@ -35,7 +35,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.Callable;
 
-import tw.nekomimi.nekogram.utils.FileUtil;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
 import xyz.nextalone.nagram.NaConfig;
 
 public class AyuMessagesController {
@@ -551,7 +551,7 @@ public class AyuMessagesController {
     }
 
     private void cleanAttachmentsFolder() {
-        FileUtil.deleteDirectory(getAttachmentsPath());
+        FileUtils.deleteDirectory(getAttachmentsPath());
         initializeAttachmentsFolder();
     }
 }

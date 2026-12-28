@@ -34,7 +34,7 @@ import java.util.ArrayList;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-import tw.nekomimi.nekogram.utils.LocaleUtil;
+import io.github.chiyomeow.chiyogram.utils.text.HtmlLinkUtils;
 
 
 public class RegexFilterEditActivity extends BaseFragment {
@@ -141,7 +141,7 @@ public class RegexFilterEditActivity extends BaseFragment {
                             errorText = errorText.replace(text, "");
                         }
 
-                        errorTextView.setText(LocaleUtil.INSTANCE.htmlToString("<b>" + errorText + "</b>"));
+                        errorTextView.setText(HtmlLinkUtils.htmlToString("<b>" + errorText + "</b>"));
                         showError();
                         return;
                     }
@@ -224,7 +224,7 @@ public class RegexFilterEditActivity extends BaseFragment {
         helpTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         helpTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText8));
         helpTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        helpTextView.setText(LocaleUtil.INSTANCE.htmlToString(getString(R.string.RegexFiltersAddDescription)));
+        helpTextView.setText(HtmlLinkUtils.htmlToString(getString(R.string.RegexFiltersAddDescription)));
         helpTextView.setLinksClickable(true);
         helpTextView.setMovementMethod(LinkMovementMethod.getInstance());
         linearLayout.addView(helpTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 24, 10, 24, 0));

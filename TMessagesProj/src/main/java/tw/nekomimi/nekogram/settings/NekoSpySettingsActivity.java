@@ -54,7 +54,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheckIcon;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
-import tw.nekomimi.nekogram.utils.ShareUtil;
+import io.github.chiyomeow.chiyogram.utils.ShareUtils;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("RtlHardcoded")
@@ -293,7 +293,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
                     Context parentActivity = getParentActivity();
                     progressDialog.dismiss();
                     if (parentActivity != null) {
-                        ShareUtil.shareFile(parentActivity, exportFile);
+                        ShareUtils.shareFile(parentActivity, exportFile);
                     }
                 });
             } catch (Exception e) {

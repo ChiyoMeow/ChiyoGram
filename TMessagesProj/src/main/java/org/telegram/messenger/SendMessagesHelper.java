@@ -139,7 +139,7 @@ import java.util.zip.ZipInputStream;
 import com.radolyn.ayugram.utils.AyuGhostUtils;
 
 import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.utils.StringUtils;
+import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -2562,9 +2562,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
 
                 if (!((newMsg.params.containsKey("fwd_id") || newMsg.params.containsKey("fwd_peer")) || msgObj.isForwarded() || MessageObject.isForwardedMessage(newMsg)) && NaConfig.INSTANCE.getEnablePanguOnSending().Bool()) {
-                    var pair = StringUtils.spacingText(newMsg.message, msgObj.messageOwner.entities);
-                    newMsg.message = pair.getFirst();
-                    newMsg.entities = pair.getSecond();
+                    TextSpacingUtils.SpacedText spaced = TextSpacingUtils.spacingText(newMsg.message, msgObj.messageOwner.entities);
+                    newMsg.message = spaced.text();
+                    newMsg.entities = spaced.entities();
                 } else {
                     newMsg.entities = msgObj.messageOwner.entities;
                 }
@@ -5048,9 +5048,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
 
                     if (poll.poll != null && canUsePangu) {
-                        poll.poll.question = StringUtils.spacingText(poll.poll.question);
+                        poll.poll.question = TextSpacingUtils.spacingText(poll.poll.question);
                         for (int i = 0; i < poll.poll.answers.size(); i++) {
-                            poll.poll.answers.get(i).text = StringUtils.spacingText(poll.poll.answers.get(i).text);
+                            poll.poll.answers.get(i).text = TextSpacingUtils.spacingText(poll.poll.answers.get(i).text);
                         }
                     }
 
@@ -5595,17 +5595,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
 
             if (!((params != null && params.containsKey("fwd_id")) || MessageObject.isForwardedMessage(newMsg)) && canUsePangu) {
-                kotlin.Pair<String, ArrayList<TLRPC.MessageEntity>> pair;
+                TextSpacingUtils.SpacedText spaced;
                 if (caption != null) {
-                    pair = StringUtils.spacingText(caption, entities);
-                    caption = pair.getFirst();
+                    spaced = TextSpacingUtils.spacingText(caption, entities);
+                    caption = spaced.text();
                 } else {
-                    pair = StringUtils.spacingText(message, entities);
-                    message = pair.getFirst();
+                    spaced = TextSpacingUtils.spacingText(message, entities);
+                    message = spaced.text();
                 }
-                entities = pair.getSecond();
+                entities = spaced.entities();
 
-                newMsg.message = pair.getFirst();
+                newMsg.message = spaced.text();
                 if (entities != null && !entities.isEmpty()) {
                     newMsg.entities = entities;
                 }
