@@ -1,11 +1,17 @@
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.integrations.telegram;
 
 import android.text.TextUtils;
 
 import org.telegram.messenger.LocaleController;
 import org.telegram.tgnet.TLRPC;
 
-public class LocaleHelper {
+/**
+ * Telegram language-pack metadata helpers used during onboarding language suggestion.
+ */
+public final class TelegramLocaleHelper {
+
+    private TelegramLocaleHelper() {
+    }
 
     public static String getSuggestedBetaLanguageCode(String systemLang) {
         if (systemLang != null && systemLang.toLowerCase().startsWith("ja")) {

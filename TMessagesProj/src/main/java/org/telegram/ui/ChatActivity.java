@@ -414,7 +414,7 @@ import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
-import tw.nekomimi.nekogram.helpers.remote.PagePreviewRulesHelper;
+import io.github.chiyomeow.chiyogram.features.messages.LinkPreviewRewriter;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.menu.copy.CopyPopupWrapper;
@@ -15950,7 +15950,7 @@ public class ChatActivity extends BaseFragment implements
             // na: page preview rules
             if (NaConfig.INSTANCE.getFixLinkPreview().Bool()) {
                 try {
-                    req.message = PagePreviewRulesHelper.getInstance().doRegex(textToCheck);
+                    req.message = LinkPreviewRewriter.getInstance().rewrite(textToCheck);
                 } catch (Exception ignored) {
                 }
             }

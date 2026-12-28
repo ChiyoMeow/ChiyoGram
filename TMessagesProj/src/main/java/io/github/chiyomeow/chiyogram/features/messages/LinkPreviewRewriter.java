@@ -1,22 +1,26 @@
-package tw.nekomimi.nekogram.helpers.remote;
+package io.github.chiyomeow.chiyogram.features.messages;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class PagePreviewRulesHelper {
+/**
+ * Rewrites X/Twitter URLs containing a path to {@code fixupx.com} when link preview fixing is
+ * enabled.
+ */
+public final class LinkPreviewRewriter {
     private static final Pattern X_TWITTER_URL_PATTERN =
             Pattern.compile("(?i)\\bhttps?://(?:(?:www|mobile)\\.)?(?:x|twitter)\\.com(?=/)");
     private static final String X_TWITTER_REPLACEMENT = "https://fixupx.com";
 
-    private static volatile PagePreviewRulesHelper Instance;
+    private static volatile LinkPreviewRewriter instance;
 
-    public static PagePreviewRulesHelper getInstance() {
-        PagePreviewRulesHelper localInstance = Instance;
+    public static LinkPreviewRewriter getInstance() {
+        LinkPreviewRewriter localInstance = instance;
         if (localInstance == null) {
-            synchronized (PagePreviewRulesHelper.class) {
-                localInstance = Instance;
+            synchronized (LinkPreviewRewriter.class) {
+                localInstance = instance;
                 if (localInstance == null) {
-                    Instance = localInstance = new PagePreviewRulesHelper();
+                    instance = localInstance = new LinkPreviewRewriter();
                 }
                 return localInstance;
             }
@@ -24,7 +28,7 @@ public class PagePreviewRulesHelper {
         return localInstance;
     }
 
-    public String doRegex(CharSequence textToCheck) {
+    public String rewrite(CharSequence textToCheck) {
         if (textToCheck == null) {
             return "";
         }

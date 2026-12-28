@@ -14,9 +14,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import tw.nekomimi.nekogram.ErrorDatabase;
+import io.github.chiyomeow.chiyogram.features.messages.LinkPreviewRewriter;
+import io.github.chiyomeow.chiyogram.integrations.telegram.RpcErrorToastHelper;
 import tw.nekomimi.nekogram.helpers.MainTabsHelper;
-import tw.nekomimi.nekogram.helpers.remote.PagePreviewRulesHelper;
 import tw.nekomimi.nekogram.ui.icons.SolarIcons;
 
 /**
@@ -27,27 +27,27 @@ public class Phase4BehaviorBaselineTest {
 
     @Test
     public void pagePreviewRulesRewriteXAndTwitterPathsOnly() {
-        PagePreviewRulesHelper helper = PagePreviewRulesHelper.getInstance();
+        LinkPreviewRewriter helper = LinkPreviewRewriter.getInstance();
 
         // Bare domains and query-only URLs without a trailing slash stay untouched.
-        assertEquals("https://x.com", helper.doRegex("https://x.com"));
-        assertEquals("https://x.com?q=1", helper.doRegex("https://x.com?q=1"));
-        assertEquals("https://twitter.com", helper.doRegex("https://twitter.com"));
-        assertEquals("https://notx.com/status/1", helper.doRegex("https://notx.com/status/1"));
-        assertEquals("", helper.doRegex(null));
+        assertEquals("https://x.com", helper.rewrite("https://x.com"));
+        assertEquals("https://x.com?q=1", helper.rewrite("https://x.com?q=1"));
+        assertEquals("https://twitter.com", helper.rewrite("https://twitter.com"));
+        assertEquals("https://notx.com/status/1", helper.rewrite("https://notx.com/status/1"));
+        assertEquals("", helper.rewrite(null));
 
         // Paths with http/https, www/mobile subdomains, mixed case, and query params rewrite to fixupx.com.
         assertEquals(
                 "https://fixupx.com/user/status/123?s=20",
-                helper.doRegex("https://x.com/user/status/123?s=20")
+                helper.rewrite("https://x.com/user/status/123?s=20")
         );
         assertEquals(
                 "https://fixupx.com/user/status/456",
-                helper.doRegex("http://mobile.twitter.com/user/status/456")
+                helper.rewrite("http://mobile.twitter.com/user/status/456")
         );
         assertEquals(
                 "Check https://fixupx.com/a/b and https://fixupx.com/c",
-                helper.doRegex("Check HTTPS://WWW.X.COM/a/b and https://www.twitter.com/c")
+                helper.rewrite("Check HTTPS://WWW.X.COM/a/b and https://www.twitter.com/c")
         );
     }
 
@@ -112,13 +112,13 @@ public class Phase4BehaviorBaselineTest {
     public void legacyErrorDatabaseMethodNameFormattingBaseline() {
         // Legacy TLRPC$TL_messages_getHistory works because of the 3-char "TL_" prefix after "$".
         TLRPC.TL_messages_getHistory legacyReq = new TLRPC.TL_messages_getHistory();
-        assertEquals("messages.getHistory", ErrorDatabase.getMethodName(legacyReq));
+        assertEquals("messages.getHistory", RpcErrorToastHelper.getMethodName(legacyReq));
 
         // Document existing truncation defect on newer TL_account$getWebPagePreview (no "TL_" after "$"):
-        // ErrorDatabase unconditionally skips 3 characters after '$', truncating "get" -> "WebPagePreview".
+        // RpcErrorToastHelper unconditionally skips 3 characters after '$', truncating "get" -> "WebPagePreview".
         // Fixed in dedicated commit Step 4.1b rather than enshrined as desired behavior.
         TL_account.getWebPagePreview modernReq = new TL_account.getWebPagePreview();
-        assertEquals("WebPagePreview", ErrorDatabase.getMethodName(modernReq));
+        assertEquals("WebPagePreview", RpcErrorToastHelper.getMethodName(modernReq));
     }
 
     @Test

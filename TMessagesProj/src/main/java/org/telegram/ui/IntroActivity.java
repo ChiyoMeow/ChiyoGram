@@ -96,7 +96,7 @@ import javax.microedition.khronos.egl.EGLDisplay;
 import javax.microedition.khronos.egl.EGLSurface;
 import javax.microedition.khronos.opengles.GL10;
 
-import tw.nekomimi.nekogram.helpers.LocaleHelper;
+import io.github.chiyomeow.chiyogram.integrations.telegram.TelegramLocaleHelper;
 
 public class IntroActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
     private final static int ICON_WIDTH_DP = 200, ICON_HEIGHT_DP = 150;
@@ -539,7 +539,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void requestBetaContinueText(String systemLang, LocaleController.LocaleInfo englishInfo, LocaleController.LocaleInfo currentLocaleInfo) {
-        String betaLangCode = LocaleHelper.getSuggestedBetaLanguageCode(systemLang);
+        String betaLangCode = TelegramLocaleHelper.getSuggestedBetaLanguageCode(systemLang);
         if (betaLangCode == null) {
             return;
         }
@@ -555,7 +555,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             if (!(response instanceof TLRPC.TL_langPackLanguage language)) {
                 return;
             }
-            LocaleController.LocaleInfo info = LocaleHelper.localeInfoFromLanguage(language);
+            LocaleController.LocaleInfo info = TelegramLocaleHelper.localeInfoFromLanguage(language);
             if (info == null) {
                 return;
             }

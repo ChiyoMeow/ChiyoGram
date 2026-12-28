@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram;
+package io.github.chiyomeow.chiyogram.ui.components;
 
 import android.content.Context;
 import android.graphics.Canvas;
@@ -23,6 +23,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Stack;
 
+/**
+ * {@link LinkSpanDrawable.LinksTextView} subclass supporting Telegram spoiler ripple reveal and
+ * animated custom emoji rendering (used in update dialogs).
+ */
 public class TextViewEffects extends LinkSpanDrawable.LinksTextView {
 
     private final SpoilersClickDetector clickDetector;
