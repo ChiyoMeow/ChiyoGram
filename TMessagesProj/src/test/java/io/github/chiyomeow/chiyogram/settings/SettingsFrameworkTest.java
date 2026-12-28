@@ -13,6 +13,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.telegram.ui.ActionBar.BaseFragment;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -30,6 +32,8 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AboutSettingsActivity;
@@ -261,5 +265,74 @@ public class SettingsFrameworkTest {
         assertTrue(about.hasRowKey("CheckUpdate"));
         assertTrue(about.hasRowKey(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL));
         assertTrue(about.hasRowKey("DatacenterStatus"));
+    }
+
+    @Test
+    public void shareableValueUsesEffectiveValueForLegacyCompatConfigs() {
+        AppearanceConfig.registerAll();
+
+        // Legacy default: CenterActionBarTitle=false while raw CenterActionBarTitleType defaults to 1.
+        // Displayed value is 0 (OFF); shared value MUST also be "0" and restore as 0, never 1.
+        assertEquals(0, DialogAppearanceConfig.getEffectiveCenterActionBarTitleType());
+        String exportedCenter = BaseChiyoSettingsActivity.formatShareableValue(
+                DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE,
+                DialogAppearanceConfig::getEffectiveCenterActionBarTitleType
+        );
+        assertEquals("0", exportedCenter);
+        Object restoredCenter = BaseChiyoSettingsActivity.parseImportValue(
+                DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE, exportedCenter);
+        assertEquals(Integer.valueOf(0), restoredCenter);
+
+        // Legacy IgnoreFolderCount=true without IgnoreUnreadCount persisted -> effective is 2 (ALL).
+        ConfigStores.get(ConfigStores.STORE_MAIN).putBoolean(DialogAppearanceConfig.LEGACY_KEY_IGNORE_FOLDER_COUNT, true);
+        assertEquals("2", BaseChiyoSettingsActivity.formatShareableValue(
+                DialogAppearanceConfig.IGNORE_UNREAD_COUNT,
+                DialogAppearanceConfig::getIgnoreUnreadCount
+        ));
+
+        // Legacy HideBottomNavigationBar=true without MainTabsDisplayMode persisted -> effective is 2 (HIDE).
+        ConfigStores.get(ConfigStores.STORE_MAIN).putBoolean(NavigationConfig.KEY_HIDE_BOTTOM_NAVIGATION_BAR, true);
+        assertEquals("2", BaseChiyoSettingsActivity.formatShareableValue(
+                NavigationConfig.MAIN_TABS_DISPLAY_MODE,
+                MainTabsHelper::getDisplayMode
+        ));
+    }
+
+    @Test
+    public void buildSettingsLinkPercentEncodesReservedAndUnicodeCharacters() {
+        String rawTitle = "Chiyo & Friends #1 + 100% = 你好";
+        String link = BaseChiyoSettingsActivity.buildSettingsLink("t.me", "appearance", "CustomTitle", rawTitle);
+
+        assertTrue(link.startsWith("https://t.me/nasettings/appearance?r=CustomTitle&v="));
+        String encodedValue = link.substring(link.indexOf("&v=") + 3);
+        assertFalse("Raw '&' must not appear inside v=", encodedValue.contains("&"));
+        assertFalse("Raw '#' must not appear inside v=", encodedValue.contains("#"));
+        assertFalse("Raw '+' must not appear inside v=", encodedValue.contains("+"));
+        assertFalse("Raw space must not appear inside v=", encodedValue.contains(" "));
+        assertFalse("Raw '=' must not appear inside v=", encodedValue.contains("="));
+        assertEquals(rawTitle, URLDecoder.decode(encodedValue, StandardCharsets.UTF_8));
+
+        String rowOnlyLink = BaseChiyoSettingsActivity.buildSettingsLink("t.me", "appearance", "CustomTitle", null);
+        assertEquals("https://t.me/nasettings/appearance?r=CustomTitle", rowOnlyLink);
+    }
+
+    @Test
+    public void legacyNumericRowKeysResolveToCanonicalKeysForImportAndScroll() {
+        assertEquals(
+                DialogAppearanceConfig.KEY_ACTION_BAR_DECORATION,
+                BaseChiyoSettingsActivity.resolveRowKey("5", AppearanceSettingsActivity::mapLegacyRowIndex)
+        );
+        assertEquals(
+                DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE,
+                BaseChiyoSettingsActivity.resolveRowKey("9", AppearanceSettingsActivity::mapLegacyRowIndex)
+        );
+        assertEquals(
+                DialogAppearanceConfig.KEY_CUSTOM_TITLE,
+                BaseChiyoSettingsActivity.resolveRowKey("CustomTitle", AppearanceSettingsActivity::mapLegacyRowIndex)
+        );
+        assertEquals(
+                "BottomBarDisplayMode",
+                BaseChiyoSettingsActivity.resolveRowKey("5", BottomBarSettingsActivity::mapLegacyRowIndex)
+        );
     }
 }

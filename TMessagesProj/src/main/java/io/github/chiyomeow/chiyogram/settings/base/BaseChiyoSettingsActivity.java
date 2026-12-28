@@ -25,10 +25,13 @@ import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.IntFunction;
+import java.util.function.Supplier;
 
 import io.github.chiyomeow.chiyogram.core.AppRestartBridge;
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
@@ -48,10 +51,17 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
         public final String rowKey;
         @Nullable
         public final ConfigKey<?> configKey;
+        @Nullable
+        public final Supplier<Object> effectiveValueSupplier;
 
-        RowMeta(String rowKey, @Nullable ConfigKey<?> configKey) {
+        RowMeta(
+                String rowKey,
+                @Nullable ConfigKey<?> configKey,
+                @Nullable Supplier<Object> effectiveValueSupplier
+        ) {
             this.rowKey = rowKey;
             this.configKey = configKey;
+            this.effectiveValueSupplier = effectiveValueSupplier;
         }
     }
 
@@ -102,6 +112,15 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
     protected abstract void buildItems(ArrayList<UItem> items, UniversalAdapter adapter);
 
     protected void onConfigImported(String rowKey, Object value) {
+    }
+
+    /**
+     * Optional compatibility mapping from legacy numeric {@code r=<index>} deep-link indices
+     * to canonical string row keys.
+     */
+    @Nullable
+    protected String resolveLegacyRowIndex(int legacyIndex) {
+        return null;
     }
 
     @Override
@@ -160,8 +179,18 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
             @Nullable String rowKey,
             @Nullable ConfigKey<?> configKey
     ) {
+        return addRow(items, item, rowKey, configKey, null);
+    }
+
+    protected final UItem addRow(
+            ArrayList<UItem> items,
+            UItem item,
+            @Nullable String rowKey,
+            @Nullable ConfigKey<?> configKey,
+            @Nullable Supplier<Object> effectiveValueSupplier
+    ) {
         if (rowKey != null && !rowKey.isEmpty()) {
-            rowMetaById.put(item.id, new RowMeta(rowKey, configKey));
+            rowMetaById.put(item.id, new RowMeta(rowKey, configKey, effectiveValueSupplier));
             rowIdByKey.put(rowKey, item.id);
         }
         items.add(item);
@@ -221,19 +250,16 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
         String linkPrefix = getMessagesController().linkPrefix;
         String key = meta.rowKey;
         options.add(R.drawable.msg_link2, getString(R.string.CopyLink), () -> {
-            AndroidUtilities.addToClipboard(String.format(
-                    Locale.US, "https://%s/nasettings/%s?r=%s", linkPrefix, prefix, key));
+            AndroidUtilities.addToClipboard(buildSettingsLink(linkPrefix, prefix, key, null));
             BulletinFactory.of(this).createCopyLinkBulletin().show();
         });
 
-        String exportableValue = formatShareableValue(meta.configKey);
+        String exportableValue = formatShareableValue(meta.configKey, meta.effectiveValueSupplier);
         options.addIf(exportableValue != null && !exportableValue.isEmpty(),
                 R.drawable.msg_copy,
                 getString(R.string.BackupSettings),
                 () -> {
-                    AndroidUtilities.addToClipboard(String.format(
-                            Locale.US, "https://%s/nasettings/%s?r=%s&v=%s",
-                            linkPrefix, prefix, key, exportableValue));
+                    AndroidUtilities.addToClipboard(buildSettingsLink(linkPrefix, prefix, key, exportableValue));
                     BulletinFactory.of(this).createCopyLinkBulletin().show();
                 });
 
@@ -282,8 +308,7 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
             pendingDeepLinkAction = () -> importToRow(key, value, unknown);
             return;
         }
-        Integer itemId = rowIdByKey.get(key);
-        RowMeta meta = itemId != null ? rowMetaById.get(itemId) : null;
+        RowMeta meta = resolveRowMeta(key);
         Context context = getParentActivity();
         if (context == null || meta == null || meta.configKey == null) {
             scrollToRow(key, unknown);
@@ -294,22 +319,46 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
             scrollToRow(key, unknown);
             return;
         }
+        String resolvedKey = meta.rowKey;
         ConfigKey<?> targetKey = meta.configKey;
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         builder.setTitle(getString(R.string.ImportSettings));
         builder.setMessage(getString(R.string.ImportSettingsAlert));
-        builder.setNegativeButton(getString(R.string.Cancel), (dialog, which) -> scrollToRow(key, unknown));
+        builder.setNegativeButton(getString(R.string.Cancel), (dialog, which) -> scrollToRow(resolvedKey, unknown));
         builder.setPositiveButton(getString(R.string.Import), (dialog, which) -> {
             applyParsedValue(targetKey, parsed);
-            onConfigImported(key, parsed);
+            onConfigImported(resolvedKey, parsed);
             updateItems(true);
-            scrollToRow(key, unknown);
+            scrollToRow(resolvedKey, unknown);
         });
         builder.show();
     }
 
+    @Nullable
+    private RowMeta resolveRowMeta(@Nullable String rawKey) {
+        if (rawKey == null || rawKey.isEmpty()) {
+            return null;
+        }
+        String effectiveKey = resolveRowKey(rawKey, this::resolveLegacyRowIndex);
+        Integer itemId = effectiveKey != null ? rowIdByKey.get(effectiveKey) : null;
+        if (itemId != null) {
+            return rowMetaById.get(itemId);
+        }
+        if (listView != null && listView.adapter != null) {
+            Integer numericPos = parseNonNegativeInt(rawKey);
+            if (numericPos != null && numericPos < listView.adapter.getItemCount()) {
+                UItem item = listView.adapter.getItem(numericPos);
+                if (item != null) {
+                    return rowMetaById.get(item.id);
+                }
+            }
+        }
+        return null;
+    }
+
     private int resolveAdapterPosition(String key) {
-        Integer itemId = rowIdByKey.get(key);
+        String effectiveKey = resolveRowKey(key, this::resolveLegacyRowIndex);
+        Integer itemId = effectiveKey != null ? rowIdByKey.get(effectiveKey) : null;
         if (itemId != null) {
             int count = listView.adapter.getItemCount();
             for (int i = 0; i < count; i++) {
@@ -319,23 +368,118 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
                 }
             }
         }
-        try {
-            int numericPos = Integer.parseInt(key);
-            if (numericPos >= 0 && numericPos < listView.adapter.getItemCount()) {
-                return numericPos;
-            }
-        } catch (NumberFormatException ignore) {
+        Integer numericPos = parseNonNegativeInt(key);
+        if (numericPos != null && numericPos < listView.adapter.getItemCount()) {
+            return numericPos;
         }
         return -1;
     }
 
     @Nullable
+    private static Integer parseNonNegativeInt(@Nullable String text) {
+        if (text == null || text.isEmpty()) {
+            return null;
+        }
+        try {
+            int value = Integer.parseInt(text);
+            return value >= 0 ? value : null;
+        } catch (NumberFormatException ignore) {
+            return null;
+        }
+    }
+
+    /**
+     * Resolves a deep-link {@code r=} parameter, translating legacy numeric row indices via
+     * {@code legacyIndexResolver} when available.
+     */
+    @Nullable
+    public static String resolveRowKey(
+            @Nullable String rawKey,
+            @Nullable IntFunction<String> legacyIndexResolver
+    ) {
+        if (rawKey == null || rawKey.isEmpty()) {
+            return null;
+        }
+        if (legacyIndexResolver != null) {
+            Integer numeric = parseNonNegativeInt(rawKey);
+            if (numeric != null) {
+                String mapped = legacyIndexResolver.apply(numeric);
+                if (mapped != null && !mapped.isEmpty()) {
+                    return mapped;
+                }
+            }
+        }
+        return rawKey;
+    }
+
+    /**
+     * Builds a properly percent-encoded ChiyoGram settings deep link.
+     */
+    public static String buildSettingsLink(
+            String linkPrefix,
+            String screenPrefix,
+            String rowKey,
+            @Nullable String exportableValue
+    ) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("https://")
+                .append(linkPrefix)
+                .append("/nasettings/")
+                .append(encodeQueryComponent(screenPrefix))
+                .append("?r=")
+                .append(encodeQueryComponent(rowKey));
+        if (exportableValue != null && !exportableValue.isEmpty()) {
+            sb.append("&v=").append(encodeQueryComponent(exportableValue));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Pure-Java RFC 3986 percent-encoder for URL query parameter names and values.
+     * Unreserved characters ({@code A-Z a-z 0-9 - _ . ~}) remain unencoded; all other UTF-8
+     * bytes (including {@code &}, {@code #}, {@code +}, {@code =}, spaces, and non-ASCII) are
+     * encoded as {@code %XX}.
+     */
+    public static String encodeQueryComponent(@Nullable String value) {
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        StringBuilder out = new StringBuilder(bytes.length + 8);
+        for (byte b : bytes) {
+            int unsigned = b & 0xFF;
+            if ((unsigned >= 'A' && unsigned <= 'Z')
+                    || (unsigned >= 'a' && unsigned <= 'z')
+                    || (unsigned >= '0' && unsigned <= '9')
+                    || unsigned == '-' || unsigned == '_' || unsigned == '.' || unsigned == '~') {
+                out.append((char) unsigned);
+            } else {
+                out.append('%');
+                out.append(Character.toUpperCase(Character.forDigit((unsigned >> 4) & 0xF, 16)));
+                out.append(Character.toUpperCase(Character.forDigit(unsigned & 0xF, 16)));
+            }
+        }
+        return out.toString();
+    }
+
+    @Nullable
     public static String formatShareableValue(@Nullable ConfigKey<?> configKey) {
+        return formatShareableValue(configKey, null);
+    }
+
+    @Nullable
+    public static String formatShareableValue(
+            @Nullable ConfigKey<?> configKey,
+            @Nullable Supplier<Object> effectiveValueSupplier
+    ) {
         if (configKey == null || configKey.getBackupPolicy() != BackupPolicy.NORMAL) {
             return null;
         }
-        Object value = configKey.get();
-        return value != null ? String.valueOf(value) : null;
+        Object value = effectiveValueSupplier != null ? effectiveValueSupplier.get() : configKey.get();
+        if (value == null || !configKey.isValidRawObject(value)) {
+            return null;
+        }
+        return String.valueOf(value);
     }
 
     /**

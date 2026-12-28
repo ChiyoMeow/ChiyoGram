@@ -93,7 +93,8 @@ public class AboutSettingsActivity extends BaseChiyoSettingsActivity {
                 "CheckUpdate", null);
         addRow(items, SettingsItems.select(ID_UPDATE_CHANNEL,
                 getString(R.string.AutoCheckUpdateSwitch), getCurrentUpdateChannelLabel()),
-                UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.AUTO_UPDATE_CHANNEL);
+                UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.AUTO_UPDATE_CHANNEL,
+                UpdateConfig::getChannel);
         addRow(items, SettingsItems.textValue(ID_RELEASES,
                 getString(R.string.ChiyoGramReleases), "GitHub"),
                 "Releases", null);

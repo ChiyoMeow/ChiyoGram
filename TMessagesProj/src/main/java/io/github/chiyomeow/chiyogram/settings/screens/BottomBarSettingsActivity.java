@@ -5,6 +5,8 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.view.View;
 
+import androidx.annotation.Nullable;
+
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
@@ -60,6 +62,23 @@ public class BottomBarSettingsActivity extends BaseChiyoSettingsActivity {
         return SCREEN_KEY;
     }
 
+    @Nullable
+    public static String mapLegacyRowIndex(int legacyIndex) {
+        return switch (legacyIndex) {
+            case 1 -> "CustomizeBottomBar";
+            case 4 -> "ShowTabLabels";
+            case 5 -> "BottomBarDisplayMode";
+            case 7 -> NavigationConfig.KEY_DISABLE_NEWS_FEED;
+            default -> null;
+        };
+    }
+
+    @Nullable
+    @Override
+    protected String resolveLegacyRowIndex(int legacyIndex) {
+        return mapLegacyRowIndex(legacyIndex);
+    }
+
     @Override
     protected CharSequence getTitle() {
         return getString(R.string.CustomizeBottomBar);
@@ -108,7 +127,8 @@ public class BottomBarSettingsActivity extends BaseChiyoSettingsActivity {
                 SettingsItems.select(ID_DISPLAY_MODE, getString(R.string.BottomBarDisplayMode),
                         getDisplayModeLabel()),
                 "BottomBarDisplayMode",
-                NavigationConfig.MAIN_TABS_DISPLAY_MODE);
+                NavigationConfig.MAIN_TABS_DISPLAY_MODE,
+                MainTabsHelper::getDisplayMode);
         items.add(SettingsItems.shadow(null));
 
         addRow(items,

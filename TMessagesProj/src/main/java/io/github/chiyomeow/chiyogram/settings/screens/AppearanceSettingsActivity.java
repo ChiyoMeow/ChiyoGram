@@ -5,6 +5,8 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.view.View;
 
+import androidx.annotation.Nullable;
+
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -13,6 +15,9 @@ import org.telegram.ui.Components.UniversalAdapter;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
@@ -145,6 +150,58 @@ public class AppearanceSettingsActivity extends BaseChiyoSettingsActivity {
                     AppearanceSettingsActivity::new
             );
 
+    private static final Map<Integer, String> LEGACY_ROW_INDEX_TO_KEY = buildLegacyRowIndexMap();
+
+    private static Map<Integer, String> buildLegacyRowIndexMap() {
+        Map<Integer, String> map = new LinkedHashMap<>();
+        map.put(0, AvatarConfig.KEY_AVATAR_RADIUS);
+        map.put(1, AvatarConfig.KEY_UNIFIED_AVATAR_RADIUS);
+        map.put(4, ROW_DIALOGS_HEADER_PREVIEW);
+        map.put(5, DialogAppearanceConfig.KEY_ACTION_BAR_DECORATION);
+        map.put(6, DialogAppearanceConfig.KEY_CUSTOM_TITLE);
+        map.put(7, DialogAppearanceConfig.KEY_CUSTOM_TITLE_USER_NAME);
+        map.put(8, DialogAppearanceConfig.KEY_FOLDER_NAME_AS_TITLE);
+        map.put(9, DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE);
+        map.put(10, DialogAppearanceConfig.KEY_ADAPTIVE_TITLE_GLASS_WIDTH);
+        map.put(11, DialogAppearanceConfig.KEY_SORT_BY_UNREAD);
+        map.put(12, DialogAppearanceConfig.KEY_HIDE_DIALOGS_SEARCH_FIELD);
+        map.put(13, DialogAppearanceConfig.KEY_MEDIA_PREVIEW);
+        map.put(14, DialogAppearanceConfig.KEY_SHOW_AVATAR_IN_MESSAGE_PREVIEW);
+        map.put(15, DialogAppearanceConfig.KEY_DISABLE_BOT_OPEN_BUTTON);
+        map.put(18, DialogAppearanceConfig.KEY_FAB_STYLE_SQUARE);
+        map.put(19, DialogAppearanceConfig.KEY_DISABLE_DIALOGS_FLOATING_BUTTON);
+        map.put(20, IconConfig.KEY_ICON_REPLACEMENTS);
+        map.put(21, ThemeConfig.KEY_SWITCH_STYLE);
+        map.put(22, ThemeConfig.KEY_SLIDER_STYLE);
+        map.put(23, IconConfig.KEY_NOTIFICATION_ICON);
+        map.put(24, ThemeConfig.KEY_CHAT_DECORATION);
+        map.put(25, FontConfig.KEY_TYPEFACE_USE_DEFAULT);
+        map.put(26, ThemeConfig.KEY_HIDE_DIVIDERS);
+        map.put(27, ThemeConfig.KEY_ALWAYS_SHOW_DOWNLOAD_ICON);
+        map.put(28, ThemeConfig.KEY_TABLET_MODE);
+        map.put(31, ROW_FOLDER_TABS_PREVIEW);
+        map.put(32, DialogAppearanceConfig.KEY_TAB_TITLE_TYPE);
+        map.put(33, DialogAppearanceConfig.KEY_FOLDER_TAB_INDICATOR_STROKE);
+        map.put(34, DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT);
+        map.put(35, DialogAppearanceConfig.KEY_HIDE_ALL_TAB);
+        map.put(36, DialogAppearanceConfig.KEY_FOLDER_TABS_AT_BOTTOM);
+        map.put(37, DialogAppearanceConfig.KEY_DO_NOT_UNARCHIVE_BY_SWIPE);
+        map.put(38, DialogAppearanceConfig.KEY_OPEN_ARCHIVE_ON_PULL);
+        map.put(39, DialogAppearanceConfig.KEY_HIDE_ARCHIVE);
+        map.put(42, ROW_CUSTOMIZE_BOTTOM_BAR);
+        map.put(43, NavigationConfig.KEY_SHOW_STICKERS_ROW_TOPLEVEL);
+        map.put(44, NavigationConfig.KEY_HIDE_PREMIUM_SECTION);
+        map.put(45, NavigationConfig.KEY_HIDE_HELP_SECTION);
+        map.put(48, ThemeConfig.KEY_STROKE_ON_VIEWS);
+        map.put(49, AvatarConfig.KEY_DISABLE_AVATAR_BLUR);
+        return Collections.unmodifiableMap(map);
+    }
+
+    @Nullable
+    public static String mapLegacyRowIndex(int legacyIndex) {
+        return LEGACY_ROW_INDEX_TO_KEY.get(legacyIndex);
+    }
+
     private AvatarRadiusPreviewCell avatarRadiusPreviewCell;
     private DialogsHeaderPreviewCell dialogsHeaderPreviewCell;
     private FabStylePreviewCell fabStylePreviewCell;
@@ -153,6 +210,12 @@ public class AppearanceSettingsActivity extends BaseChiyoSettingsActivity {
     @Override
     protected String getSettingsPrefix() {
         return SCREEN_KEY;
+    }
+
+    @Nullable
+    @Override
+    protected String resolveLegacyRowIndex(int legacyIndex) {
+        return mapLegacyRowIndex(legacyIndex);
     }
 
     @Override
@@ -188,7 +251,7 @@ public class AppearanceSettingsActivity extends BaseChiyoSettingsActivity {
             avatarRadiusPreviewCell.updateVisualState();
             avatarRadiusPreviewCell.setNeedDivider(true);
             addRow(items, SettingsItems.custom(ID_AVATAR_RADIUS_PREVIEW, avatarRadiusPreviewCell),
-                    AvatarConfig.KEY_AVATAR_RADIUS, AvatarConfig.AVATAR_RADIUS);
+                    AvatarConfig.KEY_AVATAR_RADIUS, AvatarConfig.AVATAR_RADIUS, AvatarConfig::getAvatarRadiusDp);
         }
         addRow(items, SettingsItems.toggle(ID_UNIFIED_AVATAR_RADIUS, getString(R.string.UnifiedAvatarRadius),
                 AvatarConfig.UNIFIED_AVATAR_RADIUS.get()),
@@ -209,7 +272,8 @@ public class AppearanceSettingsActivity extends BaseChiyoSettingsActivity {
         if (!DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME.get()) {
             addRow(items, SettingsItems.textValue(ID_CUSTOM_TITLE, getString(R.string.CustomTitle),
                     DialogAppearanceConfig.getEffectiveCustomTitle()),
-                    DialogAppearanceConfig.KEY_CUSTOM_TITLE, DialogAppearanceConfig.CUSTOM_TITLE);
+                    DialogAppearanceConfig.KEY_CUSTOM_TITLE, DialogAppearanceConfig.CUSTOM_TITLE,
+                    DialogAppearanceConfig::getEffectiveCustomTitle);
         }
         addRow(items, SettingsItems.toggle(ID_CUSTOM_TITLE_USER_NAME, getString(R.string.CustomTitleUserName),
                 DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME.get()),
@@ -219,7 +283,8 @@ public class AppearanceSettingsActivity extends BaseChiyoSettingsActivity {
                 DialogAppearanceConfig.KEY_FOLDER_NAME_AS_TITLE, DialogAppearanceConfig.FOLDER_NAME_AS_TITLE);
         addRow(items, SettingsItems.select(ID_CENTER_ACTION_BAR_TITLE, getString(R.string.CenterActionBarTitleType),
                 labelAt(getCenterTitleOptions(), DialogAppearanceConfig.getEffectiveCenterActionBarTitleType())),
-                DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE, DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE);
+                DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE, DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE,
+                DialogAppearanceConfig::getEffectiveCenterActionBarTitleType);
         addRow(items, SettingsItems.toggleWithSubtitle(ID_ADAPTIVE_TITLE_GLASS_WIDTH,
                 getString(R.string.AdaptiveTitleGlassWidth), getString(R.string.AdaptiveTitleGlassWidthAbout),
                 DialogAppearanceConfig.ADAPTIVE_TITLE_GLASS_WIDTH.get()),
@@ -297,7 +362,8 @@ public class AppearanceSettingsActivity extends BaseChiyoSettingsActivity {
                 DialogAppearanceConfig.KEY_FOLDER_TAB_INDICATOR_STROKE, DialogAppearanceConfig.FOLDER_TAB_INDICATOR_STROKE);
         addRow(items, SettingsItems.select(ID_IGNORE_UNREAD_COUNT, getString(R.string.IgnoreUnreadCount),
                 labelAt(getIgnoreUnreadOptions(), DialogAppearanceConfig.getIgnoreUnreadCount())),
-                DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT, DialogAppearanceConfig.IGNORE_UNREAD_COUNT);
+                DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT, DialogAppearanceConfig.IGNORE_UNREAD_COUNT,
+                DialogAppearanceConfig::getIgnoreUnreadCount);
         addRow(items, SettingsItems.toggleWithSubtitle(ID_HIDE_ALL_TAB,
                 getString(R.string.HideAllTab), getString(R.string.HideAllTabAbout),
                 DialogAppearanceConfig.HIDE_ALL_TAB.get()),
