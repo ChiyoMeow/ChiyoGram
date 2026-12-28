@@ -134,7 +134,7 @@ import java.util.regex.Pattern;
 import me.vkryl.core.BitwiseUtils;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.filters.ReactionFilter;
+import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import xyz.nextalone.nagram.NaConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.utils.text.SyntaxHighlight;

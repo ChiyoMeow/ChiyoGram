@@ -378,7 +378,7 @@ import me.vkryl.core.reference.ReferenceList;
 import io.github.chiyomeow.chiyogram.settings.screens.DatacenterStatusActivity;
 import tw.nekomimi.nekogram.BackButtonMenuRecent;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.filters.AyuFilter;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import tw.nekomimi.nekogram.filters.RegexChatFiltersListActivity;
 import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
 import tw.nekomimi.nekogram.filters.ShadowBanListActivity;
@@ -2694,7 +2694,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (chatInfo == null) {
                 chatInfo = getMessagesStorage().loadChatInfo(chatId, false, null, false, false);
             }
-            channelBlocked = AyuFilter.isBlockedChannel(-chatId);
+            channelBlocked = FilterEngine.isBlockedChannel(-chatId);
             updateExceptions();
         } else {
             return false;
@@ -13452,7 +13452,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 otherItem.hideSubItem(bot_privacy);
                             }
                             if (NekoConfig.ignoreBlocked.Bool()) {
-                                boolean customFiltered = AyuFilter.getCustomFilteredUsersList().contains(userId);
+                                boolean customFiltered = FilterEngine.getCustomFilteredUsersList().contains(userId);
                                 otherItem.addSubItem(shadow_ban, R.drawable.hide_title, getString(customFiltered ? R.string.UnshadowBan : R.string.ShadowBan));
                             }
                             otherItem.addSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportBot)).setColorKeys(Theme.key_text_RedRegular, Theme.key_text_RedRegular);
@@ -13463,7 +13463,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             }
                         } else {
                             if (NekoConfig.ignoreBlocked.Bool()) {
-                                boolean customFiltered = AyuFilter.getCustomFilteredUsersList().contains(userId);
+                                boolean customFiltered = FilterEngine.getCustomFilteredUsersList().contains(userId);
                                 otherItem.addSubItem(shadow_ban, R.drawable.hide_title, getString(customFiltered ? R.string.UnshadowBan : R.string.ShadowBan));
                             }
                             otherItem.addSubItem(block_contact, !userBlocked ? R.drawable.msg_block : R.drawable.msg_block, !userBlocked ? LocaleController.getString(R.string.BlockContact) : LocaleController.getString(R.string.Unblock));
@@ -13481,7 +13481,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         otherItem.addSubItem(share_contact, R.drawable.msg_share, LocaleController.getString(R.string.ShareContact));
                     }
                     if (NekoConfig.ignoreBlocked.Bool()) {
-                        boolean customFiltered = AyuFilter.getCustomFilteredUsersList().contains(userId);
+                        boolean customFiltered = FilterEngine.getCustomFilteredUsersList().contains(userId);
                         otherItem.addSubItem(shadow_ban, R.drawable.hide_title, getString(customFiltered ? R.string.UnshadowBan : R.string.ShadowBan));
                     }
                     otherItem.addSubItem(block_contact, !userBlocked ? R.drawable.msg_block : R.drawable.msg_block, !userBlocked ? LocaleController.getString(R.string.BlockContact) : LocaleController.getString(R.string.Unblock));
@@ -18728,9 +18728,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (chat != null && ChatObject.isChannelAndNotMegaGroup(chat)) {
             boolean added = !channelBlocked;
             if (added) {
-                AyuFilter.blockPeer(-chatId);
+                FilterEngine.blockPeer(-chatId);
             } else {
-                AyuFilter.unblockPeer(-chatId);
+                FilterEngine.unblockPeer(-chatId);
             }
             channelBlocked = added;
             createActionBarMenu(true);
@@ -18752,7 +18752,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (user == null || UserObject.isUserSelf(user)) {
             return;
         }
-        ArrayList<Long> userIds = AyuFilter.getCustomFilteredUsersList();
+        ArrayList<Long> userIds = FilterEngine.getCustomFilteredUsersList();
         boolean added;
         if (userIds.contains(userId)) {
             userIds.remove(userId);
@@ -18761,9 +18761,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             userIds.add(userId);
             added = true;
         }
-        AyuFilter.setCustomFilteredUsers(userIds);
+        FilterEngine.setCustomFilteredUsers(userIds);
         if (added) {
-            AyuFilter.updateCustomFilteredUserFromLocalUser(user);
+            FilterEngine.updateCustomFilteredUserFromLocalUser(user);
         }
         if (BulletinFactory.canShowBulletin(this)) {
             Drawable drawable = ContextCompat.getDrawable(getParentActivity(), added ? R.drawable.msg_block2 : R.drawable.msg_block);

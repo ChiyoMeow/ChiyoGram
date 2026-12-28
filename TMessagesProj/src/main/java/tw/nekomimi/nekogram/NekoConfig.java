@@ -36,6 +36,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.fonts.FontConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
+import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 
 import tw.nekomimi.nekogram.config.ConfigItem;
@@ -93,7 +94,7 @@ public class NekoConfig {
     // From NekoConfig
     public static ConfigItem useIPv6 = addConfig(LegacyConfigItemAdapter.forBoolean(NetworkConfig.USE_IPV6));
     public static ConfigItem hidePhone = addConfig("HidePhone", configTypeBool, true);
-    public static ConfigItem ignoreBlocked = addConfig("IgnoreBlocked", configTypeBool, false);
+    public static ConfigItem ignoreBlocked = addConfig(LegacyConfigItemAdapter.forBoolean(FilterConfig.IGNORE_BLOCKED));
     public static ConfigItem tabletMode = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.TABLET_MODE));
 
     public static ConfigItem typeface = addConfig(LegacyConfigItemAdapter.forBoolean(FontConfig.USE_SYSTEM_TYPEFACE));

@@ -8,7 +8,7 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 
-import tw.nekomimi.nekogram.filters.AyuFilter;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import tw.nekomimi.nekogram.filters.RegexChatFiltersListActivity;
 import tw.nekomimi.nekogram.filters.RegexFilterEditActivity;
 
@@ -33,7 +33,7 @@ public class RegexChatFilterPopup {
 
         var deleteBtn = ActionBarMenuItem.addItem(layout, R.drawable.msg_delete, getString(R.string.Delete), false, fragment.getResourceProvider());
         deleteBtn.setOnClickListener(view -> {
-            AyuFilter.removeChatFilter(dialogId, filterIdx);
+            FilterEngine.removeChatFilter(dialogId, filterIdx);
             fragment.onResume();
             popupWindow.dismiss();
         });

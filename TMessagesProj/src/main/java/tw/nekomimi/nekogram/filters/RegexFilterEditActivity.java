@@ -35,6 +35,8 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 import io.github.chiyomeow.chiyogram.utils.text.HtmlLinkUtils;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
+import io.github.chiyomeow.chiyogram.features.filters.model.FilterModel;
 
 
 public class RegexFilterEditActivity extends BaseFragment {
@@ -42,7 +44,7 @@ public class RegexFilterEditActivity extends BaseFragment {
     private final static int done_button = 1;
 
     private final int filterIdx;
-    private final AyuFilter.FilterModel filterModel;
+    private final FilterModel filterModel;
     private final long targetDialogId;
     private final int chatFilterIdx;
     private final String prefillText;
@@ -95,7 +97,7 @@ public class RegexFilterEditActivity extends BaseFragment {
         this.filterIdx = -1;
         this.targetDialogId = dialogId;
         this.chatFilterIdx = chatFilterIdx;
-        this.filterModel = AyuFilter.getChatFiltersForDialog(dialogId).size() > chatFilterIdx && chatFilterIdx >= 0 ? AyuFilter.getChatFiltersForDialog(dialogId).get(chatFilterIdx) : null;
+        this.filterModel = FilterEngine.getChatFiltersForDialog(dialogId).size() > chatFilterIdx && chatFilterIdx >= 0 ? FilterEngine.getChatFiltersForDialog(dialogId).get(chatFilterIdx) : null;
         this.caseInsensitive = this.filterModel == null || this.filterModel.caseInsensitive;
         this.prefillText = null;
         this.canSelectSharedTarget = false;
@@ -104,7 +106,7 @@ public class RegexFilterEditActivity extends BaseFragment {
 
     public RegexFilterEditActivity(int filterIdx) {
         this.filterIdx = filterIdx; // use -1 to CREATE, not EDIT
-        this.filterModel = AyuFilter.getRegexFilters().get(filterIdx);
+        this.filterModel = FilterEngine.getRegexFilters().get(filterIdx);
         this.caseInsensitive = filterModel.caseInsensitive;
         this.targetDialogId = 0L;
         this.chatFilterIdx = -1;
@@ -148,20 +150,20 @@ public class RegexFilterEditActivity extends BaseFragment {
 
                     // If editing a chat-specific filter, update that entry and return.
                     if (chatFilterIdx != -1 && targetDialogId != 0L) {
-                        AyuFilter.editChatFilter(targetDialogId, chatFilterIdx, text, caseInsensitive);
+                        FilterEngine.editChatFilter(targetDialogId, chatFilterIdx, text, caseInsensitive);
                     } else if (filterIdx != -1) {
                         // editing shared filter
-                        AyuFilter.editFilter(filterIdx, text, caseInsensitive);
+                        FilterEngine.editFilter(filterIdx, text, caseInsensitive);
                     } else {
                         // creating a new filter (shared or chat-scoped)
                         if (targetDialogId != 0L) {
                             if (canSelectSharedTarget && addToSharedFilters) {
-                                AyuFilter.addFilter(text, caseInsensitive);
+                                FilterEngine.addFilter(text, caseInsensitive);
                             } else {
-                                AyuFilter.addChatFilter(targetDialogId, text, caseInsensitive);
+                                FilterEngine.addChatFilter(targetDialogId, text, caseInsensitive);
                             }
                         } else {
-                            AyuFilter.addFilter(text, caseInsensitive);
+                            FilterEngine.addFilter(text, caseInsensitive);
                         }
                     }
 

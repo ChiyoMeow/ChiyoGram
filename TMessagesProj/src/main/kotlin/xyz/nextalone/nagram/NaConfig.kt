@@ -11,6 +11,7 @@ import org.telegram.messenger.FileLog
 import org.telegram.messenger.SharedConfig
 import tw.nekomimi.nekogram.NekoConfig
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig
+import io.github.chiyomeow.chiyogram.features.filters.FilterConfig
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
@@ -386,47 +387,19 @@ object NaConfig {
             true
         )
     val regexFiltersEnabled =
-        addConfig(
-            "RegexFilters",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(FilterConfig.REGEX_FILTERS_ENABLED))
     val regexFiltersData =
-        addConfig(
-            "RegexFiltersData",
-            ConfigItem.configTypeString,
-            "[]"
-        )
+        addConfig(LegacyConfigItemAdapter.forString(FilterConfig.REGEX_FILTERS_DATA))
     val regexFiltersEnableInChats =
-        addConfig(
-            "RegexFiltersEnableInChats",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(FilterConfig.REGEX_FILTERS_ENABLE_IN_CHATS))
     val regexChatFiltersData =
-        addConfig(
-            "RegexChatFiltersData",
-            ConfigItem.configTypeString,
-            "[]"
-        )
+        addConfig(LegacyConfigItemAdapter.forString(FilterConfig.REGEX_CHAT_FILTERS_DATA))
     val regexFiltersExcludedDialogs =
-        addConfig(
-            "RegexFiltersExcludedDialogs",
-            ConfigItem.configTypeString,
-            "[]"
-        )
+        addConfig(LegacyConfigItemAdapter.forString(FilterConfig.REGEX_FILTERS_EXCLUDED_DIALOGS))
     val blockedChannelsData =
-        addConfig(
-            "BlockedChannelsData",
-            ConfigItem.configTypeString,
-            "[]"
-        )
+        addConfig(LegacyConfigItemAdapter.forString(FilterConfig.BLOCKED_CHANNELS_DATA))
     val customFilteredUsersData =
-        addConfig(
-            "CustomFilteredUsersData",
-            ConfigItem.configTypeString,
-            "[]"
-        )
+        addConfig(LegacyConfigItemAdapter.forString(FilterConfig.CUSTOM_FILTERED_USERS_DATA))
     val showTimeHint =
         addConfig(
             "ShowTimeHint",

@@ -5,11 +5,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonIOException;
 
 import org.junit.Test;
 
@@ -21,10 +19,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 
+import io.github.chiyomeow.chiyogram.features.filters.model.FilterModel;
 import io.github.chiyomeow.chiyogram.integrations.unifiedpush.WebPushDecryptor;
 import io.github.chiyomeow.chiyogram.utils.time.PersianDate;
 import io.github.chiyomeow.chiyogram.utils.time.PersianDigits;
-import tw.nekomimi.nekogram.filters.AyuFilter;
 
 /**
  * Offline JVM behavior baseline captured before Phase 5A migrations begin.
@@ -63,7 +61,7 @@ public class Phase5ABaselineTest {
     @Test
     public void legacyFilterModelMigrationComputesEnabledStateAndClearsLegacyLists() {
         // Default-enabled global rule disabled in chat 42.
-        AyuFilter.FilterModel globalRule = new AyuFilter.FilterModel();
+        FilterModel globalRule = new FilterModel();
         globalRule.regex = "spam";
         globalRule.enabledGroups = new ArrayList<>(Collections.singletonList(0L));
         globalRule.disabledGroups = new ArrayList<>(Collections.singletonList(42L));
@@ -75,7 +73,7 @@ public class Phase5ABaselineTest {
         assertFalse("Second migration call must be a no-op", globalRule.migrateFromLegacy(42L));
 
         // Explicit-allowlist rule enabled only in chat 99.
-        AyuFilter.FilterModel allowListRule = new AyuFilter.FilterModel();
+        FilterModel allowListRule = new FilterModel();
         allowListRule.regex = "promo";
         allowListRule.enabledGroups = new ArrayList<>(Arrays.asList(99L, 100L));
         assertTrue(allowListRule.migrateFromLegacy(99L));
@@ -83,15 +81,15 @@ public class Phase5ABaselineTest {
     }
 
     @Test
-    public void legacyFilterModelWithCompiledPatternReproducesJdk21GsonFailure() {
-        // Captures the pre-migration bug: non-transient Pattern field breaks Gson on JDK 21.
-        // In Step 5.9, FilterModel replaces this with transient Pattern + FilterCodec.
-        AyuFilter.FilterModel model = new AyuFilter.FilterModel();
+    public void migratedFilterModelWithCompiledPatternSerializesCleanlyOnJdk21() {
+        FilterModel model = new FilterModel();
         model.regex = "hello.*world";
         model.caseInsensitive = true;
         model.buildPattern();
         assertNotNull(model.pattern);
 
-        assertThrows(JsonIOException.class, () -> new Gson().toJson(model));
+        String json = new Gson().toJson(model);
+        assertTrue(json.contains("hello.*world"));
+        assertFalse(json.contains("pattern"));
     }
 }

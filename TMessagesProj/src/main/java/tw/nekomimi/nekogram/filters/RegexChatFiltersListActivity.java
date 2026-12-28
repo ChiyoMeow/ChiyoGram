@@ -24,6 +24,7 @@ import org.telegram.ui.Cells.TextCheckCell;
 import tw.nekomimi.nekogram.filters.popup.RegexChatFilterPopup;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import org.telegram.ui.Cells.HeaderCell;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 
 public class RegexChatFiltersListActivity extends BaseNekoSettingsActivity {
 
@@ -44,7 +45,7 @@ public class RegexChatFiltersListActivity extends BaseNekoSettingsActivity {
         headerRow = rowCount++;
         addBtnRow = rowCount++;
         startRow = rowCount;
-        var filters = AyuFilter.getChatFiltersForDialog(dialogId);
+        var filters = FilterEngine.getChatFiltersForDialog(dialogId);
         rowCount += filters.size();
         endRow = rowCount;
     }
@@ -91,7 +92,7 @@ public class RegexChatFiltersListActivity extends BaseNekoSettingsActivity {
     protected void onItemClick(View view, int position, float x, float y) {
         if (position >= startRow && position < endRow) {
             int idx = position - startRow;
-            var filters = AyuFilter.getChatFiltersForDialog(dialogId);
+            var filters = FilterEngine.getChatFiltersForDialog(dialogId);
             if (idx >= 0 && idx < filters.size()) {
                 if (LocaleController.isRTL && x > dp(76) || !LocaleController.isRTL && x < (view.getMeasuredWidth() - dp(76))) {
                     RegexChatFilterPopup.show(this, view, x, y, dialogId, idx);
@@ -99,12 +100,12 @@ public class RegexChatFiltersListActivity extends BaseNekoSettingsActivity {
                     TextCheckCell textCheckCell = (TextCheckCell) view;
                     boolean enabled = !textCheckCell.isChecked();
                     textCheckCell.setChecked(enabled);
-                    var entries = AyuFilter.getChatFilterEntries();
+                    var entries = FilterEngine.getChatFilterEntries();
                     for (var e : entries) {
                         if (e.dialogId == dialogId) {
                             if (e.filters != null && idx < e.filters.size()) {
                                 e.filters.get(idx).enabled = enabled;
-                                AyuFilter.saveChatFilterEntries(entries);
+                                FilterEngine.saveChatFilterEntries(entries);
                             }
                             break;
                         }
@@ -140,7 +141,7 @@ public class RegexChatFiltersListActivity extends BaseNekoSettingsActivity {
                     TextCheckCell textCheckCell = (TextCheckCell) holder.itemView;
                     if (position >= startRow && position < endRow) {
                         int idx = position - startRow;
-                        var filters = AyuFilter.getChatFiltersForDialog(dialogId);
+                        var filters = FilterEngine.getChatFiltersForDialog(dialogId);
                         if (idx >= 0 && idx < filters.size()) {
                             var model = filters.get(idx);
                             textCheckCell.setTextAndCheck(model.regex, model.enabled, true);

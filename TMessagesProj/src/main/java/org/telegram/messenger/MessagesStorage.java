@@ -86,7 +86,7 @@ import java.util.function.Consumer;
 import me.vkryl.core.BitwiseUtils;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.filters.AyuFilter;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import xyz.nextalone.nagram.NaConfig;
@@ -17367,7 +17367,7 @@ public class MessagesStorage extends BaseController {
                                                 }
                                             }
                                             if (NaConfig.INSTANCE.getRegexFiltersEnabled().Bool()) {
-                                                AyuFilter.onMessageEdited(message.id, dialogId);
+                                                FilterEngine.onMessageEdited(currentAccount, dialogId, message.id);
                                             }
                                         }
                                         // --- AyuGram hook

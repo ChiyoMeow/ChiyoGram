@@ -36,6 +36,8 @@ import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
@@ -73,6 +75,7 @@ public final class SettingsBackupHelper {
         LocalPeerAppearanceConfig.registerAll();
         EmojiConfig.registerAll();
         NetworkConfig.registerAll();
+        FilterConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
@@ -132,6 +135,7 @@ public final class SettingsBackupHelper {
         LocalPeerAppearanceConfig.registerAll();
         EmojiConfig.registerAll();
         NetworkConfig.registerAll();
+        FilterConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         Map<String, Integer> configTypes = new HashMap<>();
         try {
@@ -178,6 +182,7 @@ public final class SettingsBackupHelper {
             editor.commit();
         }
         LlmConfig.bumpConfigEpoch();
+        FilterEngine.rebuildCache();
         PushListenerController.reconcilePushRegistration();
         return plan;
     }

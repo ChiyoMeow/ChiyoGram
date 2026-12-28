@@ -205,9 +205,6 @@
 -keep class io.github.chiyomeow.chiyogram.features.filters.model.FilterTransferData { *; }
 
 # Be explicit for filter models to be safe
--keepclassmembers class tw.nekomimi.nekogram.filters.AyuFilter$FilterModel { <fields>; }
--keepclassmembers class tw.nekomimi.nekogram.filters.AyuFilter$ChatFilterEntry { <fields>; }
--keepclassmembers class tw.nekomimi.nekogram.filters.AyuFilter$CustomFilteredUser { <fields>; }
 -keepclassmembers class io.github.chiyomeow.chiyogram.features.filters.model.FilterModel { <fields>; }
 -keepclassmembers class io.github.chiyomeow.chiyogram.features.filters.model.ChatFilterEntry { <fields>; }
 -keepclassmembers class io.github.chiyomeow.chiyogram.features.filters.model.CustomFilteredUser { <fields>; }

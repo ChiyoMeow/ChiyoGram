@@ -10,7 +10,7 @@ import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 
-import tw.nekomimi.nekogram.filters.AyuFilter;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import tw.nekomimi.nekogram.filters.RegexFilterEditActivity;
 import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
 import tw.nekomimi.nekogram.filters.RegexSharedFiltersListActivity;
@@ -47,9 +47,9 @@ public class RegexFilterPopup {
 
         var deleteBtn = ActionBarMenuItem.addItem(layout, R.drawable.msg_delete, getString(R.string.Delete), false, resourcesProvider);
         deleteBtn.setOnClickListener(view -> {
-            var filters = AyuFilter.getRegexFilters();
+            var filters = FilterEngine.getRegexFilters();
             if (filterIdx >= 0 && filterIdx < filters.size()) {
-                AyuFilter.removeFilter(filterIdx);
+                FilterEngine.removeFilter(filterIdx);
                 fragment.onResume();
                 popupWindow.dismiss();
             }

@@ -37,7 +37,7 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import java.util.ArrayList;
 import java.util.List;
 
-import tw.nekomimi.nekogram.filters.ReactionFilter;
+import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 
 public class ReactedHeaderView extends FrameLayout {
     private FlickerLoadingView flickerLoadingView;

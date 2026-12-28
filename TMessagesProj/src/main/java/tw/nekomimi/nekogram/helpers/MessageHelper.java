@@ -96,7 +96,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.filters.AyuFilter;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
+import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
 import tw.nekomimi.nekogram.parts.MessageTransKt;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -305,7 +306,7 @@ public class MessageHelper extends BaseController {
 
                 if (ignoreBlocked) {
                     long fromId = MessageObject.getFromChatId(message);
-                    if (isBlockedUser(fromId) || AyuFilter.isBlockedChannel(fromId)) {
+                    if (isBlockedUser(fromId) || FilterEngine.isBlockedChannel(fromId)) {
                         continue;
                     }
                     if (message.reply_to != null && message.reply_to.reply_to_msg_id != 0) {
@@ -335,7 +336,7 @@ public class MessageHelper extends BaseController {
                         }
                         if (message.replyMessage != null) {
                             fromId = MessageObject.getFromChatId(message.replyMessage);
-                            if (isBlockedUser(fromId) || AyuFilter.isBlockedChannel(fromId)) {
+                            if (isBlockedUser(fromId) || FilterEngine.isBlockedChannel(fromId)) {
                                 continue;
                             }
                         }
@@ -343,7 +344,7 @@ public class MessageHelper extends BaseController {
                 }
 
                 MessageObject obj = new MessageObject(currentAccount, message, false, false);
-                if (AyuFilter.isFiltered(obj, null)) {
+                if (FilterEngine.isFiltered(obj, null)) {
                     continue;
                 }
                 if (getMessagesController().getUser(obj.getSenderId()) == null) {
@@ -896,52 +897,11 @@ public class MessageHelper extends BaseController {
     }
 
     public static String getMessagePlainText(MessageObject messageObject, MessageObject.GroupedMessages messageGroup) {
-        if (messageGroup != null) {
-            MessageObject captionMessage = messageGroup.findCaptionMessageObject();
-            if (captionMessage != null && !TextUtils.isEmpty(captionMessage.caption)) {
-                return captionMessage.caption.toString();
-            }
-        }
-        if (messageObject == null) {
-            return null;
-        }
-        if (messageObject.isPoll()) {
-            TLRPC.Poll poll = ((TLRPC.TL_messageMediaPoll) messageObject.messageOwner.media).poll;
-            StringBuilder pollText = new StringBuilder(poll.question.text).append("\n");
-            for (TLRPC.PollAnswer answer : poll.answers) {
-                pollText.append("\n\uD83D\uDD18 ");
-                pollText.append(answer.text.text);
-            }
-            return pollText.toString();
-        } else if (!TextUtils.isEmpty(messageObject.getVoiceTranscription())) {
-            return messageObject.messageOwner.voiceTranscription;
-        }
-        return messageObject.messageOwner.message;
+        return MessagePlainTextExtractor.getMessagePlainText(messageObject, messageGroup);
     }
 
     public static CharSequence getMessagePlainTextFull(MessageObject messageObject, MessageObject.GroupedMessages messageGroup) {
-        StringBuilder text = new StringBuilder();
-        if (messageGroup != null) {
-            for (var groupedMessage : messageGroup.messages) {
-                text.append(getMessagePlainText(groupedMessage, null));
-            }
-        }
-        if (messageObject != null && messageObject.messageOwner != null) {
-            if (messageObject.isPoll()) {
-                TLRPC.Poll poll = ((TLRPC.TL_messageMediaPoll) messageObject.messageOwner.media).poll;
-                StringBuilder pollText = new StringBuilder(poll.question.text).append("\n");
-                for (TLRPC.PollAnswer answer : poll.answers) {
-                    pollText.append("\n\uD83D\uDD18 ");
-                    pollText.append(answer.text.text);
-                }
-                text.append(pollText);
-            } else if (!TextUtils.isEmpty(messageObject.getVoiceTranscription())) {
-                text.append(messageObject.messageOwner.voiceTranscription);
-            } else {
-                text.append(messageObject.messageOwner.message);
-            }
-        }
-        return text.toString();
+        return MessagePlainTextExtractor.getMessagePlainTextFull(messageObject, messageGroup);
     }
 
     public static boolean messageObjectIsFile(int type, MessageObject messageObject) {
@@ -1121,7 +1081,7 @@ public class MessageHelper extends BaseController {
         if (!NekoConfig.ignoreBlocked.Bool()) {
             return false;
         }
-        return getMessagesController().blockePeers.indexOfKey(senderId) >= 0 || AyuFilter.isCustomFilteredPeer(senderId);
+        return getMessagesController().blockePeers.indexOfKey(senderId) >= 0 || FilterEngine.isCustomFilteredPeer(senderId);
     }
 
     public boolean isBlockedOrFiltered(TLRPC.Message message) {
@@ -1136,8 +1096,8 @@ public class MessageHelper extends BaseController {
             return false;
         }
         long fromId = message.getFromChatId();
-        boolean blocked = isBlockedUser(fromId) || AyuFilter.isBlockedChannel(fromId);
-        return blocked || AyuFilter.isFiltered(message, null);
+        boolean blocked = isBlockedUser(fromId) || FilterEngine.isBlockedChannel(fromId);
+        return blocked || FilterEngine.isFiltered(message, null);
     }
 
     public static void copyVideoFrameToClipboard(File videoFile, long positionMs, View bulletinContainer, Theme.ResourcesProvider resourcesProvider, Runnable fallbackAction) {

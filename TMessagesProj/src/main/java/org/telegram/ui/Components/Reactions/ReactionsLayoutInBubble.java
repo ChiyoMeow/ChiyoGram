@@ -67,7 +67,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.filters.ReactionFilter;
+import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import xyz.nextalone.nagram.NaConfig;
 
 public class ReactionsLayoutInBubble {

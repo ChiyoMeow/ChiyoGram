@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.filters;
+package io.github.chiyomeow.chiyogram.features.filters;
 
 import android.text.TextUtils;
 import android.util.SparseBooleanArray;
@@ -15,11 +15,20 @@ import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
 
-import tw.nekomimi.nekogram.NekoConfig;
+/**
+ * Filters message reactions, unread reaction counters, and reaction mentions from blocked or
+ * shadow-banned peers in megagroups. Replaces legacy {@code tw.nekomimi.nekogram.filters.ReactionFilter}.
+ */
+public final class ReactionFilter {
 
-public class ReactionFilter {
+    public record ReactionCountResult(
+            ArrayList<TLRPC.ReactionCount> counts,
+            int totalCount,
+            boolean hasReactionsFromOtherUsers
+    ) {
+    }
 
-    public record ReactionCountResult(ArrayList<TLRPC.ReactionCount> counts, int totalCount, boolean hasReactionsFromOtherUsers) {
+    private ReactionFilter() {
     }
 
     public static boolean shouldFilter(int currentAccount, TLRPC.Message message) {
@@ -27,7 +36,7 @@ public class ReactionFilter {
     }
 
     public static boolean shouldFilter(int currentAccount, long dialogId) {
-        if (!NekoConfig.ignoreBlocked.Bool() || dialogId >= 0L) {
+        if (!FilterConfig.IGNORE_BLOCKED.get() || dialogId >= 0L) {
             return false;
         }
         int account = currentAccount >= 0 ? currentAccount : UserConfig.selectedAccount;
@@ -43,9 +52,9 @@ public class ReactionFilter {
             return true;
         }
         if (peerId > 0L) {
-            return AyuFilter.isCustomFilteredPeer(peerId);
+            return FilterEngine.isCustomFilteredPeer(peerId);
         }
-        return AyuFilter.isBlockedChannel(peerId);
+        return FilterEngine.isBlockedChannel(peerId);
     }
 
     public static boolean hasUnreadReactions(int currentAccount, TLRPC.Message message) {
@@ -67,7 +76,8 @@ public class ReactionFilter {
         }
         for (int i = 0; i < reactions.recent_reactions.size(); i++) {
             TLRPC.MessagePeerReaction reaction = reactions.recent_reactions.get(i);
-            if (reaction != null && reaction.unread && !isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id))) {
+            if (reaction != null && reaction.unread
+                    && !isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id))) {
                 return true;
             }
         }
@@ -93,8 +103,12 @@ public class ReactionFilter {
         return false;
     }
 
-    public static TLRPC.MessagePeerReaction getFirstReaction(int currentAccount, long dialogId, TLRPC.TL_messageReactions reactions) {
-        if (reactions == null || reactions.recent_reactions == null) {
+    public static TLRPC.MessagePeerReaction getFirstReaction(
+            int currentAccount,
+            long dialogId,
+            TLRPC.TL_messageReactions reactions
+    ) {
+        if (reactions == null || reactions.recent_reactions == null || reactions.recent_reactions.isEmpty()) {
             return null;
         }
         if (!shouldFilter(currentAccount, dialogId)) {
@@ -109,7 +123,11 @@ public class ReactionFilter {
         return null;
     }
 
-    public static ArrayList<TLRPC.ReactionCount> getReactionCounts(int currentAccount, long dialogId, TLRPC.TL_messageReactions reactions) {
+    public static ArrayList<TLRPC.ReactionCount> getReactionCounts(
+            int currentAccount,
+            long dialogId,
+            TLRPC.TL_messageReactions reactions
+    ) {
         if (reactions == null || reactions.results == null) {
             return new ArrayList<>();
         }
@@ -135,7 +153,11 @@ public class ReactionFilter {
         return changed ? visible : reactions.results;
     }
 
-    public static ReactionCountResult getReactionCountResult(int currentAccount, long dialogId, TLRPC.TL_messageReactions reactions) {
+    public static ReactionCountResult getReactionCountResult(
+            int currentAccount,
+            long dialogId,
+            TLRPC.TL_messageReactions reactions
+    ) {
         if (reactions == null || reactions.results == null) {
             return new ReactionCountResult(new ArrayList<>(), 0, false);
         }
@@ -178,18 +200,27 @@ public class ReactionFilter {
         return new ReactionCountResult(changed ? visible : reactions.results, totalCount, hasReactionsFromOtherUsers);
     }
 
-    public static int getReactionCount(int currentAccount, long dialogId, TLRPC.TL_messageReactions reactions, TLRPC.ReactionCount reactionCount) {
+    public static int getReactionCount(
+            int currentAccount,
+            long dialogId,
+            TLRPC.TL_messageReactions reactions,
+            TLRPC.ReactionCount reactionCount
+    ) {
         if (reactionCount == null) {
             return 0;
         }
-        int count = reactionCount.count;
         if (!shouldFilter(currentAccount, dialogId)) {
-            return count;
+            return reactionCount.count;
         }
         return getFilteredReactionCount(currentAccount, dialogId, reactions, reactionCount);
     }
 
-    private static int getFilteredReactionCount(int currentAccount, long dialogId, TLRPC.TL_messageReactions reactions, TLRPC.ReactionCount reactionCount) {
+    private static int getFilteredReactionCount(
+            int currentAccount,
+            long dialogId,
+            TLRPC.TL_messageReactions reactions,
+            TLRPC.ReactionCount reactionCount
+    ) {
         if (reactionCount == null) {
             return 0;
         }
@@ -199,14 +230,20 @@ public class ReactionFilter {
         }
         for (int i = 0; i < reactions.recent_reactions.size(); i++) {
             TLRPC.MessagePeerReaction reaction = reactions.recent_reactions.get(i);
-            if (reaction != null && isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id)) && reactionsEqual(reaction.reaction, reactionCount.reaction)) {
+            if (reaction != null
+                    && isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id))
+                    && reactionsEqual(reaction.reaction, reactionCount.reaction)) {
                 count--;
             }
         }
         return Math.max(0, count);
     }
 
-    public static ArrayList<TLRPC.MessagePeerReaction> getPeerReactions(int currentAccount, long dialogId, ArrayList<TLRPC.MessagePeerReaction> reactions) {
+    public static ArrayList<TLRPC.MessagePeerReaction> getPeerReactions(
+            int currentAccount,
+            long dialogId,
+            ArrayList<TLRPC.MessagePeerReaction> reactions
+    ) {
         ArrayList<TLRPC.MessagePeerReaction> visibleReactions = new ArrayList<>();
         if (reactions == null) {
             return visibleReactions;
@@ -216,14 +253,19 @@ public class ReactionFilter {
         }
         for (int i = 0; i < reactions.size(); i++) {
             TLRPC.MessagePeerReaction reaction = reactions.get(i);
-            if (reaction == null || !isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id))) {
+            if (reaction == null
+                    || !isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id))) {
                 visibleReactions.add(reaction);
             }
         }
         return visibleReactions;
     }
 
-    public static boolean shouldShowReactionMention(int currentAccount, int reactionMentionCount, MessageObject messageObject) {
+    public static boolean shouldShowReactionMention(
+            int currentAccount,
+            int reactionMentionCount,
+            MessageObject messageObject
+    ) {
         if (reactionMentionCount <= 0) {
             return false;
         }
@@ -234,7 +276,9 @@ public class ReactionFilter {
         if (!shouldFilter(currentAccount, dialogId)) {
             return true;
         }
-        if (messageObject.messageOwner.reactions == null || messageObject.messageOwner.reactions.recent_reactions == null || messageObject.messageOwner.reactions.recent_reactions.isEmpty()) {
+        if (messageObject.messageOwner.reactions == null
+                || messageObject.messageOwner.reactions.recent_reactions == null
+                || messageObject.messageOwner.reactions.recent_reactions.isEmpty()) {
             return true;
         }
         boolean hasUnreadReaction = false;
@@ -250,11 +294,26 @@ public class ReactionFilter {
         return !hasUnreadReaction || reactionMentionCount > 1;
     }
 
-    public static void requestNextReactionMention(MessagesController messagesController, int currentAccount, long dialogId, long topicId, int addOffset, Consumer<Integer> callback) {
+    public static void requestNextReactionMention(
+            MessagesController messagesController,
+            int currentAccount,
+            long dialogId,
+            long topicId,
+            int addOffset,
+            Consumer<Integer> callback
+    ) {
         requestNextReactionMention(messagesController, currentAccount, dialogId, topicId, addOffset, 0, callback);
     }
 
-    private static void requestNextReactionMention(MessagesController messagesController, int currentAccount, long dialogId, long topicId, int addOffset, int lastVisibleMessageId, Consumer<Integer> callback) {
+    private static void requestNextReactionMention(
+            MessagesController messagesController,
+            int currentAccount,
+            long dialogId,
+            long topicId,
+            int addOffset,
+            int lastVisibleMessageId,
+            Consumer<Integer> callback
+    ) {
         TLRPC.TL_messages_getUnreadReactions req = new TLRPC.TL_messages_getUnreadReactions();
         req.peer = messagesController.getInputPeer(dialogId);
         req.limit = 10;
@@ -284,7 +343,14 @@ public class ReactionFilter {
         });
     }
 
-    public static int markHiddenUnreadReactionsAsRead(MessagesController messagesController, int currentAccount, long dialogId, long topicId, ArrayList<MessageObject> messages, int reactionsMentionCount) {
+    public static int markHiddenUnreadReactionsAsRead(
+            MessagesController messagesController,
+            int currentAccount,
+            long dialogId,
+            long topicId,
+            ArrayList<MessageObject> messages,
+            int reactionsMentionCount
+    ) {
         if (reactionsMentionCount <= 0 || !shouldFilter(currentAccount, dialogId)) {
             return reactionsMentionCount;
         }
@@ -301,7 +367,14 @@ public class ReactionFilter {
         return markHiddenUnreadReactionMessagesAsRead(messagesController, dialogId, topicId, hiddenMessages, reactionsMentionCount);
     }
 
-    public static int markHiddenUnreadReactionAsRead(MessagesController messagesController, int currentAccount, long dialogId, long topicId, MessageObject messageObject, int reactionsMentionCount) {
+    public static int markHiddenUnreadReactionAsRead(
+            MessagesController messagesController,
+            int currentAccount,
+            long dialogId,
+            long topicId,
+            MessageObject messageObject,
+            int reactionsMentionCount
+    ) {
         if (reactionsMentionCount <= 0 || !shouldFilter(currentAccount, dialogId)) {
             return reactionsMentionCount;
         }
@@ -313,13 +386,28 @@ public class ReactionFilter {
         return reactionsMentionCount;
     }
 
-    public static boolean markHiddenUnreadReactionsAsRead(MessagesController messagesController, int currentAccount, long dialogId, long topicId, MessageObject messageObject, int reactionsMentionCount, Consumer<Integer> countConsumer) {
-        int newCount = markHiddenUnreadReactionAsRead(messagesController, currentAccount, dialogId, topicId, messageObject, reactionsMentionCount);
+    public static boolean markHiddenUnreadReactionsAsRead(
+            MessagesController messagesController,
+            int currentAccount,
+            long dialogId,
+            long topicId,
+            MessageObject messageObject,
+            int reactionsMentionCount,
+            Consumer<Integer> countConsumer
+    ) {
+        int newCount = markHiddenUnreadReactionAsRead(
+                messagesController, currentAccount, dialogId, topicId, messageObject, reactionsMentionCount);
         countConsumer.accept(newCount);
         return reactionsMentionCount != newCount;
     }
 
-    private static int markHiddenUnreadReactionMessagesAsRead(MessagesController messagesController, long dialogId, long topicId, ArrayList<MessageObject> hiddenMessages, int reactionsMentionCount) {
+    private static int markHiddenUnreadReactionMessagesAsRead(
+            MessagesController messagesController,
+            long dialogId,
+            long topicId,
+            ArrayList<MessageObject> hiddenMessages,
+            int reactionsMentionCount
+    ) {
         if (hiddenMessages == null || hiddenMessages.isEmpty()) {
             return reactionsMentionCount;
         }
@@ -339,7 +427,11 @@ public class ReactionFilter {
     }
 
     private static boolean canMarkUnreadReactionsAsHiddenRead(int currentAccount, MessageObject messageObject) {
-        if (messageObject == null || messageObject.messageOwner == null || messageObject.messageOwner.reactions == null || messageObject.messageOwner.reactions.recent_reactions == null || messageObject.messageOwner.reactions.recent_reactions.isEmpty()) {
+        if (messageObject == null
+                || messageObject.messageOwner == null
+                || messageObject.messageOwner.reactions == null
+                || messageObject.messageOwner.reactions.recent_reactions == null
+                || messageObject.messageOwner.reactions.recent_reactions.isEmpty()) {
             return false;
         }
         long dialogId = messageObject.getDialogId();
@@ -373,11 +465,11 @@ public class ReactionFilter {
     }
 
     private static boolean reactionsEqual(TLRPC.Reaction reaction, TLRPC.Reaction reaction1) {
-        if (reaction instanceof TLRPC.TL_reactionEmoji && reaction1 instanceof TLRPC.TL_reactionEmoji) {
-            return TextUtils.equals(((TLRPC.TL_reactionEmoji) reaction).emoticon, ((TLRPC.TL_reactionEmoji) reaction1).emoticon);
+        if (reaction instanceof TLRPC.TL_reactionEmoji r1 && reaction1 instanceof TLRPC.TL_reactionEmoji r2) {
+            return TextUtils.equals(r1.emoticon, r2.emoticon);
         }
-        if (reaction instanceof TLRPC.TL_reactionCustomEmoji && reaction1 instanceof TLRPC.TL_reactionCustomEmoji) {
-            return ((TLRPC.TL_reactionCustomEmoji) reaction).document_id == ((TLRPC.TL_reactionCustomEmoji) reaction1).document_id;
+        if (reaction instanceof TLRPC.TL_reactionCustomEmoji r1 && reaction1 instanceof TLRPC.TL_reactionCustomEmoji r2) {
+            return r1.document_id == r2.document_id;
         }
         return reaction instanceof TLRPC.TL_reactionPaid && reaction1 instanceof TLRPC.TL_reactionPaid;
     }

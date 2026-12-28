@@ -37,7 +37,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
-import tw.nekomimi.nekogram.filters.AyuFilter;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 
 public class DownloadController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
@@ -616,7 +616,7 @@ public class DownloadController extends BaseController implements NotificationCe
 
     public boolean canDownloadMedia(MessageObject messageObject) {
         if (messageObject.getDocument() != null) {
-            if (AndroidUtil.isAutoDownloadDisabledFor(messageObject.getDocumentName()) || AyuFilter.isFiltered(messageObject, null)) {
+            if (AndroidUtil.isAutoDownloadDisabledFor(messageObject.getDocumentName()) || FilterEngine.isFiltered(messageObject, null)) {
                 return false;
             }
         }
@@ -678,7 +678,7 @@ public class DownloadController extends BaseController implements NotificationCe
         if (messageObject.isHiddenSensitive())
             return 0;
         if (messageObject.getDocument() != null) {
-            if (AndroidUtil.isAutoDownloadDisabledFor(messageObject.getDocumentName()) || AyuFilter.isFiltered(messageObject, null)) {
+            if (AndroidUtil.isAutoDownloadDisabledFor(messageObject.getDocumentName()) || FilterEngine.isFiltered(messageObject, null)) {
                 return 0;
             }
         }
@@ -881,7 +881,7 @@ public class DownloadController extends BaseController implements NotificationCe
             return canPreloadStories() ? 2 : 0;
         }
 
-        if (AyuFilter.isFiltered(new MessageObject(currentAccount, message, false, false), null)) {
+        if (FilterEngine.isFiltered(new MessageObject(currentAccount, message, false, false), null)) {
             return 0;
         }
 

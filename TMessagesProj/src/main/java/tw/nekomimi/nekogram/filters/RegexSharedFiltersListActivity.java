@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import tw.nekomimi.nekogram.filters.popup.RegexFilterPopup;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import org.telegram.ui.Cells.HeaderCell;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
+import io.github.chiyomeow.chiyogram.features.filters.model.FilterModel;
 
 public class RegexSharedFiltersListActivity extends BaseNekoSettingsActivity {
 
@@ -39,7 +41,7 @@ public class RegexSharedFiltersListActivity extends BaseNekoSettingsActivity {
         headerRow = rowCount++;
         addBtnRow = rowCount++;
         startRow = rowCount;
-        ArrayList<AyuFilter.FilterModel> filters = AyuFilter.getRegexFilters();
+        ArrayList<FilterModel> filters = FilterEngine.getRegexFilters();
         rowCount += filters.size();
         endRow = rowCount;
     }
@@ -68,7 +70,7 @@ public class RegexSharedFiltersListActivity extends BaseNekoSettingsActivity {
     protected void onItemClick(View view, int position, float x, float y) {
         if (position >= startRow && position < endRow) {
             int filterIndex = position - startRow;
-            ArrayList<AyuFilter.FilterModel> filterModels = AyuFilter.getRegexFilters();
+            ArrayList<FilterModel> filterModels = FilterEngine.getRegexFilters();
             if (filterIndex < 0 || filterIndex >= filterModels.size()) {
                 return;
             }
@@ -77,11 +79,11 @@ public class RegexSharedFiltersListActivity extends BaseNekoSettingsActivity {
                 RegexFilterPopup.show(this, view, x, y, filterIndex);
             } else {
                 TextCheckCell textCheckCell = (TextCheckCell) view;
-                AyuFilter.FilterModel filterModel = filterModels.get(filterIndex);
+                FilterModel filterModel = filterModels.get(filterIndex);
                 boolean enabled = !textCheckCell.isChecked();
                 textCheckCell.setChecked(enabled);
                 filterModel.enabled = enabled;
-                AyuFilter.saveFilter(filterModels);
+                FilterEngine.saveFilter(filterModels);
             }
         } else if (position == addBtnRow) {
             presentFragment(new RegexFilterEditActivity());
@@ -92,7 +94,7 @@ public class RegexSharedFiltersListActivity extends BaseNekoSettingsActivity {
     protected boolean onItemLongClick(View view, int position, float x, float y) {
         if (position >= startRow && position < endRow) {
             int filterIndex = position - startRow;
-            ArrayList<AyuFilter.FilterModel> filterModels = AyuFilter.getRegexFilters();
+            ArrayList<FilterModel> filterModels = FilterEngine.getRegexFilters();
             if (filterIndex >= 0 && filterIndex < filterModels.size()) {
                 RegexFilterPopup.show(this, view, x, y, filterIndex);
                 return true;
@@ -124,9 +126,9 @@ public class RegexSharedFiltersListActivity extends BaseNekoSettingsActivity {
                 case TYPE_CHECK:
                     if (position >= startRow && position < endRow) {
                         int idx = position - startRow;
-                        ArrayList<AyuFilter.FilterModel> filters = AyuFilter.getRegexFilters();
+                        ArrayList<FilterModel> filters = FilterEngine.getRegexFilters();
                         if (idx >= 0 && idx < filters.size()) {
-                            AyuFilter.FilterModel model = filters.get(idx);
+                            FilterModel model = filters.get(idx);
                             ((TextCheckCell) holder.itemView).setTextAndCheck(model.regex, model.enabled, true);
                         }
                     }

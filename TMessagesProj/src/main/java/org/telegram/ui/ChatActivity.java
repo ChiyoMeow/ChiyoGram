@@ -407,8 +407,8 @@ import me.vkryl.core.reference.ReferenceList;
 
 import tw.nekomimi.nekogram.BackButtonMenuRecent;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.filters.AyuFilter;
-import tw.nekomimi.nekogram.filters.ReactionFilter;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
+import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import tw.nekomimi.nekogram.filters.RegexFilterEditActivity;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
@@ -10431,7 +10431,7 @@ public class ChatActivity extends BaseFragment implements
             return false;
         }
         long fromId = message.getFromChatId();
-        if (isBlockedUser(fromId) || AyuFilter.isBlockedChannel(fromId) || AyuFilter.isFiltered(message, null)) {
+        if (isBlockedUser(fromId) || FilterEngine.isBlockedChannel(fromId) || FilterEngine.isFiltered(message, null)) {
             return false;
         }
         int type = getMessageType(message);
@@ -41803,17 +41803,17 @@ public class ChatActivity extends BaseFragment implements
                 }
                 if (NekoConfig.ignoreBlocked.Bool() && ChatObject.isMegagroup(currentChat)) {
                     long fromId = msg.getFromChatId();
-                    if (isBlockedUser(fromId) || AyuFilter.isBlockedChannel(fromId)) {
+                    if (isBlockedUser(fromId) || FilterEngine.isBlockedChannel(fromId)) {
                         return -1000;
                     }
                     if (msg.replyMessageObject != null) {
                         fromId = msg.replyMessageObject.getFromChatId();
-                        if (isBlockedUser(fromId) || AyuFilter.isBlockedChannel(fromId)) {
+                        if (isBlockedUser(fromId) || FilterEngine.isBlockedChannel(fromId)) {
                             return -1000;
                         }
                     }
                 }
-                if (AyuFilter.isFiltered(msg, getGroup(msg.getGroupId()))) {
+                if (FilterEngine.isFiltered(msg, getGroup(msg.getGroupId()))) {
                     return -1000;
                 }
                 if (msg.contentType == 2) { // ChatUnreadCell
@@ -41827,18 +41827,18 @@ public class ChatActivity extends BaseFragment implements
                         }
                         if (NekoConfig.ignoreBlocked.Bool() && ChatObject.isMegagroup(currentChat)) {
                             long fromId = m.getFromChatId();
-                            if (isBlockedUser(fromId) || AyuFilter.isBlockedChannel(fromId)) {
+                            if (isBlockedUser(fromId) || FilterEngine.isBlockedChannel(fromId)) {
                                 continue;
                             }
                             if (m.replyMessageObject != null) {
                                 fromId = m.replyMessageObject.getFromChatId();
-                                if (isBlockedUser(fromId) || AyuFilter.isBlockedChannel(fromId)) {
+                                if (isBlockedUser(fromId) || FilterEngine.isBlockedChannel(fromId)) {
                                     continue;
                                 }
                             }
                         }
                         var g = getGroup(m.getGroupId());
-                        if (AyuFilter.isFiltered(m, g)) {
+                        if (FilterEngine.isFiltered(m, g)) {
                             continue;
                         }
                         hasVisibleAfter = true;
@@ -51297,7 +51297,7 @@ public class ChatActivity extends BaseFragment implements
         if (!NekoConfig.ignoreBlocked.Bool()) {
             return false;
         }
-        return getMessagesController().blockePeers.indexOfKey(senderId) >= 0 || AyuFilter.isCustomFilteredPeer(senderId);
+        return getMessagesController().blockePeers.indexOfKey(senderId) >= 0 || FilterEngine.isCustomFilteredPeer(senderId);
     }
 
     private void updateBotforumTabsBottomMargin() {

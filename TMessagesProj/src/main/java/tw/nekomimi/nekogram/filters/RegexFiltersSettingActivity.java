@@ -44,6 +44,10 @@ import tw.nekomimi.nekogram.ui.cells.FiltersChatCell;
 import org.telegram.ui.Cells.HeaderCell;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
+import io.github.chiyomeow.chiyogram.features.filters.model.FilterModel;
+import io.github.chiyomeow.chiyogram.features.filters.model.ChatFilterEntry;
+import io.github.chiyomeow.chiyogram.features.filters.model.CustomFilteredUser;
 
 public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
 
@@ -95,7 +99,7 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
         // Chat-specific filters section
         chatFiltersHeaderRow = rowCount++;
         addChatFilterBtnRow = rowCount++;
-        var chatEntries = checkChatFilters(AyuFilter.getChatFilterEntries());
+        var chatEntries = checkChatFilters(FilterEngine.getChatFilterEntries());
         chatFiltersStartRow = rowCount;
         rowCount += chatEntries.size();
         chatFiltersEndRow = rowCount;
@@ -148,15 +152,15 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                         }
                         String json = text.toString().trim();
                         long selfUserId = getUserConfig().getClientUserId();
-                        ArrayList<AyuFilter.FilterModel> sharedIncoming = null;
-                        ArrayList<AyuFilter.ChatFilterEntry> chatsIncoming = null;
-                        ArrayList<AyuFilter.CustomFilteredUser> customFilteredUsersIncoming = null;
+                        ArrayList<FilterModel> sharedIncoming = null;
+                        ArrayList<ChatFilterEntry> chatsIncoming = null;
+                        ArrayList<CustomFilteredUser> customFilteredUsersIncoming = null;
                         ArrayList<Long> blockedChannelsIncoming = null;
                         if (json.startsWith("[")) {
-                            AyuFilter.FilterModel[] arr = new Gson().fromJson(json, AyuFilter.FilterModel[].class);
+                            FilterModel[] arr = new Gson().fromJson(json, FilterModel[].class);
                             if (arr != null) {
                                 sharedIncoming = new ArrayList<>();
-                                for (AyuFilter.FilterModel m : arr) {
+                                for (FilterModel m : arr) {
                                     if (m == null || m.regex == null) continue;
                                     m.migrateFromLegacy(0L);
                                     sharedIncoming.add(m);
@@ -167,7 +171,7 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                             if (data != null) {
                                 if (data.shared != null) {
                                     sharedIncoming = new ArrayList<>();
-                                    for (AyuFilter.FilterModel m : data.shared) {
+                                    for (FilterModel m : data.shared) {
                                         if (m == null || m.regex == null) continue;
                                         m.migrateFromLegacy(0L);
                                         sharedIncoming.add(m);
@@ -175,11 +179,11 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                                 }
                                 if (data.chats != null) {
                                     chatsIncoming = new ArrayList<>();
-                                    for (AyuFilter.ChatFilterEntry e1 : data.chats) {
+                                    for (ChatFilterEntry e1 : data.chats) {
                                         if (e1 == null) continue;
                                         if (e1.filters == null) e1.filters = new ArrayList<>();
-                                        ArrayList<AyuFilter.FilterModel> fixed = new ArrayList<>();
-                                        for (AyuFilter.FilterModel m : e1.filters) {
+                                        ArrayList<FilterModel> fixed = new ArrayList<>();
+                                        for (FilterModel m : e1.filters) {
                                             if (m == null || m.regex == null) continue;
                                             m.migrateFromLegacy(e1.dialogId);
                                             fixed.add(m);
@@ -190,11 +194,11 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                                 }
                                 if (data.customFilteredUsersData != null) {
                                     customFilteredUsersIncoming = new ArrayList<>();
-                                    for (AyuFilter.CustomFilteredUser user : data.customFilteredUsersData) {
+                                    for (CustomFilteredUser user : data.customFilteredUsersData) {
                                         if (user == null || user.id <= 0L || user.id == selfUserId) {
                                             continue;
                                         }
-                                        AyuFilter.CustomFilteredUser normalized = new AyuFilter.CustomFilteredUser();
+                                        CustomFilteredUser normalized = new CustomFilteredUser();
                                         normalized.id = user.id;
                                         normalized.accessHash = user.accessHash;
                                         normalized.username = user.username;
@@ -212,7 +216,7 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                                         if (userId == null || userId <= 0L || userId == selfUserId) {
                                             continue;
                                         }
-                                        AyuFilter.CustomFilteredUser normalized = new AyuFilter.CustomFilteredUser();
+                                        CustomFilteredUser normalized = new CustomFilteredUser();
                                         normalized.id = userId;
                                         customFilteredUsersIncoming.add(normalized);
                                     }
@@ -237,11 +241,11 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                             return;
                         }
                         if (sharedIncoming != null && !sharedIncoming.isEmpty()) {
-                            ArrayList<AyuFilter.FilterModel> currentShared = AyuFilter.getRegexFilters();
-                            for (AyuFilter.FilterModel in : sharedIncoming) {
+                            ArrayList<FilterModel> currentShared = FilterEngine.getRegexFilters();
+                            for (FilterModel in : sharedIncoming) {
                                 boolean found = false;
                                 for (int i = 0; i < currentShared.size(); i++) {
-                                    AyuFilter.FilterModel ex = currentShared.get(i);
+                                    FilterModel ex = currentShared.get(i);
                                     if (ex != null && ex.regex != null && ex.regex.equals(in.regex) && ex.caseInsensitive == in.caseInsensitive) {
                                         ex.enabled = in.enabled;
                                         found = true;
@@ -252,33 +256,33 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                                     currentShared.add(in);
                                 }
                             }
-                            AyuFilter.saveFilter(currentShared);
+                            FilterEngine.saveFilter(currentShared);
                         }
                         if (chatsIncoming != null && !chatsIncoming.isEmpty()) {
-                            ArrayList<AyuFilter.ChatFilterEntry> currentChats = checkChatFilters(AyuFilter.getChatFilterEntries());
-                            for (AyuFilter.ChatFilterEntry inEntry : chatsIncoming) {
+                            ArrayList<ChatFilterEntry> currentChats = checkChatFilters(FilterEngine.getChatFilterEntries());
+                            for (ChatFilterEntry inEntry : chatsIncoming) {
                                 if (inEntry == null) continue;
-                                AyuFilter.ChatFilterEntry target = null;
-                                for (AyuFilter.ChatFilterEntry exEntry : currentChats) {
+                                ChatFilterEntry target = null;
+                                for (ChatFilterEntry exEntry : currentChats) {
                                     if (exEntry != null && exEntry.dialogId == inEntry.dialogId) {
                                         target = exEntry;
                                         break;
                                     }
                                 }
                                 if (target == null) {
-                                    AyuFilter.ChatFilterEntry newEntry = new AyuFilter.ChatFilterEntry();
+                                    ChatFilterEntry newEntry = new ChatFilterEntry();
                                     newEntry.dialogId = inEntry.dialogId;
                                     newEntry.filters = new ArrayList<>();
                                     currentChats.add(newEntry);
                                     target = newEntry;
                                 }
                                 if (inEntry.filters != null) {
-                                    for (AyuFilter.FilterModel in : inEntry.filters) {
+                                    for (FilterModel in : inEntry.filters) {
                                         boolean found = false;
                                         if (target.filters == null)
                                             target.filters = new ArrayList<>();
                                         for (int i = 0; i < target.filters.size(); i++) {
-                                            AyuFilter.FilterModel ex = target.filters.get(i);
+                                            FilterModel ex = target.filters.get(i);
                                             if (ex != null && ex.regex != null && ex.regex.equals(in.regex) && ex.caseInsensitive == in.caseInsensitive) {
                                                 ex.enabled = in.enabled;
                                                 found = true;
@@ -291,23 +295,23 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                                     }
                                 }
                             }
-                            AyuFilter.saveChatFilterEntries(currentChats);
+                            FilterEngine.saveChatFilterEntries(currentChats);
                         }
                         if (customFilteredUsersIncoming != null && !customFilteredUsersIncoming.isEmpty()) {
-                            HashMap<Long, AyuFilter.CustomFilteredUser> merged = new HashMap<>();
-                            for (AyuFilter.CustomFilteredUser existing : AyuFilter.getCustomFilteredUsersDataList()) {
+                            HashMap<Long, CustomFilteredUser> merged = new HashMap<>();
+                            for (CustomFilteredUser existing : FilterEngine.getCustomFilteredUsersDataList()) {
                                 if (existing == null || existing.id <= 0L || existing.id == selfUserId) {
                                     continue;
                                 }
                                 merged.put(existing.id, existing);
                             }
-                            for (AyuFilter.CustomFilteredUser incoming : customFilteredUsersIncoming) {
+                            for (CustomFilteredUser incoming : customFilteredUsersIncoming) {
                                 if (incoming == null || incoming.id <= 0L || incoming.id == selfUserId) {
                                     continue;
                                 }
-                                AyuFilter.CustomFilteredUser target = merged.get(incoming.id);
+                                CustomFilteredUser target = merged.get(incoming.id);
                                 if (target == null) {
-                                    target = new AyuFilter.CustomFilteredUser();
+                                    target = new CustomFilteredUser();
                                     target.id = incoming.id;
                                 }
                                 if (incoming.accessHash != 0L) {
@@ -325,16 +329,16 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                                 }
                                 merged.put(target.id, target);
                             }
-                            AyuFilter.setCustomFilteredUsersData(new ArrayList<>(merged.values()));
+                            FilterEngine.setCustomFilteredUsersData(new ArrayList<>(merged.values()));
                         }
                         if (blockedChannelsIncoming != null && !blockedChannelsIncoming.isEmpty()) {
-                            HashSet<Long> merged = new HashSet<>(AyuFilter.getAllBlockedChannelsList());
+                            HashSet<Long> merged = new HashSet<>(FilterEngine.getAllBlockedChannelsList());
                             for (Long dialogId : blockedChannelsIncoming) {
                                 if (dialogId != null && dialogId < 0L) {
                                     merged.add(dialogId);
                                 }
                             }
-                            AyuFilter.setBlockedChannels(new ArrayList<>(merged));
+                            FilterEngine.setBlockedChannels(new ArrayList<>(merged));
                         }
                         refreshRows();
                         BulletinFactory.of(RegexFiltersSettingActivity.this).createSimpleBulletin(R.raw.done, getString(R.string.RegexFiltersImportSuccess)).show();
@@ -345,10 +349,10 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                 } else if (id == 2) { // Export
                     try {
                         TransferData data = new TransferData();
-                        data.shared = AyuFilter.getRegexFilters();
-                        data.chats = checkChatFilters(AyuFilter.getChatFilterEntries());
-                        data.customFilteredUsersData = AyuFilter.getCustomFilteredUsersDataList();
-                        data.blockedChannels = AyuFilter.getAllBlockedChannelsList();
+                        data.shared = FilterEngine.getRegexFilters();
+                        data.chats = checkChatFilters(FilterEngine.getChatFilterEntries());
+                        data.customFilteredUsersData = FilterEngine.getCustomFilteredUsersDataList();
+                        data.blockedChannels = FilterEngine.getAllBlockedChannelsList();
                         String json = new Gson().toJson(data);
                         AndroidUtilities.addToClipboard(json);
                         BulletinFactory.of(RegexFiltersSettingActivity.this).createCopyLinkBulletin().show();
@@ -362,7 +366,7 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                         .setMessage(getString(R.string.ClearRegexFiltersAlertMessage))
                         .setNegativeButton(getString(R.string.Cancel), null)
                         .setPositiveButton(getString(R.string.Clear), (dialog, which) -> {
-                            AyuFilter.clearAllFilters();
+                            FilterEngine.clearAllFilters();
                             refreshRows();
                         })
                         .makeRed(AlertDialog.BUTTON_POSITIVE)
@@ -380,13 +384,13 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
             boolean enabled = !cell.isChecked();
             cell.setChecked(enabled);
             NaConfig.INSTANCE.getRegexFiltersEnabled().setConfigBool(enabled);
-            AyuFilter.invalidateFilteredCache();
+            FilterEngine.invalidateFilteredCache();
         } else if (position == regexFiltersEnableInChatsRow) {
             TextCheckCell cell = (TextCheckCell) view;
             boolean enabled = !cell.isChecked();
             cell.setChecked(enabled);
             NaConfig.INSTANCE.getRegexFiltersEnableInChats().setConfigBool(enabled);
-            AyuFilter.invalidateFilteredCache();
+            FilterEngine.invalidateFilteredCache();
         } else if (position == ignoreBlockedRow) {
             TextCheckCell cell = (TextCheckCell) view;
             boolean enabled = !cell.isChecked();
@@ -400,7 +404,7 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
             presentFragment(getDialogsActivity());
         } else if (position >= chatFiltersStartRow && position < chatFiltersEndRow) {
             int idx = position - chatFiltersStartRow;
-            var chatEntries = checkChatFilters(AyuFilter.getChatFilterEntries());
+            var chatEntries = checkChatFilters(FilterEngine.getChatFilterEntries());
             if (idx >= 0 && idx < chatEntries.size()) {
                 long did = chatEntries.get(idx).dialogId;
                 presentFragment(new RegexChatFiltersListActivity(did));
@@ -427,10 +431,10 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
         return activity;
     }
 
-    private ArrayList<AyuFilter.ChatFilterEntry> checkChatFilters(ArrayList<AyuFilter.ChatFilterEntry> chatEntries) {
+    private ArrayList<ChatFilterEntry> checkChatFilters(ArrayList<ChatFilterEntry> chatEntries) {
         if (chatEntries == null || chatEntries.isEmpty()) return chatEntries;
-        ArrayList<AyuFilter.ChatFilterEntry> newEntries = new ArrayList<>();
-        for (AyuFilter.ChatFilterEntry entry : chatEntries) {
+        ArrayList<ChatFilterEntry> newEntries = new ArrayList<>();
+        for (ChatFilterEntry entry : chatEntries) {
             if (entry == null) continue;
             if (entry.dialogId > 0) {
                 TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(entry.dialogId);
@@ -471,9 +475,9 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
     }
 
     private static class TransferData {
-        public ArrayList<AyuFilter.FilterModel> shared;
-        public ArrayList<AyuFilter.ChatFilterEntry> chats;
-        public ArrayList<AyuFilter.CustomFilteredUser> customFilteredUsersData;
+        public ArrayList<FilterModel> shared;
+        public ArrayList<ChatFilterEntry> chats;
+        public ArrayList<CustomFilteredUser> customFilteredUsersData;
         public ArrayList<Long> customFilteredUsers;
         public ArrayList<Long> blockedChannels;
     }
@@ -524,16 +528,16 @@ public class RegexFiltersSettingActivity extends BaseNekoSettingsActivity {
                 case TYPE_SETTINGS:
                     TextSettingsCell settingsCell = (TextSettingsCell) holder.itemView;
                     if (position == sharedFiltersPageRow) {
-                        settingsCell.setTextAndValue(getString(R.string.RegexFiltersSharedHeader), String.valueOf(AyuFilter.getRegexFilters().size()), true);
+                        settingsCell.setTextAndValue(getString(R.string.RegexFiltersSharedHeader), String.valueOf(FilterEngine.getRegexFilters().size()), true);
                     } else if (position == userFiltersPageRow) {
-                        int count = AyuFilter.getCustomFilteredUsersList().size() + AyuFilter.getBlockedChannelsCount();
+                        int count = FilterEngine.getCustomFilteredUsersList().size() + FilterEngine.getBlockedChannelsCount();
                         settingsCell.setTextAndValue(getString(R.string.ShadowBan), String.valueOf(count), false);
                     }
                     break;
                 case TYPE_ACCOUNT:
                     if (position >= chatFiltersStartRow && position < chatFiltersEndRow) {
                         int idx = position - chatFiltersStartRow;
-                        var chatEntries = checkChatFilters(AyuFilter.getChatFilterEntries());
+                        var chatEntries = checkChatFilters(FilterEngine.getChatFilterEntries());
                         if (idx >= 0 && idx < chatEntries.size()) {
                             var entry = chatEntries.get(idx);
                             long did = entry.dialogId;
