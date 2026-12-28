@@ -32,11 +32,13 @@ import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.AboutSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
+import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 
 /**
  * Verifies pure-metadata {@link SettingsSearchIndex} lazy instantiation, alias/row routing,
@@ -239,13 +241,25 @@ public class SettingsFrameworkTest {
                 fragment -> {},
                 Runnable::run
         );
-        // 37 titled rows in Appearance + 4 titled rows in BottomBar = 41
-        assertEquals(41, results.size());
+        // 37 titled rows in Appearance + 4 titled rows in BottomBar + 9 titled rows in About = 50
+        assertEquals(50, results.size());
 
         // Indexing Appearance metadata must NEVER mutate persisted CenterActionBarTitleType.
         assertFalse(ConfigStores.get(ConfigStores.STORE_MAIN)
                 .contains(DialogAppearanceConfig.KEY_CENTER_ACTION_BAR_TITLE_TYPE));
         assertEquals(DialogAppearanceConfig.CENTER_TITLE_OFF,
                 DialogAppearanceConfig.getEffectiveCenterActionBarTitleType());
+    }
+
+    @Test
+    public void chiyoSettingsRegistryExposesAboutMetadataWithoutInstantiatingFragment() {
+        ChiyoSettingsRegistry.registerAll();
+        SettingsSearchIndex.ScreenDescriptor about = SettingsSearchIndex.findByAlias("about");
+        assertNotNull(about);
+        assertEquals(AboutSettingsActivity.SCREEN_KEY, about.screenKey);
+        assertTrue(about.hasRowKey("AnnouncementChannel"));
+        assertTrue(about.hasRowKey("CheckUpdate"));
+        assertTrue(about.hasRowKey(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL));
+        assertTrue(about.hasRowKey("DatacenterStatus"));
     }
 }

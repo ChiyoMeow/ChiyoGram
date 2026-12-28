@@ -23,7 +23,6 @@ import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
 import tw.nekomimi.nekogram.settings.GhostModeActivity;
-import tw.nekomimi.nekogram.settings.NekoAboutActivity;
 import tw.nekomimi.nekogram.settings.NekoAyuSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoEmojiSettingsActivity;
@@ -72,9 +71,6 @@ public class SettingsHelper {
                     chiyo_nav = nav;
                 }
             } else switch (segments.get(1)) {
-                case "about":
-                    fragment = new NekoAboutActivity();
-                    break;
                 case "ayu":
                 case "ayumoments":
                     fragment = nekox_fragment = new NekoAyuSettingsActivity();

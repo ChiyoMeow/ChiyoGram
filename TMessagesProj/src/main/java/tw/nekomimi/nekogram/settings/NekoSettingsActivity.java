@@ -56,6 +56,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.UUID;
 
+import io.github.chiyomeow.chiyogram.settings.screens.AboutSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
@@ -371,7 +372,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         } else if (position == experimentRow) {
             presentFragment(new NekoExperimentalSettingsActivity());
         } else if (position == aboutRow) {
-            presentFragment(new NekoAboutActivity());
+            presentFragment(new AboutSettingsActivity());
         }
     }
 

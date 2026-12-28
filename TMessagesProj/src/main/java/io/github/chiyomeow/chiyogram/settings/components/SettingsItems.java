@@ -32,11 +32,11 @@ public final class SettingsItems {
     }
 
     public static UItem select(int id, CharSequence title, CharSequence currentValue) {
-        return UItem.asSettingsCell(id, title, currentValue);
+        return UItem.asButton(id, title, currentValue);
     }
 
     public static UItem textValue(int id, CharSequence title, @Nullable CharSequence value) {
-        return UItem.asSettingsCell(id, title, value);
+        return value == null ? UItem.asButton(id, title) : UItem.asButton(id, title, value);
     }
 
     public static UItem action(int id, int iconResId, CharSequence title) {

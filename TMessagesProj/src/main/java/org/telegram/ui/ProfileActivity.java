@@ -375,8 +375,8 @@ import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.core.reference.ReferenceList;
 
+import io.github.chiyomeow.chiyogram.settings.screens.DatacenterStatusActivity;
 import tw.nekomimi.nekogram.BackButtonMenuRecent;
-import tw.nekomimi.nekogram.DatacenterActivity;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.filters.AyuFilter;
 import tw.nekomimi.nekogram.filters.RegexChatFiltersListActivity;
@@ -18585,7 +18585,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         if (dc != 0) {
             builder.addItem(getString(R.string.DatacenterStatus), R.drawable.msg_stats, __ -> {
-                presentFragment(new DatacenterActivity(dc));
+                presentFragment(new DatacenterStatusActivity(dc));
             });
         }
         builder.show();
