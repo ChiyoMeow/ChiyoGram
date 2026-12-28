@@ -98,6 +98,17 @@ public final class SettingsBackupCodec {
             boolean includeApiKeys
     ) {
         JsonObject jsonConfig = new JsonObject();
+        boolean customUrlInvalidInSource = false;
+        if (STORE_NEKO_CONFIG.equals(storeName) && entries != null && entries.containsKey(LlmConfig.KEY_LLM_API_URL)) {
+            Object rawSourceUrl = entries.get(LlmConfig.KEY_LLM_API_URL);
+            if (rawSourceUrl != null) {
+                if (!(rawSourceUrl instanceof String)) {
+                    customUrlInvalidInSource = true;
+                } else if (LlmUrlNormalizer.sanitizeForBackupExport((String) rawSourceUrl) == null) {
+                    customUrlInvalidInSource = true;
+                }
+            }
+        }
         if (entries != null) {
             for (Map.Entry<String, ?> entry : entries.entrySet()) {
                 String key = entry.getKey();
@@ -131,14 +142,16 @@ public final class SettingsBackupCodec {
                     continue;
                 }
                 Object valueToExport = value;
-                if (STORE_NEKO_CONFIG.equals(storeName)
-                        && LlmConfig.KEY_LLM_API_URL.equals(key)
-                        && value instanceof String) {
-                    String sanitizedUrl = LlmUrlNormalizer.sanitizeForBackupExport((String) value);
-                    if (sanitizedUrl == null) {
+                if (STORE_NEKO_CONFIG.equals(storeName) && LlmConfig.KEY_LLM_API_URL.equals(key)) {
+                    if (customUrlInvalidInSource) {
                         continue;
                     }
-                    valueToExport = sanitizedUrl;
+                    valueToExport = LlmUrlNormalizer.sanitizeForBackupExport((String) value);
+                } else if (STORE_NEKO_CONFIG.equals(storeName)
+                        && LlmConfig.KEY_LLM_API_KEY.equals(key)
+                        && customUrlInvalidInSource) {
+                    // Never export a custom API key whose paired custom URL is invalid or corrupted.
+                    continue;
                 }
                 String outKey = key;
                 if (valueToExport instanceof Long) {
@@ -149,10 +162,12 @@ public final class SettingsBackupCodec {
                 putJsonValue(jsonConfig, outKey, valueToExport);
             }
         }
-        // When explicitly exporting a non-empty custom LlmApiKey, always include LlmApiUrl
-        // (even empty string for default endpoint) so the endpoint+credential pair stays self-describing.
+        // When explicitly exporting a non-empty custom LlmApiKey and the source endpoint is valid/unset,
+        // include explicit LlmApiUrl="" so the endpoint+credential pair stays self-describing without
+        // ever converting an invalid/corrupted custom URL into the default endpoint.
         if (STORE_NEKO_CONFIG.equals(storeName)
                 && includeApiKeys
+                && !customUrlInvalidInSource
                 && jsonConfig.has(LlmConfig.KEY_LLM_API_KEY)
                 && jsonConfig.get(LlmConfig.KEY_LLM_API_KEY).isJsonPrimitive()
                 && !jsonConfig.get(LlmConfig.KEY_LLM_API_KEY).getAsString().trim().isEmpty()
@@ -319,6 +334,7 @@ public final class SettingsBackupCodec {
                 ? existingStoreReader.apply(STORE_NEKO_CONFIG)
                 : null;
         Object rawExistingUrl = existingNeko != null ? existingNeko.get(LlmConfig.KEY_LLM_API_URL) : null;
+        boolean existingUrlCorrupted = rawExistingUrl != null && !(rawExistingUrl instanceof String);
         String existingUrl = rawExistingUrl instanceof String ? (String) rawExistingUrl : "";
 
         boolean rawBackupDeclaredUrl = false;
@@ -336,8 +352,9 @@ public final class SettingsBackupCodec {
                     && !((String) rawImportedKey).trim().isEmpty();
             boolean backupHasValidUrl = importedNeko.containsKey(LlmConfig.KEY_LLM_API_URL);
             boolean backupHadInvalidUrl = rawBackupDeclaredUrl && !backupHasValidUrl;
-            if (importedKeyNonEmpty && LlmConfig.shouldSkipUnpairedCustomApiKeyOnRestore(
-                    existingUrl, backupHasValidUrl, backupHadInvalidUrl)) {
+            if (importedKeyNonEmpty && ((existingUrlCorrupted && !backupHasValidUrl)
+                    || LlmConfig.shouldSkipUnpairedCustomApiKeyOnRestore(
+                            existingUrl, backupHasValidUrl, backupHadInvalidUrl))) {
                 importedNeko.remove(LlmConfig.KEY_LLM_API_KEY);
                 unpairedCustomLlmKeySkipped = true;
             }
@@ -379,8 +396,11 @@ public final class SettingsBackupCodec {
                 ? existingStoreReader.apply(STORE_NEKO_CONFIG)
                 : null;
         Object rawExistingUrl = existingNeko != null ? existingNeko.get(LlmConfig.KEY_LLM_API_URL) : null;
+        boolean existingUrlCorrupted = rawExistingUrl != null && !(rawExistingUrl instanceof String);
         String existingUrl = rawExistingUrl instanceof String ? (String) rawExistingUrl : "";
-        if (LlmConfig.shouldClearLocalCustomApiKeyOnRestore(existingUrl, (String) rawImportedUrl, importedKeyPresent)) {
+        if ((existingUrlCorrupted && !importedKeyPresent)
+                || LlmConfig.shouldClearLocalCustomApiKeyOnRestore(
+                        existingUrl, (String) rawImportedUrl, importedKeyPresent)) {
             Set<String> nekoRemovals = new LinkedHashSet<>();
             nekoRemovals.add(LlmConfig.KEY_LLM_API_KEY);
             removals.put(STORE_NEKO_CONFIG, nekoRemovals);

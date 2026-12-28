@@ -361,4 +361,100 @@ public class LlmConfigMigrationTest {
         assertEquals("", LlmConfig.LLM_API_KEY.get());
         assertTrue(LlmConfig.getConfigEpoch() > beforeEpoch);
     }
+
+    @Test
+    public void nonStringCorruptedCustomUrlBlocksRequestsInsteadOfFallingBackToDefault() {
+        String defaultGeminiUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+        ConfigStores.main().putInt("LlmProviderPreset", LlmPresetRegistry.CUSTOM);
+        ConfigStores.main().putInt("LlmApiUrl", 12345);
+        ConfigStores.main().putString("LlmApiKey", "sk-custom-corrupted-type");
+
+        LlmConfig.BaseUrlResolution resInt = LlmConfig.resolveBaseUrl(LlmPresetRegistry.CUSTOM, defaultGeminiUrl);
+        assertEquals(LlmConfig.BaseUrlState.INVALID_PERSISTED, resInt.state());
+        assertTrue(resInt.isInvalidPersisted());
+        assertFalse(resInt.isValid());
+        assertEquals("", resInt.effectiveUrl());
+
+        LlmProviderConfig snapInt = LlmConfig.captureRequestConfig(
+                LlmPresetRegistry.CUSTOM, new LlmApiKeyRotator(), defaultGeminiUrl, "gemini-2.5-flash");
+        assertFalse(snapInt.isValid());
+        assertEquals(LlmConfig.INVALID_CUSTOM_BASE_URL_ERROR, snapInt.getValidationError());
+        assertEquals("", snapInt.getBaseUrl());
+        assertEquals("", snapInt.getApiKey());
+
+        // Boolean corruption under LlmApiUrl is also rejected cleanly.
+        ConfigStores.main().putBoolean("LlmApiUrl", true);
+        LlmConfig.BaseUrlResolution resBool = LlmConfig.resolveBaseUrl(LlmPresetRegistry.CUSTOM, defaultGeminiUrl);
+        assertEquals(LlmConfig.BaseUrlState.INVALID_PERSISTED, resBool.state());
+        assertFalse(LlmConfig.captureRequestConfig(
+                LlmPresetRegistry.CUSTOM, new LlmApiKeyRotator(), defaultGeminiUrl, "gemini-2.5-flash").isValid());
+    }
+
+    @Test
+    public void backupRoundTripWithInvalidOrCorruptedCustomUrlNeverRebindsKeyToDefaultEndpoint() {
+        String defaultGeminiUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+
+        // Case A: Non-empty unparseable custom URL + API key.
+        Map<String, Object> badUrlSource = new LinkedHashMap<>();
+        badUrlSource.put("LlmProviderPreset", LlmPresetRegistry.CUSTOM);
+        badUrlSource.put("LlmApiUrl", "http://[broken::endpoint");
+        badUrlSource.put("LlmApiKey", "sk-do-not-rebind-1");
+
+        String exportedBadUrl = SettingsBackupCodec.exportSettingsToJson(
+                store -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(store)
+                        ? badUrlSource : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0,
+                true
+        );
+        JsonObject badUrlNeko = JsonParser.parseString(exportedBadUrl).getAsJsonObject()
+                .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertFalse("Invalid custom URL must not be exported", badUrlNeko.has("LlmApiUrl"));
+        assertFalse("Paired key must not be exported when custom URL is invalid", badUrlNeko.has("LlmApiKey"));
+
+        // Restoring the exported backup onto a clean store must NEVER pair the old key with default endpoint.
+        SettingsBackupCodec.ImportPlan planA = SettingsBackupCodec.planImport(
+                JsonParser.parseString(exportedBadUrl).getAsJsonObject(),
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                store -> Collections.emptyMap()
+        );
+        Map<String, Object> restoredA = planA.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertFalse(restoredA.containsKey("LlmApiUrl"));
+        assertFalse(restoredA.containsKey("LlmApiKey"));
+
+        // Apply restored values to a fresh store and verify captureRequestConfig has no old key.
+        ConfigStores.main().removeAll(ConfigStores.main().getAll().keySet());
+        for (Map.Entry<String, Object> entry : restoredA.entrySet()) {
+            if (entry.getValue() instanceof Integer) {
+                ConfigStores.main().putInt(entry.getKey(), (Integer) entry.getValue());
+            } else if (entry.getValue() instanceof String) {
+                ConfigStores.main().putString(entry.getKey(), (String) entry.getValue());
+            }
+        }
+        LlmProviderConfig snapAfterRestore = LlmConfig.captureRequestConfig(
+                LlmPresetRegistry.CUSTOM, new LlmApiKeyRotator(), defaultGeminiUrl, "gemini-2.5-flash");
+        assertFalse("Restored store must not carry old key bound to default endpoint", snapAfterRestore.hasApiKey());
+
+        // Case B: Type-corrupted (non-String) LlmApiUrl + API key also omits both URL and key on export.
+        Map<String, Object> badTypeSource = new LinkedHashMap<>();
+        badTypeSource.put("LlmProviderPreset", LlmPresetRegistry.CUSTOM);
+        badTypeSource.put("LlmApiUrl", 98765);
+        badTypeSource.put("LlmApiKey", "sk-do-not-rebind-2");
+
+        String exportedBadType = SettingsBackupCodec.exportSettingsToJson(
+                store -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(store)
+                        ? badTypeSource : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0,
+                true
+        );
+        JsonObject badTypeNeko = JsonParser.parseString(exportedBadType).getAsJsonObject()
+                .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertFalse("Corrupted non-string URL must not be exported", badTypeNeko.has("LlmApiUrl"));
+        assertFalse("Paired key must not be exported when custom URL is type-corrupted", badTypeNeko.has("LlmApiKey"));
+    }
 }

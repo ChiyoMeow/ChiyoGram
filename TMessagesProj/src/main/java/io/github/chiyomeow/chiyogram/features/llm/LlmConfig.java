@@ -322,8 +322,40 @@ public final class LlmConfig {
     }
 
     public static BaseUrlResolution resolveBaseUrl(int preset, String customDefaultUrl) {
-        String rawCustomUrl = ConfigStores.main().getString(KEY_LLM_API_URL, null);
-        return resolveBaseUrlFromRaw(preset, rawCustomUrl, customDefaultUrl);
+        Map<String, ?> snapshot = ConfigStores.main().getAll();
+        Object rawCustomUrl = snapshot != null ? snapshot.get(KEY_LLM_API_URL) : null;
+        return resolveBaseUrlFromRawObject(preset, rawCustomUrl, customDefaultUrl);
+    }
+
+    /**
+     * Resolves a custom base URL directly from a raw store value, distinguishing all four
+     * persisted states: absent ({@code null} -> default), explicitly empty string (default),
+     * valid custom URL, and invalid or type-corrupted value ({@link BaseUrlState#INVALID_PERSISTED}).
+     */
+    public static BaseUrlResolution resolveBaseUrlFromRawObject(
+            int preset,
+            Object rawCustomUrlObj,
+            String customDefaultUrl
+    ) {
+        if (preset != LlmPresetRegistry.CUSTOM) {
+            String presetUrl = LlmPresetRegistry.getPresetBaseUrl(preset);
+            return new BaseUrlResolution(BaseUrlState.PRESET, presetUrl != null ? presetUrl : "", null);
+        }
+        if (rawCustomUrlObj == null) {
+            return new BaseUrlResolution(
+                    BaseUrlState.USE_DEFAULT,
+                    customDefaultUrl != null ? customDefaultUrl.trim() : "",
+                    null
+            );
+        }
+        if (!(rawCustomUrlObj instanceof String)) {
+            return new BaseUrlResolution(
+                    BaseUrlState.INVALID_PERSISTED,
+                    "",
+                    INVALID_CUSTOM_BASE_URL_ERROR
+            );
+        }
+        return resolveBaseUrlFromRaw(preset, (String) rawCustomUrlObj, customDefaultUrl);
     }
 
     public static BaseUrlResolution resolveBaseUrlFromRaw(
@@ -475,10 +507,10 @@ public final class LlmConfig {
                         ? LlmPresetRegistry.DEFAULT_VERTEX_MODEL
                         : resolveLocalizedDefaultModelSafe(preset));
 
-        String rawCustomUrl = readRawString(storeSnapshot, KEY_LLM_API_URL);
-        BaseUrlResolution urlResolution = resolveBaseUrlFromRaw(
+        Object rawCustomUrlObj = storeSnapshot != null ? storeSnapshot.get(KEY_LLM_API_URL) : null;
+        BaseUrlResolution urlResolution = resolveBaseUrlFromRawObject(
                 preset,
-                rawCustomUrl,
+                rawCustomUrlObj,
                 preset == LlmPresetRegistry.CUSTOM ? customDefaultUrl : ""
         );
         String model = readEffectiveModel(storeSnapshot, preset, resolvedDefaultModel);
@@ -581,10 +613,10 @@ public final class LlmConfig {
         if (currentPreset != session.getPresetId()) {
             return false;
         }
-        String rawCustomUrl = readRawString(storeSnapshot, KEY_LLM_API_URL);
-        BaseUrlResolution currentUrl = resolveBaseUrlFromRaw(
+        Object rawCustomUrlObj = storeSnapshot != null ? storeSnapshot.get(KEY_LLM_API_URL) : null;
+        BaseUrlResolution currentUrl = resolveBaseUrlFromRawObject(
                 currentPreset,
-                rawCustomUrl,
+                rawCustomUrlObj,
                 currentPreset == LlmPresetRegistry.CUSTOM ? customDefaultUrl : ""
         );
         if (!currentUrl.isValid() || !session.getBaseUrl().equals(currentUrl.effectiveUrl())) {
