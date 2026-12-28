@@ -6,6 +6,8 @@ import org.telegram.messenger.R;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
@@ -181,11 +183,22 @@ public final class LlmConfig {
             LLM_USE_CONTEXT_IN_AUTO_TRANSLATE
     ));
 
+    private static final Object CONFIG_LOCK = new Object();
+    private static final AtomicLong CONFIG_EPOCH = new AtomicLong(1L);
+
     static {
         registerAll();
     }
 
     private LlmConfig() {
+    }
+
+    public static long getConfigEpoch() {
+        return CONFIG_EPOCH.get();
+    }
+
+    public static long bumpConfigEpoch() {
+        return CONFIG_EPOCH.incrementAndGet();
     }
 
     private static ConfigKey.StringKey apiKey(String key) {
@@ -221,7 +234,10 @@ public final class LlmConfig {
     }
 
     public static void setActivePreset(int preset) {
-        LLM_PROVIDER_PRESET.set(preset);
+        synchronized (CONFIG_LOCK) {
+            LLM_PROVIDER_PRESET.set(preset);
+            bumpConfigEpoch();
+        }
     }
 
     public static int getContextMessageLimit() {
@@ -341,8 +357,28 @@ public final class LlmConfig {
     }
 
     public static void setSavedCustomBaseUrl(String baseUrl) {
+        updateCustomBaseUrl(baseUrl, false);
+    }
+
+    /**
+     * Atomically updates {@code LlmApiUrl} and optionally clears {@code LlmApiKey} in a single
+     * {@link io.github.chiyomeow.chiyogram.core.config.ConfigStore#edit} batch while bumping
+     * {@link #getConfigEpoch()} to invalidate stale in-flight retries.
+     */
+    public static void updateCustomBaseUrl(String baseUrl, boolean clearExistingCustomApiKey) {
         String normalized = LlmUrlNormalizer.normalizeBaseUrl(baseUrl);
-        LLM_API_URL.set(normalized);
+        if (!LLM_API_URL.isValidValue(normalized)) {
+            throw new IllegalArgumentException("Invalid custom LLM base URL");
+        }
+        synchronized (CONFIG_LOCK) {
+            ConfigStores.main().edit(editor -> {
+                editor.putString(KEY_LLM_API_URL, normalized);
+                if (clearExistingCustomApiKey) {
+                    editor.remove(KEY_LLM_API_KEY);
+                }
+            });
+            bumpConfigEpoch();
+        }
     }
 
     public static ConfigKey.StringKey getApiKeyKey(int preset) {
@@ -387,16 +423,16 @@ public final class LlmConfig {
     }
 
     /**
-     * Atomically snapshots all request settings for the currently selected LLM preset so mid-flight
-     * UI changes cannot pair one preset's URL with another preset's API key or model.
+     * Atomically snapshots all request settings from a single {@code ConfigStore.getAll()} map
+     * so concurrent URL/key updates or backup restores can never produce a mixed (new URL + old key)
+     * request configuration.
      */
     public static LlmProviderConfig captureRequestConfig(LlmApiKeyRotator rotator) {
-        int preset = getActivePreset();
         return captureRequestConfig(
-                preset,
+                null,
                 rotator,
-                preset == LlmPresetRegistry.CUSTOM ? LocaleController.getString(R.string.LlmApiUrlDefault) : "",
-                getDefaultModelName(preset)
+                LocaleController.getString(R.string.LlmApiUrlDefault),
+                null
         );
     }
 
@@ -406,35 +442,196 @@ public final class LlmConfig {
             String customDefaultUrl,
             String defaultModelFallback
     ) {
-        BaseUrlResolution urlResolution = resolveBaseUrl(preset, customDefaultUrl);
+        return captureRequestConfig(Integer.valueOf(preset), rotator, customDefaultUrl, defaultModelFallback);
+    }
+
+    public static LlmProviderConfig captureRequestConfig(
+            Integer presetOverride,
+            LlmApiKeyRotator rotator,
+            String customDefaultUrl,
+            String defaultModelFallback
+    ) {
+        final long epoch;
+        final Map<String, ?> storeSnapshot;
+        synchronized (CONFIG_LOCK) {
+            epoch = CONFIG_EPOCH.get();
+            storeSnapshot = ConfigStores.main().getAll();
+        }
+
+        int preset = presetOverride != null
+                ? presetOverride
+                : readValidInt(storeSnapshot, LLM_PROVIDER_PRESET);
+        String resolvedDefaultModel = defaultModelFallback != null
+                ? defaultModelFallback
+                : (preset == LlmPresetRegistry.GOOGLE_AGENT_PLATFORM
+                        ? LlmPresetRegistry.DEFAULT_VERTEX_MODEL
+                        : resolveLocalizedDefaultModelSafe(preset));
+
+        String rawCustomUrl = readRawString(storeSnapshot, KEY_LLM_API_URL);
+        BaseUrlResolution urlResolution = resolveBaseUrlFromRaw(
+                preset,
+                rawCustomUrl,
+                preset == LlmPresetRegistry.CUSTOM ? customDefaultUrl : ""
+        );
+        String model = readEffectiveModel(storeSnapshot, preset, resolvedDefaultModel);
+        float temperature = readValidFloat(storeSnapshot, LLM_TEMPERATURE);
+        String systemPrompt = readStringOrEmpty(storeSnapshot, LLM_SYSTEM_PROMPT.getKey());
+        String userPrompt = readStringOrEmpty(storeSnapshot, LLM_USER_PROMPT.getKey());
+        boolean useContext = readBoolean(storeSnapshot, LLM_USE_CONTEXT);
+        int contextLimit = resolveContextLimit(readValidInt(storeSnapshot, LLM_CONTEXT_SIZE));
+
         if (urlResolution.isInvalidPersisted()) {
             return new LlmProviderConfig(
                     preset,
                     "",
                     "",
-                    getEffectiveModelName(preset, defaultModelFallback),
-                    LLM_TEMPERATURE.get(),
-                    LLM_SYSTEM_PROMPT.get(),
-                    LLM_USER_PROMPT.get(),
-                    LLM_USE_CONTEXT.get(),
-                    getContextMessageLimit(),
+                    Collections.emptyList(),
+                    0,
+                    model,
+                    temperature,
+                    systemPrompt,
+                    userPrompt,
+                    useContext,
+                    contextLimit,
+                    epoch,
                     urlResolution.errorMessage()
             );
         }
-        String rawKeys = getRawApiKeys(preset);
-        String apiKey = rotator != null ? rotator.nextKey(preset, rawKeys) : getFirstApiKey(preset);
+
+        String rawKeys = readStringOrEmpty(storeSnapshot, getApiKeyKey(preset).getKey());
+        List<String> keyPool = LlmApiKeyRotator.parseKeys(rawKeys);
+        String selectedKey = rotator != null
+                ? rotator.nextKey(preset, rawKeys)
+                : (keyPool.isEmpty() ? null : keyPool.get(0));
+        int initialIndex = (selectedKey != null && !keyPool.isEmpty())
+                ? Math.max(0, keyPool.indexOf(selectedKey))
+                : 0;
+
         return new LlmProviderConfig(
                 preset,
                 urlResolution.effectiveUrl(),
-                apiKey != null ? apiKey : "",
-                getEffectiveModelName(preset, defaultModelFallback),
-                LLM_TEMPERATURE.get(),
-                LLM_SYSTEM_PROMPT.get(),
-                LLM_USER_PROMPT.get(),
-                LLM_USE_CONTEXT.get(),
-                getContextMessageLimit(),
+                selectedKey != null ? selectedKey : "",
+                keyPool,
+                initialIndex,
+                model,
+                temperature,
+                systemPrompt,
+                userPrompt,
+                useContext,
+                contextLimit,
+                epoch,
                 null
         );
+    }
+
+    /**
+     * Verifies before each retry attempt that the pinned {@link LlmProviderConfig} is still valid
+     * against both {@link #getConfigEpoch()} and the live store snapshot (same active preset,
+     * same valid base URL, and key not revoked).
+     */
+    public static boolean isSnapshotStillValid(LlmProviderConfig session) {
+        if (session == null) {
+            return false;
+        }
+        String customDefault = session.getPresetId() == LlmPresetRegistry.CUSTOM
+                ? LocaleController.getString(R.string.LlmApiUrlDefault)
+                : "";
+        return isSnapshotStillValid(session, customDefault);
+    }
+
+    public static boolean isSnapshotStillValid(LlmProviderConfig session, String customDefaultUrl) {
+        if (session == null || !session.isValid() || !session.hasApiKey()) {
+            return false;
+        }
+        final long currentEpoch;
+        final Map<String, ?> storeSnapshot;
+        synchronized (CONFIG_LOCK) {
+            currentEpoch = CONFIG_EPOCH.get();
+            storeSnapshot = ConfigStores.main().getAll();
+        }
+        if (currentEpoch != session.getConfigEpoch()) {
+            return false;
+        }
+        int currentPreset = readValidInt(storeSnapshot, LLM_PROVIDER_PRESET);
+        if (currentPreset != session.getPresetId()) {
+            return false;
+        }
+        String rawCustomUrl = readRawString(storeSnapshot, KEY_LLM_API_URL);
+        BaseUrlResolution currentUrl = resolveBaseUrlFromRaw(
+                currentPreset,
+                rawCustomUrl,
+                currentPreset == LlmPresetRegistry.CUSTOM ? customDefaultUrl : ""
+        );
+        if (!currentUrl.isValid() || !session.getBaseUrl().equals(currentUrl.effectiveUrl())) {
+            return false;
+        }
+        List<String> currentKeys = LlmApiKeyRotator.parseKeys(
+                readStringOrEmpty(storeSnapshot, getApiKeyKey(currentPreset).getKey()));
+        return !currentKeys.isEmpty() && currentKeys.contains(session.getApiKey());
+    }
+
+    private static int readValidInt(Map<String, ?> snapshot, ConfigKey.IntKey key) {
+        Object raw = snapshot != null ? snapshot.get(key.getKey()) : null;
+        if (raw instanceof Integer) {
+            Integer v = (Integer) raw;
+            if (key.isValidValue(v)) {
+                return v;
+            }
+        }
+        return key.getDefaultValue();
+    }
+
+    private static float readValidFloat(Map<String, ?> snapshot, ConfigKey.FloatKey key) {
+        Object raw = snapshot != null ? snapshot.get(key.getKey()) : null;
+        if (raw instanceof Float) {
+            Float v = (Float) raw;
+            if (key.isValidValue(v)) {
+                return v;
+            }
+        }
+        return key.getDefaultValue();
+    }
+
+    private static boolean readBoolean(Map<String, ?> snapshot, ConfigKey.BooleanKey key) {
+        Object raw = snapshot != null ? snapshot.get(key.getKey()) : null;
+        return raw instanceof Boolean ? (Boolean) raw : key.getDefaultValue();
+    }
+
+    private static String readRawString(Map<String, ?> snapshot, String key) {
+        Object raw = snapshot != null ? snapshot.get(key) : null;
+        return raw instanceof String ? (String) raw : null;
+    }
+
+    private static String readStringOrEmpty(Map<String, ?> snapshot, String key) {
+        String raw = readRawString(snapshot, key);
+        return raw != null ? raw : "";
+    }
+
+    private static String readEffectiveModel(Map<String, ?> snapshot, int preset, String defaultModelFallback) {
+        String saved = readStringOrEmpty(snapshot, getModelKey(preset).getKey()).trim();
+        if (!saved.isEmpty()) {
+            return saved;
+        }
+        if (preset == LlmPresetRegistry.GOOGLE_AGENT_PLATFORM) {
+            return LlmPresetRegistry.DEFAULT_VERTEX_MODEL;
+        }
+        return defaultModelFallback != null ? defaultModelFallback : "";
+    }
+
+    private static int resolveContextLimit(int index) {
+        if (index < 0 || index >= CONTEXT_MESSAGE_LIMIT_OPTIONS.length) {
+            return CONTEXT_MESSAGE_LIMIT_OPTIONS[DEFAULT_CONTEXT_SIZE_INDEX];
+        }
+        return CONTEXT_MESSAGE_LIMIT_OPTIONS[index];
+    }
+
+    private static String resolveLocalizedDefaultModelSafe(int preset) {
+        try {
+            String value = getDefaultModelName(preset);
+            return value != null ? value : "";
+        } catch (Throwable ignore) {
+            return "";
+        }
     }
 
     /**

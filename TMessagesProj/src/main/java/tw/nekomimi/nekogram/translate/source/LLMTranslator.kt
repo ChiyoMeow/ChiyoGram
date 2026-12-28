@@ -14,6 +14,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmApiKeyRotator
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer
 import io.github.chiyomeow.chiyogram.features.llm.LlmMessage
+import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig
 import io.github.chiyomeow.chiyogram.features.llm.net.OpenAICompatClient
 import io.github.chiyomeow.chiyogram.features.llm.net.VertexGeminiClient
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
@@ -83,9 +84,20 @@ object LLMTranslator : Translator {
             false
         ) else query
 
+        val session = LlmConfig.captureRequestConfig(apiKeyRotator)
+        if (!session.isValid) {
+            throw UnsupportedOperationException(session.validationError ?: LlmConfig.INVALID_CUSTOM_BASE_URL_ERROR)
+        }
+        if (!session.hasApiKey()) {
+            throw UnsupportedOperationException(getString(R.string.ApiKeyNotSet))
+        }
+
         while (retryCount < MAX_RETRY) {
+            if (retryCount > 0 && !LlmConfig.isSnapshotStillValid(session)) {
+                throw CancellationException("LLM configuration changed during retry")
+            }
             try {
-                val translatedText = doLLMTranslate(to.code2Locale.displayName, textToTranslate, retryCount + 1)
+                val translatedText = doLLMTranslate(session, to.code2Locale.displayName, textToTranslate, retryCount)
                 return if (entities.isNotEmpty()) {
                     val resultPair = HTMLKeeper.htmlToEntities(translatedText, entities, false)
                     val finalText = TLRPC.TL_textWithEntities().apply {
@@ -103,7 +115,7 @@ object LLMTranslator : Translator {
             } catch (_: RateLimitException) {
                 retryCount++
                 val actualWaitTimeMillis = backoffDelayWithJitterMillis(retryCount)
-                FileLog.d(LlmLogSanitizer.formatRetry(NaConfig.llmProviderPreset.Int(), retryCount, actualWaitTimeMillis, "rate_limit"))
+                FileLog.d(LlmLogSanitizer.formatRetry(session.presetId, retryCount, actualWaitTimeMillis, "rate_limit"))
                 if (BuildVars.LOGS_ENABLED) {
                     AndroidUtil.showErrorDialog("Rate limited, retrying in ${actualWaitTimeMillis}ms, retry count: $retryCount")
                 }
@@ -146,31 +158,26 @@ object LLMTranslator : Translator {
     }
 
     @Throws(IOException::class, RateLimitException::class, UnsupportedOperationException::class)
-    private fun doLLMTranslate(to: String, query: String, attempt: Int): String {
-        val snapshot = LlmConfig.captureRequestConfig(apiKeyRotator)
-        if (!snapshot.isValid) {
-            throw UnsupportedOperationException(snapshot.validationError ?: LlmConfig.INVALID_CUSTOM_BASE_URL_ERROR)
-        }
-        if (!snapshot.hasApiKey()) {
+    private fun doLLMTranslate(session: LlmProviderConfig, to: String, query: String, retryIndex: Int): String {
+        val llmProviderPreset = session.presetId
+        val apiUrl = session.baseUrl
+        val apiKey = session.getApiKeyForAttempt(retryIndex)
+        if (apiKey.isEmpty()) {
             throw UnsupportedOperationException(getString(R.string.ApiKeyNotSet))
         }
+        val model = session.model
 
-        val llmProviderPreset = snapshot.presetId
-        val apiUrl = snapshot.baseUrl
-        val apiKey = snapshot.apiKey
-        val model = snapshot.model
-
-        val configuredSystemPrompt = snapshot.systemPrompt
+        val configuredSystemPrompt = session.systemPrompt
         val hasCustomSystemPrompt = configuredSystemPrompt.isNotEmpty()
         val sysPrompt = configuredSystemPrompt.takeIf { it.isNotEmpty() }
             ?: generateSystemPrompt()
-        val userPrompt = snapshot.userPrompt.takeIf { it.isNotEmpty() }
+        val userPrompt = session.userPrompt.takeIf { it.isNotEmpty() }
             ?.replace("@text", if (hasCustomSystemPrompt) query else "<TEXT>$query</TEXT>")
             ?.replace("@toLang", to)
             ?: generatePrompt(query, to)
 
         val contextPrompt = currentTranslationContext()
-            ?.takeIf { snapshot.isUseContext }
+            ?.takeIf { session.isUseContext }
             ?.takeIf { it.isNotBlank() }
             ?.let { buildContextPrompt(it) }
 
@@ -187,14 +194,14 @@ object LLMTranslator : Translator {
                 model,
                 messages.size,
                 contextPrompt != null,
-                attempt
+                retryIndex + 1
             )
         )
 
-        val response = if (snapshot.isVertexPreset) {
+        val response = if (session.isVertexPreset) {
             VertexGeminiClient.generateContent(apiUrl, apiKey, model, messages)
         } else {
-            OpenAICompatClient.chatCompletions(apiUrl, apiKey, model, messages, snapshot.temperature)
+            OpenAICompatClient.chatCompletions(apiUrl, apiKey, model, messages, session.temperature)
         }
         FileLog.d(
             LlmLogSanitizer.formatRequestResult(

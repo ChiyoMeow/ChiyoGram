@@ -159,6 +159,7 @@ public final class SettingsBackupHelper {
             }
             editor.commit();
         }
+        LlmConfig.bumpConfigEpoch();
         PushListenerController.reconcilePushRegistration();
         return customLlmKeyCleared;
     }
