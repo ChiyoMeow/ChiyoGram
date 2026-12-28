@@ -24,6 +24,7 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.LaunchActivity;
 
+import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
@@ -178,7 +179,7 @@ public class NekoAppearanceSettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell headerAppNavigation = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.AppNavigation)));
     private final AbstractConfigCell customizeBottomBarRow = cellGroup.appendCell(new ConfigCellTextCheckIcon(
             null, "CustomizeBottomBar", null, R.drawable.ic_bottom_bar_customize, false,
-            () -> presentFragment(new NekoBottomBarSettingsActivity())));
+            () -> presentFragment(new BottomBarSettingsActivity())));
     private final AbstractConfigCell showStickersInTopLevelRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowStickersRowToplevel()));
     private final AbstractConfigCell hidePremiumSectionRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHidePremiumSection()));
     private final AbstractConfigCell hideHelpSectionRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHideHelpSection()));

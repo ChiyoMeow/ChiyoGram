@@ -1,0 +1,17 @@
+package io.github.chiyomeow.chiyogram.settings.screens;
+
+import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
+
+/**
+ * Registers static metadata descriptors for all modern ChiyoGram settings screens
+ * into {@link SettingsSearchIndex} without instantiating any fragment.
+ */
+public final class ChiyoSettingsRegistry {
+
+    private ChiyoSettingsRegistry() {
+    }
+
+    public static void registerAll() {
+        SettingsSearchIndex.register(BottomBarSettingsActivity.SEARCH_DESCRIPTOR);
+    }
+}

@@ -28,6 +28,8 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 
@@ -186,5 +188,17 @@ public class SettingsFrameworkTest {
         AppRestartBridge.requestRestart(null);
         assertEquals(0, calls.get());
         assertNotNull(SettingsSearchIndex.getAllScreens());
+    }
+
+    @Test
+    public void chiyoSettingsRegistryExposesBottomBarMetadataWithoutInstantiatingFragment() {
+        ChiyoSettingsRegistry.registerAll();
+        SettingsSearchIndex.ScreenDescriptor bottomBar = SettingsSearchIndex.findByAlias("bottombar");
+        assertNotNull(bottomBar);
+        assertEquals(BottomBarSettingsActivity.SCREEN_KEY, bottomBar.screenKey);
+        assertTrue(bottomBar.hasRowKey("CustomizeBottomBar"));
+        assertTrue(bottomBar.hasRowKey("ShowTabLabels"));
+        assertTrue(bottomBar.hasRowKey("BottomBarDisplayMode"));
+        assertTrue(bottomBar.hasRowKey("DisableNewsFeed"));
     }
 }

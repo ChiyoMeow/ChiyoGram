@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.settings.base.SettingsNavigation;
+import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
@@ -24,7 +25,6 @@ import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import tw.nekomimi.nekogram.settings.NekoAboutActivity;
 import tw.nekomimi.nekogram.settings.NekoAppearanceSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoAyuSettingsActivity;
-import tw.nekomimi.nekogram.settings.NekoBottomBarSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoEmojiSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity;
@@ -37,6 +37,7 @@ import tw.nekomimi.nekogram.settings.NekoTranslatorSettingsActivity;
 public class SettingsHelper {
 
     public static void processDeepLink(Activity activity, Uri uri, Callback callback, Runnable unknown) {
+        ChiyoSettingsRegistry.registerAll();
         if (uri == null) {
             unknown.run();
             return;
@@ -77,9 +78,6 @@ public class SettingsHelper {
                 case "appearance":
                 case "a":
                     fragment = nekox_fragment = new NekoAppearanceSettingsActivity();
-                    break;
-                case "bottombar":
-                    fragment = nekox_fragment = new NekoBottomBarSettingsActivity();
                     break;
                 case "ayu":
                 case "ayumoments":
@@ -179,11 +177,11 @@ public class SettingsHelper {
     }
 
     public static ArrayList<SettingsSearchResult> onCreateSearchArray(Callback callback) {
+        ChiyoSettingsRegistry.registerAll();
         ArrayList<SettingsSearchResult> items = new ArrayList<>();
         ArrayList<BaseNekoXSettingsActivity> fragments = new ArrayList<>();
         fragments.add(new NekoGeneralSettingsActivity());
         fragments.add(new NekoAppearanceSettingsActivity());
-        fragments.add(new NekoBottomBarSettingsActivity());
         fragments.add(new NekoAyuSettingsActivity());
         fragments.add(new NekoSpySettingsActivity());
         fragments.add(new NekoChatSettingsActivity());
