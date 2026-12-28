@@ -21,10 +21,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 
+import io.github.chiyomeow.chiyogram.integrations.unifiedpush.WebPushDecryptor;
 import tw.nekomimi.nekogram.filters.AyuFilter;
 import tw.nekomimi.nekogram.shamsicalendar.LanguageUtils;
 import tw.nekomimi.nekogram.shamsicalendar.PersianDate;
-import tw.nekomimi.nekogram.utils.WebPushDecryptor;
 
 /**
  * Offline JVM behavior baseline captured before Phase 5A migrations begin.

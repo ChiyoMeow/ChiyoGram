@@ -1,10 +1,14 @@
-package tw.nekomimi.nekogram.location;
+package io.github.chiyomeow.chiyogram.integrations.maps;
 
-import android.util.Pair;
+public final class GeodeticTransform {
 
-public class GeodeticTransform {
+    public record Coordinates(double latitude, double longitude) {
+    }
 
     private static final double pi = 3.14159265358979324;
+
+    private GeodeticTransform() {
+    }
 
     //
     // Krasovsky 1940
@@ -17,8 +21,8 @@ public class GeodeticTransform {
 
     //
     // World Geodetic System ==> Mars Geodetic System
-    public static Pair<Double/* Lat */, Double/* Lon */> transform(final double wgLat, final double wgLon) {
-        if (outOfChina(wgLat, wgLon)) return new Pair<>(wgLat, wgLon);
+    public static Coordinates transform(final double wgLat, final double wgLon) {
+        if (outOfChina(wgLat, wgLon)) return new Coordinates(wgLat, wgLon);
 
         double dLat = transformLat(wgLon - 105.0, wgLat - 35.0);
         double dLon = transformLon(wgLon - 105.0, wgLat - 35.0);
@@ -28,10 +32,10 @@ public class GeodeticTransform {
         final double sqrtMagic = Math.sqrt(magic);
         dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sqrtMagic) * pi);
         dLon = (dLon * 180.0) / (a / sqrtMagic * Math.cos(radLat) * pi);
-        return new Pair<>(wgLat + dLat, wgLon + dLon);
+        return new Coordinates(wgLat + dLat, wgLon + dLon);
     }
 
-    static boolean outOfChina(final double lat, final double lon) {
+    public static boolean outOfChina(final double lat, final double lon) {
         if (lon < 72.004 || lon > 137.8347) {
             return true;
         } else {

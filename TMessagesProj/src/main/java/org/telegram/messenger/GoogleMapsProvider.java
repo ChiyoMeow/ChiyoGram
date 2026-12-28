@@ -31,7 +31,7 @@ import com.google.android.gms.maps.model.MapStyleOptions;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
 
-import tw.nekomimi.nekogram.location.NekoLocationSource;
+import io.github.chiyomeow.chiyogram.integrations.maps.ChiyoLocationSource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -593,7 +593,7 @@ public class GoogleMapsProvider implements IMapsProvider {
         public void getMapAsync(Consumer<IMap> callback) {
             mapView.getMapAsync(googleMap -> {
                 if (NekoConfig.fixDriftingForGoogleMaps())
-                    googleMap.setLocationSource(new NekoLocationSource(mapView.getContext()));
+                    googleMap.setLocationSource(new ChiyoLocationSource(mapView.getContext()));
                 callback.accept(new GoogleMapImpl(googleMap));
                 findGlSurfaceView(mapView);
             });

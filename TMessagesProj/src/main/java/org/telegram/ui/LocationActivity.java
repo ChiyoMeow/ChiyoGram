@@ -146,7 +146,7 @@ import java.util.List;
 import java.util.Locale;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.location.NekoLocation;
+import io.github.chiyomeow.chiyogram.integrations.maps.LocationTransformHelper;
 
 public class LocationActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
@@ -2434,7 +2434,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
                 l = lm.getLastKnownLocation(providers.get(i));
                 if (l != null) {
                     if (NekoConfig.fixDriftingForGoogleMaps()) {
-                        NekoLocation.transform(l);
+                        LocationTransformHelper.transform(l);
                     }
                     break;
                 }

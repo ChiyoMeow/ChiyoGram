@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.location;
+package io.github.chiyomeow.chiyogram.integrations.maps;
 
 import android.Manifest;
 import android.app.Activity;
@@ -7,7 +7,6 @@ import android.content.pm.PackageManager;
 import android.location.Location;
 import android.os.Build;
 import android.os.Looper;
-import android.util.Pair;
 
 import androidx.annotation.NonNull;
 
@@ -17,15 +16,7 @@ import com.google.android.gms.location.LocationResult;
 import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.maps.LocationSource;
 
-import org.telegram.messenger.FileLog;
-
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Set;
-
-public class NekoLocationSource implements LocationSource {
-    public final static Set<Integer> recent = Collections.synchronizedSet(Collections.newSetFromMap(new Cache<>()));
+public class ChiyoLocationSource implements LocationSource {
     private boolean checkPermission = true;
     private final Context context;
     private OnLocationChangedListener onLocationChangedListener;
@@ -35,29 +26,16 @@ public class NekoLocationSource implements LocationSource {
             super.onLocationResult(locationResult);
             if (onLocationChangedListener != null) {
                 Location location = locationResult.getLastLocation();
-                transform(location);
-                onLocationChangedListener.onLocationChanged(location);
+                if (location != null) {
+                    LocationTransformHelper.transform(location);
+                    onLocationChangedListener.onLocationChanged(location);
+                }
             }
         }
     };
 
-    public NekoLocationSource(Context context) {
+    public ChiyoLocationSource(Context context) {
         this.context = context;
-    }
-
-    public static void transform(Location location) {
-        final double latitude = location.getLatitude();
-        final double longitude = location.getLongitude();
-
-        if (recent.contains(new Pair<>(latitude, longitude).hashCode())) return;// Dejavu
-
-        final Pair<Double, Double> trans = GeodeticTransform.transform(latitude, longitude);
-        location.setLatitude(trans.first);
-        location.setLongitude(trans.second);
-
-        recent.add(trans.hashCode());
-
-        FileLog.d(String.format(Locale.US, "%.4f,%.4f => %.4f,%.4f", latitude, longitude, trans.first, trans.second));
     }
 
     @Override
@@ -83,16 +61,5 @@ public class NekoLocationSource implements LocationSource {
     @Override
     public void deactivate() {
         LocationServices.getFusedLocationProviderClient(context).removeLocationUpdates(callback);
-    }
-
-    static class Cache<K, V> extends LinkedHashMap<K, V> {
-
-        private static final int KMaxEntries = 128;
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        protected boolean removeEldestEntry(final Entry<K, V> eldest) {
-            return (size() > KMaxEntries);
-        }
     }
 }

@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.Locale;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.location.NekoLocation;
+import io.github.chiyomeow.chiyogram.integrations.maps.LocationTransformHelper;
 
 @SuppressLint("MissingPermission")
 public class LocationController extends BaseController implements NotificationCenter.NotificationCenterDelegate, ILocationServiceProvider.IAPIConnectionCallbacks, ILocationServiceProvider.IAPIOnConnectionFailedListener {
@@ -535,7 +535,7 @@ public class LocationController extends BaseController implements NotificationCe
             return;
         }
         if (NekoConfig.fixDriftingForGoogleMaps() && location != null) {
-            NekoLocation.transform(location);
+            LocationTransformHelper.transform(location);
         }
         lastKnownLocation = location;
         if (lastKnownLocation != null) {

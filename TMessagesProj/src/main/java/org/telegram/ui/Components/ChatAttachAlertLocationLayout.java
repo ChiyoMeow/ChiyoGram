@@ -96,7 +96,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.location.NekoLocation;
+import io.github.chiyomeow.chiyogram.integrations.maps.LocationTransformHelper;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 
 public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate {
@@ -1739,7 +1739,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 l = lm.getLastKnownLocation(providers.get(i));
                 if (l != null) {
                     if (NekoConfig.fixDriftingForGoogleMaps()) {
-                        NekoLocation.transform(l);
+                        LocationTransformHelper.transform(l);
                     }
                     break;
                 }

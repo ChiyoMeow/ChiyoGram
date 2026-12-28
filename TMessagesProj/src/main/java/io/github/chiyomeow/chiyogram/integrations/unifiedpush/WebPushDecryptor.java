@@ -1,6 +1,4 @@
-package tw.nekomimi.nekogram.utils;
-
-import android.util.Base64;
+package io.github.chiyomeow.chiyogram.integrations.unifiedpush;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
@@ -10,6 +8,7 @@ import java.security.spec.ECPoint;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
+import java.util.Base64;
 import javax.crypto.Cipher;
 import javax.crypto.KeyAgreement;
 import javax.crypto.Mac;
@@ -47,7 +46,7 @@ public final class WebPushDecryptor {
                 for (String part : line.substring("Encryption:".length()).trim().split(";")) {
                     part = part.trim();
                     if (part.startsWith("salt=")) {
-                        salt = Base64.decode(part.substring(5), Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
+                        salt = Base64.getUrlDecoder().decode(part.substring(5));
                     }
                 }
             }
@@ -61,7 +60,7 @@ public final class WebPushDecryptor {
                 for (String part : line.substring("Crypto-Key:".length()).trim().split(";")) {
                     part = part.trim();
                     if (part.startsWith("dh=")) {
-                        serverPub = Base64.decode(part.substring(3), Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
+                        serverPub = Base64.getUrlDecoder().decode(part.substring(3));
                     }
                 }
             }
