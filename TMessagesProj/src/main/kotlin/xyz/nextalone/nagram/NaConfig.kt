@@ -10,6 +10,12 @@ import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.SharedConfig
 import tw.nekomimi.nekogram.NekoConfig
+import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
+import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig
+import io.github.chiyomeow.chiyogram.features.appearance.icons.IconConfig
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
@@ -181,12 +187,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val customTitle =
-        addConfig(
-            "CustomTitle",
-            ConfigItem.configTypeString,
-            "ChiyoGram"
-        )
+    val customTitle = addConfig(LegacyConfigItemAdapter.forString(DialogAppearanceConfig.CUSTOM_TITLE))
     val dateOfForwardedMsg =
         addConfig(
             "DateOfForwardedMsg",
@@ -211,12 +212,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val alwaysShowDownloadIcon =
-        addConfig(
-            "AlwaysShowDownloadIcon",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val alwaysShowDownloadIcon = addConfig(LegacyConfigItemAdapter.forBoolean(ThemeConfig.ALWAYS_SHOW_DOWNLOAD_ICON))
     val customEditedMessage =
         addConfig(
             "CustomEditedMessage",
@@ -229,12 +225,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val notificationIcon =
-        addConfig(
-            "NotificationIcon",
-            ConfigItem.configTypeInt,
-            1
-        )
+    val notificationIcon = addConfig(LegacyConfigItemAdapter.forInt(IconConfig.NOTIFICATION_ICON))
     val showSetReminder =
         addConfig(
             "SetReminder",
@@ -271,18 +262,8 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val chatDecoration =
-        addConfig(
-            "ChatDecoration",
-            ConfigItem.configTypeInt,
-            0
-        )
-    val doNotUnarchiveBySwipe =
-        addConfig(
-            "DoNotUnarchiveBySwipe",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val chatDecoration = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.CHAT_DECORATION))
+    val doNotUnarchiveBySwipe = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.DO_NOT_UNARCHIVE_BY_SWIPE))
     val defaultDeleteMenu =
         addConfig(
             "DefaultDeleteMenu",
@@ -353,18 +334,8 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val disableDialogsFloatingButton =
-        addConfig(
-            "DisableDialogsFloatingButton",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val centerActionBarTitle =
-        addConfig(
-            "CenterActionBarTitle",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val disableDialogsFloatingButton = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.DISABLE_DIALOGS_FLOATING_BUTTON))
+    val centerActionBarTitle = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE))
     val showQuickReplyInBotCommands =
         addConfig(
             "ShowQuickReplyInBotCommands",
@@ -503,18 +474,8 @@ object NaConfig {
             ConfigItem.configTypeInt,
             0
         )
-    val disableBotOpenButton =
-        addConfig(
-            "DisableBotOpenButton",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val customTitleUserName =
-        addConfig(
-            "CustomTitleUserName",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val disableBotOpenButton = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.DISABLE_BOT_OPEN_BUTTON))
+    val customTitleUserName = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME))
     val enhancedVideoBitrate =
         addConfig(
             "EnhancedVideoBitrate",
@@ -631,18 +592,8 @@ object NaConfig {
             ConfigItem.configTypeString,
             ""
         )
-    val hidePremiumSection =
-        addConfig(
-            "HidePremiumSection",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val hideHelpSection =
-        addConfig(
-            "HideHelpSection",
-            ConfigItem.configTypeBool,
-            true
-        )
+    val hidePremiumSection = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.HIDE_PREMIUM_SECTION))
+    val hideHelpSection = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.HIDE_HELP_SECTION))
     val llmApiUrl = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_API_URL))
     val llmApiKey = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_API_KEY))
     val llmModelName = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_MODEL_NAME))
@@ -685,12 +636,7 @@ object NaConfig {
         addConfig(LegacyConfigItemAdapter.forInt(TranslatorConfig.ARTICLE_TRANSLATION_PROVIDER))
     val allowCrossProviderTranslationFallback =
         addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.ALLOW_CROSS_PROVIDER_FALLBACK))
-    val showStickersRowToplevel =
-        addConfig(
-            "ShowStickersRowToplevel",
-            ConfigItem.configTypeBool,
-            true
-        )
+    val showStickersRowToplevel = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.SHOW_STICKERS_ROW_TOPLEVEL))
     val hideShareButtonInChannel =
         addConfig(
             "HideShareButtonInChannel",
@@ -721,18 +667,8 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val centerActionBarTitleType =
-        addConfig(
-            "CenterActionBarTitleType",
-            ConfigItem.configTypeInt,
-            1 // 0: off; 1: always on; 2: settings only; 3: chats only
-        )
-    val hideArchive =
-        addConfig(
-            "HideArchive",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val centerActionBarTitleType = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE))
+    val hideArchive = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.HIDE_ARCHIVE))
     val confirmAllLinks =
         addConfig(
             "ConfirmAllLinks",
@@ -770,12 +706,7 @@ object NaConfig {
             }
         }
     }.also { configs.add(it) }
-    val folderNameAsTitle =
-        addConfig(
-            "FolderNameAsTitle",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val folderNameAsTitle = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.FOLDER_NAME_AS_TITLE))
     val translatorKeepMarkdown =
         addConfig(
             "TranslatorKeepMarkdown",
@@ -968,18 +899,8 @@ object NaConfig {
             ConfigItem.configTypeString,
             ""
         )
-    val hideDividers =
-        addConfig(
-            "HideDividers",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val iconReplacements =
-        addConfig(
-            "IconReplacements",
-            ConfigItem.configTypeInt,
-            0
-        )
+    val hideDividers = addConfig(LegacyConfigItemAdapter.forBoolean(ThemeConfig.HIDE_DIVIDERS))
+    val iconReplacements = addConfig(LegacyConfigItemAdapter.forInt(IconConfig.ICON_REPLACEMENTS))
     val showCopyAsSticker =
         addConfig(
             "CopyPhotoAsSticker",
@@ -1058,12 +979,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val groupedMessageMenu =
-        addConfig(
-            "GroupedMessageMenu",
-            ConfigItem.configTypeBool,
-            true
-        )
+    val groupedMessageMenu = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.GROUPED_MESSAGE_MENU))
     val premiumItemEmojiStatus =
         addConfig(
             "PremiumItemEmojiStatus",
@@ -1112,24 +1028,9 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val switchStyle =
-        addConfig(
-            "SwitchStyle",
-            ConfigItem.configTypeInt,
-            0 // 0: default; 1: Modern; 2: MD3
-        )
-    val sliderStyle =
-        addConfig(
-            "SliderStyle",
-            ConfigItem.configTypeInt,
-            0 // 0: default; 1: Modern; 2: MD3
-        )
-    val ignoreUnreadCount =
-        addConfig(
-            "IgnoreUnreadCount",
-            ConfigItem.configTypeInt,
-            getIgnoreMutedCountLegacy()
-        )
+    val switchStyle = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.SWITCH_STYLE))
+    val sliderStyle = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.SLIDER_STYLE))
+    val ignoreUnreadCount = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.IGNORE_UNREAD_COUNT))
     val markdownParser =
         addConfig(
             "MarkdownParser",
@@ -1178,12 +1079,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val disableAvatarBlur =
-        addConfig(
-            "DisableAvatarBlur",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val disableAvatarBlur = addConfig(LegacyConfigItemAdapter.forBoolean(AvatarConfig.DISABLE_AVATAR_BLUR))
     val disableInAppBrowserGestures =
         addConfig(
             "DisableInAppBrowserGestures",
@@ -1208,12 +1104,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val sortByUnread =
-        addConfig(
-            "SortByUnread",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val sortByUnread = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.SORT_BY_UNREAD))
     val cameraInVideoMessages =
         addConfig(
             "CameraInVideoMessages",
@@ -1238,42 +1129,17 @@ object NaConfig {
             ConfigItem.configTypeInt,
             0 // 0: Classic, 1: Spring, 2: Predictive Back
         )
-    val mainTabsHideTitles =
-        addConfig(
-            "MainTabsHideTitles",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val mainTabsHideContacts =
-        addConfig(
-            "MainTabsHideContacts",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val mainTabsHideTitles = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.MAIN_TABS_HIDE_TITLES))
+    val mainTabsHideContacts = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.MAIN_TABS_HIDE_CONTACTS))
     val showNotificationPreviewWhenLocked =
         addConfig(
             "ShowNotificationPreviewWhenLocked",
             ConfigItem.configTypeBool,
             false
         )
-    val strokeOnViews =
-        addConfig(
-            "StrokeOnViews",
-            ConfigItem.configTypeBool,
-            true
-        )
-    val hideBottomNavigationBar =
-        addConfig(
-            "HideBottomNavigationBar",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val hideDialogsSearchField =
-        addConfig(
-            "HideDialogsSearchField",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val strokeOnViews = addConfig(LegacyConfigItemAdapter.forBoolean(ThemeConfig.STROKE_ON_VIEWS))
+    val hideBottomNavigationBar = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR))
+    val hideDialogsSearchField = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.HIDE_DIALOGS_SEARCH_FIELD))
     val deepLTranslateKey =
         addConfig(
             "DeepLTranslateKey",
@@ -1340,84 +1206,17 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val avatarRadius =
-        addConfig(
-            "AvatarRadius",
-            ConfigItem.configTypeInt,
-            28
-        )
-    val unifiedAvatarRadius =
-        addConfig(
-            "UnifiedAvatarRadius",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val forceSnowEffect =
-        addConfig(
-            "ForceSnowEffect",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val adaptiveTitleGlassWidth =
-        addConfig(
-            "AdaptiveTitleGlassWidth",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val showAvatarInMessagePreview =
-        addConfig(
-            "ShowAvatarInMessagePreview",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val fabStyleSquare =
-        addConfig(
-            "FabStyleSquare",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val folderTabIndicatorStroke =
-        addConfig(
-            "FolderTabIndicatorStroke",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val mainTabsOrder =
-        addConfig(
-            "MainTabsOrder",
-            ConfigItem.configTypeString,
-            "chats,contacts,calls,settings,profile"
-        )
-    val mainTabsHidden =
-        addConfig(
-            "MainTabsHidden",
-            ConfigItem.configTypeString,
-            "calls"
-        )
-    val mainTabsDisplayMode =
-        addConfig(
-            "MainTabsDisplayMode",
-            ConfigItem.configTypeInt,
-            0 // 0: show, 1: hide on scroll, 2: hide
-        )
-    val disableNewsFeed =
-        addConfig(
-            "DisableNewsFeed",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val folderTabsAtBottom =
-        addConfig(
-            "FolderTabsAtBottom",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val chatDecorationFireworksMigrated =
-        addConfig(
-            "ChatDecorationFireworksMigrated",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val avatarRadius = addConfig(LegacyConfigItemAdapter.forInt(AvatarConfig.AVATAR_RADIUS))
+    val unifiedAvatarRadius = addConfig(LegacyConfigItemAdapter.forBoolean(AvatarConfig.UNIFIED_AVATAR_RADIUS))
+    val adaptiveTitleGlassWidth = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.ADAPTIVE_TITLE_GLASS_WIDTH))
+    val showAvatarInMessagePreview = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.SHOW_AVATAR_IN_MESSAGE_PREVIEW))
+    val fabStyleSquare = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.FAB_STYLE_SQUARE))
+    val folderTabIndicatorStroke = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.FOLDER_TAB_INDICATOR_STROKE))
+    val mainTabsOrder = addConfig(LegacyConfigItemAdapter.forString(NavigationConfig.MAIN_TABS_ORDER))
+    val mainTabsHidden = addConfig(LegacyConfigItemAdapter.forString(NavigationConfig.MAIN_TABS_HIDDEN))
+    val mainTabsDisplayMode = addConfig(LegacyConfigItemAdapter.forInt(NavigationConfig.MAIN_TABS_DISPLAY_MODE))
+    val disableNewsFeed = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.DISABLE_NEWS_FEED))
+    val folderTabsAtBottom = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.FOLDER_TABS_AT_BOTTOM))
 
     val preferredTranslateTargetLangList = ArrayList<String>()
     fun updatePreferredTranslateTargetLangList() {
@@ -1436,24 +1235,14 @@ object NaConfig {
         }, 1000)
     }
 
-    private fun getIgnoreMutedCountLegacy(): Int {
-        return when {
-            getPreferences().getBoolean(
-                "IgnoreFolderCount", false
-            ) -> NekoConfig.DIALOG_FILTER_EXCLUDE_ALL
-
-            getPreferences().getBoolean(
-                "IgnoreMutedCount", true
-            ) -> NekoConfig.DIALOG_FILTER_EXCLUDE_MUTED
-
-            else -> NekoConfig.DIALOG_FILTER_EXCLUDE_NONE
-        }
-    }
-
     private fun fixConfig() {
         if (ApplicationLoader.applicationContext == null) {
             return
         }
+        AppearanceConfig.registerAll()
+        AppearanceConfig.migrateLegacy(
+            SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW
+        )
         if (!translatorModeWithOriginalMigrated.Bool()) {
             if (getPreferences().contains(translatorMode.key)) {
                 translatorMode.setConfigInt(
@@ -1468,10 +1257,6 @@ object NaConfig {
         }
         if (translatorMode.Int() !in 0..2) {
             translatorMode.setConfigInt(0)
-        }
-        // Normalize removed upstream fork notification icon values (2=Nagram, 3=NekoX, 4=legacy ChiyoGram) to 1 (ChiyoGram Style A)
-        if (notificationIcon.Int() !in 0..1) {
-            notificationIcon.setConfigInt(1)
         }
         if (!getPreferences().contains(idDcType.key) && !getPreferences().getBoolean(
                 "ShowIdAndDc", true
@@ -1492,34 +1277,10 @@ object NaConfig {
             }
             getPreferences().edit { remove("SpringAnimation") }
         }
-        if (!getPreferences().contains(strokeOnViews.key)) {
-            strokeOnViews.changed(SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW)
-        }
         if (!getPreferences().contains(silentMessageByDefaultMode.key) &&
             getPreferences().getBoolean(silentMessageByDefault.key, false)
         ) {
             silentMessageByDefaultMode.setConfigInt(SILENT_SEND_ALWAYS)
-        }
-        if (!getPreferences().contains(mainTabsHidden.key) &&
-            getPreferences().getBoolean(mainTabsHideContacts.key, false)
-        ) {
-            mainTabsHidden.setConfigString("contacts,calls")
-        }
-        if (!getPreferences().contains(mainTabsDisplayMode.key) &&
-            getPreferences().getBoolean(hideBottomNavigationBar.key, false)
-        ) {
-            mainTabsDisplayMode.setConfigInt(2)
-        }
-        if (!chatDecorationFireworksMigrated.Bool()) {
-            if (getPreferences().contains(chatDecoration.key) && chatDecoration.Int() == 2) {
-                chatDecoration.setConfigInt(3)
-            }
-            if (forceSnowEffect.Bool()) {
-                NekoConfig.actionBarDecoration.setConfigInt(1)
-                chatDecoration.setConfigInt(1)
-                forceSnowEffect.setConfigBool(false)
-            }
-            chatDecorationFireworksMigrated.setConfigBool(true)
         }
 
         val mainPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)

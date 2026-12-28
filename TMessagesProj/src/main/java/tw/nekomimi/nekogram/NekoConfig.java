@@ -29,6 +29,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.fonts.FontConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 
 import tw.nekomimi.nekogram.config.ConfigItem;
@@ -88,10 +92,10 @@ public class NekoConfig {
     public static ConfigItem useIPv6 = addConfig("IPv6", configTypeBool, false);
     public static ConfigItem hidePhone = addConfig("HidePhone", configTypeBool, true);
     public static ConfigItem ignoreBlocked = addConfig("IgnoreBlocked", configTypeBool, false);
-    public static ConfigItem tabletMode = addConfig("TabletMode", configTypeInt, 0);
+    public static ConfigItem tabletMode = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.TABLET_MODE));
 
-    public static ConfigItem typeface = addConfig("TypefaceUseDefault", configTypeBool, false);
-    public static ConfigItem forceFontWeightFallback = addConfig("forceFontWeightFallback", configTypeBool, false);
+    public static ConfigItem typeface = addConfig(LegacyConfigItemAdapter.forBoolean(FontConfig.USE_SYSTEM_TYPEFACE));
+    public static ConfigItem forceFontWeightFallback = addConfig(LegacyConfigItemAdapter.forBoolean(FontConfig.FORCE_FONT_WEIGHT_FALLBACK));
     public static ConfigItem nameOrder = addConfig("NameOrder", configTypeInt, 1);
     public static ConfigItem mapPreviewProvider = addConfig("MapPreviewProvider", configTypeInt, 0);
     public static ConfigItem showAddToSavedMessages = addConfig("showAddToSavedMessages", configTypeBool, true);
@@ -106,15 +110,15 @@ public class NekoConfig {
     public static ConfigItem showShareMessages = addConfig("showShareMessages", configTypeBool, false);
     public static ConfigItem showMessageHide = addConfig("showMessageHide", configTypeBool, false);
 
-    public static ConfigItem actionBarDecoration = addConfig("ActionBarDecoration", configTypeInt, 0);
+    public static ConfigItem actionBarDecoration = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.ACTION_BAR_DECORATION));
     public static ConfigItem stickerSize = addConfig("stickerSize", configTypeFloat, 14.0f);
     public static ConfigItem unlimitedFavedStickers = addConfig("UnlimitedFavoredStickers", configTypeBool, false);
     public static ConfigItem unlimitedPinnedDialogs = addConfig("UnlimitedPinnedDialogs", configTypeBool, false);
-    public static ConfigItem openArchiveOnPull = addConfig("OpenArchiveOnPull", configTypeBool, false);
+    public static ConfigItem openArchiveOnPull = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.OPEN_ARCHIVE_ON_PULL));
     public static ConfigItem hideKeyboardOnChatScroll = addConfig("HideKeyboardOnChatScroll", configTypeBool, false);
     public static ConfigItem useSystemEmoji = addConfig("EmojiUseDefault", configTypeBool, false);
     public static ConfigItem rearVideoMessages = addConfig("RearVideoMessages", configTypeBool, false);
-    public static ConfigItem hideAllTab = addConfig("HideAllTab", configTypeBool, false);
+    public static ConfigItem hideAllTab = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.HIDE_ALL_TAB));
 
     public static ConfigItem sortByUnread = addConfig("sort_by_unread", configTypeBool, false);
     public static ConfigItem sortByUnmuted = addConfig("sort_by_unmuted", configTypeBool, true);
@@ -136,7 +140,7 @@ public class NekoConfig {
 
     public static ConfigItem disableNotificationBubbles = addConfig("disableNotificationBubbles", configTypeBool, false);
 
-    public static ConfigItem tabsTitleType = addConfig("TabTitleType", configTypeInt, NekoXConfig.TITLE_TYPE_TEXT);
+    public static ConfigItem tabsTitleType = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.TAB_TITLE_TYPE));
     public static ConfigItem confirmAVMessage = addConfig("ConfirmAVMessage", configTypeBool, false);
     public static ConfigItem askBeforeCall = addConfig("AskBeforeCalling", configTypeBool, true);
     public static ConfigItem disableNumberRounding = addConfig("DisableNumberRounding", configTypeBool, false);
@@ -144,7 +148,7 @@ public class NekoConfig {
     public static ConfigItem dnsType = addConfig("DnsType", configTypeInt, DNS_TYPE_DEFAULT);
     public static ConfigItem customDoH = addConfig("CustomDoH", configTypeString, "");
 
-    public static ConfigItem mediaPreview = addConfig("MediaPreview", configTypeBool, true);
+    public static ConfigItem mediaPreview = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.MEDIA_PREVIEW));
 
     public static ConfigItem disableVibration = addConfig("DisableVibration", configTypeBool, false);
     public static ConfigItem autoPauseVideo = addConfig("AutoPauseVideo", configTypeBool, false);
@@ -206,6 +210,7 @@ public class NekoConfig {
     }
 
     public static void init() {
+        AppearanceConfig.registerAll();
         loadConfig(false);
     }
 
