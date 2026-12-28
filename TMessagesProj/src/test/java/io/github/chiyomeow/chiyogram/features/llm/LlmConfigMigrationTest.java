@@ -25,6 +25,9 @@ import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.llm.net.LlmResponse;
+import io.github.chiyomeow.chiyogram.features.llm.net.OpenAICompatClient;
+import okhttp3.OkHttpClient;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
 import tw.nekomimi.nekogram.helpers.LegacyConfigPolicies;
@@ -207,5 +210,68 @@ public class LlmConfigMigrationTest {
 
         LlmConfig.LLM_PROVIDER_GEMINI_KEY.set("AIza-updated-key");
         assertEquals("AIza-updated-key", geminiAdapter.String());
+    }
+
+    @Test
+    public void invalidPersistedCustomUrlBlocksRequestInsteadOfFallingBackToDefaultEndpoint() {
+        // Simulate a legacy user whose persisted custom URL contains a sensitive query param
+        // alongside their custom API key.
+        ConfigStores.main().putInt("LlmProviderPreset", LlmPresetRegistry.CUSTOM);
+        ConfigStores.main().putString("LlmApiUrl", "https://legacy-proxy.example/v1?api_key=old-param");
+        ConfigStores.main().putString("LlmApiKey", "sk-custom-user-secret");
+
+        String defaultGeminiUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+        LlmConfig.BaseUrlResolution resolution = LlmConfig.resolveBaseUrl(LlmPresetRegistry.CUSTOM, defaultGeminiUrl);
+
+        assertEquals(LlmConfig.BaseUrlState.INVALID_PERSISTED, resolution.state());
+        assertTrue(resolution.isInvalidPersisted());
+        assertFalse(resolution.isValid());
+        assertEquals("", resolution.effectiveUrl());
+        assertEquals(LlmConfig.INVALID_CUSTOM_BASE_URL_ERROR, resolution.errorMessage());
+        assertEquals("", LlmConfig.getEffectiveBaseUrl(LlmPresetRegistry.CUSTOM, defaultGeminiUrl));
+
+        LlmProviderConfig snapshot = LlmConfig.captureRequestConfig(
+                LlmPresetRegistry.CUSTOM, new LlmApiKeyRotator(), defaultGeminiUrl, "gemini-2.5-flash");
+        assertFalse(snapshot.isValid());
+        assertEquals(LlmConfig.INVALID_CUSTOM_BASE_URL_ERROR, snapshot.getValidationError());
+        assertEquals("", snapshot.getBaseUrl());
+        assertEquals("", snapshot.getApiKey());
+
+        java.util.concurrent.atomic.AtomicInteger networkCalls = new java.util.concurrent.atomic.AtomicInteger(0);
+        OkHttpClient countingClient = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    networkCalls.incrementAndGet();
+                    throw new AssertionError("No HTTP request may be sent when persisted custom URL is invalid");
+                })
+                .build();
+
+        LlmResponse<String> chatRes = OpenAICompatClient.chatCompletions(
+                snapshot.getBaseUrl(),
+                snapshot.getApiKey(),
+                snapshot.getModel(),
+                Collections.singletonList(new LlmMessage("user", "PRIVATE_CHAT_CONTENT")),
+                0.7f,
+                countingClient
+        );
+        LlmResponse<java.util.List<String>> modelsRes = OpenAICompatClient.fetchModels(
+                resolution.effectiveUrl(),
+                LlmConfig.getFirstApiKey(LlmPresetRegistry.CUSTOM),
+                countingClient
+        );
+
+        assertFalse(chatRes.isSuccess());
+        assertFalse(modelsRes.isSuccess());
+        assertEquals(0, networkCalls.get());
+
+        // Contrast: unset or explicitly cleared custom URL resolves cleanly to USE_DEFAULT.
+        ConfigStores.main().remove("LlmApiUrl");
+        LlmConfig.BaseUrlResolution unsetRes = LlmConfig.resolveBaseUrl(LlmPresetRegistry.CUSTOM, defaultGeminiUrl);
+        assertEquals(LlmConfig.BaseUrlState.USE_DEFAULT, unsetRes.state());
+        assertEquals(defaultGeminiUrl, unsetRes.effectiveUrl());
+
+        LlmConfig.setSavedCustomBaseUrl("");
+        LlmConfig.BaseUrlResolution clearedRes = LlmConfig.resolveBaseUrl(LlmPresetRegistry.CUSTOM, defaultGeminiUrl);
+        assertEquals(LlmConfig.BaseUrlState.USE_DEFAULT, clearedRes.state());
+        assertEquals(defaultGeminiUrl, clearedRes.effectiveUrl());
     }
 }

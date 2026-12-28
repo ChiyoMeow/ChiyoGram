@@ -24,6 +24,34 @@ public final class LlmConfig {
 
     public static final String KEY_LLM_API_URL = "LlmApiUrl";
     public static final String KEY_LLM_API_KEY = "LlmApiKey";
+    public static final String INVALID_CUSTOM_BASE_URL_ERROR =
+            "Saved custom LLM API URL is invalid or contains embedded credentials. "
+                    + "Please reconfigure it in Translator settings.";
+
+    public enum BaseUrlState {
+        /** Custom URL was never set or was explicitly cleared to empty; default endpoint applies. */
+        USE_DEFAULT,
+        /** Custom URL is non-empty and passed normalization & credential hygiene validation. */
+        CUSTOM_VALID,
+        /** Non-custom built-in provider preset URL. */
+        PRESET,
+        /** Persisted custom URL is non-empty but fails validation; requests MUST be blocked. */
+        INVALID_PERSISTED
+    }
+
+    public record BaseUrlResolution(BaseUrlState state, String effectiveUrl, String errorMessage) {
+        public BaseUrlResolution {
+            effectiveUrl = effectiveUrl != null ? effectiveUrl : "";
+        }
+
+        public boolean isInvalidPersisted() {
+            return state == BaseUrlState.INVALID_PERSISTED;
+        }
+
+        public boolean isValid() {
+            return state != BaseUrlState.INVALID_PERSISTED && !effectiveUrl.isEmpty();
+        }
+    }
 
     public static final int[] CONTEXT_MESSAGE_LIMIT_OPTIONS = new int[]{1, 3, 5, 7, 10};
     public static final int DEFAULT_CONTEXT_SIZE_INDEX = 2;
@@ -263,20 +291,53 @@ public final class LlmConfig {
         return defaultModelFallback != null ? defaultModelFallback : "";
     }
 
-    public static String getEffectiveBaseUrl(int preset) {
-        return getEffectiveBaseUrl(preset, preset == LlmPresetRegistry.CUSTOM
+    public static BaseUrlResolution resolveBaseUrl(int preset) {
+        return resolveBaseUrl(preset, preset == LlmPresetRegistry.CUSTOM
                 ? LocaleController.getString(R.string.LlmApiUrlDefault)
                 : "");
     }
 
-    public static String getEffectiveBaseUrl(int preset, String customDefaultUrl) {
-        if (preset == LlmPresetRegistry.CUSTOM) {
-            String userUrl = LLM_API_URL.get();
-            String trimmed = userUrl != null ? userUrl.trim() : "";
-            return !trimmed.isEmpty() ? trimmed : (customDefaultUrl != null ? customDefaultUrl : "");
+    public static BaseUrlResolution resolveBaseUrl(int preset, String customDefaultUrl) {
+        String rawCustomUrl = ConfigStores.main().getString(KEY_LLM_API_URL, null);
+        return resolveBaseUrlFromRaw(preset, rawCustomUrl, customDefaultUrl);
+    }
+
+    public static BaseUrlResolution resolveBaseUrlFromRaw(
+            int preset,
+            String rawCustomUrl,
+            String customDefaultUrl
+    ) {
+        if (preset != LlmPresetRegistry.CUSTOM) {
+            String presetUrl = LlmPresetRegistry.getPresetBaseUrl(preset);
+            return new BaseUrlResolution(BaseUrlState.PRESET, presetUrl != null ? presetUrl : "", null);
         }
-        String presetUrl = LlmPresetRegistry.getPresetBaseUrl(preset);
-        return presetUrl != null ? presetUrl : "";
+        if (rawCustomUrl == null || rawCustomUrl.trim().isEmpty()) {
+            return new BaseUrlResolution(
+                    BaseUrlState.USE_DEFAULT,
+                    customDefaultUrl != null ? customDefaultUrl.trim() : "",
+                    null
+            );
+        }
+        if (!LlmUrlNormalizer.isValidBaseUrl(rawCustomUrl)) {
+            return new BaseUrlResolution(
+                    BaseUrlState.INVALID_PERSISTED,
+                    "",
+                    INVALID_CUSTOM_BASE_URL_ERROR
+            );
+        }
+        return new BaseUrlResolution(
+                BaseUrlState.CUSTOM_VALID,
+                LlmUrlNormalizer.normalizeBaseUrl(rawCustomUrl),
+                null
+        );
+    }
+
+    public static String getEffectiveBaseUrl(int preset) {
+        return resolveBaseUrl(preset).effectiveUrl();
+    }
+
+    public static String getEffectiveBaseUrl(int preset, String customDefaultUrl) {
+        return resolveBaseUrl(preset, customDefaultUrl).effectiveUrl();
     }
 
     public static void setSavedCustomBaseUrl(String baseUrl) {
@@ -345,18 +406,34 @@ public final class LlmConfig {
             String customDefaultUrl,
             String defaultModelFallback
     ) {
+        BaseUrlResolution urlResolution = resolveBaseUrl(preset, customDefaultUrl);
+        if (urlResolution.isInvalidPersisted()) {
+            return new LlmProviderConfig(
+                    preset,
+                    "",
+                    "",
+                    getEffectiveModelName(preset, defaultModelFallback),
+                    LLM_TEMPERATURE.get(),
+                    LLM_SYSTEM_PROMPT.get(),
+                    LLM_USER_PROMPT.get(),
+                    LLM_USE_CONTEXT.get(),
+                    getContextMessageLimit(),
+                    urlResolution.errorMessage()
+            );
+        }
         String rawKeys = getRawApiKeys(preset);
         String apiKey = rotator != null ? rotator.nextKey(preset, rawKeys) : getFirstApiKey(preset);
         return new LlmProviderConfig(
                 preset,
-                getEffectiveBaseUrl(preset, customDefaultUrl),
+                urlResolution.effectiveUrl(),
                 apiKey != null ? apiKey : "",
                 getEffectiveModelName(preset, defaultModelFallback),
                 LLM_TEMPERATURE.get(),
                 LLM_SYSTEM_PROMPT.get(),
                 LLM_USER_PROMPT.get(),
                 LLM_USE_CONTEXT.get(),
-                getContextMessageLimit()
+                getContextMessageLimit(),
+                null
         );
     }
 

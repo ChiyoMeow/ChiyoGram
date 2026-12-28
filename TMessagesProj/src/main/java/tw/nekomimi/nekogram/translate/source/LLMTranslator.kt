@@ -148,6 +148,9 @@ object LLMTranslator : Translator {
     @Throws(IOException::class, RateLimitException::class, UnsupportedOperationException::class)
     private fun doLLMTranslate(to: String, query: String, attempt: Int): String {
         val snapshot = LlmConfig.captureRequestConfig(apiKeyRotator)
+        if (!snapshot.isValid) {
+            throw UnsupportedOperationException(snapshot.validationError ?: LlmConfig.INVALID_CUSTOM_BASE_URL_ERROR)
+        }
         if (!snapshot.hasApiKey()) {
             throw UnsupportedOperationException(getString(R.string.ApiKeyNotSet))
         }

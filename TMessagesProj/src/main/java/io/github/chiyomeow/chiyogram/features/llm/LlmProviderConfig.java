@@ -17,6 +17,7 @@ public final class LlmProviderConfig {
     private final String userPrompt;
     private final boolean useContext;
     private final int contextMessageLimit;
+    private final String validationError;
 
     public LlmProviderConfig(
             int presetId,
@@ -29,6 +30,21 @@ public final class LlmProviderConfig {
             boolean useContext,
             int contextMessageLimit
     ) {
+        this(presetId, baseUrl, apiKey, model, temperature, systemPrompt, userPrompt, useContext, contextMessageLimit, null);
+    }
+
+    public LlmProviderConfig(
+            int presetId,
+            String baseUrl,
+            String apiKey,
+            String model,
+            float temperature,
+            String systemPrompt,
+            String userPrompt,
+            boolean useContext,
+            int contextMessageLimit,
+            String validationError
+    ) {
         this.presetId = presetId;
         this.baseUrl = baseUrl != null ? baseUrl : "";
         this.apiKey = apiKey != null ? apiKey : "";
@@ -38,6 +54,9 @@ public final class LlmProviderConfig {
         this.userPrompt = userPrompt != null ? userPrompt : "";
         this.useContext = useContext;
         this.contextMessageLimit = contextMessageLimit;
+        this.validationError = (validationError != null && !validationError.trim().isEmpty())
+                ? validationError.trim()
+                : null;
     }
 
     public int getPresetId() {
@@ -82,5 +101,13 @@ public final class LlmProviderConfig {
 
     public boolean isVertexPreset() {
         return presetId == LlmPresetRegistry.GOOGLE_AGENT_PLATFORM;
+    }
+
+    public String getValidationError() {
+        return validationError;
+    }
+
+    public boolean isValid() {
+        return validationError == null;
     }
 }

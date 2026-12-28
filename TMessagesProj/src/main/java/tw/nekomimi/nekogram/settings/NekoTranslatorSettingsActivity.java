@@ -964,16 +964,16 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         var resourcesProvider = getResourceProvider();
 
         int preset = NaConfig.INSTANCE.getLlmProviderPreset().Int();
-        String baseUrl = LlmConfig.getEffectiveBaseUrl(preset);
+        LlmConfig.BaseUrlResolution baseUrlResolution = LlmConfig.resolveBaseUrl(preset);
+        String baseUrl = baseUrlResolution.effectiveUrl();
         String apiKey = LlmConfig.getFirstApiKey(preset);
         String defaultModel = LlmConfig.getDefaultModelName(preset);
         String initialText = LlmConfig.getEffectiveModelName(preset);
         final boolean pinDefaultModel;
 
         if (preset == LlmPresetRegistry.CUSTOM) {
-            String userUrl = NaConfig.INSTANCE.getLlmApiUrl().String();
-            boolean hasCustomUrl = userUrl != null && !userUrl.trim().isEmpty();
-            pinDefaultModel = !hasCustomUrl && !TextUtils.isEmpty(defaultModel);
+            pinDefaultModel = baseUrlResolution.state() == LlmConfig.BaseUrlState.USE_DEFAULT
+                    && !TextUtils.isEmpty(defaultModel);
         } else {
             pinDefaultModel = !TextUtils.isEmpty(defaultModel);
         }
@@ -1148,6 +1148,12 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
 
         Runnable loadModels = () -> {
             if (isLoading[0]) return;
+            if (baseUrlResolution.isInvalidPersisted()) {
+                allModels.clear();
+                rawError[0] = baseUrlResolution.errorMessage();
+                rebuildItems.run();
+                return;
+            }
             if (preset != LlmPresetRegistry.GOOGLE_AGENT_PLATFORM && TextUtils.isEmpty(apiKey)) {
                 allModels.clear();
                 rawError[0] = getString(R.string.ApiKeyNotSet);
@@ -1377,9 +1383,11 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
                 testButton.setText(getString(R.string.Loading));
 
                 Utilities.globalQueue.postRunnable(() -> {
-                    LlmResponse<String> res = preset == LlmPresetRegistry.GOOGLE_AGENT_PLATFORM
-                            ? VertexGeminiClient.testGenerateContent(baseUrl, apiKey, modelToTest)
-                            : OpenAICompatClient.testChatCompletions(baseUrl, apiKey, modelToTest);
+                    LlmResponse<String> res = baseUrlResolution.isInvalidPersisted()
+                            ? new LlmResponse<>(null, baseUrlResolution.errorMessage(), 0, 0)
+                            : (preset == LlmPresetRegistry.GOOGLE_AGENT_PLATFORM
+                                    ? VertexGeminiClient.testGenerateContent(baseUrl, apiKey, modelToTest)
+                                    : OpenAICompatClient.testChatCompletions(baseUrl, apiKey, modelToTest));
                     AndroidUtilities.runOnUIThread(() -> {
                         testButton.setEnabled(true);
                         testButton.setText(originalText);
