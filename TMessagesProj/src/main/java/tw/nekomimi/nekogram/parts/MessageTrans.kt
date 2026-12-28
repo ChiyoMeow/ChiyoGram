@@ -20,6 +20,8 @@ import org.telegram.messenger.TranslateController
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_iv
 import org.telegram.ui.ChatActivity
+import io.github.chiyomeow.chiyogram.features.translator.RichMessageTranslationCache
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.helpers.MessageHelper
@@ -31,7 +33,6 @@ import tw.nekomimi.nekogram.utils.AlertUtil
 import tw.nekomimi.nekogram.utils.AppScope
 import xyz.nextalone.nagram.NaConfig
 import java.util.Locale
-import java.util.WeakHashMap
 
 // const val TRANSLATE_MODE_WITH_ORIGINAL_OFF = 0
 const val TRANSLATE_MODE_WITH_ORIGINAL_MANUAL_ONLY = 1
@@ -40,16 +41,7 @@ const val TRANSLATE_MODE_WITH_ORIGINAL_ALL = 2
 const val TRANSLATION_SEPARATOR = "\n\n--------\n\n"
 
 object RichMessageTransHelper {
-    private const val MAX_CACHE_SIZE = 2048
-
-    private data class CacheKey(val language: String, val text: String)
-
-    private val cache = object : LinkedHashMap<CacheKey, String>(MAX_CACHE_SIZE, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, String>?): Boolean {
-            return size > MAX_CACHE_SIZE
-        }
-    }
-    private val messageCache = WeakHashMap<TL_iv.RichMessage, MutableMap<CacheKey, String>>()
+    private val cache = RichMessageTranslationCache<TL_iv.RichMessage>()
 
     @JvmStatic
     fun isTranslated(messageObject: MessageObject?): Boolean {
@@ -69,49 +61,56 @@ object RichMessageTransHelper {
     }
 
     @JvmStatic
+    fun getTranslatedProvider(messageObject: MessageObject?): Int {
+        if (!isTranslated(messageObject)) return TranslationProviderId.AUTO
+        return cache.getActiveProvider(messageObject?.messageOwner?.rich_message)
+    }
+
+    @JvmStatic
     fun getCachedTranslation(messageObject: MessageObject?, text: String?): String? {
         val language = getTranslatedLanguage(messageObject) ?: return null
         val richMessage = messageObject?.messageOwner?.rich_message
         if (text.isNullOrEmpty()) return null
-        return getCachedTranslation(richMessage, language, text)
+        return cache.getActiveTranslation(richMessage, language, text)
     }
 
-    fun getCachedTranslation(richMessage: TL_iv.RichMessage?, language: String, text: String): String? {
-        synchronized(cache) {
-            val key = CacheKey(normalizeLanguage(language), text)
-            return richMessage?.let { messageCache[it]?.get(key) } ?: cache[key]
-        }
+    fun getCachedTranslation(
+        richMessage: TL_iv.RichMessage?,
+        providerId: Int,
+        language: String,
+        text: String
+    ): String? {
+        return cache.get(richMessage, providerId, language, text)
     }
 
-    fun putCachedTranslation(richMessage: TL_iv.RichMessage?, language: String, text: String, translated: String) {
-        synchronized(cache) {
-            val key = CacheKey(normalizeLanguage(language), text)
-            cache[key] = translated
-            if (richMessage != null) {
-                messageCache.getOrPut(richMessage) { HashMap() }[key] = translated
-            }
-        }
+    fun putCachedTranslation(
+        richMessage: TL_iv.RichMessage?,
+        providerId: Int,
+        language: String,
+        text: String,
+        translated: String
+    ) {
+        cache.put(richMessage, providerId, language, text, translated)
     }
 
-    fun hasFullCache(richMessage: TL_iv.RichMessage?, language: String): Boolean {
+    fun setActiveProvider(richMessage: TL_iv.RichMessage?, providerId: Int) {
+        cache.setActiveProvider(richMessage, providerId)
+    }
+
+    fun clearActiveProvider(richMessage: TL_iv.RichMessage?) {
+        cache.clearActiveProvider(richMessage)
+    }
+
+    fun hasFullCache(richMessage: TL_iv.RichMessage?, providerId: Int, language: String): Boolean {
         if (richMessage == null) return false
         val texts = collectPlainTexts(richMessage)
-        if (texts.isEmpty()) return false
-        val normalizedLanguage = normalizeLanguage(language)
-        synchronized(cache) {
-            val currentMessageCache = messageCache.getOrPut(richMessage) { HashMap() }
-            texts.forEach { text ->
-                val key = CacheKey(normalizedLanguage, text)
-                val translated = currentMessageCache[key] ?: cache[key] ?: return false
-                currentMessageCache[key] = translated
-            }
-            return true
-        }
+        return cache.hasFullCache(richMessage, providerId, language, texts)
     }
 
     fun hasActiveTranslation(messageObject: MessageObject?): Boolean {
         val language = getTranslatedLanguage(messageObject) ?: return false
-        return hasFullCache(messageObject?.messageOwner?.rich_message, language)
+        val richMessage = messageObject?.messageOwner?.rich_message ?: return false
+        return cache.hasActiveFullCache(richMessage, language, collectPlainTexts(richMessage))
     }
 
     @JvmStatic
@@ -122,7 +121,7 @@ object RichMessageTransHelper {
     }
 
     fun normalizeLanguage(language: String?): String {
-        return language.orEmpty().lowercase()
+        return RichMessageTranslationCache.normalizeLanguage(language)
     }
 
     private fun collectCaption(caption: TL_iv.PageCaption?, out: MutableSet<String>) {
@@ -241,11 +240,13 @@ fun ChatActivity.translateMessages(
     val targetLanguage = targetLocale.toLanguageTag()
     val translatorMode = NaConfig.translatorMode.Int()
     val canReuseCache = provider == 0
+    val effectiveRichProvider = TranslatorConfig.resolveRichMessageProvider(provider)
 
     // Check if all messages are already translated, hide translation if so
     val allTranslated = messages.all { msg ->
         if (msg.isRich) {
-            RichMessageTransHelper.hasActiveTranslation(msg)
+            RichMessageTransHelper.hasActiveTranslation(msg) &&
+                (canReuseCache || RichMessageTransHelper.getTranslatedProvider(msg) == effectiveRichProvider)
         } else {
             msg.isTranslated
         }
@@ -259,12 +260,12 @@ fun ChatActivity.translateMessages(
 
     // Try to use cached translation if available
     if (canReuseCache) {
-        applyCachedTranslations(messages, targetLanguage, translatorMode)
+        applyCachedTranslations(messages, targetLanguage, translatorMode, effectiveRichProvider)
     }
 
     // Filter messages that actually need translation
     val messagesToTranslate = messages.filter { msg ->
-        msg.needsTranslation(canReuseCache, targetLanguage, translateController)
+        msg.needsTranslation(canReuseCache, targetLanguage, effectiveRichProvider, translateController)
     }
 
     if (messagesToTranslate.isEmpty()) return
@@ -288,6 +289,7 @@ fun ChatActivity.translateMessages(
                     translateSingleMessage(
                         msg,
                         provider,
+                        effectiveRichProvider,
                         targetLocale,
                         targetLanguage,
                         translatorMode,
@@ -302,15 +304,21 @@ fun ChatActivity.translateMessages(
 private suspend fun ChatActivity.translateSingleMessage(
     msg: MessageObject,
     provider: Int,
+    effectiveRichProvider: Int,
     targetLocale: Locale,
     targetLanguage: String,
     translatorMode: Int,
     canReuseCache: Boolean,
 ) {
     val needsSummary = msg.needsSummaryTranslation(canReuseCache, targetLanguage)
-    val needsOriginal = msg.needsOriginalTranslation(canReuseCache, targetLanguage)
+    val needsOriginal = msg.needsOriginalTranslation(canReuseCache, targetLanguage, effectiveRichProvider)
 
-    val shouldUseContext = shouldUseLlmContext(provider)
+    val effectiveProviderForContext = if (msg.isRich) {
+        effectiveRichProvider
+    } else {
+        TranslatorConfig.resolveEffectiveProvider(provider)
+    }
+    val shouldUseContext = shouldUseLlmContext(effectiveProviderForContext)
     val llmContext = if (shouldUseContext) {
         buildLlmContext(this@translateSingleMessage, msg)
     } else null
@@ -325,7 +333,14 @@ private suspend fun ChatActivity.translateSingleMessage(
     // Translate original content if needed
     if (needsOriginal) {
         val success = when {
-            msg.isRich -> translateRichMessageContent(msg, targetLocale)
+            msg.isRich -> translateRichMessageContent(
+                msg,
+                targetLocale,
+                provider,
+                effectiveRichProvider,
+                canReuseCache,
+                llmContext
+            )
             msg.isPoll -> translatePoll(msg, targetLocale, provider) &&
                     (msg.messageOwner.message.isNullOrEmpty() ||
                             translateMessageContent(msg, targetLocale, provider, translatorMode, llmContext))
@@ -374,12 +389,22 @@ private suspend fun ChatActivity.translateSummary(
 
 private suspend fun ChatActivity.translateRichMessageContent(
     msg: MessageObject,
-    target: Locale
+    target: Locale,
+    requestedProvider: Int,
+    effectiveProvider: Int,
+    canReuseCache: Boolean,
+    llmContext: String?,
 ): Boolean {
     val richMessage = msg.messageOwner.rich_message ?: return false
     val targetLanguage = target.locale2code
-    val texts = RichMessageTransHelper.collectPlainTexts(richMessage)
-        .filter { RichMessageTransHelper.getCachedTranslation(richMessage, targetLanguage, it) == null }
+    val allTexts = RichMessageTransHelper.collectPlainTexts(richMessage)
+    val texts = if (canReuseCache) {
+        allTexts.filter {
+            RichMessageTransHelper.getCachedTranslation(richMessage, effectiveProvider, targetLanguage, it) == null
+        }
+    } else {
+        allTexts.toList()
+    }
 
     val dispatcher = Dispatchers.IO.limitedParallelism(5)
     return runCatching {
@@ -387,15 +412,31 @@ private suspend fun ChatActivity.translateRichMessageContent(
             texts.map { text ->
                 async(dispatcher) {
                     if (!isActive) return@async
-                    val translated = Translator.translate(target, text, TranslatorConfig.resolveRichMessageProvider())
-                    RichMessageTransHelper.putCachedTranslation(richMessage, targetLanguage, text, translated)
+                    val translated = if (effectiveProvider == TranslationProviderId.LLM && llmContext != null) {
+                        LLMTranslator.withTranslationContext(llmContext) {
+                            Translator.translate(target, text, effectiveProvider)
+                        }
+                    } else {
+                        Translator.translate(target, text, effectiveProvider)
+                    }
+                    RichMessageTransHelper.putCachedTranslation(
+                        richMessage,
+                        effectiveProvider,
+                        targetLanguage,
+                        text,
+                        translated
+                    )
                 }
             }.awaitAll()
         }
-        RichMessageTransHelper.hasFullCache(richMessage, targetLanguage)
+        val complete = RichMessageTransHelper.hasFullCache(richMessage, effectiveProvider, targetLanguage)
+        if (complete) {
+            RichMessageTransHelper.setActiveProvider(richMessage, effectiveProvider)
+        }
+        complete
     }.getOrElse { e ->
         handleTranslationError(parentActivity, e, msg, translateController) {
-            translateMessages(target, 0, listOf(msg))
+            translateMessages(target, requestedProvider, listOf(msg))
         }
         false
     }
@@ -527,6 +568,7 @@ private fun ChatActivity.hideTranslation(
     msg.messageOwner.translated = false
     msg.messageOwner.translatedMessage = null
     if (msg.isRich) {
+        RichMessageTransHelper.clearActiveProvider(msg.messageOwner.rich_message)
         AndroidUtilities.runOnUIThread {
             messageHelper.resetMessageContent(dialogId, msg)
         }
@@ -546,10 +588,15 @@ private fun ChatActivity.applyCachedTranslations(
     messages: List<MessageObject>,
     targetLanguage: String,
     translatorMode: Int,
+    effectiveRichProvider: Int,
 ) {
     val hasCachedTranslation = messages.any { msg ->
         msg.isTranslatedPoll() ||
-            (msg.isRich && RichMessageTransHelper.hasFullCache(msg.messageOwner.rich_message, targetLanguage)) ||
+            (msg.isRich && RichMessageTransHelper.hasFullCache(
+                msg.messageOwner.rich_message,
+                effectiveRichProvider,
+                targetLanguage
+            )) ||
             (msg.messageOwner.translatedText?.text?.isNotEmpty() == true) ||
             (
                 msg.messageOwner.summarizedOpen &&
@@ -560,9 +607,15 @@ private fun ChatActivity.applyCachedTranslations(
 
     messages.forEach { msg ->
         if (msg.isRich) {
-            if (!RichMessageTransHelper.hasFullCache(msg.messageOwner.rich_message, targetLanguage)) {
+            if (!RichMessageTransHelper.hasFullCache(
+                    msg.messageOwner.rich_message,
+                    effectiveRichProvider,
+                    targetLanguage
+                )
+            ) {
                 return@forEach
             }
+            RichMessageTransHelper.setActiveProvider(msg.messageOwner.rich_message, effectiveRichProvider)
             translateController.removeAsTranslatingItem(msg)
             translateController.addAsManualTranslate(msg)
             msg.messageOwner.translated = true
@@ -619,6 +672,7 @@ private fun ChatActivity.applyCachedTranslations(
 private fun MessageObject.needsTranslation(
     canReuseCache: Boolean,
     targetLanguage: String,
+    effectiveRichProvider: Int,
     controller: TranslateController
 ): Boolean {
     if (controller.isTranslating(this)) return false
@@ -628,7 +682,7 @@ private fun MessageObject.needsTranslation(
     if (!(hasRichText || isPoll || messageOwner.message.isNotEmpty())) return false
 
     val needsSummary = needsSummaryTranslation(canReuseCache, targetLanguage)
-    val needsOriginal = needsOriginalTranslation(canReuseCache, targetLanguage)
+    val needsOriginal = needsOriginalTranslation(canReuseCache, targetLanguage, effectiveRichProvider)
 
     return needsSummary || needsOriginal
 }
@@ -646,7 +700,8 @@ private fun MessageObject.needsSummaryTranslation(
 
 private fun MessageObject.needsOriginalTranslation(
     canReuseCache: Boolean,
-    targetLanguage: String
+    targetLanguage: String,
+    effectiveRichProvider: Int,
 ): Boolean {
     if (!canReuseCache) return true
 
@@ -655,8 +710,14 @@ private fun MessageObject.needsOriginalTranslation(
 
     return when {
         isRich -> {
-            !RichMessageTransHelper.isTranslated(this) || !languageMatches
-                    || !RichMessageTransHelper.hasFullCache(messageOwner.rich_message, targetLanguage)
+            !RichMessageTransHelper.isTranslated(this)
+                    || !languageMatches
+                    || RichMessageTransHelper.getTranslatedProvider(this) != effectiveRichProvider
+                    || !RichMessageTransHelper.hasFullCache(
+                        messageOwner.rich_message,
+                        effectiveRichProvider,
+                        targetLanguage
+                    )
         }
         isPoll -> !isTranslatedPoll() || !languageMatches
 

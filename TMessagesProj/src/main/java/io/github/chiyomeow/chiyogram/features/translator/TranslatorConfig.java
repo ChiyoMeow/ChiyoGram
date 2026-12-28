@@ -125,10 +125,26 @@ public final class TranslatorConfig {
         return effective;
     }
 
-    public static int resolveRichMessageProvider() {
+    /**
+     * Resolves the effective translation provider for rich message segments.
+     *
+     * <p>An explicit user-selected provider (e.g., manual LLM translation) is always honored and
+     * never overridden by cross-provider fallback. Only when {@code requestedProvider} is
+     * {@link TranslationProviderId#AUTO} (or unsupported) does the global default apply, and only
+     * when {@link #isCrossProviderFallbackAllowed()} is explicitly enabled may it route to Google.
+     */
+    public static int resolveRichMessageProvider(int requestedProvider) {
+        if (requestedProvider != TranslationProviderId.AUTO
+                && TranslationProviderId.isSupportedProvider(requestedProvider)) {
+            return requestedProvider;
+        }
         if (isCrossProviderFallbackAllowed()) {
             return TranslationProviderId.GOOGLE;
         }
         return getDefaultProvider();
+    }
+
+    public static int resolveRichMessageProvider() {
+        return resolveRichMessageProvider(TranslationProviderId.AUTO);
     }
 }

@@ -207,6 +207,7 @@ public class RichMessageLayout {
     private float density;
     private boolean translated;
     private String translatedLanguage;
+    private int translatedProvider;
 
     public boolean isRtl() { return richMessage != null && richMessage.rtl; }
     public boolean isOut() { return messageObject != null && messageObject.isOutOwner(); }
@@ -287,13 +288,15 @@ public class RichMessageLayout {
     public boolean needsUpdate(TL_iv.RichMessage newRichMessage, int maxWidth) {
         boolean newTranslated = RichMessageTransHelper.isTranslated(messageObject);
         String newTranslatedLanguage = RichMessageTransHelper.getTranslatedLanguage(messageObject);
+        int newTranslatedProvider = RichMessageTransHelper.getTranslatedProvider(messageObject);
         return (
             richMessage != newRichMessage ||
             fontSize != SharedConfig.fontSize ||
             Math.abs(density - AndroidUtilities.density) > 0.1f ||
             maxWidth != this.maxWidth ||
             translated != newTranslated ||
-            !TextUtils.equals(translatedLanguage, newTranslatedLanguage)
+            !TextUtils.equals(translatedLanguage, newTranslatedLanguage) ||
+            translatedProvider != newTranslatedProvider
         );
     }
 
@@ -396,6 +399,7 @@ public class RichMessageLayout {
         density = AndroidUtilities.density;
         translated = RichMessageTransHelper.isTranslated(messageObject);
         translatedLanguage = RichMessageTransHelper.getTranslatedLanguage(messageObject);
+        translatedProvider = RichMessageTransHelper.getTranslatedProvider(messageObject);
         textPaint.setTextSize(dp(SharedConfig.fontSize));
         numTextPaint.setTextSize(dp(SharedConfig.fontSize));
         isPart = false;

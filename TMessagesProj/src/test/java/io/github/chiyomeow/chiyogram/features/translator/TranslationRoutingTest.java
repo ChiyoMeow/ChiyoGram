@@ -2,6 +2,7 @@ package io.github.chiyomeow.chiyogram.features.translator;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -13,9 +14,11 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
@@ -215,5 +218,73 @@ public class TranslationRoutingTest {
         assertFalse(TranslatorConfig.isCrossProviderFallbackAllowed());
         assertEquals(TranslationProviderId.DEEPL,
                 TranslatorConfig.resolveBulkTranslateProvider(TranslationProviderId.DEEPL));
+    }
+
+    @Test
+    public void explicitRichMessageProviderIsAlwaysHonoredRegardlessOfDefaultOrFallbackSetting() {
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.GOOGLE);
+        TranslatorConfig.setCrossProviderFallbackAllowed(false);
+
+        // Reproduces peer review scenario: default=Google, explicit=LLM, fallback=false -> MUST resolve to LLM.
+        assertEquals(TranslationProviderId.LLM,
+                TranslatorConfig.resolveRichMessageProvider(TranslationProviderId.LLM));
+        assertEquals(TranslationProviderId.DEEPL,
+                TranslatorConfig.resolveRichMessageProvider(TranslationProviderId.DEEPL));
+        assertEquals(TranslationProviderId.GOOGLE,
+                TranslatorConfig.resolveRichMessageProvider(TranslationProviderId.AUTO));
+
+        // Even when cross-provider fallback is opted in, explicit user selection must never be overridden.
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.DEEPL);
+        TranslatorConfig.setCrossProviderFallbackAllowed(true);
+        assertEquals(TranslationProviderId.LLM,
+                TranslatorConfig.resolveRichMessageProvider(TranslationProviderId.LLM));
+        assertEquals(TranslationProviderId.REAL_MICROSOFT,
+                TranslatorConfig.resolveRichMessageProvider(TranslationProviderId.REAL_MICROSOFT));
+        // Only AUTO (0) or unsupported provider IDs route through fallback / default.
+        assertEquals(TranslationProviderId.GOOGLE,
+                TranslatorConfig.resolveRichMessageProvider(TranslationProviderId.AUTO));
+
+        TranslatorConfig.setCrossProviderFallbackAllowed(false);
+        assertEquals(TranslationProviderId.DEEPL,
+                TranslatorConfig.resolveRichMessageProvider(TranslationProviderId.AUTO));
+        assertEquals(TranslationProviderId.DEEPL,
+                TranslatorConfig.resolveRichMessageProvider(TranslationProviderId.DEPRECATED_GOOGLE_CN));
+    }
+
+    @Test
+    public void richMessageTranslationCacheIsolatesEntriesByProviderAndTracksActiveProvider() {
+        RichMessageTranslationCache<Object> cache = new RichMessageTranslationCache<>();
+        Object richMsg = new Object();
+        List<String> segments = Arrays.asList("Hello", "World");
+
+        cache.put(richMsg, TranslationProviderId.GOOGLE, "zh-CN", "Hello", "谷歌你好");
+        cache.put(richMsg, TranslationProviderId.GOOGLE, "zh-CN", "World", "谷歌世界");
+        cache.setActiveProvider(richMsg, TranslationProviderId.GOOGLE);
+
+        assertTrue(cache.hasFullCache(richMsg, TranslationProviderId.GOOGLE, "zh-cn", segments));
+        assertTrue(cache.hasActiveFullCache(richMsg, "zh-cn", segments));
+        assertEquals(TranslationProviderId.GOOGLE, cache.getActiveProvider(richMsg));
+        assertEquals("谷歌你好", cache.getActiveTranslation(richMsg, "zh-CN", "Hello"));
+
+        // Manually switching to LLM must NOT hit Google's cached segments.
+        assertFalse(cache.hasFullCache(richMsg, TranslationProviderId.LLM, "zh-cn", segments));
+        assertNull(cache.get(richMsg, TranslationProviderId.LLM, "zh-cn", "Hello"));
+
+        // Storing LLM segments and promoting LLM to active switches rendering without clobbering Google cache.
+        cache.put(richMsg, TranslationProviderId.LLM, "zh-CN", "Hello", "LLM 你好");
+        cache.put(richMsg, TranslationProviderId.LLM, "zh-CN", "World", "LLM 世界");
+        cache.setActiveProvider(richMsg, TranslationProviderId.LLM);
+
+        assertTrue(cache.hasFullCache(richMsg, TranslationProviderId.LLM, "zh-cn", segments));
+        assertEquals(TranslationProviderId.LLM, cache.getActiveProvider(richMsg));
+        assertEquals("LLM 你好", cache.getActiveTranslation(richMsg, "zh-CN", "Hello"));
+        assertEquals("谷歌你好", cache.get(richMsg, TranslationProviderId.GOOGLE, "zh-CN", "Hello"));
+
+        // Hiding clears active provider without losing cached translations for future reuse.
+        cache.clearActiveProvider(richMsg);
+        assertEquals(TranslationProviderId.AUTO, cache.getActiveProvider(richMsg));
+        assertNull(cache.getActiveTranslation(richMsg, "zh-CN", "Hello"));
+        assertFalse(cache.hasActiveFullCache(richMsg, "zh-cn", segments));
+        assertTrue(cache.hasFullCache(richMsg, TranslationProviderId.LLM, "zh-cn", segments));
     }
 }
