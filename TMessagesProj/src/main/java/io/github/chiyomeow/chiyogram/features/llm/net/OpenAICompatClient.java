@@ -51,7 +51,7 @@ public final class OpenAICompatClient {
                             : models;
                 },
                 List::isEmpty,
-                "No models found: "
+                "No models found"
         );
     }
 
@@ -114,7 +114,7 @@ public final class OpenAICompatClient {
                     return content != null ? content.trim() : null;
                 },
                 content -> content == null || content.isEmpty(),
-                "Empty content: "
+                "Empty content"
         );
     }
 

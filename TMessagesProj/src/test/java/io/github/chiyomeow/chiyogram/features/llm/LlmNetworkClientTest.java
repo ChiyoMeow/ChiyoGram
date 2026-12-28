@@ -252,8 +252,97 @@ public class LlmNetworkClientTest {
                 Collections.singletonList(new LlmMessage("user", "Hi")), 0.7f, failingClient);
         assertFalse(authError.isSuccess());
         assertEquals(401, authError.httpCode());
+        assertEquals("HTTP 401 (Unauthorized)", authError.error());
         assertFalse(authError.error().contains("sk-verysecretkey123456"));
-        assertTrue(authError.error().contains("[REDACTED]"));
+        assertFalse(authError.error().contains("Invalid header"));
         assertNull(authError.data());
+    }
+
+    @Test
+    public void transportNeverEchoesRawResponseBodyInEmptyParseOrHttpErrorMessages() {
+        final String privateMarker = "PRIVATE_CHAT_PAYLOAD_XYZ_998877";
+
+        // 1. HTTP 200 empty choices echoing private chat payload (OpenAI-compat).
+        OkHttpClient emptyChoicesClient = mockClient((req, body) ->
+                new MockReply(200, "{\"choices\":[],\"debug_echo\":\"" + privateMarker + "\"}"));
+        LlmResponse<String> emptyOpenAi = OpenAICompatClient.chatCompletions(
+                "https://custom.example/v1", "sk-test-key", "gpt-5",
+                Collections.singletonList(new LlmMessage("user", privateMarker)), 0.7f, emptyChoicesClient);
+        assertFalse(emptyOpenAi.isSuccess());
+        assertEquals(200, emptyOpenAi.httpCode());
+        assertEquals("Empty content (HTTP 200)", emptyOpenAi.error());
+        assertFalse(emptyOpenAi.error().contains(privateMarker));
+
+        // 2. HTTP 200 empty candidates echoing private chat payload (Vertex Gemini).
+        OkHttpClient emptyCandidatesClient = mockClient((req, body) ->
+                new MockReply(200, "{\"candidates\":[],\"echo\":\"" + privateMarker + "\"}"));
+        LlmResponse<String> emptyVertex = VertexGeminiClient.generateContent(
+                "https://aiplatform.googleapis.com/v1", "vertex-key", "gemini-2.5-flash",
+                Collections.singletonList(new LlmMessage("user", privateMarker)), emptyCandidatesClient);
+        assertFalse(emptyVertex.isSuccess());
+        assertEquals(200, emptyVertex.httpCode());
+        assertEquals("Empty content (HTTP 200)", emptyVertex.error());
+        assertFalse(emptyVertex.error().contains(privateMarker));
+
+        // 3. HTTP 200 malformed JSON echoing private chat payload (chat completions + Vertex + fetchModels parse error).
+        OkHttpClient malformedClient = mockClient((req, body) ->
+                new MockReply(200, "not-json " + privateMarker + " {{{"));
+        LlmResponse<String> malformedOpenAi = OpenAICompatClient.chatCompletions(
+                "https://custom.example/v1", "sk-test-key", "gpt-5",
+                Collections.singletonList(new LlmMessage("user", privateMarker)), 0.7f, malformedClient);
+        assertFalse(malformedOpenAi.isSuccess());
+        assertEquals(200, malformedOpenAi.httpCode());
+        assertEquals("Empty content (HTTP 200)", malformedOpenAi.error());
+        assertFalse(malformedOpenAi.error().contains(privateMarker));
+
+        LlmResponse<String> malformedVertex = VertexGeminiClient.generateContent(
+                "https://aiplatform.googleapis.com/v1", "vertex-key", "gemini-2.5-flash",
+                Collections.singletonList(new LlmMessage("user", privateMarker)), malformedClient);
+        assertFalse(malformedVertex.isSuccess());
+        assertEquals("Empty content (HTTP 200)", malformedVertex.error());
+        assertFalse(malformedVertex.error().contains(privateMarker));
+
+        // fetchModels lets Gson throw JsonSyntaxException -> exercises LlmTransport parse-error branch directly.
+        LlmResponse<List<String>> parseErrModels = OpenAICompatClient.fetchModels(
+                "https://custom.example/v1", "sk-test-key", malformedClient);
+        assertFalse(parseErrModels.isSuccess());
+        assertEquals(200, parseErrModels.httpCode());
+        assertTrue(parseErrModels.error().startsWith("Parse error ("));
+        assertTrue(parseErrModels.error().contains("HTTP 200"));
+        assertFalse(parseErrModels.error().contains(privateMarker));
+
+        // 4. HTTP 200 empty models response echoing private marker.
+        OkHttpClient emptyModelsClient = mockClient((req, body) ->
+                new MockReply(200, "{\"data\":[],\"note\":\"" + privateMarker + "\"}"));
+        LlmResponse<List<String>> emptyModels = OpenAICompatClient.fetchModels(
+                "https://custom.example/v1", "sk-test-key", emptyModelsClient);
+        assertFalse(emptyModels.isSuccess());
+        assertEquals("No models found (HTTP 200)", emptyModels.error());
+        assertFalse(emptyModels.error().contains(privateMarker));
+
+        // 5. HTTP 401 with known machine error code + private payload in free-form message.
+        OkHttpClient knownCodeErrClient = mockClient((req, body) ->
+                new MockReply(401,
+                        "{\"error\":{\"type\":\"authentication_error\",\"code\":\"invalid_api_key\","
+                                + "\"message\":\"Rejected payload " + privateMarker + " Bearer sk-secret999\"}}"));
+        LlmResponse<String> knownErr = OpenAICompatClient.chatCompletions(
+                "https://custom.example/v1", "sk-secret999", "gpt-5",
+                Collections.singletonList(new LlmMessage("user", privateMarker)), 0.7f, knownCodeErrClient);
+        assertFalse(knownErr.isSuccess());
+        assertEquals(401, knownErr.httpCode());
+        assertEquals("HTTP 401 (invalid_api_key)", knownErr.error());
+        assertFalse(knownErr.error().contains(privateMarker));
+        assertFalse(knownErr.error().contains("sk-secret999"));
+
+        // 6. HTTP 500 with untrusted error.code containing private text must fall back to safe HTTP category.
+        OkHttpClient untrustedCodeClient = mockClient((req, body) ->
+                new MockReply(500, "{\"error\":{\"code\":\"" + privateMarker + "\",\"message\":\"echo\"}}"));
+        LlmResponse<String> untrustedErr = OpenAICompatClient.chatCompletions(
+                "https://custom.example/v1", "sk-test-key", "gpt-5",
+                Collections.singletonList(new LlmMessage("user", privateMarker)), 0.7f, untrustedCodeClient);
+        assertFalse(untrustedErr.isSuccess());
+        assertEquals(500, untrustedErr.httpCode());
+        assertEquals("HTTP 500 (Server Error)", untrustedErr.error());
+        assertFalse(untrustedErr.error().contains(privateMarker));
     }
 }

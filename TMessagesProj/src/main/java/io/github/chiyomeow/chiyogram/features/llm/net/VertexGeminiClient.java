@@ -93,7 +93,7 @@ public final class VertexGeminiClient {
                     return content != null ? content.trim() : null;
                 },
                 content -> content == null || content.isEmpty(),
-                "Empty content: "
+                "Empty content"
         );
     }
 

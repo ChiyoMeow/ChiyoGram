@@ -1,10 +1,16 @@
 package io.github.chiyomeow.chiyogram.features.llm.net;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -35,6 +41,37 @@ public final class LlmTransport {
             .build();
 
     private static final Set<String> optionalParametersDisabledModels = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Strict allowlist of safe, machine-readable LLM API error codes/types that may be surfaced
+     * alongside HTTP status codes. Free-form server messages and arbitrary response bodies are
+     * never echoed into user-visible {@link LlmResponse#error()} strings.
+     */
+    private static final Set<String> SAFE_MACHINE_ERROR_CODES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "invalid_api_key",
+            "rate_limit_exceeded",
+            "insufficient_quota",
+            "model_not_found",
+            "context_length_exceeded",
+            "invalid_request_error",
+            "authentication_error",
+            "permission_error",
+            "not_found_error",
+            "overloaded_error",
+            "server_error",
+            "api_error",
+            "service_unavailable",
+            "timeout",
+            "content_filter",
+            "RESOURCE_EXHAUSTED",
+            "PERMISSION_DENIED",
+            "UNAUTHENTICATED",
+            "INVALID_ARGUMENT",
+            "NOT_FOUND",
+            "INTERNAL",
+            "UNAVAILABLE",
+            "DEADLINE_EXCEEDED"
+    )));
 
     private LlmTransport() {
     }
@@ -139,7 +176,7 @@ public final class LlmTransport {
             if (isEmpty.test(data)) {
                 return new LlmResponse<>(
                         null,
-                        emptyError + truncate(response.data()),
+                        formatEmptyError(emptyError, response.httpCode()),
                         response.durationMs(),
                         response.httpCode()
                 );
@@ -148,7 +185,7 @@ public final class LlmTransport {
         } catch (Exception e) {
             return new LlmResponse<>(
                     null,
-                    "Parse error: " + e + " ; raw=" + truncate(response.data()),
+                    formatParseError(e, response.httpCode()),
                     response.durationMs(),
                     response.httpCode()
             );
@@ -178,17 +215,6 @@ public final class LlmTransport {
         return new LlmResponse<>(null, response.error(), response.durationMs(), response.httpCode());
     }
 
-    static String truncate(String value) {
-        if (value == null) {
-            return "";
-        }
-        final int limit = 4096;
-        if (value.length() <= limit) {
-            return value;
-        }
-        return value.substring(0, limit) + "\n…(truncated)";
-    }
-
     private static String trimTrailingSlash(String value) {
         int end = value.length();
         while (end > 0 && value.charAt(end - 1) == '/') {
@@ -197,8 +223,99 @@ public final class LlmTransport {
         return value.substring(0, end);
     }
 
+    private static String formatEmptyError(String emptyError, int httpCode) {
+        String label = emptyError != null ? emptyError.trim() : "Empty response";
+        while (label.endsWith(":")) {
+            label = label.substring(0, label.length() - 1).trim();
+        }
+        if (label.isEmpty()) {
+            label = "Empty response";
+        }
+        return httpCode > 0
+                ? String.format(Locale.ROOT, "%s (HTTP %d)", label, httpCode)
+                : label;
+    }
+
+    private static String formatParseError(Exception e, int httpCode) {
+        String type = e != null ? e.getClass().getSimpleName() : "UnknownError";
+        if (httpCode > 0) {
+            return String.format(Locale.ROOT, "Parse error (%s, HTTP %d)", type, httpCode);
+        }
+        return String.format(Locale.ROOT, "Parse error (%s)", type);
+    }
+
     private static String formatHttpError(int code, String body) {
-        return String.format(Locale.ROOT, "HTTP %d : %s", code, truncate(LlmLogSanitizer.sanitizeErrorForLog(body)));
+        String safeCode = extractSafeMachineErrorCode(body);
+        if (safeCode != null) {
+            return String.format(Locale.ROOT, "HTTP %d (%s)", code, safeCode);
+        }
+        String category = classifyHttpStatus(code);
+        if (category != null) {
+            return String.format(Locale.ROOT, "HTTP %d (%s)", code, category);
+        }
+        return String.format(Locale.ROOT, "HTTP %d", code);
+    }
+
+    private static String extractSafeMachineErrorCode(String body) {
+        if (body == null || body.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            JsonElement rootEl = JsonParser.parseString(body);
+            if (!rootEl.isJsonObject()) {
+                return null;
+            }
+            JsonObject root = rootEl.getAsJsonObject();
+            JsonElement errorEl = root.get("error");
+            if (errorEl != null && errorEl.isJsonObject()) {
+                JsonObject errorObj = errorEl.getAsJsonObject();
+                String candidate = firstAllowedCode(errorObj, "code", "type", "status");
+                if (candidate != null) {
+                    return candidate;
+                }
+            }
+            return firstAllowedCode(root, "code", "type", "status");
+        } catch (Exception ignore) {
+            return null;
+        }
+    }
+
+    private static String firstAllowedCode(JsonObject obj, String... fields) {
+        for (String field : fields) {
+            JsonElement el = obj.get(field);
+            if (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+                String value = el.getAsString().trim();
+                if (SAFE_MACHINE_ERROR_CODES.contains(value)) {
+                    return value;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String classifyHttpStatus(int code) {
+        if (code == 400) {
+            return "Bad Request";
+        }
+        if (code == 401) {
+            return "Unauthorized";
+        }
+        if (code == 403) {
+            return "Forbidden";
+        }
+        if (code == 404) {
+            return "Not Found";
+        }
+        if (code == 408) {
+            return "Request Timeout";
+        }
+        if (code == 429) {
+            return "Rate Limited";
+        }
+        if (code >= 500 && code <= 599) {
+            return "Server Error";
+        }
+        return null;
     }
 
     private static String resolveApiKeyNotSetMessage() {
