@@ -4,7 +4,6 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -24,17 +23,16 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
-import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.utils.proxy.ProxySettings;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.RecyclerListView;
 
-import java.util.Locale;
-
+import io.github.chiyomeow.chiyogram.features.diagnostics.datacenter.DatacenterInfo;
+import io.github.chiyomeow.chiyogram.features.diagnostics.datacenter.DatacenterNames;
+import io.github.chiyomeow.chiyogram.features.diagnostics.datacenter.DatacenterProbe;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import org.telegram.ui.Cells.HeaderCell;
 
@@ -80,7 +78,7 @@ public class DatacenterActivity extends BaseNekoSettingsActivity implements Noti
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position > datacentersRow && position < datacenters2Row) {
-            var datacenterInfo = NekoConfig.datacenterInfos.get(position - datacentersRow - 1);
+            DatacenterInfo datacenterInfo = DatacenterProbe.getDatacenters().get(position - datacentersRow - 1);
             if (datacenterInfo.checking) {
                 return;
             }
@@ -104,40 +102,18 @@ public class DatacenterActivity extends BaseNekoSettingsActivity implements Noti
         rowCount += 5;
         datacenters2Row = rowCount++;
 
-        for (var datacenterInfo : NekoConfig.datacenterInfos) {
+        for (DatacenterInfo datacenterInfo : DatacenterProbe.getDatacenters()) {
             checkDatacenter(datacenterInfo, false);
         }
     }
 
-    private void checkDatacenter(NekoConfig.DatacenterInfo datacenterInfo, boolean force) {
-        if (datacenterInfo.checking) {
-            return;
-        }
-        if (!force && SystemClock.elapsedRealtime() - datacenterInfo.availableCheckTime < 2 * 60 * 1000) {
-            return;
-        }
-        datacenterInfo.checking = true;
-        int position = datacentersRow + NekoConfig.datacenterInfos.indexOf(datacenterInfo) + 1;
-        if (force) {
-            listAdapter.notifyItemChanged(position);
-        }
-        ProxySettings pingProxy = ProxySettings.builder()
-                .setAddress("ping.neko")
-                .setPort(datacenterInfo.id)
-                .setType(ProxySettings.Type.SOCKS5)
-                .build();
-        datacenterInfo.pingId = ConnectionsManager.getInstance(currentAccount).checkProxy(pingProxy, time -> AndroidUtilities.runOnUIThread(() -> {
-            datacenterInfo.availableCheckTime = SystemClock.elapsedRealtime();
-            datacenterInfo.checking = false;
-            if (time == -1) {
-                datacenterInfo.available = false;
-                datacenterInfo.ping = 0;
-            } else {
-                datacenterInfo.ping = time;
-                datacenterInfo.available = true;
+    private void checkDatacenter(DatacenterInfo datacenterInfo, boolean force) {
+        int position = datacentersRow + DatacenterProbe.getDatacenters().indexOf(datacenterInfo) + 1;
+        DatacenterProbe.probe(currentAccount, datacenterInfo, force, () -> {
+            if (force && listAdapter != null) {
+                listAdapter.notifyItemChanged(position);
             }
-            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxyCheckDone, null, datacenterInfo.id);
-        }));
+        });
     }
 
     @Override
@@ -187,7 +163,7 @@ public class DatacenterActivity extends BaseNekoSettingsActivity implements Noti
                 }
                 case Integer.MAX_VALUE: {
                     DatacenterCell cell = (DatacenterCell) holder.itemView;
-                    cell.setDC(NekoConfig.datacenterInfos.get(position - datacentersRow - 1), position + 1 != datacenters2Row);
+                    cell.setDC(DatacenterProbe.getDatacenters().get(position - datacentersRow - 1), position + 1 != datacenters2Row);
                     break;
                 }
             }
@@ -215,7 +191,7 @@ public class DatacenterActivity extends BaseNekoSettingsActivity implements Noti
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             var position = holder.getAdapterPosition();
             if (position > datacentersRow && position < datacenters2Row) {
-                var datacenterInfo = NekoConfig.datacenterInfos.get(position - datacentersRow - 1);
+                DatacenterInfo datacenterInfo = DatacenterProbe.getDatacenters().get(position - datacentersRow - 1);
                 return !datacenterInfo.checking;
             } else {
                 return super.isEnabled(holder);
@@ -328,7 +304,7 @@ public class DatacenterActivity extends BaseNekoSettingsActivity implements Noti
 
         private final TextView textView;
         private final TextView valueTextView;
-        private NekoConfig.DatacenterInfo currentInfo;
+        private DatacenterInfo currentInfo;
 
         private boolean needDivider;
 
@@ -362,8 +338,8 @@ public class DatacenterActivity extends BaseNekoSettingsActivity implements Noti
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(64) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
         }
 
-        public void setDC(NekoConfig.DatacenterInfo info, boolean divider) {
-            textView.setText(String.format(Locale.US, "DC%d %s, %s", info.id, getDCName(info.id), getDCLocation(info.id)));
+        public void setDC(DatacenterInfo info, boolean divider) {
+            textView.setText(DatacenterNames.formatTitle(info.id));
             currentInfo = info;
             needDivider = divider;
             setWillNotDraw(!needDivider);
@@ -403,23 +379,11 @@ public class DatacenterActivity extends BaseNekoSettingsActivity implements Noti
     }
 
     public static String getDCLocation(int dc) {
-        return switch (dc) {
-            case 1, 3 -> "Miami";
-            case 2, 4 -> "Amsterdam";
-            case 5 -> "Singapore";
-            default -> "Unknown";
-        };
+        return DatacenterNames.getDCLocation(dc);
     }
 
     public static String getDCName(int dc) {
-        return switch (dc) {
-            case 1 -> "Pluto";
-            case 2 -> "Venus";
-            case 3 -> "Aurora";
-            case 4 -> "Vesta";
-            case 5 -> "Flora";
-            default -> "Unknown";
-        };
+        return DatacenterNames.getDCName(dc);
     }
 
 }

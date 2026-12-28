@@ -1,8 +1,8 @@
 package tw.nekomimi.nekogram.ui;
 
 import static org.telegram.messenger.LocaleController.getString;
-import static tw.nekomimi.nekogram.DatacenterActivity.getDCLocation;
-import static tw.nekomimi.nekogram.DatacenterActivity.getDCName;
+import static io.github.chiyomeow.chiyogram.features.diagnostics.datacenter.DatacenterNames.getDCLocation;
+import static io.github.chiyomeow.chiyogram.features.diagnostics.datacenter.DatacenterNames.getDCName;
 
 import android.annotation.SuppressLint;
 import android.content.Context;

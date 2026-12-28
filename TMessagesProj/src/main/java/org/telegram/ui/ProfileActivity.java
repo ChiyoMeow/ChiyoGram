@@ -20,8 +20,8 @@ import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.ui.Stars.StarGiftSheet.replaceUnderstood;
 import static org.telegram.ui.Stars.StarsIntroActivity.formatStarsAmountShort;
 import static org.telegram.ui.bots.AffiliateProgramFragment.percents;
-import static tw.nekomimi.nekogram.DatacenterActivity.getDCLocation;
-import static tw.nekomimi.nekogram.DatacenterActivity.getDCName;
+import static io.github.chiyomeow.chiyogram.features.diagnostics.datacenter.DatacenterNames.getDCLocation;
+import static io.github.chiyomeow.chiyogram.features.diagnostics.datacenter.DatacenterNames.getDCName;
 
 import android.Manifest;
 import android.animation.Animator;
