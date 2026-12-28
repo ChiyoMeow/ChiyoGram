@@ -5,7 +5,6 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Bundle;
-import android.text.TextUtils;
 import android.view.View;
 
 import androidx.annotation.NonNull;
@@ -29,15 +28,11 @@ import org.telegram.ui.DialogsActivity;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
 
 import io.github.chiyomeow.chiyogram.features.filters.FilterCodec;
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.model.ChatFilterEntry;
-import io.github.chiyomeow.chiyogram.features.filters.model.CustomFilteredUser;
-import io.github.chiyomeow.chiyogram.features.filters.model.FilterModel;
 import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.components.SettingsItems;
 import io.github.chiyomeow.chiyogram.settings.components.filters.FiltersChatCell;
@@ -220,95 +215,7 @@ public class RegexFiltersSettingsActivity extends BaseChiyoSettingsActivity {
                 return;
             }
 
-            if (!bundle.shared().isEmpty()) {
-                ArrayList<FilterModel> currentShared = new ArrayList<>(FilterEngine.getRegexFilters());
-                for (FilterModel incoming : bundle.shared()) {
-                    boolean found = false;
-                    for (FilterModel existing : currentShared) {
-                        if (existing != null && existing.regex != null
-                                && existing.regex.equals(incoming.regex)
-                                && existing.caseInsensitive == incoming.caseInsensitive) {
-                            existing.enabled = incoming.enabled;
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found) {
-                        currentShared.add(incoming);
-                    }
-                }
-                FilterEngine.saveFilter(currentShared);
-            }
-
-            if (!bundle.chats().isEmpty()) {
-                ArrayList<ChatFilterEntry> currentChats = new ArrayList<>(checkChatFilters(FilterEngine.getChatFilterEntries()));
-                for (ChatFilterEntry incomingEntry : bundle.chats()) {
-                    ChatFilterEntry target = null;
-                    for (ChatFilterEntry existingEntry : currentChats) {
-                        if (existingEntry != null && existingEntry.dialogId == incomingEntry.dialogId) {
-                            target = existingEntry;
-                            break;
-                        }
-                    }
-                    if (target == null) {
-                        target = new ChatFilterEntry(incomingEntry.dialogId, new ArrayList<>());
-                        currentChats.add(target);
-                    }
-                    if (target.filters == null) {
-                        target.filters = new ArrayList<>();
-                    }
-                    if (incomingEntry.filters != null) {
-                        for (FilterModel incoming : incomingEntry.filters) {
-                            boolean found = false;
-                            for (FilterModel existing : target.filters) {
-                                if (existing != null && existing.regex != null
-                                        && existing.regex.equals(incoming.regex)
-                                        && existing.caseInsensitive == incoming.caseInsensitive) {
-                                    existing.enabled = incoming.enabled;
-                                    found = true;
-                                    break;
-                                }
-                            }
-                            if (!found) {
-                                target.filters.add(incoming);
-                            }
-                        }
-                    }
-                }
-                FilterEngine.saveChatFilterEntries(currentChats);
-            }
-
-            if (!bundle.customFilteredUsers().isEmpty()) {
-                HashMap<Long, CustomFilteredUser> merged = new HashMap<>();
-                for (CustomFilteredUser existing : FilterEngine.getCustomFilteredUsersDataList()) {
-                    if (existing != null && existing.id > 0L && existing.id != selfUserId) {
-                        merged.put(existing.id, existing);
-                    }
-                }
-                for (CustomFilteredUser incoming : bundle.customFilteredUsers()) {
-                    CustomFilteredUser target = merged.get(incoming.id);
-                    if (target == null) {
-                        target = new CustomFilteredUser(incoming.id);
-                    }
-                    if (incoming.accessHash != 0L) {
-                        target.accessHash = incoming.accessHash;
-                    }
-                    if (!TextUtils.isEmpty(incoming.username)) {
-                        target.username = incoming.username;
-                    }
-                    if (!TextUtils.isEmpty(incoming.displayName)) {
-                        target.displayName = incoming.displayName;
-                    }
-                    merged.put(target.id, target);
-                }
-                FilterEngine.setCustomFilteredUsersData(new ArrayList<>(merged.values()));
-            }
-
-            if (!bundle.blockedChannels().isEmpty()) {
-                HashSet<Long> merged = new HashSet<>(FilterEngine.getAllBlockedChannelsList());
-                merged.addAll(bundle.blockedChannels());
-                FilterEngine.setBlockedChannels(new ArrayList<>(merged));
-            }
+            FilterEngine.importTransferBundle(bundle, selfUserId);
 
             updateItems(true);
             BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.RegexFiltersImportSuccess)).show();
@@ -320,12 +227,7 @@ public class RegexFiltersSettingsActivity extends BaseChiyoSettingsActivity {
 
     private void exportToClipboard() {
         try {
-            String json = FilterCodec.encodeTransferBundle(
-                    FilterEngine.getRegexFilters(),
-                    checkChatFilters(FilterEngine.getChatFilterEntries()),
-                    FilterEngine.getCustomFilteredUsersDataList(),
-                    FilterEngine.getAllBlockedChannelsList()
-            );
+            String json = FilterEngine.exportTransferBundleJson();
             AndroidUtilities.addToClipboard(json);
             BulletinFactory.of(this).createCopyLinkBulletin().show();
         } catch (Exception e) {

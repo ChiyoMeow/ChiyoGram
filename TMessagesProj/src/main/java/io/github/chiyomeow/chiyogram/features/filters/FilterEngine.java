@@ -174,7 +174,28 @@ public final class FilterEngine {
                 messageText = null;
             }
         }
-        CharSequence buttonsText = MessagePlainTextExtractor.getInlineKeyboardText(selectedObject.messageOwner);
+        CharSequence buttonsText = null;
+        if (selectedObjectGroup != null && selectedObjectGroup.messages != null && !selectedObjectGroup.messages.isEmpty()) {
+            List<MessagePlainTextExtractor.IndexedText> buttonParts = new ArrayList<>(selectedObjectGroup.messages.size());
+            for (MessageObject member : selectedObjectGroup.messages) {
+                if (member != null) {
+                    buttonParts.add(new MessagePlainTextExtractor.IndexedText(
+                            member.getId(),
+                            MessagePlainTextExtractor.getInlineKeyboardText(member.messageOwner)
+                    ));
+                }
+            }
+            MessagePlainTextExtractor.IndexedText selectedButtons = new MessagePlainTextExtractor.IndexedText(
+                    selectedObject.getId(),
+                    MessagePlainTextExtractor.getInlineKeyboardText(selectedObject.messageOwner)
+            );
+            String combinedButtons = MessagePlainTextExtractor.normalizeAlbumTexts(buttonParts, selectedButtons);
+            if (!combinedButtons.isEmpty()) {
+                buttonsText = combinedButtons;
+            }
+        } else {
+            buttonsText = MessagePlainTextExtractor.getInlineKeyboardText(selectedObject.messageOwner);
+        }
         if (TextUtils.isEmpty(messageText)) {
             return buttonsText;
         }
@@ -705,6 +726,157 @@ public final class FilterEngine {
             if (changed) {
                 map.put(user.id, current);
                 saveCustomFilteredUsersLocked(snap, ids, map);
+            }
+        }
+    }
+
+    /**
+     * Encodes the complete persisted filter dataset (including chat filters belonging to other
+     * accounts or dialogs not currently cached in {@code MessagesController}) for clipboard export.
+     */
+    public static String exportTransferBundleJson() {
+        FilterRulesSnapshot snap = getSnapshot();
+        ArrayList<Long> sortedBlocked = new ArrayList<>(snap.blockedChannels);
+        Collections.sort(sortedBlocked);
+        ArrayList<Long> sortedUsers = new ArrayList<>(snap.customFilteredUsers);
+        Collections.sort(sortedUsers);
+        ArrayList<CustomFilteredUser> userList = new ArrayList<>(sortedUsers.size());
+        for (Long id : sortedUsers) {
+            if (id != null && id > 0L) {
+                CustomFilteredUser copy = snap.copyCustomFilteredUser(id);
+                userList.add(copy != null ? copy : new CustomFilteredUser(id));
+            }
+        }
+        return FilterCodec.encodeTransferBundle(
+                snap.copySharedFilters(),
+                snap.copyChatFilterEntries(),
+                userList,
+                sortedBlocked
+        );
+    }
+
+    /**
+     * Merges a parsed import bundle directly into the complete persisted snapshot without
+     * discarding chat filters from other accounts or unloaded dialogs.
+     */
+    public static void importTransferBundle(
+            @Nullable FilterCodec.ParsedTransferBundle bundle,
+            long selfUserId
+    ) {
+        if (bundle == null || bundle.isEmpty()) {
+            return;
+        }
+        synchronized (STATE_LOCK) {
+            FilterRulesSnapshot snap = ensureSnapshotLocked();
+
+            if (!bundle.shared().isEmpty()) {
+                ArrayList<FilterModel> currentShared = snap.copySharedFilters();
+                for (FilterModel incoming : bundle.shared()) {
+                    if (incoming == null || incoming.regex == null) {
+                        continue;
+                    }
+                    boolean found = false;
+                    for (FilterModel existing : currentShared) {
+                        if (existing != null && existing.regex != null
+                                && existing.regex.equals(incoming.regex)
+                                && existing.caseInsensitive == incoming.caseInsensitive) {
+                            existing.enabled = incoming.enabled;
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) {
+                        currentShared.add(FilterRulesSnapshot.copyFilterModel(incoming));
+                    }
+                }
+                saveFilterLocked(snap, currentShared);
+                snap = ensureSnapshotLocked();
+            }
+
+            if (!bundle.chats().isEmpty()) {
+                ArrayList<ChatFilterEntry> currentChats = snap.copyChatFilterEntries();
+                for (ChatFilterEntry incomingEntry : bundle.chats()) {
+                    if (incomingEntry == null) {
+                        continue;
+                    }
+                    ChatFilterEntry target = null;
+                    for (ChatFilterEntry existingEntry : currentChats) {
+                        if (existingEntry != null && existingEntry.dialogId == incomingEntry.dialogId) {
+                            target = existingEntry;
+                            break;
+                        }
+                    }
+                    if (target == null) {
+                        target = new ChatFilterEntry(incomingEntry.dialogId, new ArrayList<>());
+                        currentChats.add(target);
+                    }
+                    if (target.filters == null) {
+                        target.filters = new ArrayList<>();
+                    }
+                    if (incomingEntry.filters != null) {
+                        for (FilterModel incoming : incomingEntry.filters) {
+                            if (incoming == null || incoming.regex == null) {
+                                continue;
+                            }
+                            boolean found = false;
+                            for (FilterModel existing : target.filters) {
+                                if (existing != null && existing.regex != null
+                                        && existing.regex.equals(incoming.regex)
+                                        && existing.caseInsensitive == incoming.caseInsensitive) {
+                                    existing.enabled = incoming.enabled;
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            if (!found) {
+                                target.filters.add(FilterRulesSnapshot.copyFilterModel(incoming));
+                            }
+                        }
+                    }
+                }
+                saveChatFilterEntriesLocked(snap, currentChats);
+                snap = ensureSnapshotLocked();
+            }
+
+            if (!bundle.customFilteredUsers().isEmpty()) {
+                HashMap<Long, CustomFilteredUser> merged = new HashMap<>();
+                for (Long id : snap.customFilteredUsers) {
+                    if (id != null && id > 0L && id != selfUserId) {
+                        CustomFilteredUser copy = snap.copyCustomFilteredUser(id);
+                        merged.put(id, copy != null ? copy : new CustomFilteredUser(id));
+                    }
+                }
+                for (CustomFilteredUser incoming : bundle.customFilteredUsers()) {
+                    if (incoming == null || incoming.id <= 0L || incoming.id == selfUserId) {
+                        continue;
+                    }
+                    CustomFilteredUser target = merged.get(incoming.id);
+                    if (target == null) {
+                        target = new CustomFilteredUser(incoming.id);
+                    }
+                    if (incoming.accessHash != 0L) {
+                        target.accessHash = incoming.accessHash;
+                    }
+                    if (incoming.username != null && !incoming.username.isEmpty()) {
+                        target.username = incoming.username;
+                    }
+                    if (incoming.displayName != null && !incoming.displayName.isEmpty()) {
+                        target.displayName = incoming.displayName;
+                    }
+                    merged.put(target.id, target);
+                }
+                saveCustomFilteredUsersLocked(snap, merged.keySet(), merged);
+                snap = ensureSnapshotLocked();
+            }
+
+            if (!bundle.blockedChannels().isEmpty()) {
+                HashSet<Long> merged = new HashSet<>(snap.blockedChannels);
+                for (Long id : bundle.blockedChannels()) {
+                    if (id != null && id < 0L) {
+                        merged.add(id);
+                    }
+                }
+                saveBlockedChannelsLocked(snap, merged);
             }
         }
     }

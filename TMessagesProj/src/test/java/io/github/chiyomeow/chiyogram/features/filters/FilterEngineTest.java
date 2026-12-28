@@ -10,7 +10,9 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -21,7 +23,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.filters.model.ChatFilterEntry;
 import io.github.chiyomeow.chiyogram.features.filters.model.FilterModel;
+import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
 
 /**
  * End-to-end pure-JVM tests for {@link FilterEngine} and {@link FilterConfig}, covering single
@@ -272,5 +276,70 @@ public class FilterEngineTest {
             stop.set(true);
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    public void albumTextNormalizationProducesIdenticalInputRegardlessOfSelectedMember() {
+        FilterConfig.REGEX_FILTERS_ENABLED.set(true);
+        FilterEngine.addFilter("^spam$", false);
+
+        MessagePlainTextExtractor.IndexedText photoA =
+                new MessagePlainTextExtractor.IndexedText(201, "spam");
+        MessagePlainTextExtractor.IndexedText photoB =
+                new MessagePlainTextExtractor.IndexedText(202, "");
+        List<MessagePlainTextExtractor.IndexedText> group = Arrays.asList(photoB, photoA);
+
+        String textWhenPhotoASelected = MessagePlainTextExtractor.normalizeAlbumTexts(group, photoA);
+        String textWhenPhotoBSelected = MessagePlainTextExtractor.normalizeAlbumTexts(group, photoB);
+
+        assertEquals("spam", textWhenPhotoASelected);
+        assertEquals("spam", textWhenPhotoBSelected);
+
+        long dialogId = -1001234L;
+        int[] albumIds = new int[]{201, 202};
+        assertTrue(FilterEngine.evaluateText(0, dialogId, 201, albumIds, textWhenPhotoASelected));
+        FilterEngine.invalidateFilteredCache();
+        assertTrue(FilterEngine.evaluateText(0, dialogId, 202, albumIds, textWhenPhotoBSelected));
+
+        // Multiple captioned members join cleanly with newline in deterministic msgId order.
+        List<MessagePlainTextExtractor.IndexedText> multi = Arrays.asList(
+                new MessagePlainTextExtractor.IndexedText(302, "second"),
+                new MessagePlainTextExtractor.IndexedText(301, "first")
+        );
+        assertEquals("first\nsecond", MessagePlainTextExtractor.normalizeAlbumTexts(multi,
+                new MessagePlainTextExtractor.IndexedText(302, "second")));
+    }
+
+    @Test
+    public void transferImportAndExportPreserveChatFiltersAcrossAllAccountsAndUnloadedDialogs() {
+        long account1Dialog = -1001111L;
+        long account2UnloadedDialog = -1002222L;
+        long incomingDialog = -1003333L;
+
+        FilterEngine.addChatFilter(account1Dialog, "acc1-rule", true);
+        FilterEngine.addChatFilter(account2UnloadedDialog, "acc2-rule", false);
+
+        // Export must include every stored chat filter regardless of which account is active.
+        String exported = FilterEngine.exportTransferBundleJson();
+        FilterCodec.ParsedTransferBundle exportedParsed = FilterCodec.decodeTransferBundle(exported, 0L);
+        assertEquals(2, exportedParsed.chats().size());
+
+        // Importing a bundle targeting only incomingDialog MUST keep both existing dialogs intact.
+        ArrayList<ChatFilterEntry> incomingChats = new ArrayList<>();
+        incomingChats.add(new ChatFilterEntry(
+                incomingDialog,
+                new ArrayList<>(Collections.singletonList(new FilterModel("incoming-rule", true, true)))
+        ));
+        String incomingJson = FilterCodec.encodeTransferBundle(
+                new ArrayList<>(), incomingChats, new ArrayList<>(), new ArrayList<>());
+        FilterEngine.importTransferBundle(FilterCodec.decodeTransferBundle(incomingJson, 0L), 0L);
+
+        assertEquals(3, FilterEngine.getChatFilterEntries().size());
+        assertEquals(1, FilterEngine.getChatFiltersForDialog(account1Dialog).size());
+        assertEquals("acc1-rule", FilterEngine.getChatFiltersForDialog(account1Dialog).get(0).regex);
+        assertEquals(1, FilterEngine.getChatFiltersForDialog(account2UnloadedDialog).size());
+        assertEquals("acc2-rule", FilterEngine.getChatFiltersForDialog(account2UnloadedDialog).get(0).regex);
+        assertEquals(1, FilterEngine.getChatFiltersForDialog(incomingDialog).size());
+        assertEquals("incoming-rule", FilterEngine.getChatFiltersForDialog(incomingDialog).get(0).regex);
     }
 }

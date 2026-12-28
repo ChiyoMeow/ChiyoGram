@@ -9,6 +9,11 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_keyboard;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Stateless plain-text extraction helpers for Telegram messages, albums, polls, voice
@@ -16,6 +21,13 @@ import java.util.ArrayList;
  * to eliminate the circular dependency between {@code features.filters} and {@code MessageHelper}.
  */
 public final class MessagePlainTextExtractor {
+
+    /**
+     * Pure-JVM representation of a single message text piece inside a grouped album, used to
+     * build deterministic, deduplicated album text regardless of which member is selected first.
+     */
+    public record IndexedText(int messageId, @Nullable CharSequence text) {
+    }
 
     private MessagePlainTextExtractor() {
     }
@@ -31,41 +43,85 @@ public final class MessagePlainTextExtractor {
                 return captionMessage.caption.toString();
             }
         }
-        if (messageObject == null || messageObject.messageOwner == null) {
-            return null;
-        }
-        if (messageObject.isPoll()) {
-            return formatPollText(((TLRPC.TL_messageMediaPoll) messageObject.messageOwner.media).poll);
-        }
-        if (!TextUtils.isEmpty(messageObject.getVoiceTranscription())) {
-            return messageObject.messageOwner.voiceTranscription;
-        }
-        return messageObject.messageOwner.message;
+        return extractSingleMessagePlainText(messageObject);
     }
 
+    /**
+     * Extracts deterministic, deduplicated full plain text for a message or grouped album.
+     *
+     * <p>Each album member is included at most once, ordered stably by message ID, and non-empty
+     * texts are joined with {@code '\n'}. This guarantees that evaluating an album yields the
+     * exact same text regardless of which member was selected first (e.g. a captioned photo vs an
+     * uncaptioned sibling).
+     */
     public static CharSequence getMessagePlainTextFull(
             @Nullable MessageObject messageObject,
             @Nullable MessageObject.GroupedMessages messageGroup
     ) {
-        StringBuilder text = new StringBuilder();
-        if (messageGroup != null && messageGroup.messages != null) {
-            for (MessageObject groupedMessage : messageGroup.messages) {
-                String groupedText = getMessagePlainText(groupedMessage, null);
-                if (groupedText != null) {
-                    text.append(groupedText);
+        if (messageGroup == null || messageGroup.messages == null || messageGroup.messages.isEmpty()) {
+            String single = extractSingleMessagePlainText(messageObject);
+            return single != null ? single : "";
+        }
+
+        List<MessageObject> members = new ArrayList<>(messageGroup.messages.size() + 1);
+        Set<Integer> seenIds = new HashSet<>();
+        IdentityHashMap<MessageObject, Boolean> seenObjects = new IdentityHashMap<>();
+
+        for (MessageObject groupedMessage : messageGroup.messages) {
+            addUniqueMember(members, seenIds, seenObjects, groupedMessage);
+        }
+        if (messageObject != null) {
+            addUniqueMember(members, seenIds, seenObjects, messageObject);
+        }
+
+        List<IndexedText> indexed = new ArrayList<>(members.size());
+        for (MessageObject member : members) {
+            indexed.add(new IndexedText(member.getId(), extractSingleMessagePlainText(member)));
+        }
+        return normalizeAlbumTexts(indexed, null);
+    }
+
+    /**
+     * Pure-JVM album text normalizer: deduplicates by non-zero {@code messageId}, sorts stably by
+     * {@code messageId}, skips empty entries, and joins distinct member texts with {@code '\n'}.
+     */
+    public static String normalizeAlbumTexts(
+            @Nullable List<IndexedText> groupParts,
+            @Nullable IndexedText selectedPart
+    ) {
+        List<IndexedText> unique = new ArrayList<>();
+        Set<Integer> seenNonZeroIds = new HashSet<>();
+        if (groupParts != null) {
+            for (IndexedText part : groupParts) {
+                if (part == null) {
+                    continue;
                 }
+                if (part.messageId() != 0 && !seenNonZeroIds.add(part.messageId())) {
+                    continue;
+                }
+                unique.add(part);
             }
         }
-        if (messageObject != null && messageObject.messageOwner != null) {
-            if (messageObject.isPoll()) {
-                text.append(formatPollText(((TLRPC.TL_messageMediaPoll) messageObject.messageOwner.media).poll));
-            } else if (!TextUtils.isEmpty(messageObject.getVoiceTranscription())) {
-                text.append(messageObject.messageOwner.voiceTranscription);
-            } else if (messageObject.messageOwner.message != null) {
-                text.append(messageObject.messageOwner.message);
+        if (selectedPart != null) {
+            if (selectedPart.messageId() == 0 || seenNonZeroIds.add(selectedPart.messageId())) {
+                unique.add(selectedPart);
             }
         }
-        return text.toString();
+
+        unique.sort(Comparator.comparingInt(IndexedText::messageId));
+
+        StringBuilder sb = new StringBuilder();
+        for (IndexedText part : unique) {
+            CharSequence text = part.text();
+            if (text == null || text.length() == 0) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(text);
+        }
+        return sb.toString();
     }
 
     @Nullable
@@ -96,6 +152,37 @@ public final class MessagePlainTextExtractor {
             builder.append(button.getText());
         }
         return builder;
+    }
+
+    private static void addUniqueMember(
+            List<MessageObject> target,
+            Set<Integer> seenIds,
+            IdentityHashMap<MessageObject, Boolean> seenObjects,
+            @Nullable MessageObject candidate
+    ) {
+        if (candidate == null || seenObjects.containsKey(candidate)) {
+            return;
+        }
+        int id = candidate.getId();
+        if (id != 0 && !seenIds.add(id)) {
+            return;
+        }
+        seenObjects.put(candidate, Boolean.TRUE);
+        target.add(candidate);
+    }
+
+    @Nullable
+    private static String extractSingleMessagePlainText(@Nullable MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null) {
+            return null;
+        }
+        if (messageObject.isPoll()) {
+            return formatPollText(((TLRPC.TL_messageMediaPoll) messageObject.messageOwner.media).poll);
+        }
+        if (!TextUtils.isEmpty(messageObject.getVoiceTranscription())) {
+            return messageObject.messageOwner.voiceTranscription;
+        }
+        return messageObject.messageOwner.message;
     }
 
     private static String formatPollText(TLRPC.Poll poll) {
