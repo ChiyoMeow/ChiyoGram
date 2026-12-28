@@ -60,6 +60,7 @@ public final class LocalPremiumStatusHelper {
         }
     }
 
+    private static final Object MIGRATION_LOCK = new Object();
     private static final ConcurrentHashMap<Long, Optional<LocalEmojiStatusData>> DATA_CACHE =
             new ConcurrentHashMap<>();
 
@@ -74,12 +75,17 @@ public final class LocalPremiumStatusHelper {
         if (user == null || !isLocalUser(user.id)) {
             return null;
         }
-        return getActiveDocumentIdForUser(user.id, System.currentTimeMillis() / 1000L);
+        return getActiveDocumentIdForUser(user.id, System.currentTimeMillis() / 1000L, user.id == getCurrentUserId());
     }
 
     @Nullable
     public static Long getActiveDocumentIdForUser(long userId, long nowEpochSeconds) {
-        LocalEmojiStatusData data = getDataForUser(userId);
+        return getActiveDocumentIdForUser(userId, nowEpochSeconds, true);
+    }
+
+    @Nullable
+    static Long getActiveDocumentIdForUser(long userId, long nowEpochSeconds, boolean allowLegacyMigration) {
+        LocalEmojiStatusData data = getDataForUser(userId, allowLegacyMigration);
         if (data == null) {
             return null;
         }
@@ -92,19 +98,28 @@ public final class LocalPremiumStatusHelper {
 
     @Nullable
     public static LocalEmojiStatusData getDataForUser(long userId) {
+        return getDataForUser(userId, true);
+    }
+
+    @Nullable
+    static LocalEmojiStatusData getDataForUser(long userId, boolean allowLegacyMigration) {
         if (userId == 0L) {
             return null;
         }
-        initForUser(userId, false);
+        initForUser(userId, false, allowLegacyMigration);
         Optional<LocalEmojiStatusData> cached = DATA_CACHE.get(userId);
         return cached != null ? cached.orElse(null) : null;
     }
 
     public static void initForUser(long userId) {
-        initForUser(userId, false);
+        initForUser(userId, false, true);
     }
 
     public static void initForUser(long userId, boolean force) {
+        initForUser(userId, force, true);
+    }
+
+    static void initForUser(long userId, boolean force, boolean allowLegacyMigration) {
         if (userId == 0L) {
             return;
         }
@@ -113,13 +128,28 @@ public final class LocalPremiumStatusHelper {
         }
         ConfigStore store = ConfigStores.main();
         String userKey = KEY_PREFIX + userId;
-        String jsonStr = store.getString(userKey, null);
-        if (jsonStr == null || jsonStr.isEmpty()) {
-            String legacyJson = LocalPeerAppearanceConfig.LEGACY_LOCAL_EMOJI_STATUS_DATA.get();
-            if (legacyJson != null && !legacyJson.isEmpty()) {
-                jsonStr = legacyJson;
-                store.putString(userKey, jsonStr);
+        String jsonStr;
+        if (store.contains(userKey)) {
+            jsonStr = store.getString(userKey, "");
+        } else if (allowLegacyMigration) {
+            synchronized (MIGRATION_LOCK) {
+                if (store.contains(userKey)) {
+                    jsonStr = store.getString(userKey, "");
+                } else {
+                    String legacyJson = LocalPeerAppearanceConfig.LEGACY_LOCAL_EMOJI_STATUS_DATA.get();
+                    if (legacyJson != null && !legacyJson.isEmpty()) {
+                        jsonStr = legacyJson;
+                        store.edit(editor -> {
+                            editor.putString(userKey, legacyJson);
+                            editor.putString(LocalPeerAppearanceConfig.KEY_LEGACY_LOCAL_EMOJI_STATUS_DATA, "");
+                        });
+                    } else {
+                        jsonStr = null;
+                    }
+                }
             }
+        } else {
+            jsonStr = null;
         }
         LocalEmojiStatusData parsed = LocalEmojiStatusData.fromJson(jsonStr);
         DATA_CACHE.put(userId, Optional.ofNullable(parsed));

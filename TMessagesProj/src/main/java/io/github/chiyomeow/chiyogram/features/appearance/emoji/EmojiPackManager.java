@@ -233,7 +233,7 @@ public final class EmojiPackManager {
 
     @Nullable
     private Typeface getSelectedTypeface() {
-        String current = getEmojiPack();
+        String current = getSelectedEmojiPackId();
         if (DEFAULT_PACK_ID.equals(current)) {
             return null;
         }
@@ -279,19 +279,7 @@ public final class EmojiPackManager {
     }
 
     public String getSelectedEmojiPackId() {
-        String current = getEmojiPack();
-        if (DEFAULT_PACK_ID.equals(current)) {
-            return DEFAULT_PACK_ID;
-        }
-        for (File dir : EmojiPackStorage.listPackDirectories(emojiPacksDir)) {
-            if (EmojiPackStorage.isValidCustomPack(dir)) {
-                String name = dir.getName();
-                if (name.startsWith(current) || name.endsWith(current)) {
-                    return current;
-                }
-            }
-        }
-        return DEFAULT_PACK_ID;
+        return EmojiPackStorage.resolveInstalledPackId(emojiPacksDir, getEmojiPack());
     }
 
     public void loadEmojisInfo(@Nullable EmojiPacksLoadedListener listener) {
@@ -339,13 +327,12 @@ public final class EmojiPackManager {
 
     @Nullable
     public File getCurrentEmojiPackOffline() {
-        String current = getEmojiPack();
-        if (DEFAULT_PACK_ID.equals(current)) {
+        String resolvedId = getSelectedEmojiPackId();
+        if (DEFAULT_PACK_ID.equals(resolvedId)) {
             return null;
         }
         for (File dir : EmojiPackStorage.listPackDirectories(emojiPacksDir)) {
-            if (EmojiPackStorage.isValidCustomPack(dir)
-                    && (dir.getName().startsWith(current) || dir.getName().endsWith(current))) {
+            if (EmojiPackStorage.isValidCustomPack(dir) && dir.getName().equals(resolvedId)) {
                 return dir;
             }
         }

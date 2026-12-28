@@ -79,7 +79,7 @@ public class GestureAndPeerHelpersTest {
         assertEquals(Integer.valueOf(2), u1.profileColorId());
         assertEquals(Long.valueOf(9002L), u1.profileEmojiId());
 
-        // User 202 has no per-user key, so it migrates from legacy key when present.
+        // User 202 has no per-user key, so it migrates from legacy key ONCE and consumes legacy key.
         LocalPeerAppearanceConfig.LEGACY_LOCAL_QUOTE_COLOR_DATA.set("{\"colorId\":3,\"profileColorId\":7}");
         LocalPeerColorHelper.LocalQuoteColorData u2 = LocalPeerColorHelper.getDataForUser(202L);
         assertNotNull(u2);
@@ -87,6 +87,13 @@ public class GestureAndPeerHelpersTest {
         assertNull(u2.emojiId());
         assertEquals(Integer.valueOf(7), u2.profileColorId());
         assertTrue(mainStore.contains("useLocalQuoteColorData_202"));
+
+        // Clearing User 202 persists empty string and MUST NOT resurrect legacy data on cold restart,
+        // and another account (User 203) MUST NOT inherit User 202's migrated legacy data.
+        LocalPeerColorHelper.saveForUser(202L, null);
+        LocalPeerColorHelper.clearCacheForTesting();
+        assertNull(LocalPeerColorHelper.getDataForUser(202L));
+        assertNull(LocalPeerColorHelper.getDataForUser(203L));
     }
 
     @Test
@@ -107,10 +114,25 @@ public class GestureAndPeerHelpersTest {
         LocalPremiumStatusHelper.clearCacheForTesting();
         assertNull(LocalPremiumStatusHelper.getActiveDocumentIdForUser(303L, 1000L));
 
-        // Legacy migration populates per-user key.
-        LocalPeerAppearanceConfig.LEGACY_LOCAL_EMOJI_STATUS_DATA.set("{\"documentId\":888999}");
-        assertEquals(Long.valueOf(888999L), LocalPremiumStatusHelper.getActiveDocumentIdForUser(404L, 5000L));
+        // Legacy migration populates User 404 ONCE and clears the legacy global slot.
+        LocalPeerAppearanceConfig.LEGACY_LOCAL_EMOJI_STATUS_DATA.set("{\"documentId\":12}");
+        assertEquals(Long.valueOf(12L), LocalPremiumStatusHelper.getActiveDocumentIdForUser(404L, 5000L));
         assertTrue(mainStore.contains("useLocalEmojiStatusData_404"));
+
+        // Clearing User 404 MUST survive cold start (never resurrects legacy 12) and User 505 stays null.
+        LocalPremiumStatusHelper.saveForUser(404L, new TLRPC.TL_emojiStatusEmpty());
+        LocalPremiumStatusHelper.clearCacheForTesting();
+        assertNull("Cleared status must not resurrect after cold start",
+                LocalPremiumStatusHelper.getActiveDocumentIdForUser(404L, 5000L));
+        assertNull("Other account must not inherit consumed legacy status",
+                LocalPremiumStatusHelper.getActiveDocumentIdForUser(505L, 5000L));
+
+        // Even if legacy data still existed when a user explicitly cleared before first read,
+        // store.contains(userKey) prevents resurrection after restart.
+        LocalPeerAppearanceConfig.LEGACY_LOCAL_EMOJI_STATUS_DATA.set("{\"documentId\":99}");
+        LocalPremiumStatusHelper.saveForUser(606L, null);
+        LocalPremiumStatusHelper.clearCacheForTesting();
+        assertNull(LocalPremiumStatusHelper.getActiveDocumentIdForUser(606L, 5000L));
     }
 
     @Test

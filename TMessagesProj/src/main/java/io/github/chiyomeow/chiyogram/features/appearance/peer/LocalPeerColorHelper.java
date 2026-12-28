@@ -70,6 +70,7 @@ public final class LocalPeerColorHelper {
         }
     }
 
+    private static final Object MIGRATION_LOCK = new Object();
     private static final ConcurrentHashMap<Long, Optional<LocalQuoteColorData>> DATA_CACHE =
             new ConcurrentHashMap<>();
 
@@ -84,7 +85,7 @@ public final class LocalPeerColorHelper {
         if (user == null || !isLocalUser(user.id)) {
             return null;
         }
-        LocalQuoteColorData data = getDataForUser(user.id);
+        LocalQuoteColorData data = getDataForUser(user.id, user.id == getCurrentUserId());
         return data != null ? data.colorId() : null;
     }
 
@@ -96,7 +97,7 @@ public final class LocalPeerColorHelper {
         if (user == null || !isLocalUser(user.id)) {
             return null;
         }
-        LocalQuoteColorData data = getDataForUser(user.id);
+        LocalQuoteColorData data = getDataForUser(user.id, user.id == getCurrentUserId());
         return data != null ? data.emojiId() : null;
     }
 
@@ -108,7 +109,7 @@ public final class LocalPeerColorHelper {
         if (user == null || !isLocalUser(user.id)) {
             return null;
         }
-        LocalQuoteColorData data = getDataForUser(user.id);
+        LocalQuoteColorData data = getDataForUser(user.id, user.id == getCurrentUserId());
         return data != null ? data.profileColorId() : null;
     }
 
@@ -120,25 +121,34 @@ public final class LocalPeerColorHelper {
         if (user == null || !isLocalUser(user.id)) {
             return null;
         }
-        LocalQuoteColorData data = getDataForUser(user.id);
+        LocalQuoteColorData data = getDataForUser(user.id, user.id == getCurrentUserId());
         return data != null ? data.profileEmojiId() : null;
     }
 
     @Nullable
     public static LocalQuoteColorData getDataForUser(long userId) {
+        return getDataForUser(userId, true);
+    }
+
+    @Nullable
+    static LocalQuoteColorData getDataForUser(long userId, boolean allowLegacyMigration) {
         if (userId == 0L) {
             return null;
         }
-        initForUser(userId, false);
+        initForUser(userId, false, allowLegacyMigration);
         Optional<LocalQuoteColorData> cached = DATA_CACHE.get(userId);
         return cached != null ? cached.orElse(null) : null;
     }
 
     public static void initForUser(long userId) {
-        initForUser(userId, false);
+        initForUser(userId, false, true);
     }
 
     public static void initForUser(long userId, boolean force) {
+        initForUser(userId, force, true);
+    }
+
+    static void initForUser(long userId, boolean force, boolean allowLegacyMigration) {
         if (userId == 0L) {
             return;
         }
@@ -147,20 +157,40 @@ public final class LocalPeerColorHelper {
         }
         ConfigStore store = ConfigStores.main();
         String userKey = KEY_PREFIX + userId;
-        String jsonStr = store.getString(userKey, null);
-        if (jsonStr == null || jsonStr.isEmpty()) {
-            String legacyJson = LocalPeerAppearanceConfig.LEGACY_LOCAL_QUOTE_COLOR_DATA.get();
-            if (legacyJson != null && !legacyJson.isEmpty()) {
-                jsonStr = legacyJson;
-                store.putString(userKey, jsonStr);
+        String jsonStr;
+        if (store.contains(userKey)) {
+            jsonStr = store.getString(userKey, "");
+        } else if (allowLegacyMigration) {
+            synchronized (MIGRATION_LOCK) {
+                if (store.contains(userKey)) {
+                    jsonStr = store.getString(userKey, "");
+                } else {
+                    String legacyJson = LocalPeerAppearanceConfig.LEGACY_LOCAL_QUOTE_COLOR_DATA.get();
+                    if (legacyJson != null && !legacyJson.isEmpty()) {
+                        jsonStr = legacyJson;
+                        store.edit(editor -> {
+                            editor.putString(userKey, legacyJson);
+                            editor.putString(LocalPeerAppearanceConfig.KEY_LEGACY_LOCAL_QUOTE_COLOR_DATA, "");
+                        });
+                    } else {
+                        jsonStr = null;
+                    }
+                }
             }
+        } else {
+            jsonStr = null;
         }
         LocalQuoteColorData parsed = LocalQuoteColorData.fromJson(jsonStr);
         DATA_CACHE.put(userId, Optional.ofNullable(parsed));
     }
 
-    public static void saveForUser(long userId, LocalQuoteColorData localData) {
-        if (userId == 0L || localData == null) {
+    public static void saveForUser(long userId, @Nullable LocalQuoteColorData localData) {
+        if (userId == 0L) {
+            return;
+        }
+        if (localData == null) {
+            DATA_CACHE.put(userId, Optional.empty());
+            ConfigStores.main().putString(KEY_PREFIX + userId, "");
             return;
         }
         DATA_CACHE.put(userId, Optional.of(localData));

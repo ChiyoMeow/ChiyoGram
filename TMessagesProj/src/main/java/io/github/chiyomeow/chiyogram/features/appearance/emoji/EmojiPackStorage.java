@@ -168,7 +168,7 @@ public final class EmojiPackStorage {
         File previewFile = new File(packDir, PREVIEW_FILE_NAME);
         return new PackDescriptor(
                 packName,
-                packName,
+                dirName,
                 fontFile.getAbsolutePath(),
                 previewFile.getAbsolutePath(),
                 fontFile.length()
@@ -202,9 +202,11 @@ public final class EmojiPackStorage {
     }
 
     /**
-     * Resolves a configured pack ID against installed directories on disk. If a legacy hash or
-     * directory prefix matches a valid pack whose normalized pack ID differs, returns that
-     * normalized pack ID; if no matching valid pack exists, returns {@link EmojiConfig#DEFAULT_PACK_ID}.
+     * Resolves a configured pack ID against installed directories on disk.
+     *
+     * <p>Prefers an exact match on the content-addressed {@link PackDescriptor#packId()}
+     * ({@code <safeName>_v<md5>}), then falls back to legacy pack-name or hash-suffix IDs for
+     * seamless migration. Returns {@link EmojiConfig#DEFAULT_PACK_ID} when no matching pack exists.
      */
     public static String resolveInstalledPackId(@Nullable File rootDir, @Nullable String configuredPackId) {
         if (configuredPackId == null || configuredPackId.isEmpty()
@@ -217,13 +219,15 @@ public final class EmojiPackStorage {
                 return pack.packId();
             }
         }
-        for (File dir : listPackDirectories(rootDir)) {
-            if (!isValidCustomPack(dir)) {
-                continue;
-            }
-            String name = dir.getName();
-            if (name.startsWith(configuredPackId) || name.endsWith(configuredPackId)) {
-                return describePackDir(dir).packId();
+        // Legacy migration fallback: match former name-only ID or hash-only ID on delimiter boundaries.
+        String legacyPrefix = configuredPackId + VERSION_SEPARATOR;
+        String legacyHashSuffix = VERSION_SEPARATOR + sanitizeHash(configuredPackId);
+        for (PackDescriptor pack : packs) {
+            String dirId = pack.packId();
+            if (Objects.equals(pack.packName(), configuredPackId)
+                    || dirId.startsWith(legacyPrefix)
+                    || dirId.endsWith(legacyHashSuffix)) {
+                return dirId;
             }
         }
         return EmojiConfig.DEFAULT_PACK_ID;
@@ -293,10 +297,15 @@ public final class EmojiPackStorage {
         String current = (currentPackId == null || currentPackId.isEmpty())
                 ? EmojiConfig.DEFAULT_PACK_ID
                 : currentPackId;
+        String legacyPrefix = current + VERSION_SEPARATOR;
+        String legacySuffix = VERSION_SEPARATOR + sanitizeHash(current);
         List<File> unused = new ArrayList<>();
         for (File dir : listPackDirectories(rootDir)) {
+            String dirName = dir.getName();
             boolean matchesCurrent = !EmojiConfig.DEFAULT_PACK_ID.equals(current)
-                    && (dir.getName().startsWith(current) || dir.getName().endsWith(current));
+                    && (dirName.equals(current)
+                            || dirName.startsWith(legacyPrefix)
+                            || dirName.endsWith(legacySuffix));
             if (!matchesCurrent && !isValidCustomPack(dir)) {
                 unused.add(dir);
             }

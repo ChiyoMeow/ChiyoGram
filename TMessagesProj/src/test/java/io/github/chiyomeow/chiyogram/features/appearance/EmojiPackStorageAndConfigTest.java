@@ -2,6 +2,7 @@ package io.github.chiyomeow.chiyogram.features.appearance;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -116,7 +117,8 @@ public class EmojiPackStorageAndConfigTest {
                     FileUtils.writeUtf8String("png-bytes", previewFile);
                 });
         assertNotNull(first);
-        assertEquals("Blobmoji", first.packId());
+        assertEquals("Blobmoji", first.packName());
+        assertEquals("Blobmoji_v0123456789abcdef", first.packId());
         assertTrue(new File(first.fileLocation()).isFile());
         assertTrue(new File(first.previewLocation()).isFile());
 
@@ -128,11 +130,45 @@ public class EmojiPackStorageAndConfigTest {
                 root, "Blobmoji", "0123456789abcdef", false,
                 (d, f, p) -> fail("Should not re-install duplicate pack"));
         assertNotNull(existing);
-        assertEquals("Blobmoji", existing.packId());
+        assertEquals("Blobmoji_v0123456789abcdef", existing.packId());
     }
 
     @Test
-    public void resolvesLegacyHashIdsAndDeletesOnlyUnusedInvalidCacheDirectories() throws Exception {
+    public void sameNameEmojiPacksWithDifferentContentReceiveDistinctStablePackIds() throws Exception {
+        File root = tempFolder.newFolder("emojis_same_name");
+
+        EmojiPackStorage.PackDescriptor packA = EmojiPackStorage.installPackTransactionally(
+                root, "Custom Emoji", "1111111111111111", true,
+                (dir, font, preview) -> {
+                    FileUtils.writeUtf8String("font-a", font);
+                    FileUtils.writeUtf8String("preview-a", preview);
+                });
+        EmojiPackStorage.PackDescriptor packB = EmojiPackStorage.installPackTransactionally(
+                root, "Custom Emoji", "2222222222222222", true,
+                (dir, font, preview) -> {
+                    FileUtils.writeUtf8String("font-b", font);
+                    FileUtils.writeUtf8String("preview-b", preview);
+                });
+
+        assertNotNull(packA);
+        assertNotNull(packB);
+        assertEquals("Custom Emoji", packA.packName());
+        assertEquals("Custom Emoji", packB.packName());
+        assertNotEquals("Distinct content packs with same display name must have unique packIds",
+                packA.packId(), packB.packId());
+        assertNotEquals(packA.fileLocation(), packB.fileLocation());
+
+        List<EmojiPackStorage.PackDescriptor> loaded = EmojiPackStorage.loadValidCustomPacks(root);
+        assertEquals(2, loaded.size());
+        assertNotEquals(loaded.get(0).packId(), loaded.get(1).packId());
+
+        // Exact selection resolves unambiguously to the chosen pack ID.
+        assertEquals(packA.packId(), EmojiPackStorage.resolveInstalledPackId(root, packA.packId()));
+        assertEquals(packB.packId(), EmojiPackStorage.resolveInstalledPackId(root, packB.packId()));
+    }
+
+    @Test
+    public void resolvesLegacyNameAndHashIdsAndDeletesOnlyUnusedInvalidCacheDirectories() throws Exception {
         File root = tempFolder.newFolder("emojis");
 
         // Valid custom pack
@@ -148,16 +184,20 @@ public class EmojiPackStorageAndConfigTest {
         assertTrue(staleDir.mkdirs());
         FileUtils.writeUtf8String("1234567890", new File(staleDir, "partial.tmp"));
 
-        assertEquals("Fluent", EmojiPackStorage.resolveInstalledPackId(root, "aabbcc"));
-        assertEquals("Fluent", EmojiPackStorage.resolveInstalledPackId(root, "Fluent"));
+        String expectedStableId = "Fluent_vaabbcc";
+        assertEquals(expectedStableId, EmojiPackStorage.resolveInstalledPackId(root, expectedStableId));
+        assertEquals(expectedStableId, EmojiPackStorage.resolveInstalledPackId(root, "aabbcc"));
+        assertEquals(expectedStableId, EmojiPackStorage.resolveInstalledPackId(root, "Fluent"));
+        assertEquals(EmojiConfig.DEFAULT_PACK_ID, EmojiPackStorage.resolveInstalledPackId(root, "Flu"));
         assertEquals(EmojiConfig.DEFAULT_PACK_ID, EmojiPackStorage.resolveInstalledPackId(root, "MissingPack"));
 
-        assertEquals(10L, EmojiPackStorage.calculateUnusedCacheSize(root, "Fluent"));
-        EmojiPackStorage.deleteUnusedCache(root, "Fluent");
+        assertEquals(10L, EmojiPackStorage.calculateUnusedCacheSize(root, expectedStableId));
+        EmojiPackStorage.deleteUnusedCache(root, expectedStableId);
         assertFalse(staleDir.exists());
 
         List<EmojiPackStorage.PackDescriptor> remaining = EmojiPackStorage.loadValidCustomPacks(root);
         assertEquals(1, remaining.size());
-        assertEquals("Fluent", remaining.get(0).packId());
+        assertEquals(expectedStableId, remaining.get(0).packId());
+        assertEquals("Fluent", remaining.get(0).packName());
     }
 }
