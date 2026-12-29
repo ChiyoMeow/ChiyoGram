@@ -1120,4 +1120,50 @@ public class TranscribePrivacyAndClientTest {
             singleExec.shutdownNow();
         }
     }
+
+    @Test
+    public void operationTrackerPreventsStaleThirdPartyCancelFromClearingLocalRouteAndHandlesRetryAndSlotReuse() {
+        TranscribeOperationTracker<TranscribeButton.TranscriptionKey> tracker = new TranscribeOperationTracker<>();
+        TranscribeButton.TranscriptionKey key = new TranscribeButton.TranscriptionKey(0, -100123L, 42);
+
+        // 1. Third-party AI starts -> user switches to on-device local ASR -> stale third-party cancel
+        //    callback drains afterwards and MUST NOT clear the local route's active loading slot.
+        long thirdPartyToken = tracker.claim(key, 0, 1001L, TranscribeOperationTracker.RouteKind.THIRD_PARTY_AI);
+        assertTrue(tracker.isCurrent(key, thirdPartyToken));
+
+        long localToken = tracker.claim(key, 0, 1001L, TranscribeOperationTracker.RouteKind.LOCAL_ON_DEVICE);
+        assertFalse("Superseded third-party token must no longer be current",
+                tracker.isCurrent(key, thirdPartyToken));
+        assertFalse("Stale third-party cancellation MUST NOT release replacement local operation",
+                tracker.releaseIfCurrent(key, thirdPartyToken));
+        assertTrue("Local operation must remain active after stale third-party callback drains",
+                tracker.isCurrent(key, localToken));
+        assertEquals(TranscribeOperationTracker.RouteKind.LOCAL_ON_DEVICE, tracker.getActive(key).routeKind());
+
+        // Local operation completes normally -> releases cleanly once; second release is a no-op.
+        assertTrue(tracker.releaseIfCurrent(key, localToken));
+        assertFalse(tracker.isActive(key));
+        assertFalse(tracker.releaseIfCurrent(key, localToken));
+
+        // 2. First delivery completes and schedules delayed finish, while user retries same message:
+        //    delayed finish for first token MUST NOT clear the retry token!
+        long firstDeliveryToken = tracker.claim(key, 0, 1001L, TranscribeOperationTracker.RouteKind.THIRD_PARTY_AI);
+        long retryToken = tracker.claim(key, 0, 1001L, TranscribeOperationTracker.RouteKind.THIRD_PARTY_AI);
+        assertFalse("Delayed finish from superseded delivery must not release retry token",
+                tracker.releaseIfCurrent(key, firstDeliveryToken));
+        assertTrue(tracker.isCurrent(key, retryToken));
+
+        // 3. Account logout + slot reuse by a different user on slot 0 invalidates prior user's token.
+        tracker.clearAccount(0);
+        assertFalse(tracker.isCurrent(key, retryToken));
+        assertFalse(tracker.isActive(key));
+
+        long newUserToken = tracker.claim(key, 0, 2002L, TranscribeOperationTracker.RouteKind.TELEGRAM_CLOUD);
+        assertFalse("Previous user's token must not match slot reused by new user",
+                tracker.isCurrentForOwner(key, retryToken, 0, 2002L));
+        assertFalse("New token must reject wrong owner ID",
+                tracker.isCurrentForOwner(key, newUserToken, 0, 1001L));
+        assertTrue("New user's token matches exact slot and active user ID",
+                tracker.isCurrentForOwner(key, newUserToken, 0, 2002L));
+    }
 }
