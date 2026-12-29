@@ -67,22 +67,17 @@ interface Translator {
 
         @JvmStatic
         fun getInputTranslateLangForChat(chatId: Long): String {
-            val key = "translateInputLang_$chatId"
-            return NekoConfig.getPreferences().getString(key, null)
-                ?: NekoConfig.translateInputLang.String()
+            return TranslatorConfig.getInputTranslateLangForChat(chatId)
         }
 
         @JvmStatic
         fun setInputTranslateLangForChat(chatId: Long, langCode: String) {
-            val key = "translateInputLang_$chatId"
-            NekoConfig.getPreferences().edit {
-                putString(key, langCode)
-            }
+            TranslatorConfig.setInputTranslateLangForChat(chatId, langCode)
         }
 
         @JvmStatic
         fun getInputTranslateLangLocaleForChat(chatId: Long): Locale {
-            return getInputTranslateLangForChat(chatId).code2Locale
+            return TranslatorConfig.getInputTranslateLangLocaleForChat(chatId)
         }
 
         @Throws(Exception::class)

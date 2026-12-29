@@ -31,6 +31,7 @@ import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
@@ -449,6 +450,9 @@ public class SettingsBackupRegressionTest {
         java.util.List<String> allSensitiveKeys = new java.util.ArrayList<>(LegacyConfigPolicies.EXPLICIT_OPT_IN_API_KEYS);
         for (ConfigKey.StringKey llmKey : LlmConfig.ALL_API_KEYS) {
             allSensitiveKeys.add(llmKey.getKey());
+        }
+        for (ConfigKey.StringKey translatorKey : TranslatorConfig.ALL_API_KEYS) {
+            allSensitiveKeys.add(translatorKey.getKey());
         }
 
         Map<String, Object> neko = new LinkedHashMap<>();

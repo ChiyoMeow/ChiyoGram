@@ -35,6 +35,7 @@ import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConf
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import io.github.chiyomeow.chiyogram.features.stickers.StickerDisplayConfig;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 
 /**
  * Registers explicit {@link BackupPolicy} declarations and typed
@@ -64,10 +65,7 @@ public final class LegacyConfigPolicies {
     public static final String PREFIX_BOOKMARKS_V2 = "nax_bookmarks_v2_";
     public static final String PREFIX_TRANSLATE_INPUT_LANG = SettingsBackupCodec.TRANSLATE_INPUT_LANG_PREFIX;
 
-    public static final List<String> EXPLICIT_OPT_IN_API_KEYS = Collections.unmodifiableList(Arrays.asList(
-            "DeepLTranslateKey",
-            "GoogleCloudTransKey"
-    ));
+    public static final List<String> EXPLICIT_OPT_IN_API_KEYS = Collections.emptyList();
 
     public static final Set<String> DEVICE_SPECIFIC_PUSH_KEYS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
             KEY_PUSH_UNIFIED_SIMPLE,
@@ -97,16 +95,7 @@ public final class LegacyConfigPolicies {
                 ConfigStores.STORE_LEGACY_API, "custom_app_hash", "", BackupPolicy.NEVER, ConfigScope.DEVICE, null));
         LEGACY_POLICY_KEYS = Collections.unmodifiableList(keys);
 
-        LEGACY_DYNAMIC_RULES = Collections.unmodifiableList(Arrays.asList(
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
-                        "perChatTranslateInputLang",
-                        k -> matchesSignedLongSuffix(k, PREFIX_TRANSLATE_INPUT_LANG),
-                        ConfigValueType.STRING,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_DIALOG
-                )
-        ));
+        LEGACY_DYNAMIC_RULES = Collections.emptyList();
     }
 
     private LegacyConfigPolicies() {
@@ -117,6 +106,7 @@ public final class LegacyConfigPolicies {
      * rules with {@link ConfigRegistry}.
      */
     public static void registerAll() {
+        TranslatorConfig.registerAll();
         NetworkConfig.registerAll();
         DialogConfig.registerAll();
         LocalPeerAppearanceConfig.registerAll();

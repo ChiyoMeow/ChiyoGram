@@ -365,29 +365,13 @@ object NaConfig {
     val hideShareButtonInChannel =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.HIDE_SHARE_BUTTON_IN_CHANNEL))
     val preferredTranslateTargetLang =
-        addConfig(
-            "PreferredTranslateTargetLang",
-            ConfigItem.configTypeString,
-            ""
-        )
+        addConfig(LegacyConfigItemAdapter.forString(TranslatorConfig.PREFERRED_TRANSLATE_TARGET_LANG))
     val telegramUIAutoTranslate =
-        addConfig(
-            "TelegramUIAutoTranslate",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.TELEGRAM_UI_AUTO_TRANSLATE))
     val translatorMode =
-        addConfig(
-            "TranslatorMode",
-            ConfigItem.configTypeInt,
-            0 // 0: off; 1: manual only; 2: all
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(TranslatorConfig.TRANSLATOR_MODE))
     val translatorModeWithOriginalMigrated =
-        addConfig(
-            "TranslatorModeWithOriginalMigrated",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.TRANSLATOR_MODE_WITH_ORIGINAL_MIGRATED))
     val centerActionBarTitleType = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE))
     val hideArchive = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.HIDE_ARCHIVE))
     val confirmAllLinks =
@@ -411,23 +395,11 @@ object NaConfig {
     }.also { configs.add(it) }
     val folderNameAsTitle = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.FOLDER_NAME_AS_TITLE))
     val translatorKeepMarkdown =
-        addConfig(
-            "TranslatorKeepMarkdown",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.TRANSLATOR_KEEP_MARKDOWN))
     val enableLanguageDetection =
-        addConfig(
-            "EnableLanguageDetection",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.ENABLE_LANGUAGE_DETECTION))
     val googleTranslateExp =
-        addConfig(
-            "GoogleTranslateExp",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.GOOGLE_TRANSLATE_EXP))
     val springAnimationCrossfade = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.SPRING_ANIMATION_CROSSFADE))
     val dontAutoPlayNextVoice =
         addConfig(LegacyConfigItemAdapter.forBoolean(MediaConfig.DONT_AUTO_PLAY_NEXT_VOICE))
@@ -525,11 +497,7 @@ object NaConfig {
         addConfig(LegacyConfigItemAdapter.forInt(ChatBehaviorConfig.MARKDOWN_PARSER))
     val defaultScheduledTime = addConfig(LegacyConfigItemAdapter.forInt(MessageBehaviorConfig.DEFAULT_SCHEDULED_TIME))
     val keepTranslatorPreferences =
-        addConfig(
-            "KeepTranslatorPreferences",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.KEEP_TRANSLATOR_PREFERENCES))
     val usePinnedReactionsChats = addConfig(LegacyConfigItemAdapter.forBoolean(PinnedReactionsConfig.USE_PINNED_REACTIONS_CHATS))
     val pinnedReactionsChats = addConfig(LegacyConfigItemAdapter.forString(PinnedReactionsConfig.PINNED_REACTIONS_CHATS))
     val usePinnedReactionsChannels = addConfig(LegacyConfigItemAdapter.forBoolean(PinnedReactionsConfig.USE_PINNED_REACTIONS_CHANNELS))
@@ -567,11 +535,7 @@ object NaConfig {
     val hideBottomNavigationBar = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR))
     val hideDialogsSearchField = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.HIDE_DIALOGS_SEARCH_FIELD))
     val deepLTranslateKey =
-        addConfig(
-            "DeepLTranslateKey",
-            ConfigItem.configTypeString,
-            ""
-        )
+        addConfig(LegacyConfigItemAdapter.forString(TranslatorConfig.DEEPL_TRANSLATE_KEY))
     val disableAds =
         addConfig(
             "DisableAds",
@@ -631,16 +595,7 @@ object NaConfig {
     fun updatePreferredTranslateTargetLangList() {
         AndroidUtilities.runOnUIThread({
             preferredTranslateTargetLangList.clear()
-            val str = preferredTranslateTargetLang.String().trim()
-
-            if (str.isEmpty()) return@runOnUIThread
-
-            val languages = str.replace('-', '_').split(",")
-            if (languages.isEmpty() || languages[0].trim().isEmpty()) return@runOnUIThread
-
-            languages.forEach { lang ->
-                preferredTranslateTargetLangList.add(lang.trim().lowercase())
-            }
+            preferredTranslateTargetLangList.addAll(TranslatorConfig.getPreferredTranslateTargetLanguages())
         }, 1000)
     }
 
@@ -652,21 +607,8 @@ object NaConfig {
         AppearanceConfig.migrateLegacy(
             SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW
         )
-        if (!translatorModeWithOriginalMigrated.Bool()) {
-            if (getPreferences().contains(translatorMode.key)) {
-                translatorMode.setConfigInt(
-                    when (translatorMode.Int()) {
-                        0 -> 1
-                        1 -> 0
-                        else -> 0
-                    }
-                )
-            }
-            translatorModeWithOriginalMigrated.setConfigBool(true)
-        }
-        if (translatorMode.Int() !in 0..2) {
-            translatorMode.setConfigInt(0)
-        }
+        TranslatorConfig.registerAll()
+        TranslatorConfig.migrateLegacy()
         GeneralConfig.registerAll()
         GeneralConfig.migrateLegacy()
         MediaConfig.registerAll()

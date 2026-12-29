@@ -148,9 +148,9 @@ public class NekoConfig {
     public static ConfigItem customSavePath = addConfig(LegacyConfigItemAdapter.forString(GeneralConfig.CUSTOM_SAVE_PATH));
 
     public static ConfigItem translationProvider = addConfig(LegacyConfigItemAdapter.forInt(TranslatorConfig.TRANSLATION_PROVIDER));
-    public static ConfigItem translateToLang = addConfig("TransToLang", configTypeString, ""); // "" -> translate to current language (MessageTrans.kt & Translator.kt)
-    public static ConfigItem translateInputLang = addConfig("TransInputToLang", configTypeString, "en");
-    public static ConfigItem googleCloudTranslateKey = addConfig("GoogleCloudTransKey", configTypeString, "");
+    public static ConfigItem translateToLang = addConfig(LegacyConfigItemAdapter.forString(TranslatorConfig.TRANSLATE_TO_LANG));
+    public static ConfigItem translateInputLang = addConfig(LegacyConfigItemAdapter.forString(TranslatorConfig.TRANSLATE_INPUT_LANG));
+    public static ConfigItem googleCloudTranslateKey = addConfig(LegacyConfigItemAdapter.forString(TranslatorConfig.GOOGLE_CLOUD_TRANSLATE_KEY));
 
     public static ConfigItem disableNotificationBubbles = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.DISABLE_NOTIFICATION_BUBBLES));
 
