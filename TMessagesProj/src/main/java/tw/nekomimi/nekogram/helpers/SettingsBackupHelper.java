@@ -43,6 +43,7 @@ import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
@@ -87,6 +88,7 @@ public final class SettingsBackupHelper {
         GhostConfig.registerAll();
         SaveDeletedConfig.registerAll();
         BookmarkConfig.registerAll();
+        TranscribeConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
@@ -122,6 +124,12 @@ public final class SettingsBackupHelper {
             if (plan.unpairedCustomLlmKeySkipped) {
                 message.append("\n\n").append(getString(R.string.LlmBackupSkippedUnpairedKeyNotice));
             }
+            if (plan.transcribeOpenAiKeyCleared) {
+                message.append("\n\n").append(getString(R.string.TranscribeOpenAiBackupClearedLocalKeyNotice));
+            }
+            if (plan.unpairedTranscribeOpenAiKeySkipped) {
+                message.append("\n\n").append(getString(R.string.TranscribeOpenAiBackupSkippedUnpairedKeyNotice));
+            }
             restart.setMessage(message.toString());
             restart.setPositiveButton(getString(R.string.OK), (__, ___) -> AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class)));
             restart.show();
@@ -151,6 +159,7 @@ public final class SettingsBackupHelper {
         GhostConfig.registerAll();
         SaveDeletedConfig.registerAll();
         BookmarkConfig.registerAll();
+        TranscribeConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         Map<String, Integer> configTypes = new HashMap<>();
         try {

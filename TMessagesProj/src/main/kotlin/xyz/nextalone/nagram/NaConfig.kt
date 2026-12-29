@@ -15,6 +15,7 @@ import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyConfig
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig
@@ -784,66 +785,21 @@ object NaConfig {
             ConfigItem.configTypeInt,
             0
         )
-    val transcribeProvider =
-        addConfig(
-            "TranscribeProvider",
-            ConfigItem.configTypeInt,
-            0
-        )
-    val transcribeProviderCfAccountID =
-        addConfig(
-            "TranscribeProviderCfAccountID",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val transcribeProviderCfApiToken =
-        addConfig(
-            "TranscribeProviderCfApiToken",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val transcribeProviderGeminiApiKey =
-        addConfig(
-            "TranscribeProviderGeminiApiKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val transcribeProviderOpenAiApiBase =
-        addConfig(
-            "TranscribeProviderOpenAiApiBase",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val transcribeProviderOpenAiModel =
-        addConfig(
-            "TranscribeProviderOpenAiModel",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val transcribeProviderOpenAiApiKey =
-        addConfig(
-            "TranscribeProviderOpenAiApiKey",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val transcribeProviderOpenAiPrompt =
-        addConfig(
-            "TranscribeProviderOpenAiPrompt",
-            ConfigItem.configTypeString,
-            ""
-        )
+    val transcribeProvider = addConfig(LegacyConfigItemAdapter.forInt(TranscribeConfig.PROVIDER))
+    val transcribeProviderCfAccountID = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.CF_ACCOUNT_ID))
+    val transcribeProviderCfApiToken = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.CF_API_TOKEN))
+    val transcribeProviderGeminiApiKey = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.GEMINI_API_KEY))
+    val transcribeProviderOpenAiApiBase = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.OPENAI_API_BASE))
+    val transcribeProviderOpenAiModel = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.OPENAI_MODEL))
+    val transcribeProviderOpenAiApiKey = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.OPENAI_API_KEY))
+    val transcribeProviderOpenAiPrompt = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.OPENAI_PROMPT))
     val showReplyInPrivate =
         addConfig(
             "ReplyInPrivate",
             ConfigItem.configTypeBool,
             false
         )
-    val transcribeProviderGeminiPrompt =
-        addConfig(
-            "TranscribeProviderGeminiPrompt",
-            ConfigItem.configTypeString,
-            ""
-        )
+    val transcribeProviderGeminiPrompt = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.GEMINI_PROMPT))
     val hideDividers = addConfig(LegacyConfigItemAdapter.forBoolean(ThemeConfig.HIDE_DIVIDERS))
     val iconReplacements = addConfig(LegacyConfigItemAdapter.forInt(IconConfig.ICON_REPLACEMENTS))
     val showCopyAsSticker =

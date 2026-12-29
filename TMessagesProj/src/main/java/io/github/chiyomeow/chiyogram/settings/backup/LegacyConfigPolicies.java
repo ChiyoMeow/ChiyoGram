@@ -17,6 +17,7 @@ import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
@@ -50,10 +51,6 @@ public final class LegacyConfigPolicies {
     public static final String PREFIX_TRANSLATE_INPUT_LANG = SettingsBackupCodec.TRANSLATE_INPUT_LANG_PREFIX;
 
     public static final List<String> EXPLICIT_OPT_IN_API_KEYS = Collections.unmodifiableList(Arrays.asList(
-            "TranscribeProviderCfAccountID",
-            "TranscribeProviderCfApiToken",
-            "TranscribeProviderGeminiApiKey",
-            "TranscribeProviderOpenAiApiKey",
             "DeepLTranslateKey",
             "GoogleCloudTransKey"
     ));
@@ -127,6 +124,7 @@ public final class LegacyConfigPolicies {
         LocalPeerAppearanceConfig.registerAll();
         SaveDeletedConfig.registerAll();
         BookmarkConfig.registerAll();
+        TranscribeConfig.registerAll();
         GhostModePreferences.registerDynamicRules();
         SaveDeletedPreferences.registerDynamicRules();
         for (ConfigKey<?> key : LEGACY_POLICY_KEYS) {

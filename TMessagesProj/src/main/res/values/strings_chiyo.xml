@@ -8,4 +8,8 @@
     <string name="LlmCustomUrlKeepKey">Keep Key</string>
     <string name="LlmBackupClearedLocalKeyNotice">Custom LLM API URL changed; existing local custom API key was cleared for safety. Please re-enter it in Translator settings if needed.</string>
     <string name="LlmBackupSkippedUnpairedKeyNotice">Backup contained a custom LLM API key without a matching API URL while this device uses a custom endpoint; that key was skipped for safety.</string>
+    <string name="TranscribeOpenAiUrlChangedTitle">Transcription OpenAI API URL Changed</string>
+    <string name="TranscribeOpenAiUrlChangedMessage">You kept the previously saved API key while changing the endpoint URL. Clear the old API key for safety?</string>
+    <string name="TranscribeOpenAiBackupClearedLocalKeyNotice">OpenAI transcription API URL changed; existing local API key was cleared for safety. Please re-enter it in Chat settings if needed.</string>
+    <string name="TranscribeOpenAiBackupSkippedUnpairedKeyNotice">Backup contained an OpenAI transcription API key without a matching API URL while this device uses a custom endpoint; that key was skipped for safety.</string>
 </resources>

@@ -24,6 +24,7 @@ import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.telegram.TelegramBackupSchema;
 
@@ -102,13 +103,26 @@ public final class SettingsBackupCodec {
     ) {
         JsonObject jsonConfig = new JsonObject();
         boolean customUrlInvalidInSource = false;
-        if (STORE_NEKO_CONFIG.equals(storeName) && entries != null && entries.containsKey(LlmConfig.KEY_LLM_API_URL)) {
-            Object rawSourceUrl = entries.get(LlmConfig.KEY_LLM_API_URL);
-            if (rawSourceUrl != null) {
-                if (!(rawSourceUrl instanceof String)) {
-                    customUrlInvalidInSource = true;
-                } else if (LlmUrlNormalizer.sanitizeForBackupExport((String) rawSourceUrl) == null) {
-                    customUrlInvalidInSource = true;
+        boolean transcribeOpenAiUrlInvalidInSource = false;
+        if (STORE_NEKO_CONFIG.equals(storeName) && entries != null) {
+            if (entries.containsKey(LlmConfig.KEY_LLM_API_URL)) {
+                Object rawSourceUrl = entries.get(LlmConfig.KEY_LLM_API_URL);
+                if (rawSourceUrl != null) {
+                    if (!(rawSourceUrl instanceof String)) {
+                        customUrlInvalidInSource = true;
+                    } else if (LlmUrlNormalizer.sanitizeForBackupExport((String) rawSourceUrl) == null) {
+                        customUrlInvalidInSource = true;
+                    }
+                }
+            }
+            if (entries.containsKey(TranscribeConfig.KEY_OPENAI_API_BASE)) {
+                Object rawTranscribeUrl = entries.get(TranscribeConfig.KEY_OPENAI_API_BASE);
+                if (rawTranscribeUrl != null) {
+                    if (!(rawTranscribeUrl instanceof String)) {
+                        transcribeOpenAiUrlInvalidInSource = true;
+                    } else if (LlmUrlNormalizer.sanitizeForBackupExport((String) rawTranscribeUrl) == null) {
+                        transcribeOpenAiUrlInvalidInSource = true;
+                    }
                 }
             }
         }
@@ -154,6 +168,16 @@ public final class SettingsBackupCodec {
                         && LlmConfig.KEY_LLM_API_KEY.equals(key)
                         && customUrlInvalidInSource) {
                     // Never export a custom API key whose paired custom URL is invalid or corrupted.
+                    continue;
+                } else if (STORE_NEKO_CONFIG.equals(storeName) && TranscribeConfig.KEY_OPENAI_API_BASE.equals(key)) {
+                    if (transcribeOpenAiUrlInvalidInSource) {
+                        continue;
+                    }
+                    valueToExport = LlmUrlNormalizer.sanitizeForBackupExport((String) value);
+                } else if (STORE_NEKO_CONFIG.equals(storeName)
+                        && TranscribeConfig.KEY_OPENAI_API_KEY.equals(key)
+                        && transcribeOpenAiUrlInvalidInSource) {
+                    // Never export a transcribe OpenAI API key whose paired endpoint URL is invalid or corrupted.
                     continue;
                 }
                 String outKey = key;
@@ -300,6 +324,8 @@ public final class SettingsBackupCodec {
         public final Map<String, Set<String>> keysToRemoveByStore;
         public final boolean customLlmKeyCleared;
         public final boolean unpairedCustomLlmKeySkipped;
+        public final boolean transcribeOpenAiKeyCleared;
+        public final boolean unpairedTranscribeOpenAiKeySkipped;
 
         public ImportPlan(
                 Map<String, Map<String, Object>> decodedByStore,
@@ -307,21 +333,30 @@ public final class SettingsBackupCodec {
                 boolean customLlmKeyCleared,
                 boolean unpairedCustomLlmKeySkipped
         ) {
+            this(decodedByStore, keysToRemoveByStore, customLlmKeyCleared, unpairedCustomLlmKeySkipped, false, false);
+        }
+
+        public ImportPlan(
+                Map<String, Map<String, Object>> decodedByStore,
+                Map<String, Set<String>> keysToRemoveByStore,
+                boolean customLlmKeyCleared,
+                boolean unpairedCustomLlmKeySkipped,
+                boolean transcribeOpenAiKeyCleared,
+                boolean unpairedTranscribeOpenAiKeySkipped
+        ) {
             this.decodedByStore = decodedByStore;
             this.keysToRemoveByStore = keysToRemoveByStore;
             this.customLlmKeyCleared = customLlmKeyCleared;
             this.unpairedCustomLlmKeySkipped = unpairedCustomLlmKeySkipped;
+            this.transcribeOpenAiKeyCleared = transcribeOpenAiKeyCleared;
+            this.unpairedTranscribeOpenAiKeySkipped = unpairedTranscribeOpenAiKeySkipped;
         }
     }
 
     /**
-     * Builds a complete, bidirectional-safe import plan pairing {@code LlmApiUrl} and
-     * {@code LlmApiKey}:
-     * <ul>
-     *     <li>Imported URL changed without imported key: clears stale local {@code LlmApiKey}.</li>
-     *     <li>Imported key without paired URL (or with invalid/rejected URL) on a device with a
-     *         non-empty custom URL: skips importing the unpaired {@code LlmApiKey}.</li>
-     * </ul>
+     * Builds a complete, bidirectional-safe import plan pairing endpoint URLs and API keys for
+     * both custom LLM ({@code LlmApiUrl}/{@code LlmApiKey}) and OpenAI-compatible voice
+     * transcription ({@code TranscribeProviderOpenAiApiBase}/{@code TranscribeProviderOpenAiApiKey}).
      */
     public static ImportPlan planImport(
             JsonObject configJson,
@@ -340,12 +375,22 @@ public final class SettingsBackupCodec {
         boolean existingUrlCorrupted = rawExistingUrl != null && !(rawExistingUrl instanceof String);
         String existingUrl = rawExistingUrl instanceof String ? (String) rawExistingUrl : "";
 
+        Object rawExistingTranscribeUrl = existingNeko != null
+                ? existingNeko.get(TranscribeConfig.KEY_OPENAI_API_BASE)
+                : null;
+        boolean existingTranscribeUrlCorrupted =
+                rawExistingTranscribeUrl != null && !(rawExistingTranscribeUrl instanceof String);
+        String existingTranscribeUrl =
+                rawExistingTranscribeUrl instanceof String ? (String) rawExistingTranscribeUrl : "";
+
         boolean rawBackupDeclaredUrl = false;
+        boolean rawBackupDeclaredTranscribeUrl = false;
         if (configJson != null
                 && configJson.has(STORE_NEKO_CONFIG)
                 && configJson.get(STORE_NEKO_CONFIG).isJsonObject()) {
-            rawBackupDeclaredUrl = configJson.getAsJsonObject(STORE_NEKO_CONFIG)
-                    .has(LlmConfig.KEY_LLM_API_URL);
+            JsonObject rawNekoObj = configJson.getAsJsonObject(STORE_NEKO_CONFIG);
+            rawBackupDeclaredUrl = rawNekoObj.has(LlmConfig.KEY_LLM_API_URL);
+            rawBackupDeclaredTranscribeUrl = rawNekoObj.has(TranscribeConfig.KEY_OPENAI_API_BASE);
         }
 
         boolean unpairedCustomLlmKeySkipped = false;
@@ -363,6 +408,21 @@ public final class SettingsBackupCodec {
             }
         }
 
+        boolean unpairedTranscribeOpenAiKeySkipped = false;
+        if (importedNeko != null && importedNeko.containsKey(TranscribeConfig.KEY_OPENAI_API_KEY)) {
+            Object rawImportedKey = importedNeko.get(TranscribeConfig.KEY_OPENAI_API_KEY);
+            boolean importedKeyNonEmpty = rawImportedKey instanceof String
+                    && !((String) rawImportedKey).trim().isEmpty();
+            boolean backupHasValidUrl = importedNeko.containsKey(TranscribeConfig.KEY_OPENAI_API_BASE);
+            boolean backupHadInvalidUrl = rawBackupDeclaredTranscribeUrl && !backupHasValidUrl;
+            if (importedKeyNonEmpty && ((existingTranscribeUrlCorrupted && !backupHasValidUrl)
+                    || TranscribeConfig.shouldSkipUnpairedOpenAiApiKeyOnRestore(
+                            existingTranscribeUrl, backupHasValidUrl, backupHadInvalidUrl))) {
+                importedNeko.remove(TranscribeConfig.KEY_OPENAI_API_KEY);
+                unpairedTranscribeOpenAiKeySkipped = true;
+            }
+        }
+
         if (importedNeko != null) {
             AppearanceConfig.reconcileImportedPreferences(importedNeko, existingNeko);
             NetworkConfig.reconcileImportedPreferences(importedNeko, existingNeko);
@@ -372,8 +432,17 @@ public final class SettingsBackupCodec {
         Map<String, Set<String>> removals = computeKeysToRemoveOnImport(decodedByStore, existingStoreReader);
         Set<String> nekoRemovals = removals.get(STORE_NEKO_CONFIG);
         boolean customLlmKeyCleared = nekoRemovals != null && nekoRemovals.contains(LlmConfig.KEY_LLM_API_KEY);
+        boolean transcribeOpenAiKeyCleared = nekoRemovals != null
+                && nekoRemovals.contains(TranscribeConfig.KEY_OPENAI_API_KEY);
 
-        return new ImportPlan(decodedByStore, removals, customLlmKeyCleared, unpairedCustomLlmKeySkipped);
+        return new ImportPlan(
+                decodedByStore,
+                removals,
+                customLlmKeyCleared,
+                unpairedCustomLlmKeySkipped,
+                transcribeOpenAiKeyCleared,
+                unpairedTranscribeOpenAiKeySkipped
+        );
     }
 
     /**
@@ -381,8 +450,7 @@ public final class SettingsBackupCodec {
      * on top of the device's current preferences.
      *
      * <p>Specifically prevents credential exfiltration when a backup changes {@code LlmApiUrl}
-     * without explicitly carrying {@code LlmApiKey}: the old local {@code LlmApiKey} is marked
-     * for removal instead of being silently transmitted to the newly imported endpoint.
+     * or {@code TranscribeProviderOpenAiApiBase} without explicitly carrying its paired API key.
      */
     public static Map<String, Set<String>> computeKeysToRemoveOnImport(
             Map<String, Map<String, Object>> decodedByStore,
@@ -393,25 +461,47 @@ public final class SettingsBackupCodec {
             return removals;
         }
         Map<String, Object> importedNeko = decodedByStore.get(STORE_NEKO_CONFIG);
-        if (importedNeko == null || !importedNeko.containsKey(LlmConfig.KEY_LLM_API_URL)) {
+        if (importedNeko == null) {
             return removals;
         }
-        Object rawImportedUrl = importedNeko.get(LlmConfig.KEY_LLM_API_URL);
-        if (!(rawImportedUrl instanceof String)) {
-            return removals;
-        }
-        boolean importedKeyPresent = importedNeko.containsKey(LlmConfig.KEY_LLM_API_KEY);
         Map<String, ?> existingNeko = existingStoreReader != null
                 ? existingStoreReader.apply(STORE_NEKO_CONFIG)
                 : null;
-        Object rawExistingUrl = existingNeko != null ? existingNeko.get(LlmConfig.KEY_LLM_API_URL) : null;
-        boolean existingUrlCorrupted = rawExistingUrl != null && !(rawExistingUrl instanceof String);
-        String existingUrl = rawExistingUrl instanceof String ? (String) rawExistingUrl : "";
-        if ((existingUrlCorrupted && !importedKeyPresent)
-                || LlmConfig.shouldClearLocalCustomApiKeyOnRestore(
-                        existingUrl, (String) rawImportedUrl, importedKeyPresent)) {
-            Set<String> nekoRemovals = new LinkedHashSet<>();
-            nekoRemovals.add(LlmConfig.KEY_LLM_API_KEY);
+        Set<String> nekoRemovals = new LinkedHashSet<>();
+
+        if (importedNeko.containsKey(LlmConfig.KEY_LLM_API_URL)) {
+            Object rawImportedUrl = importedNeko.get(LlmConfig.KEY_LLM_API_URL);
+            if (rawImportedUrl instanceof String) {
+                boolean importedKeyPresent = importedNeko.containsKey(LlmConfig.KEY_LLM_API_KEY);
+                Object rawExistingUrl = existingNeko != null ? existingNeko.get(LlmConfig.KEY_LLM_API_URL) : null;
+                boolean existingUrlCorrupted = rawExistingUrl != null && !(rawExistingUrl instanceof String);
+                String existingUrl = rawExistingUrl instanceof String ? (String) rawExistingUrl : "";
+                if ((existingUrlCorrupted && !importedKeyPresent)
+                        || LlmConfig.shouldClearLocalCustomApiKeyOnRestore(
+                                existingUrl, (String) rawImportedUrl, importedKeyPresent)) {
+                    nekoRemovals.add(LlmConfig.KEY_LLM_API_KEY);
+                }
+            }
+        }
+
+        if (importedNeko.containsKey(TranscribeConfig.KEY_OPENAI_API_BASE)) {
+            Object rawImportedUrl = importedNeko.get(TranscribeConfig.KEY_OPENAI_API_BASE);
+            if (rawImportedUrl instanceof String) {
+                boolean importedKeyPresent = importedNeko.containsKey(TranscribeConfig.KEY_OPENAI_API_KEY);
+                Object rawExistingUrl = existingNeko != null
+                        ? existingNeko.get(TranscribeConfig.KEY_OPENAI_API_BASE)
+                        : null;
+                boolean existingUrlCorrupted = rawExistingUrl != null && !(rawExistingUrl instanceof String);
+                String existingUrl = rawExistingUrl instanceof String ? (String) rawExistingUrl : "";
+                if ((existingUrlCorrupted && !importedKeyPresent)
+                        || TranscribeConfig.shouldClearLocalOpenAiApiKeyOnRestore(
+                                existingUrl, (String) rawImportedUrl, importedKeyPresent)) {
+                    nekoRemovals.add(TranscribeConfig.KEY_OPENAI_API_KEY);
+                }
+            }
+        }
+
+        if (!nekoRemovals.isEmpty()) {
             removals.put(STORE_NEKO_CONFIG, nekoRemovals);
         }
         return removals;
