@@ -129,7 +129,7 @@ jobs:
         run: |
           python -B Tools/scripts/verify_junit_reports.py \
             --report-dir TMessagesProj/build/test-results/testDebugUnitTest \
-            --min-total 368 \
+            --min-total 398 \
             --require-suite org.telegram.messenger.broadcast.BroadcastControllerTest \
             --require-suite org.telegram.utils.gallery.GalleryChangeSchedulerTest \
             --require-suite org.telegram.utils.gallery.GalleryDiffTest \
@@ -138,14 +138,23 @@ jobs:
             --require-suite io.github.chiyomeow.chiyogram.features.history.HistoryAccountIsolationTest \
             --require-suite io.github.chiyomeow.chiyogram.features.privacy.GhostModeAndPrivacyTest \
             --require-suite io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepositoryTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.media.MediaAndStickerDisplayConfigTest \
             --require-suite io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribePrivacyAndClientTest \
             --require-suite io.github.chiyomeow.chiyogram.features.media.MediaDownloadPolicyTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorAndInteractionConfigTest \
             --require-suite io.github.chiyomeow.chiyogram.features.messages.LocalNameRepositoryTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.MessageTimeHintAndStickerPreviewTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.menus.ChatMenuConfigTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaultsTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.menus.TextStyleConfigTest \
             --require-suite io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicyTest \
             --require-suite io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfoTest \
             --require-suite io.github.chiyomeow.chiyogram.updater.ReleaseParserTest \
             --require-suite io.github.chiyomeow.chiyogram.updater.UpdateConfigAndCacheTest \
             --require-suite io.github.chiyomeow.chiyogram.updater.GitHubUpdateManagerConcurrencyTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.ChatSettingsActivityTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.ChatSettingsCompatibilityTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.components.chat.ChatSettingsComponentsTest \
             --require-suite io.github.chiyomeow.chiyogram.settings.SettingsBackupRegressionTest \
             --require-suite io.github.chiyomeow.chiyogram.settings.SettingsFrameworkTest \
             --require-suite io.github.chiyomeow.chiyogram.features.bot.BotHelperTest \
