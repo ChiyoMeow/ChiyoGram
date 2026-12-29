@@ -43,6 +43,8 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SlideChooseView;
 
+import io.github.chiyomeow.chiyogram.settings.screens.privacy.SaveExclusionsSettingsActivity;
+
 import java.io.File;
 import java.io.IOException;
 
@@ -225,7 +227,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
     @Override
     protected void onCustomCellClick(View view, int position, float x, float y) {
         if (position == cellGroup.rows.indexOf(saveExclusionsRow)) {
-            presentFragment(new AyuSaveExclusionsActivity());
+            presentFragment(new SaveExclusionsSettingsActivity());
         } else if (position == cellGroup.rows.indexOf(clearDbRow)) {
             confirmClearDatabase();
         }

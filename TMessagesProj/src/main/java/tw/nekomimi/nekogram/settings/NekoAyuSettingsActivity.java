@@ -40,6 +40,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellHeader;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheckIcon;
 import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexFiltersSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.privacy.GhostModeSettingsActivity;
 import tw.nekomimi.nekogram.helpers.TimeStringHelper;
 import tw.nekomimi.nekogram.ui.cells.DeletedMarkColorCell;
 import tw.nekomimi.nekogram.ui.cells.DeletedMessagePreviewCell;
@@ -77,7 +78,7 @@ public class NekoAyuSettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell headerAyuMoments = cellGroup.appendCell(new ConfigCellHeader("AyuMoments"));
     private final AbstractConfigCell ghostModeRow = cellGroup.appendCell(new ConfigCellTextCheckIcon(
             null, "GhostMode", getString(R.string.GhostMode), R.drawable.ayu_ghost, true,
-            () -> presentFragment(new GhostModeActivity())));
+            () -> presentFragment(new GhostModeSettingsActivity())));
     private final AbstractConfigCell regexFiltersRow = cellGroup.appendCell(new ConfigCellTextCheckIcon(
             null, "RegexFilters", getString(R.string.RegexFilters), R.drawable.menu_tag_filter, true,
             () -> presentFragment(new RegexFiltersSettingsActivity())));

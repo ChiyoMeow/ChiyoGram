@@ -299,7 +299,7 @@ import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.fonts.TypefaceHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
-import tw.nekomimi.nekogram.settings.GhostModeActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.privacy.GhostModeSettingsActivity;
 import tw.nekomimi.nekogram.ui.BookmarkManagerActivity;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -13957,7 +13957,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final int ghostTextColor = ghostActive
                     ? Theme.key_windowBackgroundWhiteBlueText4
                     : Theme.key_actionBarDefaultSubmenuItem;
-            io.add(R.drawable.ayu_ghost, ghostModeText, ghostIconColor, ghostTextColor, () -> presentFragment(new GhostModeActivity()), () -> {
+            io.add(R.drawable.ayu_ghost, ghostModeText, ghostIconColor, ghostTextColor, () -> presentFragment(new GhostModeSettingsActivity()), () -> {
                 final String toggleMsg = NekoConfig.isGhostModeActive()
                         ? getString(R.string.GhostModeDisabled)
                         : getString(R.string.GhostModeEnabled);

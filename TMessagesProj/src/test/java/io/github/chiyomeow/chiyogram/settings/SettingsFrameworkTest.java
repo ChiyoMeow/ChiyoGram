@@ -41,6 +41,8 @@ import io.github.chiyomeow.chiyogram.settings.screens.AboutSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
+import io.github.chiyomeow.chiyogram.settings.screens.privacy.GhostModeSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.privacy.SaveExclusionsSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
@@ -246,8 +248,9 @@ public class SettingsFrameworkTest {
                 fragment -> {},
                 Runnable::run
         );
-        // 37 titled rows in Appearance + 4 in BottomBar + 9 in About + 2 in Emoji + 5 in Filters = 57
-        assertEquals(57, results.size());
+        // 37 titled rows in Appearance + 4 in BottomBar + 9 in About + 2 in Emoji + 5 in Filters
+        // + 12 in GhostMode + 1 in SaveExclusions = 70
+        assertEquals(70, results.size());
 
         // Indexing Appearance metadata must NEVER mutate persisted CenterActionBarTitleType.
         assertFalse(ConfigStores.get(ConfigStores.STORE_MAIN)
@@ -444,6 +447,19 @@ public class SettingsFrameworkTest {
         );
         assertTrue(appliedAfterUnlock);
         assertFalse(GhostConfig.SEND_READ_MESSAGE_PACKETS.get());
+    }
+
+    @Test
+    public void chiyoSettingsRegistryExposesGhostAndSaveExclusionsMetadataWithoutCollisions() {
+        ChiyoSettingsRegistry.registerAll();
+        SettingsSearchIndex.ScreenDescriptor ghost = SettingsSearchIndex.findByAlias("ghost");
+        SettingsSearchIndex.ScreenDescriptor exclusions = SettingsSearchIndex.findByAlias("save_exclusions");
+        assertNotNull(ghost);
+        assertNotNull(exclusions);
+        assertEquals(GhostModeSettingsActivity.SCREEN_KEY, ghost.screenKey);
+        assertEquals(SaveExclusionsSettingsActivity.SCREEN_KEY, exclusions.screenKey);
+        assertEquals(19801, ghost.computeSearchGuid(ghost.findRowByKey(GhostModeSettingsActivity.ROW_GHOST_MODE)));
+        assertEquals(19901, exclusions.computeSearchGuid(exclusions.findRowByKey("SaveExclusionsAdd")));
     }
 
     private static boolean containsGuid(ArrayList<SettingsSearchResult> results, int guid) {

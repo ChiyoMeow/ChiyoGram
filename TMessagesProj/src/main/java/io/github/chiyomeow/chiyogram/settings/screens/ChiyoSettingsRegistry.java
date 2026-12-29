@@ -1,6 +1,8 @@
 package io.github.chiyomeow.chiyogram.settings.screens;
 
 import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexFiltersSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.privacy.GhostModeSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.privacy.SaveExclusionsSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
 
 /**
@@ -18,5 +20,7 @@ public final class ChiyoSettingsRegistry {
         SettingsSearchIndex.register(AboutSettingsActivity.SEARCH_DESCRIPTOR);
         SettingsSearchIndex.register(EmojiSettingsActivity.SEARCH_DESCRIPTOR);
         SettingsSearchIndex.register(RegexFiltersSettingsActivity.SEARCH_DESCRIPTOR);
+        SettingsSearchIndex.register(GhostModeSettingsActivity.SEARCH_DESCRIPTOR);
+        SettingsSearchIndex.register(SaveExclusionsSettingsActivity.SEARCH_DESCRIPTOR);
     }
 }

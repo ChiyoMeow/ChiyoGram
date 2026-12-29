@@ -21,7 +21,6 @@ import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
-import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import tw.nekomimi.nekogram.settings.NekoAyuSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity;
@@ -75,9 +74,6 @@ public class SettingsHelper {
                     break;
                 case "spy":
                     fragment = nekox_fragment = new NekoSpySettingsActivity();
-                    break;
-                case "ghost":
-                    fragment = neko_fragment = new GhostModeActivity();
                     break;
                 case "chat":
                 case "chats":
