@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
@@ -50,6 +51,7 @@ public final class SaveDeletedPreferences {
     private static final long ENCRYPTED_CHAT_ID_MASK = 0x00000000ffffffffL;
 
     private static final Object WRITE_LOCK = new Object();
+    private static final AtomicLong CACHE_EPOCH = new AtomicLong(0L);
     private static final ConcurrentHashMap<String, Boolean> CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Long> LINK_CACHE = new ConcurrentHashMap<>();
 
@@ -102,6 +104,7 @@ public final class SaveDeletedPreferences {
 
     public static void invalidateCache() {
         synchronized (WRITE_LOCK) {
+            CACHE_EPOCH.incrementAndGet();
             CACHE.clear();
             LINK_CACHE.clear();
         }
@@ -174,6 +177,7 @@ public final class SaveDeletedPreferences {
                 editor.putLong(migratedToKey(accountUserId, basicGroupDialogId), supergroupDialogId);
                 editor.putLong(migratedFromKey(accountUserId, supergroupDialogId), basicGroupDialogId);
             });
+            CACHE_EPOCH.incrementAndGet();
             LINK_CACHE.put(basicCacheKey, supergroupDialogId);
             LINK_CACHE.put(superCacheKey, basicGroupDialogId);
         }
@@ -214,6 +218,7 @@ public final class SaveDeletedPreferences {
         if (cached != null) {
             return cached;
         }
+        long epochBeforeRead = CACHE_EPOCH.get();
         ConfigStore store = ConfigStores.main();
         long found = 0L;
         String toKey = migratedToKey(accountUserId, dialogId);
@@ -232,7 +237,11 @@ public final class SaveDeletedPreferences {
                 }
             }
         }
-        LINK_CACHE.put(cacheKey, found);
+        synchronized (WRITE_LOCK) {
+            if (CACHE_EPOCH.get() == epochBeforeRead) {
+                LINK_CACHE.put(cacheKey, found);
+            }
+        }
         return found;
     }
 
@@ -284,6 +293,7 @@ public final class SaveDeletedPreferences {
                     writeExclusionInEditor(store, editor, accountUserId, persistedLinked, excluded);
                 }
             });
+            CACHE_EPOCH.incrementAndGet();
             evictSiblingCacheEntries(accountUserId, dialogId);
             CACHE.put(accountUserId + ":" + dialogId, excluded);
             if (effectiveLinked != 0L && effectiveLinked != dialogId) {
@@ -433,20 +443,30 @@ public final class SaveDeletedPreferences {
         if (cached != null) {
             return cached;
         }
+        long epochBeforeRead = CACHE_EPOCH.get();
         ConfigStore store = ConfigStores.main();
+        boolean resolved;
         if (accountUserId > 0L) {
             String v2 = v2Key(accountUserId, dialogId);
             if (store.contains(v2)) {
-                boolean value = store.getBoolean(v2, false);
-                CACHE.put(cacheKey, value);
-                return value;
+                resolved = store.getBoolean(v2, false);
+                synchronized (WRITE_LOCK) {
+                    if (CACHE_EPOCH.get() == epochBeforeRead) {
+                        CACHE.put(cacheKey, resolved);
+                    }
+                }
+                return resolved;
             }
         }
-        boolean legacy = readEffectiveLegacyExclusion(store, accountUserId, dialogId);
+        resolved = readEffectiveLegacyExclusion(store, accountUserId, dialogId);
         if (accountUserId > 0L) {
-            CACHE.put(cacheKey, legacy);
+            synchronized (WRITE_LOCK) {
+                if (CACHE_EPOCH.get() == epochBeforeRead) {
+                    CACHE.put(cacheKey, resolved);
+                }
+            }
         }
-        return legacy;
+        return resolved;
     }
 
     public static void setExcludedForUser(long accountUserId, long dialogId, boolean excluded) {
@@ -456,6 +476,7 @@ public final class SaveDeletedPreferences {
         synchronized (WRITE_LOCK) {
             ConfigStore store = ConfigStores.main();
             store.edit(editor -> writeExclusionInEditor(store, editor, accountUserId, dialogId, excluded));
+            CACHE_EPOCH.incrementAndGet();
             evictSiblingCacheEntries(accountUserId, dialogId);
             CACHE.put(accountUserId + ":" + dialogId, excluded);
         }

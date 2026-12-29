@@ -882,4 +882,100 @@ public class GhostModeAndPrivacyTest {
         assertTrue("Account B remains isolated after Account A explicit removal",
                 SaveDeletedPreferences.isExcludedForUser(accountB, basicGroup123));
     }
+
+    @Test
+    public void staleCacheMissReadCannotOverwriteConcurrentExclusionOrLinkWrite() throws Exception {
+        long account = 500L;
+        long dialog = -100555L;
+        long superDialog = -100999L;
+
+        // Deterministic dual-latch store that pauses a designated miss-read thread AFTER reading
+        // the old store state and BEFORE SaveDeletedPreferences attempts to backfill its cache.
+        java.util.concurrent.CountDownLatch exclReaderPaused = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch allowExclReaderResume = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch linkReaderPaused = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch allowLinkReaderResume = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<Thread> exclReaderThread = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<Thread> linkReaderThread = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean pausedExclOnce = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicBoolean pausedLinkOnce = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        ConfigStores.InMemoryConfigStore backing = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAIN);
+        io.github.chiyomeow.chiyogram.core.config.ConfigStore interceptingStore =
+                new io.github.chiyomeow.chiyogram.core.config.ConfigStore() {
+                    @Override
+                    public String getName() {
+                        return backing.getName();
+                    }
+
+                    @Override
+                    public boolean contains(String key) {
+                        boolean res = backing.contains(key);
+                        if (Thread.currentThread() == exclReaderThread.get()
+                                && SaveDeletedPreferences.v2Key(account, dialog).equals(key)
+                                && pausedExclOnce.compareAndSet(false, true)) {
+                            exclReaderPaused.countDown();
+                            try {
+                                allowExclReaderResume.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                            } catch (InterruptedException ignore) {
+                            }
+                        } else if (Thread.currentThread() == linkReaderThread.get()
+                                && SaveDeletedPreferences.migratedFromKey(account, dialog).equals(key)
+                                && pausedLinkOnce.compareAndSet(false, true)) {
+                            linkReaderPaused.countDown();
+                            try {
+                                allowLinkReaderResume.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                            } catch (InterruptedException ignore) {
+                            }
+                        }
+                        return res;
+                    }
+
+                    @Override public boolean getBoolean(String k, boolean d) { return backing.getBoolean(k, d); }
+                    @Override public void putBoolean(String k, boolean v) { backing.putBoolean(k, v); }
+                    @Override public int getInt(String k, int d) { return backing.getInt(k, d); }
+                    @Override public void putInt(String k, int v) { backing.putInt(k, v); }
+                    @Override public long getLong(String k, long d) { return backing.getLong(k, d); }
+                    @Override public void putLong(String k, long v) { backing.putLong(k, v); }
+                    @Override public float getFloat(String k, float d) { return backing.getFloat(k, d); }
+                    @Override public void putFloat(String k, float v) { backing.putFloat(k, v); }
+                    @Override public String getString(String k, String d) { return backing.getString(k, d); }
+                    @Override public void putString(String k, String v) { backing.putString(k, v); }
+                    @Override public void remove(String k) { backing.remove(k); }
+                    @Override public void removeAll(java.util.Collection<String> keys) { backing.removeAll(keys); }
+                    @Override public Map<String, ?> getAll() { return backing.getAll(); }
+                };
+
+        ConfigStores.setFactoryForTesting(name -> interceptingStore);
+        SaveDeletedPreferences.invalidateCache();
+
+        // 1. Interleave exclusion cache-miss read (sees false) with concurrent setExcludedForUser(..., true).
+        Thread reader1 = new Thread(() -> SaveDeletedPreferences.isExcludedForUser(account, dialog));
+        exclReaderThread.set(reader1);
+        reader1.start();
+        assertTrue(exclReaderPaused.await(5, java.util.concurrent.TimeUnit.SECONDS));
+
+        SaveDeletedPreferences.setExcludedForUser(account, dialog, true);
+        allowExclReaderResume.countDown();
+        reader1.join(5000);
+        assertFalse(reader1.isAlive());
+        assertTrue("Persisted exclusion must be true",
+                backing.getBoolean(SaveDeletedPreferences.v2Key(account, dialog), false));
+        assertTrue("Stale miss-read MUST NOT poison exclusion cache with false",
+                SaveDeletedPreferences.isExcludedForUser(account, dialog));
+
+        // 2. Interleave link cache-miss read (sees 0) with concurrent recordMigratedDialogLink(..., -100555, -100999).
+        Thread reader2 = new Thread(() -> SaveDeletedPreferences.getPersistedLinkedDialogId(account, dialog));
+        linkReaderThread.set(reader2);
+        reader2.start();
+        assertTrue(linkReaderPaused.await(5, java.util.concurrent.TimeUnit.SECONDS));
+
+        SaveDeletedPreferences.recordMigratedDialogLink(account, dialog, superDialog);
+        allowLinkReaderResume.countDown();
+        reader2.join(5000);
+        assertFalse(reader2.isAlive());
+        assertEquals(superDialog, backing.getLong(SaveDeletedPreferences.migratedToKey(account, dialog), 0L));
+        assertEquals("Stale miss-read MUST NOT poison link cache with 0",
+                superDialog, SaveDeletedPreferences.getPersistedLinkedDialogId(account, dialog));
+    }
 }

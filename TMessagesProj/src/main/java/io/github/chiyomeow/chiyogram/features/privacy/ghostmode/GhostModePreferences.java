@@ -3,6 +3,7 @@ package io.github.chiyomeow.chiyogram.features.privacy.ghostmode;
 import org.telegram.messenger.UserConfig;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
@@ -31,6 +32,8 @@ public final class GhostModePreferences {
     private static final long ENCRYPTED_SIGN_MASK = 0x8000000000000000L;
     private static final long ENCRYPTED_CHAT_ID_MASK = 0x00000000ffffffffL;
 
+    private static final Object WRITE_LOCK = new Object();
+    private static final AtomicLong CACHE_EPOCH = new AtomicLong(0L);
     private static final ConcurrentHashMap<String, Boolean> READ_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Boolean> TYPING_CACHE = new ConcurrentHashMap<>();
 
@@ -82,8 +85,11 @@ public final class GhostModePreferences {
     }
 
     public static void invalidateCache() {
-        READ_CACHE.clear();
-        TYPING_CACHE.clear();
+        synchronized (WRITE_LOCK) {
+            CACHE_EPOCH.incrementAndGet();
+            READ_CACHE.clear();
+            TYPING_CACHE.clear();
+        }
     }
 
     public static String v2ReadKey(long accountUserId, long dialogId) {
@@ -162,19 +168,28 @@ public final class GhostModePreferences {
         if (cached != null) {
             return cached;
         }
+        long epochBeforeRead = CACHE_EPOCH.get();
         ConfigStore store = ConfigStores.main();
         boolean resolved;
         if (accountUserId > 0L) {
             String v2Key = v2Prefix + accountUserId + "_" + dialogId;
             if (store.contains(v2Key)) {
                 resolved = store.getBoolean(v2Key, false);
-                cache.put(cacheKey, resolved);
+                synchronized (WRITE_LOCK) {
+                    if (CACHE_EPOCH.get() == epochBeforeRead) {
+                        cache.put(cacheKey, resolved);
+                    }
+                }
                 return resolved;
             }
         }
         resolved = readLegacyExclusion(store, legacyPrefix, dialogId);
         if (accountUserId > 0L) {
-            cache.put(cacheKey, resolved);
+            synchronized (WRITE_LOCK) {
+                if (CACHE_EPOCH.get() == epochBeforeRead) {
+                    cache.put(cacheKey, resolved);
+                }
+            }
         }
         return resolved;
     }
@@ -187,8 +202,11 @@ public final class GhostModePreferences {
             boolean excluded
     ) {
         String v2Key = v2Prefix + accountUserId + "_" + dialogId;
-        ConfigStores.main().putBoolean(v2Key, excluded);
-        cache.put(accountUserId + ":" + dialogId, excluded);
+        synchronized (WRITE_LOCK) {
+            ConfigStores.main().putBoolean(v2Key, excluded);
+            CACHE_EPOCH.incrementAndGet();
+            cache.put(accountUserId + ":" + dialogId, excluded);
+        }
     }
 
     static boolean readLegacyExclusion(ConfigStore store, String legacyPrefix, long dialogId) {
