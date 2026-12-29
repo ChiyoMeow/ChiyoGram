@@ -344,6 +344,13 @@ public class SettingsFrameworkTest {
                 "BottomBarDisplayMode",
                 BaseChiyoSettingsActivity.resolveRowKey("5", BottomBarSettingsActivity::mapLegacyRowIndex)
         );
+        // Signed and non-ASCII Unicode digits must NOT be misclassified as legacy numeric row indices.
+        assertNull(BaseChiyoSettingsActivity.parseNonNegativeInt("+5"));
+        assertNull(BaseChiyoSettingsActivity.parseNonNegativeInt("\uFF15"));
+        assertNull(BaseChiyoSettingsActivity.parseNonNegativeInt("\u0665"));
+        assertEquals("+5", BaseChiyoSettingsActivity.resolveRowKey("+5", AppearanceSettingsActivity::mapLegacyRowIndex));
+        assertEquals("\uFF15", BaseChiyoSettingsActivity.resolveRowKey("\uFF15", AppearanceSettingsActivity::mapLegacyRowIndex));
+        assertEquals("\u0665", BaseChiyoSettingsActivity.resolveRowKey("\u0665", AppearanceSettingsActivity::mapLegacyRowIndex));
     }
 
     @Test

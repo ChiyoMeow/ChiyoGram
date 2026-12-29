@@ -334,6 +334,18 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
         }
     }
 
+    /**
+     * Whether {@link #importToRow(String, String, Runnable)} accepts legacy numeric row indices
+     * in addition to explicitly registered stable string {@code rowKey}s.
+     *
+     * <p>Subclasses with conditional or expandable layouts override this to return {@code false}
+     * so numeric links navigate only and only an exact registered stable {@code rowKey} may enter
+     * the config import confirmation flow.
+     */
+    protected boolean allowLegacyNumericImport() {
+        return true;
+    }
+
     @Override
     public void importToRow(@Nullable String key, @Nullable String value, @Nullable Runnable unknown) {
         if (TextUtils.isEmpty(key)) {
@@ -346,7 +358,7 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
             pendingDeepLinkAction = () -> importToRow(key, value, unknown);
             return;
         }
-        RowMeta meta = resolveRowMeta(key);
+        RowMeta meta = resolveRowMetaForImport(key);
         Context context = getParentActivity();
         if (context == null || meta == null || meta.configKey == null) {
             scrollToRow(key, unknown);
@@ -375,6 +387,23 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
             scrollToRow(resolvedKey, unknown);
         });
         builder.show();
+    }
+
+    @Nullable
+    private RowMeta resolveRowMetaForImport(@Nullable String rawKey) {
+        if (rawKey == null || rawKey.isEmpty()) {
+            return null;
+        }
+        if (!allowLegacyNumericImport()) {
+            // Strictly require an exact explicitly registered stable string rowKey; never map
+            // legacy numeric indices or fall back to raw adapter positions during value import.
+            if (parseNonNegativeInt(rawKey) != null) {
+                return null;
+            }
+            Integer itemId = rowIdByKey.get(rawKey);
+            return itemId != null ? rowMetaById.get(itemId) : null;
+        }
+        return resolveRowMeta(rawKey);
     }
 
     @Nullable
@@ -436,17 +465,53 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
         return -1;
     }
 
+    /**
+     * Parses a strictly ASCII non-negative decimal integer (rejecting signs such as {@code +2}
+     * and non-ASCII Unicode digits such as fullwidth {@code ２} or Arabic-Indic {@code ٢}).
+     */
     @Nullable
-    private static Integer parseNonNegativeInt(@Nullable String text) {
+    public static Integer parseNonNegativeInt(@Nullable String text) {
         if (text == null || text.isEmpty()) {
             return null;
         }
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c < '0' || c > '9') {
+                return null;
+            }
+        }
         try {
-            int value = Integer.parseInt(text);
-            return value >= 0 ? value : null;
+            return Integer.parseInt(text);
         } catch (NumberFormatException ignore) {
             return null;
         }
+    }
+
+    /**
+     * Resolves a deep-link {@code r=} parameter for value import. When
+     * {@code allowLegacyNumericImport} is {@code false}, only an explicitly registered non-numeric
+     * stable string {@code rowKey} resolves; all numeric or unknown inputs return {@code null}.
+     */
+    @Nullable
+    public static String resolveImportRowKey(
+            @Nullable String rawKey,
+            boolean allowLegacyNumericImport,
+            @Nullable IntFunction<String> legacyIndexResolver,
+            @Nullable java.util.function.Predicate<String> registeredRowKeyCheck
+    ) {
+        if (rawKey == null || rawKey.isEmpty()) {
+            return null;
+        }
+        if (!allowLegacyNumericImport) {
+            if (parseNonNegativeInt(rawKey) != null) {
+                return null;
+            }
+            if (registeredRowKeyCheck != null && !registeredRowKeyCheck.test(rawKey)) {
+                return null;
+            }
+            return rawKey;
+        }
+        return resolveRowKey(rawKey, legacyIndexResolver);
     }
 
     /**

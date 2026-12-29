@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.After;
@@ -21,6 +22,8 @@ import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults;
+import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChatSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
@@ -150,5 +153,43 @@ public class ChatSettingsActivityTest {
                 ChatSettingsActivity.ROW_DOUBLE_TAP_INCOMING, DoubleTapAction.TRANSLATE));
         assertFalse(ChatSettingsActivity.isAllowedDoubleTapImport(
                 ChatSettingsActivity.ROW_DOUBLE_TAP_OUTGOING, 99));
+
+        // Base & ChatSettings numeric parsers MUST agree on +2, fullwidth '２', Arabic-Indic '٢', etc.,
+        // and ChatSettings import resolution MUST accept ONLY explicitly registered stable string rowKeys.
+        String[] ambiguousNumericInputs = {"2", "+2", "\uFF12", "\u0662", "0", "+0", "-1"};
+        for (String raw : ambiguousNumericInputs) {
+            boolean numericLegacy = ChatSettingsActivity.isNumericLegacyIndex(raw);
+            Integer parsedBase = BaseChiyoSettingsActivity.parseNonNegativeInt(raw);
+            assertEquals("Base and ChatSettings numeric classifiers must match for: " + raw,
+                    numericLegacy, parsedBase != null);
+            assertNull("Ambiguous numeric input must never resolve for ChatSettings import: " + raw,
+                    BaseChiyoSettingsActivity.resolveImportRowKey(
+                            raw, false, ChatSettingsActivity::mapLegacyRowIndex,
+                            ChatSettingsActivity.SEARCH_DESCRIPTOR::hasRowKey));
+        }
+        assertNull("Non-ASCII and signed numeric strings must NOT resolve via resolveRowKey",
+                BaseChiyoSettingsActivity.parseNonNegativeInt("+2"));
+        assertNull(BaseChiyoSettingsActivity.parseNonNegativeInt("\uFF12"));
+        assertNull(BaseChiyoSettingsActivity.parseNonNegativeInt("\u0662"));
+        assertEquals("+2", BaseChiyoSettingsActivity.resolveRowKey("+2", ChatSettingsActivity::mapLegacyRowIndex));
+        assertEquals("\uFF12", BaseChiyoSettingsActivity.resolveRowKey("\uFF12", ChatSettingsActivity::mapLegacyRowIndex));
+        assertEquals("\u0662", BaseChiyoSettingsActivity.resolveRowKey("\u0662", ChatSettingsActivity::mapLegacyRowIndex));
+        assertEquals(MessageBehaviorConfig.KEY_SHOW_TIME_HINT,
+                BaseChiyoSettingsActivity.resolveImportRowKey(
+                        MessageBehaviorConfig.KEY_SHOW_TIME_HINT, false,
+                        ChatSettingsActivity::mapLegacyRowIndex,
+                        ChatSettingsActivity.SEARCH_DESCRIPTOR::hasRowKey));
+
+        // DefaultDeleteMenu is an action-only row: deep-link value import MUST be blocked (even for bitmask 15).
+        assertFalse("DefaultDeleteMenu bitmask import must be rejected",
+                ChatSettingsActivity.isAllowedChatSettingImport(
+                        ChatSettingsActivity.ROW_DEFAULT_DELETE_MENU,
+                        DeleteMenuDefaults.DEFAULT_DELETE_MENU,
+                        15));
+        assertTrue("Normal chat toggle row import remains permitted",
+                ChatSettingsActivity.isAllowedChatSettingImport(
+                        MessageBehaviorConfig.KEY_SHOW_TIME_HINT,
+                        MessageBehaviorConfig.SHOW_TIME_HINT,
+                        Boolean.TRUE));
     }
 }

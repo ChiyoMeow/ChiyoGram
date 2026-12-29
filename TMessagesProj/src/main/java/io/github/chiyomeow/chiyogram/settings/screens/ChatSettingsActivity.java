@@ -411,20 +411,11 @@ public class ChatSettingsActivity extends BaseChiyoSettingsActivity
     }
 
     /**
-     * Returns {@code true} if {@code rawKey} is a legacy non-negative numeric index. Numeric chat
-     * links are ambiguous across conditional/expandable layouts and therefore navigate only.
+     * Returns {@code true} if {@code rawKey} is a legacy non-negative numeric index using the same
+     * strict ASCII unsigned integer parser as {@link BaseChiyoSettingsActivity}.
      */
     public static boolean isNumericLegacyIndex(@Nullable String rawKey) {
-        if (rawKey == null || rawKey.isEmpty()) {
-            return false;
-        }
-        for (int i = 0; i < rawKey.length(); i++) {
-            char c = rawKey.charAt(i);
-            if (c < '0' || c > '9') {
-                return false;
-            }
-        }
-        return true;
+        return parseNonNegativeInt(rawKey) != null;
     }
 
     public static int indexOfLeftBottomAction(int actionId) {
@@ -565,22 +556,49 @@ public class ChatSettingsActivity extends BaseChiyoSettingsActivity
         super.scrollToRow(key, unknown);
     }
 
+    public static boolean isAllowedChatSettingImport(
+            @Nullable String rowKey,
+            @Nullable ConfigKey<?> configKey,
+            @Nullable Object parsedValue
+    ) {
+        if (rowKey == null || configKey == null || parsedValue == null) {
+            return false;
+        }
+        // DefaultDeleteMenu controls four high-impact destructive checkboxes (ban, report spam,
+        // delete all, common groups) via an opaque bitmask: keep it an action-only row and never
+        // allow raw deep-link value imports to mutate it.
+        if (ROW_DEFAULT_DELETE_MENU.equals(rowKey)
+                || DeleteMenuDefaults.DEFAULT_DELETE_MENU.equals(configKey)) {
+            return false;
+        }
+        if (ROW_DOUBLE_TAP_INCOMING.equals(rowKey) && parsedValue instanceof Integer actionId) {
+            return isAllowedDoubleTapImport(rowKey, actionId);
+        }
+        return true;
+    }
+
+    @Override
+    protected boolean allowLegacyNumericImport() {
+        return false;
+    }
+
     @Override
     public void importToRow(@Nullable String key, @Nullable String value, @Nullable Runnable unknown) {
-        // Legacy numeric row links are ambiguous across conditional & expandable layouts:
-        // navigate only and never overwrite an unrelated setting value.
-        if (isNumericLegacyIndex(key)) {
+        // Only explicitly registered stable string rowKeys may enter config import on ChatSettings;
+        // numeric or unrecognized keys navigate only and never overwrite an unrelated setting value.
+        String importKey = resolveImportRowKey(key, false, null, SEARCH_DESCRIPTOR::hasRowKey);
+        if (importKey == null) {
             scrollToRow(key, unknown);
             return;
         }
-        expandParentIfNeeded(key);
-        super.importToRow(key, value, unknown);
+        expandParentIfNeeded(importKey);
+        super.importToRow(importKey, value, unknown);
     }
 
     @Override
     protected boolean canImportConfig(String rowKey, ConfigKey<?> configKey, Object parsedValue) {
-        if (ROW_DOUBLE_TAP_INCOMING.equals(rowKey) && parsedValue instanceof Integer actionId) {
-            return isAllowedDoubleTapImport(rowKey, actionId);
+        if (!isAllowedChatSettingImport(rowKey, configKey, parsedValue)) {
+            return false;
         }
         return super.canImportConfig(rowKey, configKey, parsedValue);
     }
@@ -792,7 +810,7 @@ public class ChatSettingsActivity extends BaseChiyoSettingsActivity
         addRow(items, SettingsItems.action(ID_ACTION_BAR_BUTTONS, R.drawable.msg_media, getString(R.string.ActionBarButtons)),
                 ROW_ACTION_BAR_BUTTONS, null);
         addRow(items, SettingsItems.action(ID_DEFAULT_DELETE_MENU, R.drawable.msg_admins, getString(R.string.DefaultDeleteMenu)),
-                ROW_DEFAULT_DELETE_MENU, DeleteMenuDefaults.DEFAULT_DELETE_MENU);
+                ROW_DEFAULT_DELETE_MENU, null);
         addRow(items, SettingsItems.action(ID_TEXT_STYLE, R.drawable.msg_photo_text_framed3, getString(R.string.TextStyle)),
                 ROW_TEXT_STYLE, null);
         items.add(SettingsItems.shadow(null));
