@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.menu.copy;
+package io.github.chiyomeow.chiyogram.features.messages.menus.copy;
 
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -32,17 +32,16 @@ public class CopyPopupWrapper {
         boolean isBlurred = selectedObject.needDrawBluredPreview();
 
         Arrays.stream(CopyItem.ITEM_IDS)
-            .filter(id -> {
-                if (fromOption == id) return false;
-                boolean isPhotoItem = (id == CopyItem.ID_COPY_PHOTO || id == CopyItem.ID_COPY_PHOTO_AS_STICKER);
-                if (isPhotoItem && (!isPhoto || isBlurred)) return false;
-                if (isPrivate && id == CopyItem.ID_COPY_LINK) return false;
-                return isPrivate || id != CopyItem.ID_COPY_IN_PM;
-            })
-            .forEach(id -> {
-                var item = ActionBarMenuItem.addItem(false, false, windowLayout, id == CopyItem.ID_COPY_LINK || id == CopyItem.ID_COPY_IN_PM ? R.drawable.msg_link : R.drawable.msg_copy_photo, CopyItem.ITEM_TITLES.get(id), false, resourcesProvider);
-                item.setOnClickListener(view -> delegate.onItemClick(id));
-            })
-        ;
+                .filter(id -> {
+                    if (fromOption == id) return false;
+                    boolean isPhotoItem = (id == CopyItem.ID_COPY_PHOTO || id == CopyItem.ID_COPY_PHOTO_AS_STICKER);
+                    if (isPhotoItem && (!isPhoto || isBlurred)) return false;
+                    if (isPrivate && id == CopyItem.ID_COPY_LINK) return false;
+                    return isPrivate || id != CopyItem.ID_COPY_IN_PM;
+                })
+                .forEach(id -> {
+                    var item = ActionBarMenuItem.addItem(false, false, windowLayout, id == CopyItem.ID_COPY_LINK || id == CopyItem.ID_COPY_IN_PM ? R.drawable.msg_link : R.drawable.msg_copy_photo, CopyItem.ITEM_TITLES.get(id), false, resourcesProvider);
+                    item.setOnClickListener(view -> delegate.onItemClick(id));
+                });
     }
 }

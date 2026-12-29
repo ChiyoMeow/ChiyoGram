@@ -126,7 +126,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
-import tw.nekomimi.nekogram.ui.PinnedReactionsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.messages.PinnedReactionsActivity;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
 import io.github.chiyomeow.chiyogram.utils.ShareUtils;

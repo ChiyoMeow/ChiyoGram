@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.menu.reply;
+package io.github.chiyomeow.chiyogram.features.messages.menus.reply;
 
 import static org.telegram.messenger.LocaleController.getString;
 

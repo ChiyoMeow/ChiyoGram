@@ -48,6 +48,7 @@ import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.messages.PinnedReactionsConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
@@ -96,6 +97,7 @@ public final class SettingsBackupHelper {
         DownloadFilterPolicy.registerAll();
         LocalNameConfig.registerAll();
         MessageBehaviorConfig.registerAll();
+        PinnedReactionsConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
@@ -170,6 +172,7 @@ public final class SettingsBackupHelper {
         DownloadFilterPolicy.registerAll();
         LocalNameConfig.registerAll();
         MessageBehaviorConfig.registerAll();
+        PinnedReactionsConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         Map<String, Integer> configTypes = new HashMap<>();
         try {

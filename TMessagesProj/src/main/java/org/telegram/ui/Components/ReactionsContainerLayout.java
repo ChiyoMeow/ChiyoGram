@@ -94,7 +94,7 @@ import java.util.HashSet;
 import java.util.List;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.PinnedElementsHelper;
+import io.github.chiyomeow.chiyogram.features.messages.PinnedElementsHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 public class ReactionsContainerLayout extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, Theme.Colorable {

@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.features.messages;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -8,20 +8,23 @@ import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 
 import java.util.ArrayList;
 
-import tw.nekomimi.nekogram.ui.PinnedReactionsActivity;
-import xyz.nextalone.nagram.NaConfig;
+public final class PinnedElementsHelper {
 
-public class PinnedElementsHelper {
+    private PinnedElementsHelper() {
+    }
 
     public static ArrayList<ReactionsLayoutInBubble.VisibleReaction> getFavoriteReactions(boolean isChannel) {
         ArrayList<ReactionsLayoutInBubble.VisibleReaction> reactions = new ArrayList<>();
 
-        if ((isChannel && !NaConfig.INSTANCE.getUsePinnedReactionsChannels().Bool() || (!isChannel && !NaConfig.INSTANCE.getUsePinnedReactionsChats().Bool()))) {
+        if ((isChannel && !PinnedReactionsConfig.USE_PINNED_REACTIONS_CHANNELS.get())
+                || (!isChannel && !PinnedReactionsConfig.USE_PINNED_REACTIONS_CHATS.get())) {
             return reactions;
         }
 
         try {
-            String value = isChannel ? NaConfig.INSTANCE.getPinnedReactionsChannels().String() : NaConfig.INSTANCE.getPinnedReactionsChats().String();
+            String value = isChannel
+                    ? PinnedReactionsConfig.PINNED_REACTIONS_CHANNELS.get()
+                    : PinnedReactionsConfig.PINNED_REACTIONS_CHATS.get();
             JSONArray list = new JSONArray(new JSONTokener(value));
 
             int successHandled = 0;
@@ -42,7 +45,7 @@ public class PinnedElementsHelper {
                 } catch (JSONException ignored) {
                 }
 
-                if (successHandled >= PinnedReactionsActivity.PINNED_REACTIONS_LIMIT) {
+                if (successHandled >= PinnedReactionsConfig.PINNED_REACTIONS_LIMIT) {
                     break;
                 }
             }
@@ -55,5 +58,4 @@ public class PinnedElementsHelper {
     public static int getFavoriteReactionsCount() {
         return getFavoriteReactions(true).size() + getFavoriteReactions(false).size();
     }
-
 }

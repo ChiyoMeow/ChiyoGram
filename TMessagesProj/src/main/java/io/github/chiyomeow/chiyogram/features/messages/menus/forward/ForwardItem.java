@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.menu.forward;
+package io.github.chiyomeow.chiyogram.features.messages.menus.forward;
 
 import static org.telegram.messenger.LocaleController.getString;
 

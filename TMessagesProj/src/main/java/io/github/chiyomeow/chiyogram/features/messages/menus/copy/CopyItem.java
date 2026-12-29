@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.menu.copy;
+package io.github.chiyomeow.chiyogram.features.messages.menus.copy;
 
 import static org.telegram.messenger.LocaleController.getString;
 

@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui;
+package io.github.chiyomeow.chiyogram.settings.screens.messages;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.formatString;
@@ -75,16 +75,16 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 
-import tw.nekomimi.nekogram.config.ConfigItem;
-import tw.nekomimi.nekogram.helpers.PinnedElementsHelper;
+import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
+import io.github.chiyomeow.chiyogram.features.messages.PinnedElementsHelper;
+import io.github.chiyomeow.chiyogram.features.messages.PinnedReactionsConfig;
 import io.github.chiyomeow.chiyogram.ui.cells.ReactionsContainerPreviewCell;
-import xyz.nextalone.nagram.NaConfig;
 
 public class PinnedReactionsActivity extends BaseFragment {
 
     public static final int PAGE_CHATS = 0;
     public static final int PAGE_CHANNELS = 1;
-    public static final int PINNED_REACTIONS_LIMIT = 7;
+    public static final int PINNED_REACTIONS_LIMIT = PinnedReactionsConfig.PINNED_REACTIONS_LIMIT;
     private final List<TLRPC.TL_availableReaction> allAvailableReactions = new ArrayList<>();
     private Page chatsPage;
     private Page channelsPage;
@@ -387,7 +387,7 @@ public class PinnedReactionsActivity extends BaseFragment {
 
             this.type = type;
             this.fragment = fragment;
-            checked = getCurrentState().Bool();
+            checked = getCurrentState().get();
 
             scrollView = new ScrollView(context);
             scrollView.setFillViewport(true);
@@ -477,7 +477,7 @@ public class PinnedReactionsActivity extends BaseFragment {
 
             SpannableStringBuilder editable = new SpannableStringBuilder();
             try {
-                String currentList = getList().String();
+                String currentList = getList().get();
                 JSONArray object = new JSONArray(new JSONTokener(currentList));
 
                 int successHandled = 0;
@@ -540,16 +540,20 @@ public class PinnedReactionsActivity extends BaseFragment {
 
         public void save() {
             JSONArray reactionsList = grabReactions();
-            getCurrentState().setConfigBool(checked && reactionsList.length() > 0);
-            getList().setConfigString(reactionsList.toString());
+            getCurrentState().set(checked && reactionsList.length() > 0);
+            getList().set(reactionsList.toString());
         }
 
-        private ConfigItem getCurrentState() {
-            return type == PAGE_CHATS ? NaConfig.INSTANCE.getUsePinnedReactionsChats() : NaConfig.INSTANCE.getUsePinnedReactionsChannels();
+        private ConfigKey.BooleanKey getCurrentState() {
+            return type == PAGE_CHATS
+                    ? PinnedReactionsConfig.USE_PINNED_REACTIONS_CHATS
+                    : PinnedReactionsConfig.USE_PINNED_REACTIONS_CHANNELS;
         }
 
-        private ConfigItem getList() {
-            return type == PAGE_CHATS ? NaConfig.INSTANCE.getPinnedReactionsChats() : NaConfig.INSTANCE.getPinnedReactionsChannels();
+        private ConfigKey.StringKey getList() {
+            return type == PAGE_CHATS
+                    ? PinnedReactionsConfig.PINNED_REACTIONS_CHATS
+                    : PinnedReactionsConfig.PINNED_REACTIONS_CHANNELS;
         }
 
         private void initEmojiView() {
@@ -815,8 +819,8 @@ public class PinnedReactionsActivity extends BaseFragment {
         }
 
         public boolean hasChanges() {
-            if (checked != getCurrentState().Bool()) {
-                getCurrentState().setConfigBool(checked && !selectedCustomEmojisList.isEmpty());
+            if (checked != getCurrentState().get()) {
+                getCurrentState().set(checked && !selectedCustomEmojisList.isEmpty());
             }
             return checkChangesInList();
         }
@@ -825,7 +829,7 @@ public class PinnedReactionsActivity extends BaseFragment {
             ArrayList<String> savedEmoticons = new ArrayList<>();
             ArrayList<Long> savedDocumentIds = new ArrayList<>();
             try {
-                String currentList = getList().String();
+                String currentList = getList().get();
                 JSONArray object = new JSONArray(new JSONTokener(currentList));
 
                 for (int i = 0; i < object.length(); i++) {

@@ -17,6 +17,7 @@ import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig
+import io.github.chiyomeow.chiyogram.features.messages.PinnedReactionsConfig
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyConfig
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig
@@ -921,30 +922,10 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val usePinnedReactionsChats =
-        addConfig(
-            "UsePinnedReactionsChats",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val pinnedReactionsChats =
-        addConfig(
-            "PinnedReactionsChats",
-            ConfigItem.configTypeString,
-            "[]"
-        )
-    val usePinnedReactionsChannels =
-        addConfig(
-            "UsePinnedReactionsChannels",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val pinnedReactionsChannels =
-        addConfig(
-            "PinnedReactionsChannels",
-            ConfigItem.configTypeString,
-            "[]"
-        )
+    val usePinnedReactionsChats = addConfig(LegacyConfigItemAdapter.forBoolean(PinnedReactionsConfig.USE_PINNED_REACTIONS_CHATS))
+    val pinnedReactionsChats = addConfig(LegacyConfigItemAdapter.forString(PinnedReactionsConfig.PINNED_REACTIONS_CHATS))
+    val usePinnedReactionsChannels = addConfig(LegacyConfigItemAdapter.forBoolean(PinnedReactionsConfig.USE_PINNED_REACTIONS_CHANNELS))
+    val pinnedReactionsChannels = addConfig(LegacyConfigItemAdapter.forString(PinnedReactionsConfig.PINNED_REACTIONS_CHANNELS))
     val hideStoriesFromHeader =
         addConfig(
             "HideStoriesFromHeader",
