@@ -354,7 +354,7 @@ import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 import xyz.nextalone.nagram.NaConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
@@ -24893,14 +24893,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             return;
         }
         if (windowDisplayHdrCapable == null) {
-            windowDisplayHdrCapable = AndroidUtil.isScreenHDR();
+            windowDisplayHdrCapable = DeviceUtils.isScreenHDR();
         }
         if (!windowDisplayHdrCapable) {
             setWindowHdrColorMode(false);
             return;
         }
         Bitmap bitmap = centerImage != null ? centerImage.getBitmap() : null;
-        boolean enabled = !centerImageIsVideo && AndroidUtil.hasGainmap(bitmap);
+        boolean enabled = !centerImageIsVideo && DeviceUtils.hasGainmap(bitmap);
         setWindowHdrColorMode(enabled);
     }
 }

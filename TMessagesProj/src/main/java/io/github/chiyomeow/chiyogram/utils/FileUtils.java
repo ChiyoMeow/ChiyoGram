@@ -2,8 +2,14 @@ package io.github.chiyomeow.chiyogram.utils;
 
 import androidx.annotation.Nullable;
 
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
+
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -97,5 +103,52 @@ public final class FileUtils {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    public static long getDirectorySize(@Nullable File file) {
+        if (file == null || !file.exists()) {
+            return 0L;
+        }
+        long size = 0L;
+        try {
+            if (file.isDirectory()) {
+                File[] files = file.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        size += getDirectorySize(f);
+                    }
+                }
+            } else {
+                size += file.length();
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return size;
+    }
+
+    public static boolean hasSameAssetContent(String assetName, @Nullable File file) {
+        if (file == null || !file.isFile()) {
+            return false;
+        }
+        try (InputStream assetStream = ApplicationLoader.applicationContext.getAssets().open(assetName);
+             InputStream fileStream = new FileInputStream(file)) {
+            return contentEquals(assetStream, fileStream);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    public static boolean contentEquals(InputStream first, InputStream second) throws IOException {
+        InputStream firstBuffered = first instanceof BufferedInputStream ? first : new BufferedInputStream(first);
+        InputStream secondBuffered = second instanceof BufferedInputStream ? second : new BufferedInputStream(second);
+        int firstByte;
+        while ((firstByte = firstBuffered.read()) != -1) {
+            if (firstByte != secondBuffered.read()) {
+                return false;
+            }
+        }
+        return secondBuffered.read() == -1;
     }
 }

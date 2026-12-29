@@ -280,7 +280,7 @@ import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyNetworkMonitor;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -3291,13 +3291,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     bulletinText = "Locked in release.";
                 } else if (open_settings == 7) {
                     bulletinText = "Logs enabled.";
-                    AndroidUtil.toggleLogs();
+                    DeviceUtils.toggleLogs();
                     // ApplicationLoader.applicationContext.getSharedPreferences("systemConfig", Context.MODE_PRIVATE).edit().putBoolean("logsEnabled", BuildVars.LOGS_ENABLED = true).commit();
                 } else if (open_settings == 8) {
                     ProfileActivity.sendLogs(LaunchActivity.this, false);
                 } else if (open_settings == 9) {
                     bulletinText = "Logs disabled.";
-                    AndroidUtil.toggleLogs();
+                    DeviceUtils.toggleLogs();
                     // ApplicationLoader.applicationContext.getSharedPreferences("systemConfig", Context.MODE_PRIVATE).edit().putBoolean("logsEnabled", BuildVars.LOGS_ENABLED = false).commit();
                 }
                 NotificationCenter.getInstance(intentAccount[0]).postNotificationName(NotificationCenter.updateInterfaces, 0);

@@ -15,7 +15,9 @@ import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.LaunchActivity;
 
 import java.util.function.Consumer;
 
@@ -211,6 +213,27 @@ public final class AlertHelper {
             });
             builder.addCancelItem();
             builder.show();
+        });
+    }
+
+    public static void showErrorDialog(@Nullable Throwable error) {
+        if (error == null) {
+            return;
+        }
+        showErrorDialog(error.getLocalizedMessage());
+    }
+
+    public static void showErrorDialog(@Nullable String message) {
+        BaseFragment fragment = LaunchActivity.getSafeLastFragment();
+        if (!BulletinFactory.canShowBulletin(fragment) || message == null) {
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            if (message.length() > 45) {
+                AlertsCreator.showSimpleAlert(fragment, getString(R.string.ErrorOccurred), message);
+            } else {
+                BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, message).show();
+            }
         });
     }
 }

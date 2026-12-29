@@ -97,7 +97,7 @@ import java.util.Collections;
 import java.util.List;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import xyz.nextalone.nagram.NaConfig;
 
 public class ActionBarLayout extends FrameLayout implements INavigationLayout, FloatingDebugProvider {
@@ -1499,7 +1499,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 containerViewBack.invalidate();
             }
             if (NekoConfig.disableVibration.Bool()) {
-                AndroidUtil.disableHapticFeedback(fragmentView);
+                InputFeedback.disableHapticFeedback(fragmentView);
             }
         }
         ViewGroup parent = (ViewGroup) fragmentView.getParent();
@@ -2304,7 +2304,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 containerViewBack.invalidate();
             }
             if (NekoConfig.disableVibration.Bool()) {
-                AndroidUtil.disableHapticFeedback(fragmentView);
+                InputFeedback.disableHapticFeedback(fragmentView);
             }
         } else {
             ViewGroup parent = (ViewGroup) fragmentView.getParent();
@@ -2939,7 +2939,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     containerView.invalidate();
                 }
                 if (NekoConfig.disableVibration.Bool()) {
-                    AndroidUtil.disableHapticFeedback(fragmentView);
+                    InputFeedback.disableHapticFeedback(fragmentView);
                 }
             }
 
@@ -3132,7 +3132,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 containerView.invalidate();
             }
             if (NekoConfig.disableVibration.Bool()) {
-                AndroidUtil.disableHapticFeedback(fragmentView);
+                InputFeedback.disableHapticFeedback(fragmentView);
             }
         } else {
             ViewGroup parent = (ViewGroup) fragmentView.getParent();

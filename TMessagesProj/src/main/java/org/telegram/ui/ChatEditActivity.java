@@ -125,7 +125,7 @@ import java.util.concurrent.CountDownLatch;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 
 public class ChatEditActivity extends BaseFragment implements ImageUpdater.ImageUpdaterDelegate, NotificationCenter.NotificationCenterDelegate {
 
@@ -2883,7 +2883,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         currentUser.last_name = "";
         getMessagesController().putUser(currentUser, false);
         AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME), 200);
-        AndroidUtil.performHapticFeedback();
+        InputFeedback.performHapticFeedback(!tw.nekomimi.nekogram.NekoConfig.disableVibration.Bool());
         finishFragment();
     }
 
@@ -2915,7 +2915,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         currentChat.title = newName;
         getMessagesController().putChat(currentChat, false);
         AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_CHAT_NAME), 200);
-        AndroidUtil.performHapticFeedback();
+        InputFeedback.performHapticFeedback(!tw.nekomimi.nekogram.NekoConfig.disableVibration.Bool());
         finishFragment();
     }
     // local name override end

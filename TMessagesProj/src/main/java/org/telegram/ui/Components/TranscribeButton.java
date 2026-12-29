@@ -60,7 +60,7 @@ import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeRoutingPolicy;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 
 public class TranscribeButton {
 
@@ -762,7 +762,7 @@ public class TranscribeButton {
                                 }
                                 NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
                                 NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
-                                AndroidUtil.showErrorDialog(exception);
+                                AlertHelper.showErrorDialog(exception);
                             });
                         }
                     });
@@ -954,7 +954,7 @@ public class TranscribeButton {
                         }
                         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
                         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
-                        AndroidUtil.showErrorDialog(exception);
+                        AlertHelper.showErrorDialog(exception);
                     });
                 }
             });

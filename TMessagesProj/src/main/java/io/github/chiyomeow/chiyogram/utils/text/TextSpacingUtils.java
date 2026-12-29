@@ -5,6 +5,7 @@ import androidx.annotation.Nullable;
 import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
+import java.util.regex.Pattern;
 
 import ws.vinta.pangu.Pangu;
 
@@ -17,8 +18,20 @@ public final class TextSpacingUtils {
     }
 
     private static final Pangu PANGU = new Pangu();
+    private static final Pattern FORMAT_CONTROL_CHARS_PATTERN = Pattern.compile("\\p{Cf}");
 
     private TextSpacingUtils() {
+    }
+
+    /**
+     * Strips Unicode format-control characters ({@code \p{Cf}}) from untrusted display strings.
+     */
+    @Nullable
+    public static CharSequence sanitizeFormatControlChars(@Nullable CharSequence input) {
+        if (input == null || input.length() == 0) {
+            return input;
+        }
+        return FORMAT_CONTROL_CHARS_PATTERN.matcher(input).replaceAll("");
     }
 
     /**

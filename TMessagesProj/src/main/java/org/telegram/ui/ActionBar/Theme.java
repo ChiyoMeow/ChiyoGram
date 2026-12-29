@@ -150,7 +150,7 @@ import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 
 import io.github.chiyomeow.chiyogram.ui.theme.MonetColors;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
 import xyz.nextalone.nagram.NaConfig;
 
 public class Theme {
@@ -7110,7 +7110,7 @@ public class Theme {
             size = 0;
             FileLog.e(e);
         }
-        if (BuildConfig.DEBUG || !file.exists() || size != 0 && file.length() != size || !AndroidUtil.hasSameAssetContent(assetName, file)) {
+        if (BuildConfig.DEBUG || !file.exists() || size != 0 && file.length() != size || !FileUtils.hasSameAssetContent(assetName, file)) {
             try (InputStream in = ApplicationLoader.applicationContext.getAssets().open(assetName)) {
                 AndroidUtilities.copyFile(in, file);
             } catch (Exception e) {

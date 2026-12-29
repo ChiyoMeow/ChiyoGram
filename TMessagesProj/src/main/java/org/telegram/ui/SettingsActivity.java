@@ -162,7 +162,7 @@ import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import xyz.nextalone.nagram.NaConfig;
 
 
@@ -1108,7 +1108,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     public String getVersionName() {
-        return AndroidUtil.getVersionText();
+        return DeviceUtils.getVersionText();
     }
 
     @Override
@@ -1642,7 +1642,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         });
 
         builder.addItem(BuildVars.LOGS_ENABLED ? getString(R.string.DebugMenuDisableLogs) : getString(R.string.DebugMenuEnableLogs), R.drawable.bug_solar, (it) -> {
-            AndroidUtil.toggleLogs();
+            DeviceUtils.toggleLogs();
             listView.adapter.update(true);
         });
 

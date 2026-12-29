@@ -85,7 +85,7 @@ import java.util.HashSet;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import xyz.nextalone.nagram.NaConfig;
 
 public abstract class BaseFragment {
@@ -451,7 +451,7 @@ public abstract class BaseFragment {
         setParentLayout(fragment.parentLayout);
         fragmentView = createView(parentLayout.getView().getContext());
         if (NekoConfig.disableVibration.Bool()) {
-            AndroidUtil.disableHapticFeedback(fragmentView);
+            InputFeedback.disableHapticFeedback(fragmentView);
         }
     }
 

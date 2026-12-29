@@ -48,7 +48,7 @@ import java.io.OutputStream;
 import java.util.UUID;
 
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
 
 public class AyuData {
     private static final String IMPORT_DATABASE = AyuConstants.AYU_DATABASE + "-import";
@@ -403,7 +403,7 @@ public class AyuData {
         try {
             File attachmentsPath = AyuMessagesController.getAttachmentsPath();
             if (attachmentsPath.exists()) {
-                size = AndroidUtil.getDirectorySize(attachmentsPath);
+                size = FileUtils.getDirectorySize(attachmentsPath);
             }
         } catch (Exception e) {
             FileLog.e(e);

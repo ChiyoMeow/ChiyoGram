@@ -91,7 +91,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("NotifyDataSetChanged")
@@ -421,7 +421,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
                         NaConfig.INSTANCE.getTelegramUIAutoTranslate().setConfigBool(false);
                         listAdapter.notifyItemChanged(cellGroup.rows.indexOf(useTelegramUIAutoTranslateRow));
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.LoginEmailResetPremiumRequiredTitle)).show();
-                        AndroidUtil.showInputError(((ConfigCellTextCheck) useTelegramUIAutoTranslateRow).cell);
+                        InputFeedback.showInputError(((ConfigCellTextCheck) useTelegramUIAutoTranslateRow).cell);
                     }
                 } else {
                     NaConfig.INSTANCE.getTelegramUIAutoTranslate().setConfigBool(isAutoTranslateEnabled);
@@ -791,7 +791,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
                 String value = editText.getText() != null ? editText.getText().toString() : "";
                 if (bind == NaConfig.INSTANCE.getLlmApiUrl()) {
                     if (!LlmUrlNormalizer.isValidBaseUrl(value)) {
-                        AndroidUtil.showInputError(editText);
+                        InputFeedback.showInputError(editText);
                         return;
                     }
                     String existingRawUrl = io.github.chiyomeow.chiyogram.core.config.ConfigStores.main()

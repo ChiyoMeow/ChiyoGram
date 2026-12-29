@@ -13,6 +13,7 @@ import tw.nekomimi.nekogram.NekoConfig
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig
@@ -222,12 +223,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val showOnlineStatus =
-        addConfig(
-            "ShowOnlineStatus",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val showOnlineStatus = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.SHOW_ONLINE_STATUS))
     val showFullAbout =
         addConfig(
             "ShowFullAbout",
@@ -324,24 +320,9 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val pushServiceType =
-        addConfig(
-            "PushServiceType",
-            ConfigItem.configTypeInt,
-            1
-        )
-    val pushServiceTypeInAppDialog =
-        addConfig(
-            "PushServiceTypeInAppDialog",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val pushServiceTypeUnifiedGateway =
-        addConfig(
-            "PushServiceTypeUnifiedGateway",
-            ConfigItem.configTypeString,
-            ""
-        )
+    val pushServiceType = addConfig(LegacyConfigItemAdapter.forInt(PushServiceCoordinator.PUSH_SERVICE_TYPE))
+    val pushServiceTypeInAppDialog = addConfig(LegacyConfigItemAdapter.forBoolean(PushServiceCoordinator.PUSH_SERVICE_TYPE_IN_APP_DIALOG))
+    val pushServiceTypeUnifiedGateway = addConfig(LegacyConfigItemAdapter.forString(PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_GATEWAY))
     val pushServiceTypeUnifiedSimple =
         addConfig(
             "PushServiceTypeUnifiedSimple",

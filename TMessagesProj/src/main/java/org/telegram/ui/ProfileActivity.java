@@ -402,7 +402,8 @@ import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.translate.Translator;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
+import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
 import io.github.chiyomeow.chiyogram.utils.ShareUtils;
 import xyz.nextalone.nagram.NaConfig;
@@ -5226,7 +5227,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                 });
                 builder.addItem(BuildVars.LOGS_ENABLED ? getString(R.string.DebugMenuDisableLogs) : getString(R.string.DebugMenuEnableLogs), R.drawable.bug_solar, (it) -> {
-                    AndroidUtil.toggleLogs();
+                    DeviceUtils.toggleLogs();
                     updateListAnimated(false);
                     if (listAdapter != null && versionRow >= 0) {
                         listAdapter.notifyItemChanged(versionRow);
@@ -14639,7 +14640,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     cell.getTextView().setGravity(Gravity.CENTER_HORIZONTAL);
                     ThemeBind.textColor(cell.getTextView(), Theme.key_windowBackgroundWhiteGrayText3, resourcesProvider);
                     cell.getTextView().setMovementMethod(null);
-                    cell.setText(AndroidUtil.getVersionText());
+                    cell.setText(DeviceUtils.getVersionText());
                     cell.getTextView().setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14));
                     view = cell;
                     break;
@@ -15565,7 +15566,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 case VIEW_TYPE_MUSIC:
                     break;
                 case VIEW_TYPE_VERSION:
-                    ((TextInfoPrivacyCell) holder.itemView).setText(AndroidUtil.getVersionText());
+                    ((TextInfoPrivacyCell) holder.itemView).setText(DeviceUtils.getVersionText());
                     break;
             }
         }
@@ -18652,7 +18653,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                     updateProfileData(true);
                     getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
-                    AndroidUtil.performHapticFeedback();
+                    InputFeedback.performHapticFeedback(!NekoConfig.disableVibration.Bool());
                 });
         builder.setNeutralButton(getString(R.string.Restore), null);
         builder.setNegativeButton(getString(R.string.Cancel), null);

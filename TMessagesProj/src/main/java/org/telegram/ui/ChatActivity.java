@@ -433,7 +433,8 @@ import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.ui.MessageDetailsActivity;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.GroupedIconsView;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
+import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
@@ -30636,7 +30637,7 @@ public class ChatActivity extends BaseFragment implements
     private Boolean cachedIsGestureNavigation = null;
     private boolean isGesture() {
         if (cachedIsGestureNavigation == null) {
-            cachedIsGestureNavigation = AndroidUtil.isGestureNavigation(getContext());
+            cachedIsGestureNavigation = DeviceUtils.isGestureNavigation(getContext());
         }
         return cachedIsGestureNavigation;
     }
@@ -32837,7 +32838,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
-        cachedIsGestureNavigation = AndroidUtil.isGestureNavigation(getContext());
+        cachedIsGestureNavigation = DeviceUtils.isGestureNavigation(getContext());
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
@@ -51949,7 +51950,7 @@ public class ChatActivity extends BaseFragment implements
             returnToMessageIdsStack.clear();
             onPageDownClicked();
             if (NekoConfig.disableVibration.Bool()) {
-                AndroidUtil.disableHapticFeedback(view);
+                InputFeedback.disableHapticFeedback(view);
             }
             return true;
         } else {

@@ -1,0 +1,83 @@
+package io.github.chiyomeow.chiyogram.features.general;
+
+import android.content.SharedPreferences;
+
+import org.telegram.messenger.MessagesController;
+
+import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
+import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+
+/**
+ * Owns push service selection preferences and coordinates switching between In-App, FCM,
+ * UnifiedPush, and MicroG push backends (lives in {@code features.general} so settings screens
+ * do not violate {@code settings -/-> integrations}).
+ */
+public final class PushServiceCoordinator {
+
+    public static final int PUSH_IN_APP = 0;
+    public static final int PUSH_FCM = 1;
+    public static final int PUSH_UNIFIED = 2;
+    public static final int PUSH_MICROG = 3;
+
+    public static final String KEY_PUSH_SERVICE_TYPE = "PushServiceType";
+    public static final String KEY_PUSH_SERVICE_TYPE_IN_APP_DIALOG = "PushServiceTypeInAppDialog";
+    public static final String KEY_PUSH_SERVICE_TYPE_UNIFIED_GATEWAY = "PushServiceTypeUnifiedGateway";
+
+    public static final ConfigKey.IntKey PUSH_SERVICE_TYPE = ConfigKey.intKey(
+            ConfigStores.STORE_MAIN,
+            KEY_PUSH_SERVICE_TYPE,
+            PUSH_FCM,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL,
+            v -> v != null && v >= PUSH_IN_APP && v <= PUSH_MICROG
+    );
+
+    public static final ConfigKey.BooleanKey PUSH_SERVICE_TYPE_IN_APP_DIALOG = ConfigKey.booleanKey(
+            ConfigStores.STORE_MAIN,
+            KEY_PUSH_SERVICE_TYPE_IN_APP_DIALOG,
+            false,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL
+    );
+
+    public static final ConfigKey.StringKey PUSH_SERVICE_TYPE_UNIFIED_GATEWAY = ConfigKey.stringKey(
+            ConfigStores.STORE_MAIN,
+            KEY_PUSH_SERVICE_TYPE_UNIFIED_GATEWAY,
+            "",
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL,
+            null
+    );
+
+    private PushServiceCoordinator() {
+    }
+
+    public static void registerAll() {
+        ConfigRegistry.register(PUSH_SERVICE_TYPE);
+        ConfigRegistry.register(PUSH_SERVICE_TYPE_IN_APP_DIALOG);
+        ConfigRegistry.register(PUSH_SERVICE_TYPE_UNIFIED_GATEWAY);
+    }
+
+    public static void setPushService(boolean fcm) {
+        if (fcm) {
+            ConfigStores.main().edit(editor -> {
+                editor.putInt(KEY_PUSH_SERVICE_TYPE, PUSH_FCM);
+                editor.putBoolean(KEY_PUSH_SERVICE_TYPE_IN_APP_DIALOG, false);
+            });
+        } else {
+            try {
+                SharedPreferences.Editor editor = MessagesController.getGlobalNotificationsSettings().edit();
+                editor.putBoolean("pushService", true).apply();
+                editor.putBoolean("pushConnection", true).apply();
+            } catch (Throwable ignore) {
+            }
+            ConfigStores.main().edit(editor -> {
+                editor.putInt(KEY_PUSH_SERVICE_TYPE, PUSH_IN_APP);
+                editor.putBoolean(KEY_PUSH_SERVICE_TYPE_IN_APP_DIALOG, true);
+            });
+        }
+    }
+}

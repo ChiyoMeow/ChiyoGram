@@ -23,7 +23,8 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
+import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
 
 /**
  * Offline JVM behavior baseline captured before Phase 5B migrations begin.
@@ -206,16 +207,18 @@ public class Phase5BBehaviorBaselineTest {
     }
 
     @Test
-    public void legacyAndroidUtilContentEqualsComparesStreamsByteForByte() throws Exception {
+    public void fileUtilsContentEqualsAndTextSanitizerPreserveLegacyBehavior() throws Exception {
         byte[] hello = "chiyogram-phase5b".getBytes(StandardCharsets.UTF_8);
         byte[] same = "chiyogram-phase5b".getBytes(StandardCharsets.UTF_8);
         byte[] longer = "chiyogram-phase5b!".getBytes(StandardCharsets.UTF_8);
         byte[] diff = "chiyogram-phase5a".getBytes(StandardCharsets.UTF_8);
 
-        assertTrue(AndroidUtil.contentEquals(new ByteArrayInputStream(hello), new ByteArrayInputStream(same)));
-        assertFalse(AndroidUtil.contentEquals(new ByteArrayInputStream(hello), new ByteArrayInputStream(longer)));
-        assertFalse(AndroidUtil.contentEquals(new ByteArrayInputStream(hello), new ByteArrayInputStream(diff)));
-        assertTrue(AndroidUtil.contentEquals(new ByteArrayInputStream(new byte[0]), new ByteArrayInputStream(new byte[0])));
+        assertTrue(FileUtils.contentEquals(new ByteArrayInputStream(hello), new ByteArrayInputStream(same)));
+        assertFalse(FileUtils.contentEquals(new ByteArrayInputStream(hello), new ByteArrayInputStream(longer)));
+        assertFalse(FileUtils.contentEquals(new ByteArrayInputStream(hello), new ByteArrayInputStream(diff)));
+        assertTrue(FileUtils.contentEquals(new ByteArrayInputStream(new byte[0]), new ByteArrayInputStream(new byte[0])));
+
+        assertEquals("HelloWorld", TextSpacingUtils.sanitizeFormatControlChars("Hello\u200B\u202EWorld").toString());
     }
 
     @Test

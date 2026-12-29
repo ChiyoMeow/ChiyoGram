@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.ConfigItem;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 
 public class ConfigCellTextInput extends AbstractConfigCell implements WithBindConfig, WithKey {
     private final ConfigItem bindConfig;
@@ -133,7 +133,7 @@ public class ConfigCellTextInput extends AbstractConfigCell implements WithBindC
                 newV = inputChecker.apply(newV);
             }
             if (invalidInputChecker != null && invalidInputChecker.test(rawInput, newV)) {
-                AndroidUtil.showInputError(editText);
+                InputFeedback.showInputError(editText);
                 return;
             }
             bindConfig.setConfigString(newV);

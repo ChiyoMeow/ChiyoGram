@@ -25,6 +25,7 @@ public final class MessageBehaviorConfig {
     public static final String KEY_LEFT_BOTTOM_BUTTON_ACTION = "LeftBottomButtonAction";
     public static final String KEY_DISABLE_SWIPE_TO_NEXT_CHANNEL = "disableSwipeToNextChannel";
     public static final String KEY_DISABLE_SWIPE_TO_NEXT_TOPIC = "disableSwipeToNextTopic";
+    public static final String KEY_SHOW_ONLINE_STATUS = "ShowOnlineStatus";
 
     public static final ConfigKey.StringKey CUSTOM_EDITED_MESSAGE = ConfigKey.stringKey(
             ConfigStores.STORE_MAIN,
@@ -103,6 +104,14 @@ public final class MessageBehaviorConfig {
             ConfigScope.GLOBAL
     );
 
+    public static final ConfigKey.BooleanKey SHOW_ONLINE_STATUS = ConfigKey.booleanKey(
+            ConfigStores.STORE_MAIN,
+            KEY_SHOW_ONLINE_STATUS,
+            false,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL
+    );
+
     public static final List<ConfigKey<?>> ALL_KEYS = Collections.unmodifiableList(Arrays.asList(
             CUSTOM_EDITED_MESSAGE,
             CUSTOM_DELETED_MARK,
@@ -112,7 +121,8 @@ public final class MessageBehaviorConfig {
             DEFAULT_SCHEDULED_TIME,
             LEFT_BOTTOM_BUTTON_ACTION,
             DISABLE_SWIPE_TO_NEXT_CHANNEL,
-            DISABLE_SWIPE_TO_NEXT_TOPIC
+            DISABLE_SWIPE_TO_NEXT_TOPIC,
+            SHOW_ONLINE_STATUS
     ));
 
     private MessageBehaviorConfig() {

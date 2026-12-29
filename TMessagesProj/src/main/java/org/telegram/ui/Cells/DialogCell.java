@@ -156,7 +156,8 @@ import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.features.messages.OnlineStatusHelper;
+import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
 
@@ -933,7 +934,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private void checkTtl() {
-        showTtl = ttlPeriod > 0 && !hasCall && !isOnline() && !(checkBox != null && checkBox.isChecked()) && !storyParams.drawnLive  && AndroidUtil.getOnlineColor(user, resourcesProvider) == 0;
+        showTtl = ttlPeriod > 0 && !hasCall && !isOnline() && !(checkBox != null && checkBox.isChecked()) && !storyParams.drawnLive  && OnlineStatusHelper.getOnlineColor(user, resourcesProvider) == 0;
         ttlProgress = showTtl ? 1.0f : 0.0f;
     }
 
@@ -1923,7 +1924,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                     }
                                 }
                                 messageNameString = MessageHelper.zalgoFilter(messageNameString);
-                                messageNameString = AndroidUtil.sanitizeString(messageNameString);
+                                messageNameString = TextSpacingUtils.sanitizeFormatControlChars(messageNameString);
                                 boolean addMsgAvatar = NaConfig.INSTANCE.getShowAvatarInMessagePreview().Bool()
                                         && !isForumCell() && !isTopic && !useFromUserAsAvatar && draftMessage == null
                                         && (fromUser != null || fromChat != null);
@@ -5326,7 +5327,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             return false;
         }
         if (isDialogCell && currentDialogFolderId == 0 && !stars) {
-            showTtl = ttlPeriod > 0 && !isOnline() && !hasCall && !storyParams.drawnLive && AndroidUtil.getOnlineColor(user, resourcesProvider) == 0;
+            showTtl = ttlPeriod > 0 && !isOnline() && !hasCall && !storyParams.drawnLive && OnlineStatusHelper.getOnlineColor(user, resourcesProvider) == 0;
             if (rightFragmentOpenedProgress != 1f && (showTtl || ttlProgress > 0)) {
                 if (timerDrawable == null || (timerDrawable.getTime() != ttlPeriod && ttlPeriod > 0)) {
                     timerDrawable = TimerDrawable.getTtlIconForDialogs(ttlPeriod);
@@ -5384,7 +5385,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 wasDrawnOnline = isOnline;
                 int onlineColor = Theme.getColor(Theme.key_chats_onlineCircle, resourcesProvider);
                 if (!isOnline) {
-                    int color = AndroidUtil.getOnlineColor(user, resourcesProvider);
+                    int color = OnlineStatusHelper.getOnlineColor(user, resourcesProvider);
                     if (color != 0) {
                         onlineColor = color;
                         isOnline = true;

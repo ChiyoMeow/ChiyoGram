@@ -22,7 +22,7 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
 import tw.nekomimi.nekogram.translate.Translator
 import tw.nekomimi.nekogram.translate.code2Locale
-import tw.nekomimi.nekogram.utils.AndroidUtil
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper
 import xyz.nextalone.nagram.NaConfig
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -152,18 +152,18 @@ object LLMTranslator : Translator {
                 val actualWaitTimeMillis = backoffDelayWithJitterMillis(retryCount)
                 FileLog.d(LlmLogSanitizer.formatRetry(session.presetId, retryCount, actualWaitTimeMillis, "rate_limit"))
                 if (BuildVars.LOGS_ENABLED) {
-                    AndroidUtil.showErrorDialog("Rate limited, retrying in ${actualWaitTimeMillis}ms, retry count: $retryCount")
+                    AlertHelper.showErrorDialog("Rate limited, retrying in ${actualWaitTimeMillis}ms, retry count: $retryCount")
                 }
                 delay(actualWaitTimeMillis.milliseconds)
             } catch (e: IOException) {
                 retryCount++
                 if (BuildVars.LOGS_ENABLED) {
-                    AndroidUtil.showErrorDialog(e)
+                    AlertHelper.showErrorDialog(e)
                 }
                 if (retryCount >= MAX_RETRY) {
                     if (TranslatorConfig.isCrossProviderFallbackAllowed()) {
                         if (BuildVars.LOGS_ENABLED) {
-                            AndroidUtil.showErrorDialog("Max retry count reached due to network errors, falling back to GoogleAppTranslator")
+                            AlertHelper.showErrorDialog("Max retry count reached due to network errors, falling back to GoogleAppTranslator")
                         }
                         pinnedState?.fallbackUsed?.set(true)
                         return GoogleAppTranslator.doTranslate(from, to, query, entities)
@@ -177,7 +177,7 @@ object LLMTranslator : Translator {
             } catch (e: Exception) {
                 if (TranslatorConfig.isCrossProviderFallbackAllowed()) {
                     if (BuildVars.LOGS_ENABLED) {
-                        AndroidUtil.showErrorDialog("Error during LLM translation, falling back to GoogleAppTranslator.\n$e")
+                        AlertHelper.showErrorDialog("Error during LLM translation, falling back to GoogleAppTranslator.\n$e")
                     }
                     pinnedState?.fallbackUsed?.set(true)
                     return GoogleAppTranslator.doTranslate(from, to, query, entities)
@@ -187,7 +187,7 @@ object LLMTranslator : Translator {
         }
         if (TranslatorConfig.isCrossProviderFallbackAllowed()) {
             if (BuildVars.LOGS_ENABLED) {
-                AndroidUtil.showErrorDialog("Max retry count reached, falling back to GoogleAppTranslator")
+                AlertHelper.showErrorDialog("Max retry count reached, falling back to GoogleAppTranslator")
             }
             pinnedState?.fallbackUsed?.set(true)
             return GoogleAppTranslator.doTranslate(from, to, query, entities)

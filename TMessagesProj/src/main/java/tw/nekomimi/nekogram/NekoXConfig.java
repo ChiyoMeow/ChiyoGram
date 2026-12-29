@@ -28,7 +28,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 
 public class NekoXConfig {
 
@@ -149,7 +150,7 @@ public class NekoXConfig {
                 boolean isAppHashEmpty = appHashStr.isEmpty();
 
                 if (isAppIdEmpty && isAppHashEmpty) {
-                    AndroidUtil.setPushService(true);
+                    PushServiceCoordinator.setPushService(true);
                     PushListenerController.reconcilePushRegistration();
                     resetCustomApi();
                     saveCustomApiAndRestart(context);
@@ -157,22 +158,22 @@ public class NekoXConfig {
                 }
 
                 if (isAppIdEmpty) {
-                    AndroidUtil.showInputError(inputs[0]);
+                    InputFeedback.showInputError(inputs[0]);
                     return;
                 }
                 try {
                     if (Integer.parseInt(appIdStr) == 0) {
-                        AndroidUtil.showInputError(inputs[0]);
+                        InputFeedback.showInputError(inputs[0]);
                         return;
                     }
                 } catch (NumberFormatException e) {
-                    AndroidUtil.showInputError(inputs[0]);
+                    InputFeedback.showInputError(inputs[0]);
                     FileLog.e(e);
                     return;
                 }
 
                 if (isAppHashEmpty || appHashStr.length() != 32) {
-                    AndroidUtil.showInputError(inputs[1]);
+                    InputFeedback.showInputError(inputs[1]);
                     return;
                 }
 
@@ -180,9 +181,9 @@ public class NekoXConfig {
                 NekoXConfig.customAppId = Integer.parseInt(appIdStr);
                 NekoXConfig.customAppHash = appHashStr;
 
-                AndroidUtil.setPushService(false);
+                PushServiceCoordinator.setPushService(false);
             } else {
-                AndroidUtil.setPushService(true);
+                PushServiceCoordinator.setPushService(true);
                 resetCustomApi();
             }
 

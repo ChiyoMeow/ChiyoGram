@@ -87,7 +87,6 @@ import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import tw.nekomimi.nekogram.ui.cells.NekoMessageCell;
 import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
 
 public abstract class NekoDelegateFragment extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, NekoMessageCell.NekoMessageCellDelegate {
@@ -397,9 +396,27 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
                     showDialog(new StickersAlert(getParentActivity(), this, inputStickerSet, null, null, false));
                 }
             } else {
-                AndroidUtil.openForView(messageObject, getParentActivity(), getResourceProvider());
+                openMessageMediaForView(messageObject);
             }
         }
+    }
+
+    private void openMessageMediaForView(MessageObject message) {
+        if (message == null || getParentActivity() == null) {
+            return;
+        }
+        String path = MessageHelper.getPathToMessage(message);
+        if (TextUtils.isEmpty(path)) {
+            return;
+        }
+        java.io.File file = new java.io.File(path);
+        if (!file.exists()) {
+            return;
+        }
+        String mimeType = message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT
+                ? message.getMimeType()
+                : null;
+        AndroidUtilities.openForView(file, message.getFileName(), mimeType, getParentActivity(), getResourceProvider(), false);
     }
 
     @Override

@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.ConfigItem;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 
 public class ConfigCellTextDetail extends AbstractConfigCell implements WithBindConfig, WithKey {
     private final ConfigItem bindConfig;
@@ -154,7 +154,7 @@ public class ConfigCellTextDetail extends AbstractConfigCell implements WithBind
                 output = inputChecker.apply(output);
             }
             if (invalidInputChecker != null && invalidInputChecker.test(rawInput, output)) {
-                AndroidUtil.showInputError(editText);
+                InputFeedback.showInputError(editText);
                 return;
             }
             bindConfig.setConfigString(output);

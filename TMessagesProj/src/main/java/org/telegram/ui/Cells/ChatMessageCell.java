@@ -279,7 +279,7 @@ import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.IconConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
 import io.github.chiyomeow.chiyogram.features.messages.TimeStringHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.features.messages.OnlineStatusHelper;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
@@ -1994,7 +1994,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawStatusWithImage(Canvas canvas, ImageReceiver imageReceiver, int radius) {
-        int onlineColor = AndroidUtil.getOnlineColor(currentUser, resourcesProvider);
+        int onlineColor = OnlineStatusHelper.getOnlineColor(currentUser, resourcesProvider);
         if (onlineColor == 0) {
             imageReceiver.draw(canvas);
             return;

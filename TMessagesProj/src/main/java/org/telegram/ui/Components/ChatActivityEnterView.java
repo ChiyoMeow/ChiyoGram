@@ -241,7 +241,7 @@ import kotlin.Unit;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.translate.Translator;
@@ -9627,7 +9627,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             String originText = fromField.getText().toString();
             String replaceText = toField.getText().toString();
             if (originText.isEmpty()) {
-                AndroidUtil.showInputError(fromField);
+                InputFeedback.showInputError(fromField);
                 return;
             }
             boolean useRegex = regexCheckCell.isChecked();
