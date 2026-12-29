@@ -365,7 +365,8 @@ public final class GhostModeController {
             updateStatus.offline = true;
         }
 
-        // 5. Mark read after sending (for non-excluded peers).
+        // 5. Mark read after sending ONLY after the send request succeeds (for non-excluded peers).
+        TLRPC.InputPeer readAfterSendPeer = null;
         if (GhostConfig.MARK_READ_AFTER_SEND.get() && !GhostConfig.SEND_READ_MESSAGE_PACKETS.get()) {
             TLRPC.InputPeer peer = extractPeerFromSendObject(object);
             if (peer != null) {
@@ -373,29 +374,69 @@ public final class GhostModeController {
                 if (sendDialogId != null
                         && !GhostModePreferences.isReadExcludedForUser(accountUserId, sendDialogId)
                         && readAfterSendHandler != null) {
-                    readAfterSendHandler.accept(peer);
+                    readAfterSendPeer = peer;
                 }
             }
         }
 
         // 6. Go offline after sending (for non-excluded peers).
-        RequestDelegate effectiveOnComplete = onCompleteOrig;
+        boolean scheduleOfflineAfterSend = false;
         if (GhostConfig.SEND_OFFLINE_PACKET_AFTER_ONLINE.get() && isMessageSendRequest(object)) {
             TLRPC.InputPeer peer = extractPeerFromSendObject(object);
             Long sendDialogId = peer != null ? getDialogId(peer) : null;
-            if (sendDialogId == null || !GhostModePreferences.isTypingExcludedForUser(accountUserId, sendDialogId)) {
-                effectiveOnComplete = (response, error) -> {
-                    if (onCompleteOrig != null) {
-                        poster.accept(() -> onCompleteOrig.run(response, error));
-                    }
-                    if (offlineAfterSendScheduler != null) {
-                        offlineAfterSendScheduler.run();
-                    }
-                };
+            if ((sendDialogId == null || !GhostModePreferences.isTypingExcludedForUser(accountUserId, sendDialogId))
+                    && offlineAfterSendScheduler != null) {
+                scheduleOfflineAfterSend = true;
             }
         }
 
+        RequestDelegate effectiveOnComplete = onCompleteOrig;
+        if (readAfterSendPeer != null || scheduleOfflineAfterSend) {
+            final TLRPC.InputPeer finalReadAfterSendPeer = readAfterSendPeer;
+            final boolean finalScheduleOffline = scheduleOfflineAfterSend;
+            effectiveOnComplete = (response, error) -> {
+                if (onCompleteOrig != null) {
+                    poster.accept(() -> onCompleteOrig.run(response, error));
+                }
+                if (error == null && response != null && finalReadAfterSendPeer != null) {
+                    Long sendDialogId = getDialogId(finalReadAfterSendPeer);
+                    if (GhostConfig.MARK_READ_AFTER_SEND.get()
+                            && !GhostConfig.SEND_READ_MESSAGE_PACKETS.get()
+                            && (sendDialogId == null || !GhostModePreferences.isReadExcludedForUser(accountUserId, sendDialogId))) {
+                        readAfterSendHandler.accept(finalReadAfterSendPeer);
+                    }
+                }
+                if (finalScheduleOffline) {
+                    offlineAfterSendScheduler.run();
+                }
+            };
+        }
+
         return InterceptResult.proceed(effectiveOnComplete);
+    }
+
+    /**
+     * Evaluates whether a completed reaction RPC should trigger read-after-send.
+     * Returns {@code true} only when the reaction succeeded ({@code response != null && error == null}),
+     * Ghost Mode read-blocking + mark-read-after-send are active, and the peer is not read-excluded.
+     */
+    public static boolean shouldMarkReadAfterReactionSuccess(
+            boolean isBot,
+            int msgId,
+            TLRPC.InputPeer peer,
+            long accountUserId,
+            TLObject response,
+            TLRPC.TL_error error
+    ) {
+        if (isBot || msgId == 0 || peer == null || response == null || error != null) {
+            return false;
+        }
+        if (!GhostConfig.MARK_READ_AFTER_SEND.get() || GhostConfig.SEND_READ_MESSAGE_PACKETS.get()) {
+            return false;
+        }
+        Long reactionDialogId = getDialogId(peer);
+        return reactionDialogId != null
+                && !GhostModePreferences.isReadExcludedForUser(accountUserId, reactionDialogId);
     }
 
     /**
@@ -407,8 +448,7 @@ public final class GhostModeController {
             return new TLRPC.TL_messages_messageViews();
         }
         if (blockedRequest instanceof TLRPC.TL_messages_readHistory
-                || blockedRequest instanceof TLRPC.TL_messages_readMessageContents
-                || blockedRequest instanceof TLRPC.TL_channels_readMessageContents) {
+                || blockedRequest instanceof TLRPC.TL_messages_readMessageContents) {
             TLRPC.TL_messages_affectedMessages fakeRes = new TLRPC.TL_messages_affectedMessages();
             fakeRes.pts = -1;
             fakeRes.pts_count = 0;
@@ -417,7 +457,7 @@ public final class GhostModeController {
         if (blockedRequest instanceof TL_stories.TL_stories_readStories) {
             return new Vector<>(null);
         }
-        // Typing, encrypted/channel/discussion/saved history reads, and story view increments return Bool.
+        // Typing, encrypted/channel/discussion/saved history reads, channel content reads, and story view increments return Bool.
         return new TLRPC.TL_boolTrue();
     }
 

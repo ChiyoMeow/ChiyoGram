@@ -2,12 +2,15 @@ package io.github.chiyomeow.chiyogram.features.privacy.ghostmode;
 
 import org.telegram.tgnet.TLRPC;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -141,31 +144,53 @@ public final class GhostState {
 
             Collection<Integer> contentIds = extractReadContentMessageIds(requestIdentity);
             if (contentIds != null && !contentIds.isEmpty()) {
+                Set<Integer> requiredIds = new LinkedHashSet<>();
                 for (Integer msgId : contentIds) {
-                    if (msgId == null) {
-                        continue;
+                    if (msgId == null || msgId == 0) {
+                        return false;
                     }
+                    requiredIds.add(msgId);
+                }
+                if (requiredIds.isEmpty()) {
+                    return false;
+                }
+                List<MessageScope> matchedScopes = new ArrayList<>(requiredIds.size());
+                Set<MessageScope> chosenScopes = new LinkedHashSet<>(requiredIds.size());
+                for (Integer msgId : requiredIds) {
                     if (dialogId != null && dialogId != 0L) {
                         MessageScope exact = new MessageScope(accountId, dialogId, msgId);
                         Long expiry = CONTENT_READ_PERMITS.get(exact);
-                        if (expiry != null && now <= expiry) {
-                            CONTENT_READ_PERMITS.remove(exact);
-                            return true;
+                        if (expiry == null || now > expiry) {
+                            return false;
+                        }
+                        if (chosenScopes.add(exact)) {
+                            matchedScopes.add(exact);
                         }
                     } else {
                         // TL_messages_readMessageContents carries no peer/dialogId on the wire;
-                        // match strictly by (accountId, messageId).
-                        Iterator<Map.Entry<MessageScope, Long>> it = CONTENT_READ_PERMITS.entrySet().iterator();
-                        while (it.hasNext()) {
-                            Map.Entry<MessageScope, Long> entry = it.next();
+                        // require an unexpired permit for EVERY message ID in the batch.
+                        MessageScope matched = null;
+                        for (Map.Entry<MessageScope, Long> entry : CONTENT_READ_PERMITS.entrySet()) {
                             MessageScope scope = entry.getKey();
-                            if (scope.accountId == accountId && scope.messageId == msgId && now <= entry.getValue()) {
-                                it.remove();
-                                return true;
+                            if (scope.accountId == accountId
+                                    && scope.messageId == msgId
+                                    && now <= entry.getValue()
+                                    && !chosenScopes.contains(scope)) {
+                                matched = scope;
+                                break;
                             }
                         }
+                        if (matched == null) {
+                            return false;
+                        }
+                        chosenScopes.add(matched);
+                        matchedScopes.add(matched);
                     }
                 }
+                for (MessageScope scope : matchedScopes) {
+                    CONTENT_READ_PERMITS.remove(scope);
+                }
+                return true;
             }
             return false;
         }

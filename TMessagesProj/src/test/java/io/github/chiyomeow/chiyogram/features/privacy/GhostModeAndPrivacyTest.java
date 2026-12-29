@@ -361,7 +361,8 @@ public class GhostModeAndPrivacyTest {
         assertTrue(encTypingRes.blockRequest());
         assertTrue(encTypingResp.get() instanceof TLRPC.TL_boolTrue);
 
-        // 4. Blocked readHistory returns TL_messages_affectedMessages; blocked story read returns Vector.
+        // 4. Blocked readHistory & messages.readMessageContents return TL_messages_affectedMessages;
+        //    blocked channels.readMessageContents returns TL_boolTrue; blocked story read returns Vector.
         TLRPC.TL_messages_readHistory readReq = new TLRPC.TL_messages_readHistory();
         readReq.peer = userPeer;
         AtomicReference<TLObject> readResp = new AtomicReference<>();
@@ -369,6 +370,25 @@ public class GhostModeAndPrivacyTest {
                 0, userId, readReq, (r, e) -> readResp.set(r), Runnable::run, null, null);
         assertTrue(readRes.blockRequest());
         assertTrue(readResp.get() instanceof TLRPC.TL_messages_affectedMessages);
+
+        TLRPC.TL_messages_readMessageContents msgContentReq = new TLRPC.TL_messages_readMessageContents();
+        msgContentReq.id.add(17);
+        AtomicReference<TLObject> msgContentResp = new AtomicReference<>();
+        GhostModeController.InterceptResult msgContentRes = GhostModeController.evaluateInterception(
+                0, userId, msgContentReq, (r, e) -> msgContentResp.set(r), Runnable::run, null, null);
+        assertTrue(msgContentRes.blockRequest());
+        assertTrue(msgContentResp.get() instanceof TLRPC.TL_messages_affectedMessages);
+
+        TLRPC.TL_channels_readMessageContents chanContentReq = new TLRPC.TL_channels_readMessageContents();
+        chanContentReq.channel = new TLRPC.TL_inputChannel();
+        chanContentReq.channel.channel_id = 987654L;
+        chanContentReq.id.add(17);
+        AtomicReference<TLObject> chanContentResp = new AtomicReference<>();
+        GhostModeController.InterceptResult chanContentRes = GhostModeController.evaluateInterception(
+                0, userId, chanContentReq, (r, e) -> chanContentResp.set(r), Runnable::run, null, null);
+        assertTrue(chanContentRes.blockRequest());
+        assertTrue("TL_channels_readMessageContents MUST synthesize TL_boolTrue per TLRPC schema",
+                chanContentResp.get() instanceof TLRPC.TL_boolTrue);
 
         TL_stories.TL_stories_readStories storyReq = new TL_stories.TL_stories_readStories();
         storyReq.peer = userPeer;
@@ -416,7 +436,7 @@ public class GhostModeAndPrivacyTest {
         GhostModeController.evaluateInterception(0, accountA, status, null, Runnable::run, null, null);
         assertTrue(status.offline);
 
-        // Sending a message invokes read-after-send (when not read-excluded) and offline-after-send hook.
+        // Sending a message triggers read-after-send ONLY on successful completion (not before send or on error).
         TLRPC.TL_messages_sendMessage sendMsg = new TLRPC.TL_messages_sendMessage();
         TLRPC.TL_inputPeerUser peer99 = new TLRPC.TL_inputPeerUser();
         peer99.user_id = 99L;
@@ -434,10 +454,87 @@ public class GhostModeAndPrivacyTest {
                 () -> offlineTriggered.set(true)
         );
         assertFalse(sendRes.blockRequest());
-        assertTrue(readAfterSendTriggered.get());
-        sendRes.effectiveOnComplete().run(new TLRPC.TL_boolTrue(), null);
+        assertFalse("Read-after-send must NOT fire before send completes", readAfterSendTriggered.get());
+
+        // Failed send must NOT trigger read-after-send.
+        TLRPC.TL_error sendErr = new TLRPC.TL_error();
+        sendErr.code = 400;
+        sendErr.text = "CHAT_WRITE_FORBIDDEN";
+        sendRes.effectiveOnComplete().run(null, sendErr);
         assertTrue(origCallbackTriggered.get());
+        assertFalse("Failed send must NOT trigger read-after-send", readAfterSendTriggered.get());
+
+        // Successful send triggers read-after-send and offline-after-send.
+        origCallbackTriggered.set(false);
+        offlineTriggered.set(false);
+        GhostModeController.InterceptResult sendOkRes = GhostModeController.evaluateInterception(
+                0,
+                accountA,
+                sendMsg,
+                (r, e) -> origCallbackTriggered.set(true),
+                Runnable::run,
+                peer -> readAfterSendTriggered.set(true),
+                () -> offlineTriggered.set(true)
+        );
+        assertFalse(sendOkRes.blockRequest());
+        assertFalse(readAfterSendTriggered.get());
+        sendOkRes.effectiveOnComplete().run(new TLRPC.TL_boolTrue(), null);
+        assertTrue(origCallbackTriggered.get());
+        assertTrue("Successful send MUST trigger read-after-send", readAfterSendTriggered.get());
         assertTrue(offlineTriggered.get());
+
+        // Reaction read-after-send follows the same success-only contract.
+        assertFalse("Failed reaction must not trigger read-after-send",
+                GhostModeController.shouldMarkReadAfterReactionSuccess(false, 10, peer99, accountA, null, sendErr));
+        assertFalse("Bot reaction must not trigger read-after-send",
+                GhostModeController.shouldMarkReadAfterReactionSuccess(true, 10, peer99, accountA, new TLRPC.TL_boolTrue(), null));
+        assertTrue("Successful user reaction triggers read-after-send",
+                GhostModeController.shouldMarkReadAfterReactionSuccess(false, 10, peer99, accountA, new TLRPC.TL_boolTrue(), null));
+    }
+
+    @Test
+    public void batchContentReadRequiresPermitForEveryMessageIdAndPreservesPermitsOnRejection() {
+        GhostConfig.setGhostMode(true);
+        long accountUserId = 10001L;
+
+        // Grant permit ONLY for message 17, then request batch [17, 18].
+        GhostState.allowReadMessageContent(0, 777L, 17);
+        TLRPC.TL_messages_readMessageContents partialBatch = new TLRPC.TL_messages_readMessageContents();
+        partialBatch.id.add(17);
+        partialBatch.id.add(18);
+        GhostModeController.InterceptResult partialRes = GhostModeController.evaluateInterception(
+                0, accountUserId, partialBatch, null, Runnable::run, null, null);
+        assertTrue("Batch [17, 18] with permit only for [17] MUST be blocked", partialRes.blockRequest());
+
+        // Prior permit for 17 must NOT have been consumed by the rejected batch.
+        TLRPC.TL_messages_readMessageContents single17 = new TLRPC.TL_messages_readMessageContents();
+        single17.id.add(17);
+        GhostModeController.InterceptResult singleRes = GhostModeController.evaluateInterception(
+                0, accountUserId, single17, null, Runnable::run, null, null);
+        assertFalse("Preserved permit for [17] MUST allow exact single request [17]", singleRes.blockRequest());
+        // Consumed once -> cannot be reused.
+        assertTrue(GhostModeController.evaluateInterception(
+                0, accountUserId, single17, null, Runnable::run, null, null).blockRequest());
+
+        // Channel batch [21, 22]: permit both -> allowed and both atomically consumed.
+        long channelId = -555000L;
+        GhostState.allowReadMessageContent(0, channelId, 21);
+        GhostState.allowReadMessageContent(0, channelId, 22);
+        TLRPC.TL_channels_readMessageContents fullChannelBatch = new TLRPC.TL_channels_readMessageContents();
+        fullChannelBatch.channel = new TLRPC.TL_inputChannel();
+        fullChannelBatch.channel.channel_id = 555000L;
+        fullChannelBatch.id.add(21);
+        fullChannelBatch.id.add(22);
+        assertFalse("Fully authorized channel batch [21, 22] MUST proceed",
+                GhostModeController.evaluateInterception(
+                        0, accountUserId, fullChannelBatch, null, Runnable::run, null, null).blockRequest());
+        // Both 21 and 22 must now be consumed.
+        TLRPC.TL_channels_readMessageContents check22 = new TLRPC.TL_channels_readMessageContents();
+        check22.channel = fullChannelBatch.channel;
+        check22.id.add(22);
+        assertTrue("Second message ID 22 must also be consumed with the batch",
+                GhostModeController.evaluateInterception(
+                        0, accountUserId, check22, null, Runnable::run, null, null).blockRequest());
     }
 
     @Test

@@ -4264,16 +4264,20 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             req.flags |= 2;
             req.big = true;
         }
-        // --- Ghost Mode ---
-        if (!isBot && req.msg_id != 0 && NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()) {
-            Long reactionDialogId = GhostModeController.getDialogId(req.peer);
-            if (reactionDialogId != null && !GhostModePreferences.isReadExcluded(currentAccount, reactionDialogId)) {
-                GhostModeController.markReadOnServer(currentAccount, req.msg_id, req.peer, false);
-            }
-        }
-        // --- Ghost Mode ---
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (response != null) {
+                // --- Ghost Mode ---
+                if (GhostModeController.shouldMarkReadAfterReactionSuccess(
+                        isBot,
+                        req.msg_id,
+                        req.peer,
+                        getUserConfig().getClientUserId(),
+                        response,
+                        error
+                )) {
+                    GhostModeController.markReadOnServer(currentAccount, req.msg_id, req.peer, false);
+                }
+                // --- Ghost Mode ---
                 if (isBot && response instanceof TLRPC.Updates) {
                     TLRPC.Updates updates = (TLRPC.Updates) response;
                     String chosenEmoji = null;
