@@ -392,14 +392,14 @@ import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.folders.CustomForumTabsPopupWrapper;
 import io.github.chiyomeow.chiyogram.features.privacy.ui.GhostModeExclusionPopupWrapper;
 import io.github.chiyomeow.chiyogram.features.privacy.ui.SaveExclusionPopupWrapper;
-import tw.nekomimi.nekogram.parts.DialogTransKt;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
-import tw.nekomimi.nekogram.translate.Translator;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
@@ -8547,7 +8547,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             builder.addItem(getString(R.string.Translate), TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate, __ -> {
                 try {
                     if (!TextUtils.isEmpty(about)) {
-                        DialogTransKt.startTrans(getParentActivity(), about);
+                        DialogTranslationController.startTrans(getParentActivity(), about, TranslatorConfig.TRANSLATE_TO_LANG.get(), TranslationProviderId.AUTO, currentAccount);
                     }
                 } catch (Exception e) {
                     FileLog.e(e);
@@ -8557,7 +8557,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 builder.addItem(getString(R.string.TranslateMessageLLM), R.drawable.magic_stick_solar, __ -> {
                     try {
                         if (!TextUtils.isEmpty(about)) {
-                            DialogTransKt.startTrans(getParentActivity(), about, NekoConfig.translateToLang.String(), Translator.providerLLMTranslator);
+                            DialogTranslationController.startTrans(getParentActivity(), about, TranslatorConfig.TRANSLATE_TO_LANG.get(), TranslationProviderId.LLM, currentAccount);
                         }
                     } catch (Exception e) {
                         FileLog.e(e);

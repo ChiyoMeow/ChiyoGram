@@ -144,7 +144,7 @@ import java.util.Stack;
 import java.util.concurrent.atomic.AtomicReference;
 import me.vkryl.android.util.ClickHelper;
 import me.vkryl.core.BitwiseUtils;
-import tw.nekomimi.nekogram.parts.RichMessageTransHelper;
+import io.github.chiyomeow.chiyogram.features.translator.messages.RichMessageTranslationCoordinator;
 
 public class RichMessageLayout {
 
@@ -286,9 +286,10 @@ public class RichMessageLayout {
     }
 
     public boolean needsUpdate(TL_iv.RichMessage newRichMessage, int maxWidth) {
-        boolean newTranslated = RichMessageTransHelper.isTranslated(messageObject);
-        String newTranslatedLanguage = RichMessageTransHelper.getTranslatedLanguage(messageObject);
-        String newTranslatedCacheToken = RichMessageTransHelper.getTranslatedCacheToken(messageObject);
+        RichMessageTranslationCoordinator richCoordinator = RichMessageTranslationCoordinator.getDefault();
+        boolean newTranslated = RichMessageTranslationCoordinator.isTranslated(messageObject);
+        String newTranslatedLanguage = RichMessageTranslationCoordinator.getTranslatedLanguage(messageObject);
+        String newTranslatedCacheToken = richCoordinator.getTranslatedCacheToken(messageObject);
         return (
             richMessage != newRichMessage ||
             fontSize != SharedConfig.fontSize ||
@@ -397,9 +398,9 @@ public class RichMessageLayout {
         joinedText = "";
         fontSize = SharedConfig.fontSize;
         density = AndroidUtilities.density;
-        translated = RichMessageTransHelper.isTranslated(messageObject);
-        translatedLanguage = RichMessageTransHelper.getTranslatedLanguage(messageObject);
-        translatedCacheToken = RichMessageTransHelper.getTranslatedCacheToken(messageObject);
+        translated = RichMessageTranslationCoordinator.isTranslated(messageObject);
+        translatedLanguage = RichMessageTranslationCoordinator.getTranslatedLanguage(messageObject);
+        translatedCacheToken = RichMessageTranslationCoordinator.getDefault().getTranslatedCacheToken(messageObject);
         textPaint.setTextSize(dp(SharedConfig.fontSize));
         numTextPaint.setTextSize(dp(SharedConfig.fontSize));
         isPart = false;
@@ -2182,7 +2183,7 @@ public class RichMessageLayout {
 
         } else if (text instanceof TL_iv.textPlain) {
             String plainText = ((TL_iv.textPlain) text).text;
-            String translatedText = RichMessageTransHelper.getCachedTranslation(messageObject, plainText);
+            String translatedText = RichMessageTranslationCoordinator.getDefault().getCachedTranslation(messageObject, plainText);
             out.append(translatedText != null ? translatedText : (plainText == null ? "" : plainText));
         } else if (text instanceof TL_iv.textDiff) {
             final TL_iv.textDiff textDiff = (TL_iv.textDiff) text;

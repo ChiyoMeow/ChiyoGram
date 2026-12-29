@@ -64,10 +64,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import kotlin.Unit;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
-import tw.nekomimi.nekogram.translate.Translator;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
 import tw.nekomimi.nekogram.ui.MessageDetailsActivity;
 import tw.nekomimi.nekogram.ui.NekoDelegateFragment;
 import tw.nekomimi.nekogram.ui.cells.NekoMessageCell;
@@ -539,13 +538,12 @@ public class AyuMessageHistory extends NekoDelegateFragment {
                     if (msg.messageOwner != null && (msg.messageOwner.translated || msg.messageOwner.translatedPoll != null)) {
                         return true;
                     }
-                    Translator.showTargetLangSelect(cell, false, false, (locale) -> {
+                    TranslationSelectorPopups.showTargetLangSelect(cell, false, false, locale -> {
                         if (scrimPopupWindow != null) {
                             scrimPopupWindow.dismiss();
                             scrimPopupWindow = null;
                         }
                         toggleOrTranslate((ChatMessageCell) v, msg, locale);
-                        return Unit.INSTANCE;
                     });
                     return true;
                 });

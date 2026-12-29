@@ -78,10 +78,10 @@ import java.util.ArrayList;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.messages.EntitiesHelper;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
-import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
-import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
 import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
 public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.SelectableView> {
@@ -1712,24 +1712,13 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                     }
                     String urlFinal = textS.toString();
                     Activity activity = QrCodeDialog.getOwnerActivity((((View) selectedView).getContext()));
-                    AlertDialog pro = AlertHelper.showProgress(activity);
-                    pro.show();
-                    Translator.translate(TranslatorKt.getCode2Locale(NekoConfig.translateToLang.String()), urlFinal, LlmConfig.isLLMTranslatorAvailable() ? Translator.providerLLMTranslator : 0, new Translator.Companion.TranslateCallBack() {
-                        @Override
-                        public void onSuccess(@NotNull String translation) {
-                            pro.dismiss();
-                            AlertHelper.showCopyAlert(activity, translation);
-                        }
-
-                        @Override
-                        public void onFailed(boolean unsupported, @NotNull String message) {
-                            pro.dismiss();
-                            TranslationErrorDialog.showTransFailedDialog(activity, unsupported, message, () -> {
-                                pro.show();
-                                Translator.translate(urlFinal, this);
-                            });
-                        }
-                    });
+                    DialogTranslationController.translateToCopyAlert(
+                            activity,
+                            TranslationLocaleUtils.parseLocaleCode(TranslatorConfig.TRANSLATE_TO_LANG.get()),
+                            urlFinal,
+                            LlmConfig.isLLMTranslatorAvailable() ? TranslationProviderId.LLM : TranslationProviderId.AUTO,
+                            -1
+                    );
                     return true;
                 } else if (itemId == R.id.menu_quote) {
                     quoteText();

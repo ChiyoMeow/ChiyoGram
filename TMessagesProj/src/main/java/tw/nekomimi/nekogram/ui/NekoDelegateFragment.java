@@ -81,10 +81,14 @@ import java.util.Locale;
 import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
+import io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslator;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskContext;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
 import tw.nekomimi.nekogram.ui.cells.NekoMessageCell;
 import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
 import xyz.nextalone.nagram.NaConfig;
@@ -632,11 +636,16 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
 
         final Locale resolvedTargetLocale;
         if (targetLocale == null) {
-            String lang = NekoConfig.translateToLang.String();
-            resolvedTargetLocale = TranslatorKt.getCode2Locale(lang == null ? "" : lang);
+            String lang = TranslatorConfig.TRANSLATE_TO_LANG.get();
+            resolvedTargetLocale = TranslationLocaleUtils.parseLocaleCode(lang == null ? "" : lang);
         } else {
             resolvedTargetLocale = targetLocale;
         }
+        final TranslationTaskContext taskContext = ChiyoTranslator.captureAccountContext(currentAccount)
+                .toBuilder()
+                .dialogId(messageObject.getDialogId())
+                .messageId(messageObject.getId())
+                .build();
 
         if (isPollMessage) {
             final TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) MessageObject.getMedia(messageObject.messageOwner);
@@ -646,7 +655,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
             getTranslateController().addAsManualTranslate(messageObject);
             messageCell.invalidate();
 
-            Translator.translatePoll(resolvedTargetLocale, pollText, new Translator.Companion.TranslateCallBack3() {
+            ChiyoTranslator.getDefault().translatePoll(resolvedTargetLocale, pollText, taskContext, new ChiyoTranslator.PollCallback() {
                 @Override
                 public void onSuccess(@NonNull TranslateController.PollText poll) {
                     if (messageCell.getMessageObject() != messageObject) {
@@ -658,7 +667,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
                     final Bitmap snapshotBefore = shouldCaptureSnapshot(messageCell) ? captureCellSnapshot(messageCell) : null;
 
                     messageObject.messageOwner.translated = true;
-                    messageObject.messageOwner.translatedToLanguage = TranslatorKt.getLocale2code(resolvedTargetLocale).toLowerCase(Locale.getDefault());
+                    messageObject.messageOwner.translatedToLanguage = TranslationLocaleUtils.formatLocaleCode(resolvedTargetLocale).toLowerCase(Locale.getDefault());
                     messageObject.messageOwner.translatedText = null;
                     messageObject.messageOwner.translatedPoll = poll;
                     messageObject.translated = true;
@@ -678,11 +687,21 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
                         TranslationErrorDialog.showTransFailedDialog(getParentActivity(), unsupported, message, () -> toggleOrTranslate(messageCell, messageObject, resolvedTargetLocale));
                     }
                 }
+
+                @Override
+                public void onCancelled() {
+                    if (messageCell.getMessageObject() != messageObject) {
+                        return;
+                    }
+                    getTranslateController().removeAsTranslatingItem(messageObject);
+                    getTranslateController().removeAsManualTranslate(messageObject);
+                    messageCell.invalidate();
+                }
             });
             return;
         }
 
-        int mode = NaConfig.INSTANCE.getTranslatorMode().Int();
+        int mode = TranslatorConfig.TRANSLATOR_MODE.get();
         ArrayList<TLRPC.MessageEntity> entities = messageObject.messageOwner.entities;
         if (entities == null) {
             entities = new ArrayList<>();
@@ -692,7 +711,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
         getTranslateController().addAsManualTranslate(messageObject);
         messageCell.invalidate();
 
-        Translator.translate(resolvedTargetLocale, originalText, entities, new Translator.Companion.TranslateCallBack2() {
+        ChiyoTranslator.getDefault().translateEntities(resolvedTargetLocale, originalText, entities, TranslationProviderId.AUTO, taskContext, new ChiyoTranslator.EntitiesCallback() {
             @Override
             public void onSuccess(@NonNull TLRPC.TL_textWithEntities finalText) {
                 if (messageCell.getMessageObject() != messageObject) {
@@ -709,12 +728,12 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
                 prepareMessageCellForSnapshot(messageCell);
                 final Bitmap snapshotBefore = shouldCaptureSnapshot(messageCell) ? captureCellSnapshot(messageCell) : null;
 
-                boolean keepOriginal = MessageHelper.shouldKeepOriginalForManualTranslation(mode);
+                boolean keepOriginal = TranslationDisplayPolicy.shouldKeepOriginalForManualTranslation(mode);
                 messageObject.messageOwner.translated = true;
-                messageObject.messageOwner.translatedToLanguage = TranslatorKt.getLocale2code(resolvedTargetLocale).toLowerCase(Locale.getDefault());
+                messageObject.messageOwner.translatedToLanguage = TranslationLocaleUtils.formatLocaleCode(resolvedTargetLocale).toLowerCase(Locale.getDefault());
                 messageObject.messageOwner.translatedText = finalText;
                 if (keepOriginal) {
-                    String finalMessageText = MessageHelper.buildTranslatedDisplayText(originalText, finalText, true);
+                    String finalMessageText = TranslationDisplayPolicy.buildTranslatedDisplayText(originalText, finalText, true);
                     messageObject.messageOwner.translatedMessage = finalMessageText;
                     messageObject.translated = false;
                     messageObject.applyNewText(finalMessageText);
@@ -740,6 +759,16 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
                 if (getParentActivity() != null) {
                     TranslationErrorDialog.showTransFailedDialog(getParentActivity(), unsupported, message, () -> toggleOrTranslate(messageCell, messageObject, resolvedTargetLocale));
                 }
+            }
+
+            @Override
+            public void onCancelled() {
+                if (messageCell.getMessageObject() != messageObject) {
+                    return;
+                }
+                getTranslateController().removeAsTranslatingItem(messageObject);
+                getTranslateController().removeAsManualTranslate(messageObject);
+                messageCell.invalidate();
             }
         });
     }

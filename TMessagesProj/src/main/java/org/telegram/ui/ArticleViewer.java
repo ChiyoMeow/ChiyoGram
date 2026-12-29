@@ -240,7 +240,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.telegram.ui.iv.Latex;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.parts.ArticleTransKt;
+import io.github.chiyomeow.chiyogram.features.translator.ui.ArticleTranslationController;
 import xyz.nextalone.nagram.NaConfig;
 
 public class ArticleViewer extends IArticleViewer implements NotificationCenter.NotificationCenterDelegate {
@@ -4992,7 +4992,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (id == WebActionBar.trans_item) {
                 if (!pages[0].adapter.trans) {
                     updateTranslateButton(true);
-                    ArticleTransKt.doTransLATE(this);
+                    ArticleTranslationController.translateArticle(this, currentAccount);
                 } else {
                     updateTranslateButton(false);
                     updatePaintSize();

@@ -111,15 +111,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
-import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
-import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 public class PhotoPickerActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -1145,12 +1144,12 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                             boolean sendWithoutSoundNax = NaConfig.INSTANCE.getSilentMessageByDefault().Bool();
                             itemCells[a].setTextAndIcon(sendWithoutSoundNax ? getString(R.string.SendWithSound) : getString(R.string.SendWithoutSound), sendWithoutSoundNax ? R.drawable.input_notify_on : R.drawable.input_notify_off);
                         } else if (num == 2) {
-                            String languageText = Translator.getInputTranslateLangForChat(ChatsHelper.getChatId()).toUpperCase();
+                            String languageText = TranslatorConfig.getInputTranslateLangForChat(ChatsHelper.getChatId()).toUpperCase();
                             String text = getString(R.string.TranslateMessageLLM) + ' ' + "(" + languageText + ")";
                             itemCells[a].setTextAndIcon(text, R.drawable.magic_stick_solar);
                             itemCells[a].setVisibility(LlmConfig.isLLMTranslatorAvailable() && !TranslatorConfig.isLlmDefaultProvider());
                         } else if (num == 3) {
-                            String languageText = Translator.getInputTranslateLangForChat(ChatsHelper.getChatId()).toUpperCase();
+                            String languageText = TranslatorConfig.getInputTranslateLangForChat(ChatsHelper.getChatId()).toUpperCase();
                             String text = getString(R.string.TranslateMessage) + ' ' + "(" + languageText + ")";
                             itemCells[a].setTextAndIcon(text, TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate);
                         }
@@ -1167,18 +1166,17 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                             } else if (num == 1) {
                                 sendSelectedPhotos(NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0); // sendSelectedPhotos(true, 0, 0); ← Telegram bug
                             } else if (num == 2 || num == 3) {
-                                translateComment(Translator.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()), num == 3 ? 0 : Translator.providerLLMTranslator);
+                                translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()), num == 3 ? TranslationProviderId.AUTO : TranslationProviderId.LLM);
                             }
                         });
                         itemCells[a].setOnLongClickListener(v -> {
                             if (num == 0) {
-                                Translator.showTargetLangSelect(itemCells[num], true, (locale) -> {
+                                TranslationSelectorPopups.showTargetLangSelect(itemCells[num], true, locale -> {
                                     if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
                                         sendPopupWindow.dismiss();
                                     }
                                     translateComment(locale);
-                                    Translator.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslatorKt.getLocale2code(locale));
-                                    return Unit.INSTANCE;
+                                    TranslatorConfig.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslationLocaleUtils.formatLocaleCode(locale));
                                 });
                                 return true;
                             }
@@ -1252,41 +1250,26 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
     }
 
     private void translateComment(Locale target) {
-        translateComment(target, 0);
+        translateComment(target, TranslationProviderId.AUTO);
     }
 
     private void translateComment(Locale target, int provider) {
         if (commentTextView == null) return;
 
         String origin = commentTextView.getText().toString();
-        Translator.translate(target, origin, provider, new Translator.Companion.TranslateCallBack() {
-
-            final AtomicBoolean cancel = new AtomicBoolean();
-            AlertDialog status = AlertHelper.showProgress(getParentActivity());
-
-            {
-                status.setOnCancelListener((__) -> {
-                    cancel.set(true);
-                });
-                status.show();
-            }
-
-            @Override
-            public void onSuccess(@NotNull String translation) {
-                status.dismiss();
-                commentTextView.getEditText().setText(translation);
-            }
-
-            @Override
-            public void onFailed(boolean unsupported, @NotNull String message) {
-                status.dismiss();
-                TranslationErrorDialog.showTransFailedDialog(getParentActivity(), unsupported, message, () -> {
-                    status = AlertHelper.showProgress(getParentActivity());
-                    status.show();
-                    Translator.translate(origin, this);
-                });
-            }
-        });
+        DialogTranslationController.translateInlineInput(
+                getParentActivity(),
+                target,
+                origin,
+                provider,
+                null,
+                currentAccount,
+                translation -> {
+                    if (commentTextView != null && commentTextView.getEditText() != null) {
+                        commentTextView.getEditText().setText(translation);
+                    }
+                }
+        );
     }
 
     @Override

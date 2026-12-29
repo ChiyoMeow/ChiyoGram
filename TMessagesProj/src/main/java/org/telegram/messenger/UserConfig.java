@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationDispatcher;
 import tw.nekomimi.nekogram.NekoConfig;
 
 public class UserConfig extends BaseController {
@@ -478,6 +479,10 @@ public class UserConfig extends BaseController {
         }
         try {
             BookmarkRepository.onAccountLogout(currentAccount, previousUserId);
+        } catch (Throwable ignore) {
+        }
+        try {
+            TranslationDispatcher.getDefault().cancelAccount(currentAccount);
         } catch (Throwable ignore) {
         }
         getPreferences().edit().clear().apply();

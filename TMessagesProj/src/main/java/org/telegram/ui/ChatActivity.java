@@ -418,19 +418,21 @@ import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.features.messages.LinkPreviewRewriter;
+import io.github.chiyomeow.chiyogram.features.translator.PollTranslationUpdater;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationDispatcher;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.messages.MessageTranslationController;
+import io.github.chiyomeow.chiyogram.features.translator.messages.RichMessageTextCollector;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslatePopupMenu;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.messages.menus.copy.CopyPopupWrapper;
 import io.github.chiyomeow.chiyogram.features.messages.menus.forward.ForwardPopupWrapper;
 import io.github.chiyomeow.chiyogram.features.messages.menus.reply.ReplyPopupWrapper;
-import tw.nekomimi.nekogram.menu.translate.TranslatePopupWrapper;
-import tw.nekomimi.nekogram.parts.DialogTransKt;
-import tw.nekomimi.nekogram.parts.MessageTransKt;
-import tw.nekomimi.nekogram.parts.PollTransUpdatesKt;
-import tw.nekomimi.nekogram.parts.RichMessageTransHelper;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
 import tw.nekomimi.nekogram.ui.BookmarksActivity;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import tw.nekomimi.nekogram.ui.MessageDetailsActivity;
@@ -2264,13 +2266,22 @@ public class ChatActivity extends BaseFragment implements
                 selectedObjectGroup = getValidGroupedMessage(selectedObject = ((ChatMessageCell) view).getMessageObject());
                 switch (doubleTapAction) {
                     case DoubleTapAction.TRANSLATE:
-                        MessageTransKt.translateMessages(ChatActivity.this);
+                        MessageTranslationController.translateChatActivity(
+                                ChatActivity.this,
+                                msg -> getMessageHelper().detectLanguageNow(msg),
+                                (did, msg) -> getMessageHelper().resetMessageContent(did, msg)
+                        );
                         break;
                     case DoubleTapAction.TRANSLATE_LLM:
                         if (handleTranslateDuringAutoTrans(null)) {
                             return;
                         }
-                        MessageTransKt.translateMessages(ChatActivity.this, Translator.providerLLMTranslator);
+                        MessageTranslationController.translateChatActivity(
+                                ChatActivity.this,
+                                TranslationProviderId.LLM,
+                                msg -> getMessageHelper().detectLanguageNow(msg),
+                                (did, msg) -> getMessageHelper().resetMessageContent(did, msg)
+                        );
                         break;
                     case DoubleTapAction.REPLY:
                         processSelectedOption(OPTION_REPLY);
@@ -3702,6 +3713,7 @@ public class ChatActivity extends BaseFragment implements
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
+        TranslationDispatcher.getDefault().cancelScope("chat:" + currentAccount + ":" + classGuid);
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
         super.onFragmentDestroy();
         if (messageMetricsView != null) {
@@ -25710,7 +25722,7 @@ public class ChatActivity extends BaseFragment implements
                     TLRPC.TL_messageMediaPoll media = (TLRPC.TL_messageMediaPoll) object.messageOwner.media;
                     if (poll != null) {
                         if (object.messageOwner.translated) {
-                            PollTransUpdatesKt.postPollTrans(media, poll);
+                            PollTranslationUpdater.applyPollTranslations(media, poll);
                         }
                         media.poll = poll;
                         isQuiz = poll.quiz;
@@ -35328,7 +35340,33 @@ public class ChatActivity extends BaseFragment implements
                         MessageObject msg = getMessageForTranslate();
                         boolean isRichMessage = msg != null && msg.isRich();
                         if (msg != null && !isRichMessage && !msg.isTranslated()) {
-                            var translatePopupWrapper = new TranslatePopupWrapper(this, popupLayout.getSwipeBack(), this::processSelectedOption, getResourceProvider());
+                            var translatePopupWrapper = new TranslatePopupMenu(this, popupLayout.getSwipeBack(), new TranslatePopupMenu.Actions() {
+                                @Override
+                                public void onSelectItem(int itemId) {
+                                    processSelectedOption(itemId);
+                                }
+
+                                @Override
+                                public void onTranslateWithLocaleAndProvider(Locale locale, int providerId) {
+                                    MessageTranslationController.translateChatActivity(
+                                            ChatActivity.this,
+                                            locale,
+                                            providerId,
+                                            m -> getMessageHelper().detectLanguageNow(m),
+                                            (did, m) -> getMessageHelper().resetMessageContent(did, m)
+                                    );
+                                }
+
+                                @Override
+                                public void onTranslateWithProvider(int providerId) {
+                                    MessageTranslationController.translateChatActivity(
+                                            ChatActivity.this,
+                                            providerId,
+                                            m -> getMessageHelper().detectLanguageNow(m),
+                                            (did, m) -> getMessageHelper().resetMessageContent(did, m)
+                                    );
+                                }
+                            }, getResourceProvider());
                             int swipeBackIndex = popupLayout.addViewToSwipeBack(translatePopupWrapper.windowLayout);
                             cell.setRightIcon(R.drawable.msg_arrowright, v12 -> popupLayout.getSwipeBack().openForeground(swipeBackIndex));
                         }
@@ -37976,7 +38014,7 @@ public class ChatActivity extends BaseFragment implements
                 if (msg != null && msg.isTranslated() && !msg.isVoice()) {
                     return 0;
                 }
-                Translator.showTargetLangSelect(cell, (locale) -> {
+                TranslationSelectorPopups.showTargetLangSelect(cell, locale -> {
                     if (scrimPopupWindow != null) {
                         scrimPopupWindow.dismiss();
                         scrimPopupWindow = null;
@@ -37985,12 +38023,17 @@ public class ChatActivity extends BaseFragment implements
                     if (option == nkbtn_translateVoice) {
                         TranscribeButton.retryOrTranslateVoiceTranscription(selectedObject, false, locale);
                     } else {
-                        if (handleTranslateDuringAutoTrans(TranslatorKt.getLocale2code(locale))) {
-                            return Unit.INSTANCE;
+                        if (handleTranslateDuringAutoTrans(TranslationLocaleUtils.formatLocaleCode(locale))) {
+                            return;
                         }
-                        MessageTransKt.translateMessages(this, locale, option == nkbtn_translate ? 0 : Translator.providerLLMTranslator);
+                        MessageTranslationController.translateChatActivity(
+                                this,
+                                locale,
+                                option == nkbtn_translate ? TranslationProviderId.AUTO : TranslationProviderId.LLM,
+                                m -> getMessageHelper().detectLanguageNow(m),
+                                (did, m) -> getMessageHelper().resetMessageContent(did, m)
+                        );
                     }
-                    return Unit.INSTANCE;
                 });
                 return 1;
             }
@@ -47946,19 +47989,18 @@ public class ChatActivity extends BaseFragment implements
                 ActionBarMenuSubItem translateButton = new ActionBarMenuSubItem(getContext(), false, false);
                 translateButton.setTextAndIcon(LocaleController.getString(R.string.TranslateMessage), TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.msg_translate);
                 translateButton.setOnClickListener(e3 -> {
-                    DialogTransKt.startTrans(getParentActivity(), text.toString());
+                    DialogTranslationController.startTrans(getParentActivity(), text.toString(), TranslatorConfig.TRANSLATE_TO_LANG.get(), TranslationProviderId.AUTO, currentAccount);
                     if (dismiss[1] != null) dismiss[1].run();
                 });
                 translateButton.setOnLongClickListener(view -> {
-                    Translator.showTargetLangSelect(view, (locale) -> {
+                    TranslationSelectorPopups.showTargetLangSelect(view, locale -> {
                         if (scrimPopupWindow != null) {
                             scrimPopupWindow.dismiss();
                             scrimPopupWindow = null;
                             scrimPopupWindowItems = null;
                         }
-                        DialogTransKt.startTrans(getParentActivity(), text.toString(), locale.getLanguage());
+                        DialogTranslationController.startTrans(getParentActivity(), text.toString(), locale.getLanguage(), TranslationProviderId.AUTO, currentAccount);
                         if (dismiss[1] != null) dismiss[1].run();
-                        return Unit.INSTANCE;
                     });
                     return true;
                 });
@@ -47968,19 +48010,18 @@ public class ChatActivity extends BaseFragment implements
                 translateLlmButton.setVisibility(LlmConfig.isLLMTranslatorAvailable() && !TranslatorConfig.isLlmDefaultProvider() ? View.VISIBLE : View.GONE);
                 translateLlmButton.setTextAndIcon(LocaleController.getString(R.string.TranslateMessageLLM), R.drawable.magic_stick_solar);
                 translateLlmButton.setOnClickListener(e4 -> {
-                    DialogTransKt.startTrans(getParentActivity(), text.toString(), toLang, Translator.providerLLMTranslator);
+                    DialogTranslationController.startTrans(getParentActivity(), text.toString(), toLang, TranslationProviderId.LLM, currentAccount);
                     if (dismiss[2] != null) dismiss[2].run();
                 });
                 translateLlmButton.setOnLongClickListener(view -> {
-                    Translator.showTargetLangSelect(view, (locale) -> {
+                    TranslationSelectorPopups.showTargetLangSelect(view, locale -> {
                         if (scrimPopupWindow != null) {
                             scrimPopupWindow.dismiss();
                             scrimPopupWindow = null;
                             scrimPopupWindowItems = null;
                         }
-                        DialogTransKt.startTrans(getParentActivity(), text.toString(), locale.getLanguage(), Translator.providerLLMTranslator);
+                        DialogTranslationController.startTrans(getParentActivity(), text.toString(), locale.getLanguage(), TranslationProviderId.LLM, currentAccount);
                         if (dismiss[2] != null) dismiss[2].run();
-                        return Unit.INSTANCE;
                     });
                     return true;
                 });
@@ -48087,7 +48128,12 @@ public class ChatActivity extends BaseFragment implements
                 showFieldPanelForReply(messageObject);
             }
         } else if (id == nkbtn_translate) {
-            MessageTransKt.translateMessages(ChatActivity.this, getSelectedMessages());
+            MessageTranslationController.translateChatActivity(
+                    ChatActivity.this,
+                    getSelectedMessages(),
+                    m -> getMessageHelper().detectLanguageNow(m),
+                    (did, m) -> getMessageHelper().resetMessageContent(did, m)
+            );
         } else if (id == nkbtn_unpin) {
             for (MessageObject selectedMessage : getSelectedMessages()) {
                 if (selectedMessage.messageOwner.pinned) {
@@ -48379,7 +48425,12 @@ public class ChatActivity extends BaseFragment implements
                 if (handleTranslateDuringAutoTrans(null)) {
                     return;
                 }
-                MessageTransKt.translateMessages(this, id == nkbtn_translate_llm ? Translator.providerLLMTranslator : 0);
+                MessageTranslationController.translateChatActivity(
+                        this,
+                        id == nkbtn_translate_llm ? TranslationProviderId.LLM : TranslationProviderId.AUTO,
+                        m -> getMessageHelper().detectLanguageNow(m),
+                        (did, m) -> getMessageHelper().resetMessageContent(did, m)
+                );
                 break;
             case nkbtn_translateVoice:
                 TranscribeButton.retryOrTranslateVoiceTranscription(selectedObject, false, null);
@@ -51297,7 +51348,7 @@ public class ChatActivity extends BaseFragment implements
         if (!TextUtils.isEmpty(messageObject.messageOwner.message) || messageObject.isPoll()) {
             return true;
         }
-        return messageObject.isRich() && !RichMessageTransHelper.collectPlainTexts(messageObject.messageOwner.rich_message).isEmpty();
+        return messageObject.isRich() && !RichMessageTextCollector.collectPlainTexts(messageObject.messageOwner.rich_message).isEmpty();
     }
 
     private boolean handleTranslateDuringAutoTrans(String toLang) {
@@ -51316,7 +51367,7 @@ public class ChatActivity extends BaseFragment implements
         if (TextUtils.isEmpty(text)) {
             return false;
         }
-        DialogTransKt.startTrans(getParentActivity(), text, toLang != null ? toLang : NekoConfig.translateToLang.String(), Translator.providerLLMTranslator);
+        DialogTranslationController.startTrans(getParentActivity(), text, toLang != null ? toLang : TranslatorConfig.TRANSLATE_TO_LANG.get(), TranslationProviderId.LLM, currentAccount);
         return true;
     }
 

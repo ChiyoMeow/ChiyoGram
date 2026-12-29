@@ -59,8 +59,11 @@ import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeClient;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeOperationTracker;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeRoutingPolicy;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
+import io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslator;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskContext;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 
 public class TranscribeButton {
@@ -1128,8 +1131,18 @@ public class TranscribeButton {
         transcribeOperationsByDialogPosition.put(transKey, messageObject);
 
         String textToTranslate = MessageHelper.getMessagePlainText(messageObject, null);
-        locale = locale != null ? locale : TranslatorKt.getCode2Locale(NekoConfig.translateToLang.String());
-        Translator.translate(locale, textToTranslate, LlmConfig.isLLMTranslatorAvailable() ? Translator.providerLLMTranslator : 0, new Translator.Companion.TranslateCallBack() {
+        locale = locale != null ? locale : TranslationLocaleUtils.parseLocaleCode(TranslatorConfig.TRANSLATE_TO_LANG.get());
+        final TranslationTaskContext transTaskContext = TranslationTaskContext.builder()
+                .account(account, transExpectedUserId)
+                .dialogId(dialogId)
+                .messageId(messageId)
+                .build();
+        ChiyoTranslator.getDefault().translateText(
+                locale,
+                textToTranslate,
+                LlmConfig.isLLMTranslatorAvailable() ? TranslationProviderId.LLM : TranslationProviderId.AUTO,
+                transTaskContext,
+                new ChiyoTranslator.TextCallback() {
             @Override
             public void onSuccess(@NonNull String translatedText) {
                 if (!OPERATION_TRACKER.isCurrent(transKey, transOpToken)
@@ -1179,6 +1192,20 @@ public class TranscribeButton {
                     } else {
                         BulletinFactory.of(fragment).createErrorBulletin(message).show();
                     }
+                });
+            }
+
+            @Override
+            public void onCancelled() {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!OPERATION_TRACKER.releaseIfCurrent(transKey, transOpToken)) {
+                        return;
+                    }
+                    if (transcribeOperationsByDialogPosition != null) {
+                        transcribeOperationsByDialogPosition.remove(transKey);
+                    }
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
                 });
             }
         });

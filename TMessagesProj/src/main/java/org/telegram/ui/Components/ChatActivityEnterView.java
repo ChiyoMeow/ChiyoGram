@@ -239,15 +239,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import kotlin.Unit;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.messages.MessageTranslationContextBuilder;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
-import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -7582,7 +7584,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
         } else {
             long chatId = ChatsHelper.getChatId();
-            String languageText = Translator.getInputTranslateLangForChat(chatId).toUpperCase();
+            String languageText = TranslatorConfig.getInputTranslateLangForChat(chatId).toUpperCase();
 
             // LinkPreview toggle
             if (disableLinkPreviewStatus > 0) {
@@ -7613,17 +7615,16 @@ public class ChatActivityEnterView extends FrameLayout implements
                     if (menuPopupWindow != null && menuPopupWindow.isShowing()) {
                         menuPopupWindow.dismiss();
                     }
-                    translateComment(Translator.getInputTranslateLangLocaleForChat(chatId), Translator.providerLLMTranslator);
+                    translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(chatId), TranslationProviderId.LLM);
                 });
                 final ActionBarMenuSubItem llmTranslateCell = cell;
                 cell.setOnLongClickListener(v -> {
-                    Translator.showTargetLangSelect(llmTranslateCell, true, (locale) -> {
+                    TranslationSelectorPopups.showTargetLangSelect(llmTranslateCell, true, locale -> {
                         if (menuPopupWindow != null && menuPopupWindow.isShowing()) {
                             menuPopupWindow.dismiss();
                         }
-                        translateComment(locale, Translator.providerLLMTranslator);
-                        Translator.setInputTranslateLangForChat(chatId, TranslatorKt.getLocale2code(locale));
-                        return Unit.INSTANCE;
+                        translateComment(locale, TranslationProviderId.LLM);
+                        TranslatorConfig.setInputTranslateLangForChat(chatId, TranslationLocaleUtils.formatLocaleCode(locale));
                     });
                     return true;
                 });
@@ -7638,17 +7639,16 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (menuPopupWindow != null && menuPopupWindow.isShowing()) {
                     menuPopupWindow.dismiss();
                 }
-                translateComment(Translator.getInputTranslateLangLocaleForChat(chatId));
+                translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(chatId));
             });
             final ActionBarMenuSubItem translateCell = cell;
             cell.setOnLongClickListener(v -> {
-                Translator.showTargetLangSelect(translateCell, true, (locale) -> {
+                TranslationSelectorPopups.showTargetLangSelect(translateCell, true, locale -> {
                     if (menuPopupWindow != null && menuPopupWindow.isShowing()) {
                         menuPopupWindow.dismiss();
                     }
                     translateComment(locale);
-                    Translator.setInputTranslateLangForChat(chatId, TranslatorKt.getLocale2code(locale));
-                    return Unit.INSTANCE;
+                    TranslatorConfig.setInputTranslateLangForChat(chatId, TranslationLocaleUtils.formatLocaleCode(locale));
                 });
                 return true;
             });
@@ -7810,26 +7810,25 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (messageEditText != null && messageEditText.getText().length() > 0) {
                     ActionBarMenuSubItem preSendTranslateLlmButton = new ActionBarMenuSubItem(getContext(), false, false, resourcesProvider);
                     long chatId = ChatsHelper.getChatId();
-                    String languageText = Translator.getInputTranslateLangForChat(chatId).toUpperCase();
+                    String languageText = TranslatorConfig.getInputTranslateLangForChat(chatId).toUpperCase();
                     preSendTranslateLlmButton.setTextAndIcon(LocaleController.getString(R.string.TranslateMessageLLM) + " (" + languageText + ")", R.drawable.magic_stick_solar);
                     preSendTranslateLlmButton.setMinimumWidth(AndroidUtilities.dp(196));
                     preSendTranslateLlmButton.setOnClickListener(v -> {
                         if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
                             sendPopupWindow.dismiss();
                         }
-                        translateComment(Translator.getInputTranslateLangLocaleForChat(chatId), Translator.providerLLMTranslator);
+                        translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(chatId), TranslationProviderId.LLM);
                     });
                     preSendTranslateLlmButton.setOnLongClickListener(view1 -> {
                         if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
                             sendPopupWindow.dismiss();
                         }
-                        Translator.showTargetLangSelect(view, true, (locale) -> {
+                        TranslationSelectorPopups.showTargetLangSelect(view, true, locale -> {
                             if (menuPopupWindow != null && menuPopupWindow.isShowing()) {
                                 menuPopupWindow.dismiss();
                             }
-                            translateComment(locale, Translator.providerLLMTranslator);
-                            Translator.setInputTranslateLangForChat(chatId, TranslatorKt.getLocale2code(locale));
-                            return Unit.INSTANCE;
+                            translateComment(locale, TranslationProviderId.LLM);
+                            TranslatorConfig.setInputTranslateLangForChat(chatId, TranslationLocaleUtils.formatLocaleCode(locale));
                         });
                         return true;
                     });
@@ -7839,26 +7838,25 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (messageEditText != null && messageEditText.getText().length() > 0) {
                     ActionBarMenuSubItem preSendTranslateButton = new ActionBarMenuSubItem(getContext(), false, false, resourcesProvider);
                     long chatId = ChatsHelper.getChatId();
-                    String languageText = Translator.getInputTranslateLangForChat(chatId).toUpperCase();
+                    String languageText = TranslatorConfig.getInputTranslateLangForChat(chatId).toUpperCase();
                     preSendTranslateButton.setTextAndIcon(LocaleController.getString(R.string.TranslateMessage) + " (" + languageText + ")", TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate);
                     preSendTranslateButton.setMinimumWidth(AndroidUtilities.dp(196));
                     preSendTranslateButton.setOnClickListener(v -> {
                         if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
                             sendPopupWindow.dismiss();
                         }
-                        translateComment(Translator.getInputTranslateLangLocaleForChat(chatId));
+                        translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(chatId));
                     });
                     preSendTranslateButton.setOnLongClickListener(view1 -> {
                         if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
                             sendPopupWindow.dismiss();
                         }
-                        Translator.showTargetLangSelect(view, true, (locale) -> {
+                        TranslationSelectorPopups.showTargetLangSelect(view, true, locale -> {
                             if (menuPopupWindow != null && menuPopupWindow.isShowing()) {
                                 menuPopupWindow.dismiss();
                             }
                             translateComment(locale);
-                            Translator.setInputTranslateLangForChat(chatId, TranslatorKt.getLocale2code(locale));
-                            return Unit.INSTANCE;
+                            TranslatorConfig.setInputTranslateLangForChat(chatId, TranslationLocaleUtils.formatLocaleCode(locale));
                         });
                         return true;
                     });
@@ -8229,7 +8227,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             long chatId = ChatsHelper.getChatId();
-            String languageText = Translator.getInputTranslateLangForChat(chatId).toUpperCase();
+            String languageText = TranslatorConfig.getInputTranslateLangForChat(chatId).toUpperCase();
             StringBuilder sb;
             if (LlmConfig.isLLMTranslatorAvailable() && !TranslatorConfig.isLlmDefaultProvider()) {
                 sb = new StringBuilder();
@@ -8241,17 +8239,16 @@ public class ChatActivityEnterView extends FrameLayout implements
                             messageSendPreview.dismiss(false);
                             messageSendPreview = null;
                         }
-                        Translator.showTargetLangSelect(view, true, (locale) -> {
+                        TranslationSelectorPopups.showTargetLangSelect(view, true, locale -> {
                             if (menuPopupWindow != null && menuPopupWindow.isShowing()) {
                                 menuPopupWindow.dismiss();
                             }
-                            translateComment(locale, Translator.providerLLMTranslator);
-                            Translator.setInputTranslateLangForChat(chatId, TranslatorKt.getLocale2code(locale));
-                            return Unit.INSTANCE;
+                            translateComment(locale, TranslationProviderId.LLM);
+                            TranslatorConfig.setInputTranslateLangForChat(chatId, TranslationLocaleUtils.formatLocaleCode(locale));
                         });
                     },
                     () -> {
-                        translateComment(Translator.getInputTranslateLangLocaleForChat(chatId), Translator.providerLLMTranslator);
+                        translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(chatId), TranslationProviderId.LLM);
                         if (messageSendPreview != null) {
                             messageSendPreview.dismiss(false);
                             messageSendPreview = null;
@@ -8268,17 +8265,16 @@ public class ChatActivityEnterView extends FrameLayout implements
                             messageSendPreview.dismiss(false);
                             messageSendPreview = null;
                         }
-                       Translator.showTargetLangSelect(view, true, (locale) -> {
+                       TranslationSelectorPopups.showTargetLangSelect(view, true, locale -> {
                             if (menuPopupWindow != null && menuPopupWindow.isShowing()) {
                                 menuPopupWindow.dismiss();
                             }
                             translateComment(locale);
-                            Translator.setInputTranslateLangForChat(chatId, TranslatorKt.getLocale2code(locale));
-                            return Unit.INSTANCE;
+                            TranslatorConfig.setInputTranslateLangForChat(chatId, TranslationLocaleUtils.formatLocaleCode(locale));
                         });
                     },
                     () -> {
-                        translateComment(Translator.getInputTranslateLangLocaleForChat(chatId));
+                        translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(chatId));
                         if (messageSendPreview != null) {
                             messageSendPreview.dismiss(false);
                             messageSendPreview = null;
@@ -9489,7 +9485,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     // --- Input Menu Start---
     private void translateComment(Locale target) {
-        translateComment(target, 0);
+        translateComment(target, TranslationProviderId.AUTO);
     }
 
     private void translateComment(Locale target, int provider) {
@@ -9503,106 +9499,27 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         String origin = text.toString();
-        String llmContext = buildInputTranslationContext(provider);
+        String dialogTitle = (parentFragment != null && dialog_id != 0)
+                ? DialogObject.getName(currentAccount, dialog_id)
+                : "";
+        String replyText = (replyingMessageObject != null && replyingMessageObject.messageOwner != null)
+                ? replyingMessageObject.messageOwner.message
+                : null;
+        String llmContext = MessageTranslationContextBuilder.buildInputReplyContext(dialogTitle, replyText, provider);
 
-        if (llmContext != null) {
-            Translator.translateWithContext(target, origin, new ArrayList<>(), llmContext, provider, new Translator.Companion.TranslateCallBack2() {
-                final AtomicBoolean cancel = new AtomicBoolean();
-                AlertDialog status = AlertHelper.showProgress(parentActivity);
-
-                {
-                    status.setOnCancelListener((__) -> {
-                        cancel.set(true);
-                    });
-                    status.show();
-                }
-
-                @Override
-                public void onSuccess(@NotNull TLRPC.TL_textWithEntities finalText) {
-                    status.dismiss();
-                    String translation = finalText.text;
+        DialogTranslationController.translateInlineInput(
+                parentActivity,
+                target,
+                origin,
+                provider,
+                llmContext,
+                currentAccount,
+                translation -> {
+                    if (messageEditText == null) return;
                     if (start == end) messageEditText.replaceTextInternal(0, messageEditText.getText().length(), translation);
                     else messageEditText.replaceTextInternal(start, end, translation);
                 }
-
-                @Override
-                public void onFailed(boolean unsupported, @NotNull String message) {
-                    status.dismiss();
-                    TranslationErrorDialog.showTransFailedDialog(parentActivity, unsupported, message, () -> {
-                        status = AlertHelper.showProgress(parentActivity);
-                        status.show();
-                        Translator.translateWithContext(target, origin, new ArrayList<>(), null, provider, this);
-                    });
-                }
-            });
-        } else {
-            Translator.translate(target, origin, provider, new Translator.Companion.TranslateCallBack() {
-
-                final AtomicBoolean cancel = new AtomicBoolean();
-                AlertDialog status = AlertHelper.showProgress(parentActivity);
-
-                {
-
-                    status.setOnCancelListener((__) -> {
-                        cancel.set(true);
-                    });
-
-                    status.show();
-
-                }
-
-                @Override
-                public void onSuccess(@NotNull String translation) {
-                    status.dismiss();
-                    if (start == end) messageEditText.replaceTextInternal(0, messageEditText.getText().length(), translation);
-                    else messageEditText.replaceTextInternal(start, end, translation);
-                }
-
-                @Override
-                public void onFailed(boolean unsupported, @NotNull String message) {
-                    status.dismiss();
-                    TranslationErrorDialog.showTransFailedDialog(parentActivity, unsupported, message, () -> {
-                        status = AlertHelper.showProgress(parentActivity);
-                        status.show();
-                        Translator.translate(target, origin, 0, this);
-                    });
-                }
-
-            });
-        }
-    }
-
-    @Nullable
-    private String buildInputTranslationContext(int provider) {
-        if (!NaConfig.INSTANCE.getLlmUseContext().Bool()) {
-            return null;
-        }
-        int effectiveProvider = provider != 0 ? provider : NekoConfig.translationProvider.Int();
-        if (effectiveProvider != Translator.providerLLMTranslator) {
-            return null;
-        }
-        if (replyingMessageObject == null || replyingMessageObject.messageOwner == null) {
-            return null;
-        }
-
-        String replyText = replyingMessageObject.messageOwner.message;
-        if (TextUtils.isEmpty(replyText)) {
-            return null;
-        }
-        replyText = replyText.trim();
-        if (replyText.isEmpty()) {
-            return null;
-        }
-
-        StringBuilder sb = new StringBuilder();
-        if (parentFragment != null && dialog_id != 0) {
-            String dialogTitle = DialogObject.getName(currentAccount, dialog_id).trim();
-            if (!TextUtils.isEmpty(dialogTitle)) {
-                sb.append("Chat: ").append(dialogTitle).append("\n\n");
-            }
-        }
-        sb.append("Replying to message:\n").append(replyText);
-        return sb.toString();
+        );
     }
 
     private void showReplace() {

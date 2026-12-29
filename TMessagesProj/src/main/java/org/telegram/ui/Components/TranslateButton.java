@@ -58,9 +58,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
 
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.NekoXConfig;
-import tw.nekomimi.nekogram.translate.Translator;
 
 public class TranslateButton extends FrameLayout implements Theme.Colorable {
 
@@ -394,7 +395,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
         });
         popupLayout.addView(hideButton);
 
-        boolean providerTelegram = NekoConfig.translationProvider.Int() == Translator.providerTelegram;
+        boolean providerTelegram = TranslatorConfig.getDefaultProvider() == TranslationProviderId.TELEGRAM;
         if (providerTelegram) {
             popupLayout.addView(new ActionBarPopupWindow.GapView(getContext(), resourcesProvider), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
         }

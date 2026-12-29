@@ -68,9 +68,9 @@ import java.util.Locale;
 
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
-import tw.nekomimi.nekogram.translate.Translator;
-import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
-import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
 
 public class EditTextCaption extends EditTextBoldCursor implements FloatingToolbar.StyleDelegate {
 
@@ -395,7 +395,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             return;
         }
 
-        Locale toLocale = Translator.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId());
+        Locale toLocale = TranslatorConfig.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId());
 
         int selectionStart = getSelectionStart();
         int selectionEnd = getSelectionEnd();
@@ -406,32 +406,20 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         final int end = Math.min(editable.length(), Math.max(selectionStart, selectionEnd));
         final String query = (start == end ? editable : editable.subSequence(start, end)).toString();
 
-        int provider = LlmConfig.isLLMTranslatorAvailable() ? Translator.providerLLMTranslator : 0;
+        int provider = LlmConfig.isLLMTranslatorAvailable() ? TranslationProviderId.LLM : TranslationProviderId.AUTO;
 
-        Translator.translate(toLocale, query, provider, new Translator.Companion.TranslateCallBack() {
-            AlertDialog status = AlertHelper.showProgress(getContext());
-
-            {
-                status.show();
-            }
-
-            @Override
-            public void onSuccess(@NotNull String translation) {
-                status.dismiss();
-                if (start == end) replaceTextInternal(0, getText().length(), translation);
-                else replaceTextInternal(start, end, translation);
-            }
-
-            @Override
-            public void onFailed(boolean unsupported, @NotNull String message) {
-                status.dismiss();
-                TranslationErrorDialog.showTransFailedDialog(getContext(), unsupported, message, () -> {
-                    status = AlertHelper.showProgress(getContext());
-                    status.show();
-                    Translator.translate(toLocale, query, 0, this);
-                });
-            }
-        });
+        DialogTranslationController.translateInlineInput(
+                getContext(),
+                toLocale,
+                query,
+                provider,
+                null,
+                -1,
+                translation -> {
+                    if (start == end) replaceTextInternal(0, getText().length(), translation);
+                    else replaceTextInternal(start, end, translation);
+                }
+        );
     }
 
     public void makeSelectedMention() {

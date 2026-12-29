@@ -195,11 +195,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
-import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -4024,7 +4025,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 messageSendPreview.setStars(amount);
             }
             if (chatActivity != null && commentTextView != null && commentTextView.getText().length() > 0) {
-                String languageText = Translator.getInputTranslateLangForChat(ChatsHelper.getChatId()).toUpperCase();
+                String languageText = TranslatorConfig.getInputTranslateLangForChat(ChatsHelper.getChatId()).toUpperCase();
                 StringBuilder sb;
                 if (LlmConfig.isLLMTranslatorAvailable() && !TranslatorConfig.isLlmDefaultProvider()) {
                     sb = new StringBuilder();
@@ -4036,17 +4037,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                                 messageSendPreview.dismiss(false);
                                 messageSendPreview = null;
                             }
-                            Translator.showTargetLangSelect(view, true, (locale) -> {
+                            TranslationSelectorPopups.showTargetLangSelect(view, true, locale -> {
                                 if (messageSendPreview != null && messageSendPreview.isShowing()) {
                                     messageSendPreview.dismiss();
                                 }
-                                translateComment(parentFragment.getParentActivity(), locale, Translator.providerLLMTranslator);
-                                Translator.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslatorKt.getLocale2code(locale));
-                                return Unit.INSTANCE;
+                                translateComment(parentFragment.getParentActivity(), locale, TranslationProviderId.LLM);
+                                TranslatorConfig.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslationLocaleUtils.formatLocaleCode(locale));
                             });
                         },
                         () -> {
-                            translateComment(parentFragment.getParentActivity(), Translator.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()), Translator.providerLLMTranslator);
+                            translateComment(parentFragment.getParentActivity(), TranslatorConfig.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()), TranslationProviderId.LLM);
                             if (messageSendPreview != null) {
                                 messageSendPreview.dismiss(false);
                                 messageSendPreview = null;
@@ -4063,17 +4063,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                                 messageSendPreview.dismiss(false);
                                 messageSendPreview = null;
                             }
-                            Translator.showTargetLangSelect(view, true, (locale) -> {
+                            TranslationSelectorPopups.showTargetLangSelect(view, true, locale -> {
                                 if (messageSendPreview != null && messageSendPreview.isShowing()) {
                                     messageSendPreview.dismiss();
                                 }
                                 translateComment(parentFragment.getParentActivity(), locale);
-                                Translator.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslatorKt.getLocale2code(locale));
-                                return Unit.INSTANCE;
+                                TranslatorConfig.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslationLocaleUtils.formatLocaleCode(locale));
                             });
                         },
                         () -> {
-                            translateComment(parentFragment.getParentActivity(), Translator.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()));
+                            translateComment(parentFragment.getParentActivity(), TranslatorConfig.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()));
                             if (messageSendPreview != null) {
                                 messageSendPreview.dismiss(false);
                                 messageSendPreview = null;
@@ -4433,41 +4432,26 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     private void translateComment(Context ctx, Locale target) {
-        translateComment(ctx, target, 0);
+        translateComment(ctx, target, TranslationProviderId.AUTO);
     }
 
     private void translateComment(Context ctx, Locale target, int provider) {
         if (commentTextView == null) return;
 
         String origin = commentTextView.getText().toString();
-        Translator.translate(target, origin, provider, new Translator.Companion.TranslateCallBack() {
-
-            final AtomicBoolean cancel = new AtomicBoolean();
-            AlertDialog status = AlertHelper.showProgress(ctx);
-
-            {
-                status.setOnCancelListener((__) -> {
-                    cancel.set(true);
-                });
-                status.show();
-            }
-
-            @Override
-            public void onSuccess(@NotNull String translation) {
-                status.dismiss();
-                commentTextView.getEditText().setText(translation);
-            }
-
-            @Override
-            public void onFailed(boolean unsupported, @NotNull String message) {
-                status.dismiss();
-                TranslationErrorDialog.showTransFailedDialog(ctx, unsupported, message, () -> {
-                    status = AlertHelper.showProgress(ctx);
-                    status.show();
-                    Translator.translate(origin, this);
-                });
-            }
-        });
+        DialogTranslationController.translateInlineInput(
+                ctx,
+                target,
+                origin,
+                provider,
+                null,
+                currentAccount,
+                translation -> {
+                    if (commentTextView != null && commentTextView.getEditText() != null) {
+                        commentTextView.getEditText().setText(translation);
+                    }
+                }
+        );
     }
 
     @Override

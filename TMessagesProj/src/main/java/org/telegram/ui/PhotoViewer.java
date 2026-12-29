@@ -348,11 +348,12 @@ import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.NekoXConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
-import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
@@ -7800,15 +7801,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             final boolean showCaptionTranslate = captionEdit != null && captionEdit.getText().length() > 0 && (!canEdit || canReplace);
             final boolean showSpoiler = canSpoiler && (!canEdit || canReplace);
             final boolean multipleSelected = placeProvider != null &&  placeProvider.getSelectedCount() > 1;
-            final String languageText = Translator.getInputTranslateLangForChat(ChatsHelper.getChatId()).toUpperCase();
+            final String languageText = TranslatorConfig.getInputTranslateLangForChat(ChatsHelper.getChatId()).toUpperCase();
 
             final ItemOptions options = ItemOptions.makeOptions(containerView, new DarkThemeResourceProvider(), view)
                 .setGravity(Gravity.RIGHT);
             if (showCaptionTranslate && LlmConfig.isLLMTranslatorAvailable() && !TranslatorConfig.isLlmDefaultProvider()) {
-                addTranslateCommentOption(options, R.drawable.magic_stick_solar, getString(R.string.TranslateMessageLLM) + ' ' + "(" + languageText + ")", Translator.providerLLMTranslator);
+                addTranslateCommentOption(options, R.drawable.magic_stick_solar, getString(R.string.TranslateMessageLLM) + ' ' + "(" + languageText + ")", TranslationProviderId.LLM);
             }
             if (showCaptionTranslate) {
-                addTranslateCommentOption(options, TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate, getString(R.string.TranslateMessage) + ' ' + "(" + languageText + ")", 0);
+                addTranslateCommentOption(options, TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate, getString(R.string.TranslateMessage) + ' ' + "(" + languageText + ")", TranslationProviderId.AUTO);
             }
             options
                 .addIf(showSendAsFile, R.drawable.msg_sendfile, getString(multipleSelected ? R.string.SendAsFiles : R.string.SendAsFile), () -> sendPressed(!silentByDefault, 0, 0, false, true, false))
@@ -8361,15 +8362,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void addTranslateCommentOption(ItemOptions options, int icon, CharSequence text, int provider) {
-        options.add(icon, text, () -> translateComment(Translator.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()), provider));
+        options.add(icon, text, () -> translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()), provider));
         ActionBarMenuSubItem item = options.getLast();
         if (item != null) {
             item.setOnLongClickListener(v -> {
-                Translator.showTargetLangSelect(item, true, locale -> {
+                TranslationSelectorPopups.showTargetLangSelect(item, true, locale -> {
                     options.dismiss();
                     translateComment(locale, provider);
-                    Translator.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslatorKt.getLocale2code(locale));
-                    return Unit.INSTANCE;
+                    TranslatorConfig.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslationLocaleUtils.formatLocaleCode(locale));
                 });
                 return true;
             });
@@ -8380,35 +8380,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (captionEdit == null) return;
 
         String origin = captionEdit.getText().toString();
-        Translator.translate(target, origin, provider, new Translator.Companion.TranslateCallBack() {
-
-            final AtomicBoolean cancel = new AtomicBoolean();
-            AlertDialog status = AlertHelper.showProgress(parentActivity);
-
-            {
-                status.setOnCancelListener((__) -> {
-                    cancel.set(true);
-                });
-                status.show();
-            }
-
-            @Override
-            public void onSuccess(@NotNull String translation) {
-                status.dismiss();
-                captionEdit.setText(translation);
-                setCaption(captionEdit.getText());
-            }
-
-            @Override
-            public void onFailed(boolean unsupported, @NotNull String message) {
-                status.dismiss();
-                TranslationErrorDialog.showTransFailedDialog(parentActivity, unsupported, message, () -> {
-                    status = AlertHelper.showProgress(parentActivity);
-                    status.show();
-                    Translator.translate(origin, this);
-                });
-            }
-        });
+        DialogTranslationController.translateInlineInput(
+                parentActivity,
+                target,
+                origin,
+                provider,
+                null,
+                currentAccount,
+                translation -> {
+                    if (captionEdit != null) {
+                        captionEdit.setText(translation);
+                        setCaption(captionEdit.getText());
+                    }
+                }
+        );
     }
 
 

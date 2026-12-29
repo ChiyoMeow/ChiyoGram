@@ -73,11 +73,10 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
 
-import kotlin.Unit;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
-import tw.nekomimi.nekogram.translate.Translator;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
 import tw.nekomimi.nekogram.ui.cells.NekoMessageCell;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -754,13 +753,12 @@ public class BookmarksActivity extends NekoDelegateFragment {
                     if (msg.messageOwner != null && (msg.messageOwner.translated || msg.messageOwner.translatedPoll != null)) {
                         return true;
                     }
-                    Translator.showTargetLangSelect(cell, false, false, (locale) -> {
+                    TranslationSelectorPopups.showTargetLangSelect(cell, false, false, locale -> {
                         if (scrimPopupWindow != null) {
                             scrimPopupWindow.dismiss();
                             scrimPopupWindow = null;
                         }
                         toggleOrTranslate((ChatMessageCell) v, msg, locale);
-                        return Unit.INSTANCE;
                     });
                     return true;
                 });
