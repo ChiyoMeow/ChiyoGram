@@ -12,6 +12,7 @@ import org.telegram.messenger.SharedConfig
 import tw.nekomimi.nekogram.NekoConfig
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig
 import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator
@@ -59,7 +60,7 @@ object NaConfig {
             updatePreferredTranslateTargetLangList()
             fixConfig()
             if (!BuildVars.LOGS_ENABLED) {
-                showRPCError.setConfigBool(false)
+                ExperimentalConfig.enforceLogsEnabledGuard(false)
             }
             initialized = true
         }
@@ -201,12 +202,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val showRPCError =
-        addConfig(
-            "ShowRPCError",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val showRPCError = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.SHOW_RPC_ERROR))
     val zalgoFilter =
         addConfig(
             "ZalgoFilter",
@@ -285,12 +281,7 @@ object NaConfig {
             0,
             false
         )
-    val disableStories =
-        addConfig(
-            "DisableStories",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val disableStories = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.DISABLE_STORIES))
     val useLocalQuoteColorData =
         addConfig(LegacyConfigItemAdapter.forString(LocalPeerAppearanceConfig.LEGACY_LOCAL_QUOTE_COLOR_DATA))
     val useLocalEmojiStatusData =
@@ -348,12 +339,7 @@ object NaConfig {
             ConfigItem.configTypeString,
             ""
         )
-    val sendMp4DocumentAsVideo =
-        addConfig(
-            "SendMp4DocumentAsVideo",
-            ConfigItem.configTypeBool,
-            true
-        )
+    val sendMp4DocumentAsVideo = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.SEND_MP4_DOCUMENT_AS_VIDEO))
     val disableChannelMuteButton =
         addConfig(
             "DisableChannelMuteButton",
@@ -398,21 +384,11 @@ object NaConfig {
             ConfigItem.configTypeInt,
             0
         )
-    val enablePanguOnSending =
-        addConfig(
-            "EnablePanguOnSending",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val enablePanguOnSending = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.ENABLE_PANGU_ON_SENDING))
     val defaultHlsVideoQuality = addConfig(LegacyConfigItemAdapter.forInt(GeneralConfig.DEFAULT_HLS_VIDEO_QUALITY))
     val disableBotOpenButton = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.DISABLE_BOT_OPEN_BUTTON))
     val customTitleUserName = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME))
-    val enhancedVideoBitrate =
-        addConfig(
-            "EnhancedVideoBitrate",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val enhancedVideoBitrate = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.ENHANCED_VIDEO_BITRATE))
     val ActionBarButtonReply =
         addConfig(
             "Reply",
@@ -443,12 +419,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val playerDecoder =
-        addConfig(
-            "VideoPlayerDecoder",
-            ConfigItem.configTypeInt,
-            1
-        )
+    val playerDecoder = addConfig(LegacyConfigItemAdapter.forInt(ExperimentalConfig.VIDEO_PLAYER_DECODER))
 
     // NagramX
     val enableSaveDeletedMessages =
@@ -625,12 +596,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val springAnimationCrossfade =
-        addConfig(
-            "SpringAnimationCrossfade",
-            ConfigItem.configTypeBool,
-            true
-        )
+    val springAnimationCrossfade = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.SPRING_ANIMATION_CROSSFADE))
     val dontAutoPlayNextVoice =
         addConfig(
             "DontAutoPlayNextVoice",
@@ -733,12 +699,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val performanceClass =
-        addConfig(
-            "PerformanceClass",
-            ConfigItem.configTypeInt,
-            0
-        )
+    val performanceClass = addConfig(LegacyConfigItemAdapter.forInt(ExperimentalConfig.PERFORMANCE_CLASS))
     val transcribeProvider = addConfig(LegacyConfigItemAdapter.forInt(TranscribeConfig.PROVIDER))
     val transcribeProviderCfAccountID = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.CF_ACCOUNT_ID))
     val transcribeProviderCfApiToken = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.CF_API_TOKEN))
@@ -893,12 +854,7 @@ object NaConfig {
     val pinnedReactionsChats = addConfig(LegacyConfigItemAdapter.forString(PinnedReactionsConfig.PINNED_REACTIONS_CHATS))
     val usePinnedReactionsChannels = addConfig(LegacyConfigItemAdapter.forBoolean(PinnedReactionsConfig.USE_PINNED_REACTIONS_CHANNELS))
     val pinnedReactionsChannels = addConfig(LegacyConfigItemAdapter.forString(PinnedReactionsConfig.PINNED_REACTIONS_CHANNELS))
-    val hideStoriesFromHeader =
-        addConfig(
-            "HideStoriesFromHeader",
-            ConfigItem.configTypeBool,
-            true
-        )
+    val hideStoriesFromHeader = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.HIDE_STORIES_FROM_HEADER))
     val disableAvatarBlur = addConfig(LegacyConfigItemAdapter.forBoolean(AvatarConfig.DISABLE_AVATAR_BLUR))
     val disableInAppBrowserGestures =
         addConfig(
@@ -934,12 +890,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val backAnimationStyle =
-        addConfig(
-            "BackAnimationStyle",
-            ConfigItem.configTypeInt,
-            0 // 0: Classic, 1: Spring, 2: Predictive Back
-        )
+    val backAnimationStyle = addConfig(LegacyConfigItemAdapter.forInt(ExperimentalConfig.BACK_ANIMATION_STYLE))
     val mainTabsHideTitles = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.MAIN_TABS_HIDE_TITLES))
     val mainTabsHideContacts = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.MAIN_TABS_HIDE_CONTACTS))
     val showNotificationPreviewWhenLocked =
@@ -1058,15 +1009,8 @@ object NaConfig {
             val legacyRear = getPreferences().getBoolean("RearVideoMessages", false)
             cameraInVideoMessages.setConfigInt(if (legacyRear) 1 else 0)
         }
-        if (!getPreferences().contains(backAnimationStyle.key) &&
-            getPreferences().contains("SpringAnimation")
-        ) {
-            val legacySpring = getPreferences().getBoolean("SpringAnimation", false)
-            if (legacySpring) {
-                backAnimationStyle.setConfigInt(1) // SPRING
-            }
-            getPreferences().edit { remove("SpringAnimation") }
-        }
+        ExperimentalConfig.registerAll()
+        ExperimentalConfig.migrateLegacy()
         GhostConfig.registerAll()
         GhostConfig.migrateLegacy()
 

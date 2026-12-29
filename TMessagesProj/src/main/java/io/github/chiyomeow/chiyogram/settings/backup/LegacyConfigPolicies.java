@@ -16,6 +16,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
 import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
@@ -120,6 +121,7 @@ public final class LegacyConfigPolicies {
         MessageBehaviorConfig.registerAll();
         PinnedReactionsConfig.registerAll();
         GeneralConfig.registerAll();
+        ExperimentalConfig.registerAll();
         GhostModePreferences.registerDynamicRules();
         SaveDeletedPreferences.registerDynamicRules();
         for (ConfigKey<?> key : LEGACY_POLICY_KEYS) {

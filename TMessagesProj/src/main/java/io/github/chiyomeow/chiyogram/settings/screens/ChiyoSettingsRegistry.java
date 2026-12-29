@@ -16,6 +16,7 @@ public final class ChiyoSettingsRegistry {
 
     public static void registerAll() {
         SettingsSearchIndex.register(GeneralSettingsActivity.SEARCH_DESCRIPTOR);
+        SettingsSearchIndex.register(ExperimentalSettingsActivity.SEARCH_DESCRIPTOR);
         SettingsSearchIndex.register(AppearanceSettingsActivity.SEARCH_DESCRIPTOR);
         SettingsSearchIndex.register(BottomBarSettingsActivity.SEARCH_DESCRIPTOR);
         SettingsSearchIndex.register(AboutSettingsActivity.SEARCH_DESCRIPTOR);

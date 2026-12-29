@@ -36,6 +36,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanc
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
@@ -44,6 +45,7 @@ import io.github.chiyomeow.chiyogram.settings.screens.AboutSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
+import io.github.chiyomeow.chiyogram.settings.screens.ExperimentalSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.privacy.GhostModeSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.privacy.SaveExclusionsSettingsActivity;
@@ -252,9 +254,9 @@ public class SettingsFrameworkTest {
                 fragment -> {},
                 Runnable::run
         );
-        // 19 default-visible in General + 37 in Appearance + 4 in BottomBar + 9 in About
-        // + 2 in Emoji + 5 in Filters + 12 in GhostMode + 1 in SaveExclusions = 89
-        assertEquals(89, results.size());
+        // 19 default-visible in General + 18 in Experimental + 37 in Appearance + 4 in BottomBar
+        // + 9 in About + 2 in Emoji + 5 in Filters + 12 in GhostMode + 1 in SaveExclusions = 107
+        assertEquals(107, results.size());
 
         // Indexing Appearance metadata must NEVER mutate persisted CenterActionBarTitleType.
         assertFalse(ConfigStores.get(ConfigStores.STORE_MAIN)
@@ -506,6 +508,49 @@ public class SettingsFrameworkTest {
         assertTrue(GeneralConfig.shouldShowCustomSavePathInputError("../escape", "ChiyoGram"));
         assertEquals("My_Folder", GeneralConfig.sanitizeCustomSavePath("  My_Folder  "));
         assertFalse(GeneralConfig.shouldShowCustomSavePathInputError("  My_Folder  ", "My_Folder"));
+    }
+
+    @Test
+    public void experimentalSettingsDescriptorPreservesLegacyGuidsConditionalVisibilityAndMigrations() {
+        ExperimentalConfig.registerAll();
+        ChiyoSettingsRegistry.registerAll();
+
+        SettingsSearchIndex.ScreenDescriptor exp = SettingsSearchIndex.findByAlias("e");
+        assertNotNull(exp);
+        assertSame(exp, SettingsSearchIndex.findByAlias("experimental"));
+        assertEquals(ExperimentalSettingsActivity.SCREEN_KEY, exp.screenKey);
+        assertEquals(11001, exp.computeSearchGuid(exp.findRowByKey(ExperimentalConfig.KEY_BACK_ANIMATION_STYLE)));
+        assertEquals(11013, exp.computeSearchGuid(exp.findRowByKey(ExperimentalSettingsActivity.ROW_CUSTOM_AUDIO_BITRATE)));
+        assertEquals(11020, exp.computeSearchGuid(exp.findRowByKey(ExperimentalSettingsActivity.ROW_SENSITIVE_DISABLE_FILTERING)));
+        assertEquals(11025, exp.computeSearchGuid(exp.findRowByKey(ExperimentalConfig.KEY_HIDE_STORIES_FROM_HEADER)));
+        assertEquals(11028, exp.computeSearchGuid(exp.findRowByKey(ExperimentalConfig.KEY_ENABLE_PANGU_ON_SENDING)));
+
+        // SpringAnimationCrossfade (11050) hidden by default; HideStoriesFromHeader (11025) visible.
+        ArrayList<SettingsSearchResult> defaultResults = SettingsSearchIndex.buildSearchResults(
+                "Chiyo Settings", resId -> "Title_" + resId, f -> {}, Runnable::run);
+        assertFalse(containsGuid(defaultResults, 11050));
+        assertTrue(containsGuid(defaultResults, 11025));
+
+        ExperimentalConfig.BACK_ANIMATION_STYLE.set(ExperimentalConfig.BACK_ANIMATION_SPRING);
+        ExperimentalConfig.DISABLE_STORIES.set(true);
+        ArrayList<SettingsSearchResult> toggledResults = SettingsSearchIndex.buildSearchResults(
+                "Chiyo Settings", resId -> "Title_" + resId, f -> {}, Runnable::run);
+        assertTrue(containsGuid(toggledResults, 11050));
+        assertFalse(containsGuid(toggledResults, 11025));
+
+        // Legacy SpringAnimation=true -> BackAnimationStyle=1 migration & ShowRPCError log guard.
+        ConfigStores.main().remove(ExperimentalConfig.KEY_BACK_ANIMATION_STYLE);
+        ConfigStores.main().putBoolean(ExperimentalConfig.KEY_LEGACY_SPRING_ANIMATION, true);
+        ExperimentalConfig.migrateLegacy();
+        assertEquals(Integer.valueOf(ExperimentalConfig.BACK_ANIMATION_SPRING),
+                ExperimentalConfig.BACK_ANIMATION_STYLE.get());
+        assertFalse(ConfigStores.main().contains(ExperimentalConfig.KEY_LEGACY_SPRING_ANIMATION));
+
+        ExperimentalConfig.SHOW_RPC_ERROR.set(true);
+        ExperimentalConfig.enforceLogsEnabledGuard(false);
+        assertFalse(ExperimentalConfig.SHOW_RPC_ERROR.get());
+        assertTrue(ExperimentalConfig.isValidAudioBitrate(128));
+        assertFalse(ExperimentalConfig.isValidAudioBitrate(99));
     }
 
     private static boolean containsGuid(ArrayList<SettingsSearchResult> results, int guid) {

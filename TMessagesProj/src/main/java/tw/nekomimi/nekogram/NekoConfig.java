@@ -37,6 +37,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.fonts.FontConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
@@ -120,8 +121,8 @@ public class NekoConfig {
 
     public static ConfigItem actionBarDecoration = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.ACTION_BAR_DECORATION));
     public static ConfigItem stickerSize = addConfig("stickerSize", configTypeFloat, 14.0f);
-    public static ConfigItem unlimitedFavedStickers = addConfig("UnlimitedFavoredStickers", configTypeBool, false);
-    public static ConfigItem unlimitedPinnedDialogs = addConfig("UnlimitedPinnedDialogs", configTypeBool, false);
+    public static ConfigItem unlimitedFavedStickers = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.UNLIMITED_FAVORED_STICKERS));
+    public static ConfigItem unlimitedPinnedDialogs = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.UNLIMITED_PINNED_DIALOGS));
     public static ConfigItem openArchiveOnPull = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.OPEN_ARCHIVE_ON_PULL));
     public static ConfigItem hideKeyboardOnChatScroll = addConfig("HideKeyboardOnChatScroll", configTypeBool, false);
     public static ConfigItem useSystemEmoji = addConfig(LegacyConfigItemAdapter.forBoolean(EmojiConfig.USE_SYSTEM_EMOJI));
@@ -173,7 +174,7 @@ public class NekoConfig {
     public static ConfigItem maxRecentStickerCount = addConfig("maxRecentStickerCount", configTypeInt, 20);
     public static ConfigItem disableSwipeToNext = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.DISABLE_SWIPE_TO_NEXT_CHANNEL));
     public static ConfigItem disableSwipeToNextTopic = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.DISABLE_SWIPE_TO_NEXT_TOPIC));
-    public static ConfigItem disableChoosingSticker = addConfig("disableChoosingSticker", configTypeBool, false);
+    public static ConfigItem disableChoosingSticker = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.DISABLE_CHOOSING_STICKER));
     public static ConfigItem hideGroupSticker = addConfig("hideGroupSticker", configTypeBool, false);
     public static ConfigItem rememberAllBackMessages = addConfig("rememberAllBackMessages", configTypeBool, false);
     public static ConfigItem hideSendAsChannel = addConfig("hideSendAsChannel", configTypeBool, false);
@@ -182,9 +183,9 @@ public class NekoConfig {
     public static ConfigItem disableAutoDownloadingWin32Executable = addConfig(LegacyConfigItemAdapter.forBoolean(DownloadFilterPolicy.DISABLE_AUTO_DOWNLOAD_WIN32_EXECUTABLE));
     public static ConfigItem disableAutoDownloadingArchive = addConfig(LegacyConfigItemAdapter.forBoolean(DownloadFilterPolicy.DISABLE_AUTO_DOWNLOAD_ARCHIVE));
 
-    public static ConfigItem customAudioBitrate = addConfig("customAudioBitrate", configTypeInt, 32);
-    public static ConfigItem enhancedFileLoader = addConfig("enhancedFileLoader", configTypeBool, false);
-    public static ConfigItem uploadBoost = addConfig("uploadBoost", configTypeBool, false);
+    public static ConfigItem customAudioBitrate = addConfig(LegacyConfigItemAdapter.forInt(ExperimentalConfig.CUSTOM_AUDIO_BITRATE));
+    public static ConfigItem enhancedFileLoader = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.ENHANCED_FILE_LOADER));
+    public static ConfigItem uploadBoost = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.UPLOAD_BOOST));
     public static ConfigItem useOSMDroidMap = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.USE_OSMDROID_MAP));
     public static ConfigItem mapDriftingFixForGoogleMaps = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.MAP_DRIFTING_FIX_FOR_GOOGLE_MAPS));
 
