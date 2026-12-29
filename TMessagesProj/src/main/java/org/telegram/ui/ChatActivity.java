@@ -155,6 +155,7 @@ import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 import com.radolyn.ayugram.ui.AyuMessageHistory;
 import com.radolyn.ayugram.ui.AyuViewDeleted;
 import io.github.chiyomeow.chiyogram.ui.components.DummyView;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTimeHintFormatter;
 import io.github.chiyomeow.chiyogram.features.messages.menus.TextStyleConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
@@ -9937,7 +9938,7 @@ public class ChatActivity extends BaseFragment implements
                 .setMultilineText(true)
                 .setDuration(2000);
 
-        timeHint.setText(MessageHelper.getTimeHintText(cell.getMessageObject()));
+        timeHint.setText(MessageTimeHintFormatter.getTimeHintText(cell.getMessageObject()));
         timeHint.setMaxWidthPx(contentView.getMeasuredWidth());
         contentView.addView(timeHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 120, Gravity.TOP | Gravity.FILL_HORIZONTAL, 16, 0, 16, 0));
         contentView.post(() -> {

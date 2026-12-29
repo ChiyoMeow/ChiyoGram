@@ -97,6 +97,7 @@ import java.util.regex.Pattern;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTimeHintFormatter;
 import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
 import tw.nekomimi.nekogram.parts.MessageTransKt;
 import xyz.nextalone.nagram.NaConfig;
@@ -1040,44 +1041,8 @@ public class MessageHelper extends BaseController {
         return canSendGames && parentFragment.getMessagesController().diceEmojies.contains(text.replace("\ufe0f", ""));
     }
 
-    private static String formatTime(int timestamp) {
-        return LocaleController.formatString(R.string.formatDateAtTime,
-                LocaleController.getInstance().getFormatterYear().format(new Date(timestamp * 1000L)),
-                LocaleController.getInstance().getFormatterDay().format(new Date(timestamp * 1000L)));
-    }
-
     public static CharSequence getTimeHintText(MessageObject messageObject) {
-        SpannableStringBuilder text = new SpannableStringBuilder();
-        if (spannedStrings[3] == null) {
-            spannedStrings[3] = new SpannableStringBuilder("\u200B");
-            spannedStrings[3].setSpan(new ColoredImageSpan(Theme.chat_timeHintSentDrawable), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        text.append(spannedStrings[3]);
-        text.append(' ');
-        text.append(formatTime(messageObject.messageOwner.date));
-        if (messageObject.messageOwner.edit_date != 0) {
-            text.append("\n");
-            if (spannedStrings[1] == null) {
-                spannedStrings[1] = new SpannableStringBuilder("\u200B");
-                spannedStrings[1].setSpan(new ColoredImageSpan(Theme.chat_editDrawable), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            text.append(spannedStrings[1]);
-            text.append(' ');
-            text.append(formatTime(messageObject.messageOwner.edit_date));
-        }
-        if (messageObject.messageOwner.fwd_from != null && messageObject.messageOwner.fwd_from.date != 0) {
-            text.append("\n");
-            if (spannedStrings[4] == null) {
-                spannedStrings[4] = new SpannableStringBuilder("\u200B");
-                ColoredImageSpan span = new ColoredImageSpan(Theme.chat_timeHintForwardDrawable);
-                span.setSize(AndroidUtilities.dp(12f));
-                spannedStrings[4].setSpan(span, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            text.append(spannedStrings[4]);
-            text.append(' ');
-            text.append(formatTime(messageObject.messageOwner.fwd_from.date));
-        }
-        return text;
+        return MessageTimeHintFormatter.getTimeHintText(messageObject);
     }
 
     public boolean isBlockedUser(long senderId) {
