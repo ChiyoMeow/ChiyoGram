@@ -32,7 +32,9 @@ import org.telegram.tgnet.TLRPC;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
@@ -134,6 +136,18 @@ public class AyuMessagesController {
 
         refreshDaos();
         enforceAttachmentsSizeLimitAsync();
+    }
+
+    private AyuMessagesController(DeletedMessageDao deletedMessageDao, EditedMessageDao editedMessageDao) {
+        this.deletedMessageDao = deletedMessageDao;
+        this.editedMessageDao = editedMessageDao;
+    }
+
+    public static AyuMessagesController createForTesting(
+            DeletedMessageDao deletedMessageDao,
+            EditedMessageDao editedMessageDao
+    ) {
+        return new AyuMessagesController(deletedMessageDao, editedMessageDao);
     }
 
     public void refreshDaos() {
@@ -415,103 +429,112 @@ public class AyuMessagesController {
     }
 
     public void delete(long userId, long dialogId, int messageId) {
-        var msg = getMessage(userId, dialogId, messageId);
-        if (msg == null) {
+        if (userId == 0L) {
             return;
         }
-
+        String mediaPath = deletedMessageDao.getMediaPath(userId, dialogId, messageId);
         deletedMessageDao.delete(userId, dialogId, messageId);
 
-        if (!TextUtils.isEmpty(msg.message.mediaPath)) {
-            var p = new File(msg.message.mediaPath);
-            try {
-                if (p.exists() && !p.delete()) {
-                    p.deleteOnExit();
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+        if (mediaPath != null && !mediaPath.isEmpty()) {
+            Set<String> candidates = new LinkedHashSet<>();
+            candidates.add(mediaPath);
+            deleteUnreferencedMediaPaths(candidates);
         }
     }
 
     public void deleteMessages(long userId, long dialogId, List<Integer> messageIds) {
-        if (messageIds == null || messageIds.isEmpty()) {
+        if (userId == 0L || messageIds == null || messageIds.isEmpty()) {
             return;
         }
 
+        // Collect all candidate attachment paths BEFORE deleting database rows so cleanup
+        // actually finds the paths while respecting cross-account / cross-row references.
+        Set<String> candidatePaths = new LinkedHashSet<>();
+        addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByIds(userId, dialogId, messageIds));
+        addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByIds(userId, dialogId, messageIds));
+
         deletedMessageDao.deleteMessages(userId, dialogId, messageIds);
-        editedMessageDao.deleteByDialogIdAndMessageIds(dialogId, messageIds);
+        editedMessageDao.deleteByDialogIdAndMessageIds(userId, dialogId, messageIds);
 
-        for (int messageId : messageIds) {
-            var msg = getMessage(userId, dialogId, messageId);
-            if (msg == null) {
-                continue;
-            }
+        deleteUnreferencedMediaPaths(candidatePaths);
+    }
 
-            if (!TextUtils.isEmpty(msg.message.mediaPath)) {
-                var p = new File(msg.message.mediaPath);
-                try {
-                    if (p.exists() && !p.delete()) {
-                        p.deleteOnExit();
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
+    public void deleteRevision(long userId, long fakeId) {
+        if (userId == 0L) {
+            return;
+        }
+        String mediaPath = editedMessageDao.getMediaPathByFakeId(userId, fakeId);
+        int deleted = editedMessageDao.deleteByFakeId(userId, fakeId);
+        if (deleted == 0) {
+            return;
+        }
+        if (mediaPath != null && !mediaPath.isEmpty()) {
+            Set<String> candidates = new LinkedHashSet<>();
+            candidates.add(mediaPath);
+            deleteUnreferencedMediaPaths(candidates);
+        }
+    }
+
+    public void deleteCurrent(long userId, long dialogId, long mergeDialogId, Runnable callback) {
+        if (userId == 0L) {
+            return;
+        }
+
+        Set<String> candidatePaths = new LinkedHashSet<>();
+        addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByDialog(userId, dialogId));
+        addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByDialog(userId, dialogId));
+
+        if (mergeDialogId != 0L && mergeDialogId != dialogId) {
+            addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByDialog(userId, mergeDialogId));
+            addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByDialog(userId, mergeDialogId));
+        }
+
+        // Delete ONLY this account's messages and edit history from database
+        deletedMessageDao.deleteByDialog(userId, dialogId);
+        editedMessageDao.deleteByDialog(userId, dialogId);
+
+        if (mergeDialogId != 0L && mergeDialogId != dialogId) {
+            deletedMessageDao.deleteByDialog(userId, mergeDialogId);
+            editedMessageDao.deleteByDialog(userId, mergeDialogId);
+        }
+
+        // Clean up media files ONLY when no other account or revision still references them
+        deleteUnreferencedMediaPaths(candidatePaths);
+
+        if (callback != null) {
+            callback.run();
+        }
+    }
+
+    private static void addNonEmptyPaths(Set<String> target, List<String> paths) {
+        if (paths == null) {
+            return;
+        }
+        for (String path : paths) {
+            if (path != null && !path.isEmpty()) {
+                target.add(path);
             }
         }
     }
 
-    public void deleteRevision(long fakeId) {
-        String mediaPath = editedMessageDao.getMediaPathByFakeId(fakeId);
-        int deleted = editedMessageDao.deleteByFakeId(fakeId);
-        if (deleted == 0) {
-            return;
-        }
-        if (!TextUtils.isEmpty(mediaPath)) {
-            File p = new File(mediaPath);
+    private void deleteUnreferencedMediaPaths(Set<String> candidatePaths) {
+        for (String path : candidatePaths) {
+            if (path == null || path.isEmpty()) {
+                continue;
+            }
+            int remainingRefs = deletedMessageDao.countMediaPathReferences(path)
+                    + editedMessageDao.countMediaPathReferences(path);
+            if (remainingRefs > 0) {
+                continue;
+            }
+            File mediaFile = new File(path);
             try {
-                if (p.exists() && !p.delete()) {
-                    p.deleteOnExit();
+                if (mediaFile.exists() && !mediaFile.delete()) {
+                    mediaFile.deleteOnExit();
                 }
             } catch (Exception e) {
                 FileLog.e(e);
             }
-        }
-    }
-
-    public void deleteCurrent(long dialogId, long mergeDialogId, Runnable callback) {
-        List<DeletedMessageFull> messages = deletedMessageDao.getMessagesByDialog(dialogId);
-
-        if (mergeDialogId != 0) {
-            List<DeletedMessageFull> mergeMessages = deletedMessageDao.getMessagesByDialog(mergeDialogId);
-            messages.addAll(mergeMessages);
-        }
-
-        // Delete messages and their edit history from database
-        deletedMessageDao.delete(dialogId);
-        editedMessageDao.delete(dialogId);
-
-        if (mergeDialogId != 0) {
-            deletedMessageDao.delete(mergeDialogId);
-            editedMessageDao.delete(mergeDialogId);
-        }
-
-        // Clean up media files
-        for (DeletedMessageFull msg : messages) {
-            if (msg.message.mediaPath != null && !msg.message.mediaPath.isEmpty()) {
-                File mediaFile = new File(msg.message.mediaPath);
-                try {
-                    if (mediaFile.exists() && !mediaFile.delete()) {
-                        mediaFile.deleteOnExit();
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
-        }
-
-        if (callback != null) {
-            callback.run();
         }
     }
 

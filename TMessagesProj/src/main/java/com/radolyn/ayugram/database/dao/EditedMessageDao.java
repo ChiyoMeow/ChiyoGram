@@ -30,17 +30,26 @@ public interface EditedMessageDao {
     @Query("SELECT EXISTS(SELECT * FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId = :messageId)")
     boolean hasAnyRevisions(long userId, long dialogId, long messageId);
 
-    @Query("DELETE FROM editedmessage WHERE dialogId = :dialogId")
-    void delete(long dialogId);
+    @Query("SELECT mediaPath FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId AND mediaPath IS NOT NULL AND mediaPath != ''")
+    List<String> getMediaPathsByDialog(long userId, long dialogId);
 
-    @Query("DELETE FROM editedmessage WHERE dialogId = :dialogId AND messageId IN (:messageIds)")
-    void deleteByDialogIdAndMessageIds(long dialogId, List<Integer> messageIds);
+    @Query("SELECT mediaPath FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId IN (:messageIds) AND mediaPath IS NOT NULL AND mediaPath != ''")
+    List<String> getMediaPathsByIds(long userId, long dialogId, List<Integer> messageIds);
 
-    @Query("DELETE FROM editedmessage WHERE fakeId = :fakeId")
-    int deleteByFakeId(long fakeId);
+    @Query("SELECT COUNT(*) FROM editedmessage WHERE mediaPath = :mediaPath")
+    int countMediaPathReferences(String mediaPath);
 
-    @Query("SELECT mediaPath FROM editedmessage WHERE fakeId = :fakeId LIMIT 1")
-    String getMediaPathByFakeId(long fakeId);
+    @Query("DELETE FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId")
+    void deleteByDialog(long userId, long dialogId);
+
+    @Query("DELETE FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId IN (:messageIds)")
+    void deleteByDialogIdAndMessageIds(long userId, long dialogId, List<Integer> messageIds);
+
+    @Query("DELETE FROM editedmessage WHERE userId = :userId AND fakeId = :fakeId")
+    int deleteByFakeId(long userId, long fakeId);
+
+    @Query("SELECT mediaPath FROM editedmessage WHERE userId = :userId AND fakeId = :fakeId LIMIT 1")
+    String getMediaPathByFakeId(long userId, long fakeId);
 
     @Insert
     void insert(EditedMessage revision);

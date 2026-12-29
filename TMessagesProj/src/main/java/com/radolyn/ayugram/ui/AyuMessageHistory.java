@@ -467,7 +467,8 @@ public class AyuMessageHistory extends NekoDelegateFragment {
             cell.setOnClickListener(v1 -> {
                 if (option == OPTION_DELETE) {
                     EditedMessage edited = filteredMessages.get(pos);
-                    Utilities.globalQueue.postRunnable(() -> AyuMessagesController.getInstance().deleteRevision(edited.fakeId));
+                    long accountUserId = getUserConfig().getClientUserId();
+                    Utilities.globalQueue.postRunnable(() -> AyuMessagesController.getInstance().deleteRevision(accountUserId, edited.fakeId));
                     if (pos >= 0 && pos < filteredMessages.size()) {
                         filteredMessages.remove(pos);
                         messages.remove(edited);
