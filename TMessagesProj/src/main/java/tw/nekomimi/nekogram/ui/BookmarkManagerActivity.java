@@ -38,6 +38,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
@@ -75,8 +76,8 @@ import java.util.Locale;
 import java.util.Map;
 
 import tw.nekomimi.nekogram.ui.cells.BookmarksChatCell;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import xyz.nextalone.nagram.helper.BookmarksHelper;
 
 public class BookmarkManagerActivity extends BaseFragment {
 
@@ -393,11 +394,19 @@ public class BookmarkManagerActivity extends BaseFragment {
         AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
         progressDialog.setCanCancel(false);
         progressDialog.show();
-        int accountId = getCurrentAccount();
+        final int accountId = getCurrentAccount();
+        final long expectedUserId = getUserConfig().getClientUserId();
         Utilities.globalQueue.postRunnable(() -> {
-            BookmarksHelper.clearAllBookmarks(accountId);
+            if (UserConfig.getInstance(accountId).getClientUserId() != expectedUserId) {
+                AndroidUtilities.runOnUIThread(progressDialog::dismiss);
+                return;
+            }
+            BookmarkRepository.clearAllBookmarksForUser(accountId, expectedUserId);
             AndroidUtilities.runOnUIThread(() -> {
                 progressDialog.dismiss();
+                if (UserConfig.getInstance(accountId).getClientUserId() != expectedUserId) {
+                    return;
+                }
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ClearAllBookmarksNotification)).show();
                 reloadData();
             });
@@ -406,13 +415,17 @@ public class BookmarkManagerActivity extends BaseFragment {
 
     private void reloadData() {
         final int accountId = getCurrentAccount();
+        final long expectedUserId = getUserConfig().getClientUserId();
         final int requestId = ++loadRequestId;
         Utilities.globalQueue.postRunnable(() -> {
-            Map<Long, Integer> counts = BookmarksHelper.getBookmarkedDialogsCounts(accountId);
+            if (UserConfig.getInstance(accountId).getClientUserId() != expectedUserId) {
+                return;
+            }
+            Map<Long, Integer> counts = BookmarkRepository.getBookmarkedDialogsCountsForUser(accountId, expectedUserId);
             MessagesController messagesController = MessagesController.getInstance(accountId);
             if (counts.isEmpty()) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (requestId != loadRequestId) {
+                    if (requestId != loadRequestId || UserConfig.getInstance(accountId).getClientUserId() != expectedUserId) {
                         return;
                     }
                     allItems.clear();
@@ -438,6 +451,9 @@ public class BookmarkManagerActivity extends BaseFragment {
 
             MessagesStorage messagesStorage = MessagesStorage.getInstance(accountId);
             messagesStorage.getStorageQueue().postRunnable(() -> {
+                if (UserConfig.getInstance(accountId).getClientUserId() != expectedUserId) {
+                    return;
+                }
                 ArrayList<Long> usersToLoad = new ArrayList<>(baseUsersToLoad);
                 ArrayList<TLRPC.User> loadedUsers = new ArrayList<>(usersToLoad.size());
                 ArrayList<TLRPC.Chat> loadedChats = new ArrayList<>(chatsToLoad.size());
@@ -453,7 +469,7 @@ public class BookmarkManagerActivity extends BaseFragment {
                 }
 
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (requestId != loadRequestId) {
+                    if (requestId != loadRequestId || UserConfig.getInstance(accountId).getClientUserId() != expectedUserId) {
                         return;
                     }
                     messagesController.putUsers(loadedUsers, true);

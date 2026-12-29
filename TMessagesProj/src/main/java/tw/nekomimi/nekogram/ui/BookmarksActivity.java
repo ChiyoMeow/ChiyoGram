@@ -44,6 +44,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
@@ -74,11 +75,11 @@ import java.util.Comparator;
 
 import kotlin.Unit;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.ui.cells.NekoMessageCell;
 import xyz.nextalone.nagram.NaConfig;
-import xyz.nextalone.nagram.helper.BookmarksHelper;
 
 public class BookmarksActivity extends NekoDelegateFragment {
     private static final int OPTION_SHOW_IN_CHAT = 1;
@@ -96,6 +97,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
     private final ArrayList<MessageObject> filteredMessages = new ArrayList<>();
 
     private int rowCount;
+    private int loadRequestId;
     private RecyclerListView listView;
     private ChatActivitySideControlsButtonsLayout sideControlsButtonsLayout;
     private boolean pagedownButtonManuallyHidden;
@@ -202,13 +204,20 @@ public class BookmarksActivity extends NekoDelegateFragment {
     }
 
     private void updateBookmarks(Runnable onComplete) {
-        int accountId = getCurrentAccount();
-        long userId = getUserConfig().getClientUserId();
+        final int accountId = getCurrentAccount();
+        final long userId = getUserConfig().getClientUserId();
+        final int requestId = ++loadRequestId;
         Utilities.globalQueue.postRunnable(() -> {
-            int[] messageIds = BookmarksHelper.getBookmarkedMessageIds(accountId, dialogId);
+            if (UserConfig.getInstance(accountId).getClientUserId() != userId) {
+                return;
+            }
+            int[] messageIds = BookmarkRepository.getBookmarkedMessageIdsForUser(accountId, userId, dialogId);
             ArrayList<MessageObject> loaded = new ArrayList<>(messageIds.length);
 
             for (int messageId : messageIds) {
+                if (UserConfig.getInstance(accountId).getClientUserId() != userId) {
+                    return;
+                }
                 TLRPC.Message message = MessagesStorage.getInstance(accountId).getMessage(dialogId, messageId);
                 MessageObject messageObject = null;
                 if (message != null) {
@@ -239,6 +248,9 @@ public class BookmarksActivity extends NekoDelegateFragment {
             loaded.sort(Comparator.comparingInt(MessageObject::getId));
 
             AndroidUtilities.runOnUIThread(() -> {
+                if (requestId != loadRequestId || UserConfig.getInstance(accountId).getClientUserId() != userId) {
+                    return;
+                }
                 bookmarkedMessages.clear();
                 bookmarkedMessages.addAll(loaded);
                 applySearchFilter();
@@ -662,7 +674,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
                     NotificationCenter.getInstance(getCurrentAccount()).postNotificationName(NotificationCenter.closeChats);
                     presentFragment(new ChatActivity(args), false, false);
                 } else if (option == OPTION_DELETE_BOOKMARK) {
-                    BookmarksHelper.removeBookmark(getCurrentAccount(), dialogId, msg.getId());
+                    BookmarkRepository.removeBookmark(getCurrentAccount(), dialogId, msg.getId());
                     if (position >= 0 && position < filteredMessages.size()) {
                         MessageObject toRemove = filteredMessages.remove(position);
                         bookmarkedMessages.remove(toRemove);
@@ -841,7 +853,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
             return;
         }
         int count = bookmarkedMessages.size();
-        actionBar.setSubtitle(getString(R.string.BookmarksManager) + " (" + count + "/" + BookmarksHelper.MAX_PER_CHAT + ")");
+        actionBar.setSubtitle(getString(R.string.BookmarksManager) + " (" + count + "/" + BookmarkRepository.MAX_PER_CHAT + ")");
     }
 
     private void updateFloatingDateView() {

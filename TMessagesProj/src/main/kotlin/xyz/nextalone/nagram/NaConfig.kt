@@ -11,6 +11,7 @@ import org.telegram.messenger.FileLog
 import org.telegram.messenger.SharedConfig
 import tw.nekomimi.nekogram.NekoConfig
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
@@ -1043,11 +1044,7 @@ object NaConfig {
             false
         )
     val showAddToBookmark =
-        addConfig(
-            "ShowAddToBookmark",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(BookmarkConfig.SHOW_ADD_TO_BOOKMARK))
     val sortByUnread = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.SORT_BY_UNREAD))
     val cameraInVideoMessages =
         addConfig(

@@ -15,6 +15,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
 import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
@@ -104,22 +105,6 @@ public final class LegacyConfigPolicies {
                 ),
                 new ConfigRegistry.DynamicKeyRule(
                         ConfigStores.STORE_MAIN,
-                        "bookmarksV1",
-                        k -> matchesBookmarkSuffix(k, PREFIX_BOOKMARKS_V1, true),
-                        ConfigValueType.STRING,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_DIALOG
-                ),
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
-                        "bookmarksV2",
-                        k -> matchesBookmarkSuffix(k, PREFIX_BOOKMARKS_V2, false),
-                        ConfigValueType.STRING,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_DIALOG
-                ),
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
                         "perChatTranslateInputLang",
                         k -> matchesSignedLongSuffix(k, PREFIX_TRANSLATE_INPUT_LANG),
                         ConfigValueType.STRING,
@@ -141,6 +126,7 @@ public final class LegacyConfigPolicies {
         DialogConfig.registerAll();
         LocalPeerAppearanceConfig.registerAll();
         SaveDeletedConfig.registerAll();
+        BookmarkConfig.registerAll();
         GhostModePreferences.registerDynamicRules();
         SaveDeletedPreferences.registerDynamicRules();
         for (ConfigKey<?> key : LEGACY_POLICY_KEYS) {

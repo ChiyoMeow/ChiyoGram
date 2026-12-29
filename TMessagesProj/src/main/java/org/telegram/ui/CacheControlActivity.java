@@ -143,7 +143,7 @@ import java.util.Objects;
 
 import tw.nekomimi.nekogram.helpers.LocalNameHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
-import xyz.nextalone.nagram.helper.BookmarksHelper;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 
 public class CacheControlActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
@@ -1284,11 +1284,20 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                                 AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
                                 progressDialog.setCanCancel(false);
                                 progressDialog.show();
+                                final int accountId = currentAccount;
+                                final long expectedUserId = getUserConfig().getClientUserId();
                                 Utilities.globalQueue.postRunnable(() -> {
-                                    BookmarksHelper.clearAllBookmarks(currentAccount);
+                                    boolean cleared = false;
+                                    if (org.telegram.messenger.UserConfig.getInstance(accountId).getClientUserId() == expectedUserId) {
+                                        BookmarkRepository.clearAllBookmarksForUser(accountId, expectedUserId);
+                                        cleared = true;
+                                    }
+                                    final boolean showDone = cleared;
                                     AndroidUtilities.runOnUIThread(() -> {
                                         progressDialog.dismiss();
-                                        BulletinFactory.of(CacheControlActivity.this).createSimpleBulletin(R.raw.done, getString(R.string.ClearAllBookmarksNotification)).show();
+                                        if (showDone) {
+                                            BulletinFactory.of(CacheControlActivity.this).createSimpleBulletin(R.raw.done, getString(R.string.ClearAllBookmarksNotification)).show();
+                                        }
                                     });
                                 });
                             })

@@ -436,8 +436,9 @@ import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 import xyz.nextalone.nagram.NaConfig;
-import xyz.nextalone.nagram.ToggleResult;
-import xyz.nextalone.nagram.helper.BookmarksHelper;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkToggleResult;
 import io.github.chiyomeow.chiyogram.features.gestures.DoubleTapAction;
 
 @SuppressWarnings("unchecked")
@@ -4994,9 +4995,9 @@ public class ChatActivity extends BaseFragment implements
             boolean addedSettings = false;
             if (NaConfig.INSTANCE.getChatMenuItemToBeginning().Bool()) headerItem.lazilyAddSubItem(to_the_beginning, R.drawable.ic_upward, getString(R.string.ToTheBeginning));
             if (NaConfig.INSTANCE.getChatMenuItemGoToMessage().Bool()) headerItem.lazilyAddSubItem(to_the_message, R.drawable.msg_go_up, getString(R.string.ToTheMessage));
-            if (NaConfig.INSTANCE.getShowAddToBookmark().Bool()) {
+            if (BookmarkConfig.SHOW_ADD_TO_BOOKMARK.get()) {
                 bookmarksItem = headerItem.lazilyAddSubItem(nkbtn_bookmarks_manager, R.drawable.msg_fave, getString(R.string.BookmarksManager));
-                headerItem.setSubItemShown(nkbtn_bookmarks_manager, BookmarksHelper.getBookmarkedMessageIds(currentAccount, dialog_id).length > 0);
+                headerItem.setSubItemShown(nkbtn_bookmarks_manager, BookmarkRepository.getBookmarkedMessageIds(currentAccount, dialog_id).length > 0);
             }
             hideTitleItem = NaConfig.INSTANCE.getChatMenuItemHideTitle().Bool() ? headerItem.lazilyAddSubItem(nkheaderbtn_hide_title, R.drawable.hide_title, getString(R.string.HideTitle)) : null;
             if (NaConfig.INSTANCE.getChatMenuItemViewDeleted().Bool() && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) headerItem.lazilyAddSubItem(nkbtn_viewDeleted, R.drawable.msg_view_file, getString(R.string.ViewDeleted));
@@ -48279,11 +48280,11 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     messageIds = new int[]{selectedObject.getId()};
                 }
-                ToggleResult result = BookmarksHelper.toggleBookmarks(currentAccount, selectedObject.getDialogId(), messageIds);
-                if (result == ToggleResult.LIMIT_REACHED) {
-                    BulletinFactory.of(this).createSimpleBulletin(R.raw.error, formatString(R.string.BookmarksLimitReached, BookmarksHelper.MAX_PER_CHAT)).show();
+                BookmarkToggleResult result = BookmarkRepository.toggleBookmarks(currentAccount, selectedObject.getDialogId(), messageIds);
+                if (result == BookmarkToggleResult.LIMIT_REACHED) {
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.error, formatString(R.string.BookmarksLimitReached, BookmarkRepository.MAX_PER_CHAT)).show();
                 } else {
-                    boolean added = result == ToggleResult.ADDED;
+                    boolean added = result == BookmarkToggleResult.ADDED;
                     Drawable drawable = ContextCompat.getDrawable(getParentActivity(), added ? R.drawable.msg_fave : R.drawable.msg_unfave);
                     if (drawable != null) {
                         drawable = drawable.mutate();
@@ -48291,13 +48292,13 @@ public class ChatActivity extends BaseFragment implements
                     }
                     long dialogIdForBookmarks = selectedObject.getDialogId();
                     CharSequence text = AndroidUtilities.replaceSingleTag(
-                            getString(result == ToggleResult.ADDED ? R.string.BookmarkAdded : R.string.BookmarkRemoved),
+                            getString(result == BookmarkToggleResult.ADDED ? R.string.BookmarkAdded : R.string.BookmarkRemoved),
                             () -> presentFragment(new BookmarksActivity(dialogIdForBookmarks))
                     );
                     BulletinFactory.of(this).createSimpleBulletin(drawable, text).show();
                     updateVisibleRows();
                     if (headerItem != null && bookmarksItem != null) {
-                        headerItem.setSubItemShown(nkbtn_bookmarks_manager, BookmarksHelper.getBookmarkedMessageIds(currentAccount, dialog_id).length > 0);
+                        headerItem.setSubItemShown(nkbtn_bookmarks_manager, BookmarkRepository.getBookmarkedMessageIds(currentAccount, dialog_id).length > 0);
                     }
                 }
                 break;
@@ -50815,7 +50816,7 @@ public class ChatActivity extends BaseFragment implements
                         options.add(nkbtn_savemessage);
                         icons.add(R.drawable.msg_saved);
                     }
-                    if (NaConfig.INSTANCE.getShowAddToBookmark().Bool() && selectedObject != null && !selectedObject.isAnyKindOfSticker()) {
+                    if (BookmarkConfig.SHOW_ADD_TO_BOOKMARK.get() && selectedObject != null && !selectedObject.isAnyKindOfSticker()) {
                         boolean bookmarked;
                         if (selectedObjectGroup != null && selectedObjectGroup.messages != null && !selectedObjectGroup.messages.isEmpty()) {
                             int size = selectedObjectGroup.messages.size();
@@ -50823,9 +50824,9 @@ public class ChatActivity extends BaseFragment implements
                             for (int i = 0; i < size; i++) {
                                 ids[i] = selectedObjectGroup.messages.get(i).getId();
                             }
-                            bookmarked = BookmarksHelper.areAllBookmarked(currentAccount, selectedObject.getDialogId(), ids);
+                            bookmarked = BookmarkRepository.areAllBookmarked(currentAccount, selectedObject.getDialogId(), ids);
                         } else {
-                            bookmarked = BookmarksHelper.isBookmarked(currentAccount, selectedObject.getDialogId(), selectedObject.getId());
+                            bookmarked = BookmarkRepository.isBookmarked(currentAccount, selectedObject.getDialogId(), selectedObject.getId());
                         }
                         items.add(getString(bookmarked ? R.string.RemoveBookmark : R.string.AddBookmark));
                         options.add(nkbtn_bookmark);

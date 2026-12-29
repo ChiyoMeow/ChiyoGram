@@ -281,7 +281,8 @@ import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
-import xyz.nextalone.nagram.helper.BookmarksHelper;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 
 import static tw.nekomimi.nekogram.helpers.MessageHelper.showForwardDate;
 
@@ -6326,7 +6327,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 messageObject.translated != lastTranslated;
         boolean groupChanged = groupedMessages != currentMessagesGroup;
         boolean pollChanged = false;
-        boolean bookmarkChanged = !messageChanged && cachedIsBookmarked != BookmarksHelper.isBookmarked(currentAccount, messageObject.getDialogId(), messageObject.getId());
+        boolean bookmarkChanged = !messageChanged && cachedIsBookmarked != BookmarkRepository.isBookmarked(currentAccount, messageObject.getDialogId(), messageObject.getId());
 
         if (!messageIdChanged && currentMessageObject != null) {
             int oldStableId = messageObject.stableId;
@@ -15848,19 +15849,19 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         // bookmark start
         boolean showBookmarkInTime = false;
         int senderNameColor = 0;
-        if (NaConfig.INSTANCE.getShowAddToBookmark().Bool()) {
+        if (BookmarkConfig.SHOW_ADD_TO_BOOKMARK.get()) {
             boolean groupHasBookmark = false;
             if (currentMessagesGroup != null && currentMessagesGroup.messages != null && currentMessagesGroup.messages.size() > 1) {
                 final long dialogId = messageObject.getDialogId();
                 for (int a = 0, size = currentMessagesGroup.messages.size(); a < size; a++) {
                     MessageObject object = currentMessagesGroup.messages.get(a);
-                    if (BookmarksHelper.isBookmarked(currentAccount, dialogId, object.getId())) {
+                    if (BookmarkRepository.isBookmarked(currentAccount, dialogId, object.getId())) {
                         groupHasBookmark = true;
                         break;
                     }
                 }
             }
-            boolean isBookmarked = BookmarksHelper.isBookmarked(currentAccount, messageObject.getDialogId(), messageObject.getId());
+            boolean isBookmarked = BookmarkRepository.isBookmarked(currentAccount, messageObject.getDialogId(), messageObject.getId());
             showBookmarkInTime = groupHasBookmark || (isBookmarked && (!shouldDrawNameLayoutForMessage(messageObject) || isSideMenuEnabled));
             if (showBookmarkInTime) {
                 senderNameColor = getSenderNameColor(isBookmarked);
@@ -16315,7 +16316,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             viaWidth = (int) Math.ceil(Theme.chat_replyNamePaint.measureText(viaString, 0, viaString.length()));
         }
 
-        cachedIsBookmarked = BookmarksHelper.isBookmarked(currentAccount, messageObject.getDialogId(), messageObject.getId());
+        cachedIsBookmarked = BookmarkRepository.isBookmarked(currentAccount, messageObject.getDialogId(), messageObject.getId());
         boolean needAuthorName = isNeedAuthorName();
         boolean viaBot = (messageObject.messageOwner.fwd_from == null || messageObject.type == MessageObject.TYPE_MUSIC) && viaUsername != null;
         boolean viaGuestBot = messageObject.messageOwner.guestchat_via_from != null;
@@ -16563,7 +16564,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             nameLayout = null;
             nameWidth = 0;
             nameOffsetX = 0;
-            cachedIsBookmarked = BookmarksHelper.isBookmarked(currentAccount, messageObject.getDialogId(), messageObject.getId());
+            cachedIsBookmarked = BookmarkRepository.isBookmarked(currentAccount, messageObject.getDialogId(), messageObject.getId());
         }
 
         currentForwardUser = null;
