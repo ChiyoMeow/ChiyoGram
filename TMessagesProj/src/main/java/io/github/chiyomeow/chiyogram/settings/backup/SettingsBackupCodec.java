@@ -24,6 +24,7 @@ import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.telegram.TelegramBackupSchema;
 
 /**
@@ -365,6 +366,7 @@ public final class SettingsBackupCodec {
         if (importedNeko != null) {
             AppearanceConfig.reconcileImportedPreferences(importedNeko, existingNeko);
             NetworkConfig.reconcileImportedPreferences(importedNeko, existingNeko);
+            GhostConfig.reconcileImportedPreferences(importedNeko, existingNeko);
         }
 
         Map<String, Set<String>> removals = computeKeysToRemoveOnImport(decodedByStore, existingStoreReader);

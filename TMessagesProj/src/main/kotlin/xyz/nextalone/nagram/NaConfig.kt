@@ -23,6 +23,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationCo
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.config.ConfigItem
 import tw.nekomimi.nekogram.config.ConfigItemKeyLinked
@@ -647,16 +648,17 @@ object NaConfig {
             false
         )
     val silentMessageByDefault: ConfigItem = object : ConfigItem(
-        "SilentMessageByDefault",
+        GhostConfig.KEY_SILENT_MESSAGE_BY_DEFAULT,
         configTypeBool,
         false
     ) {
         override fun Bool(): Boolean {
-            return when (silentMessageByDefaultMode.Int()) {
-                SILENT_SEND_ALWAYS -> true
-                SILENT_SEND_IN_GHOST_MODE -> NekoConfig.isGhostModeActive()
-                else -> false
-            }
+            return GhostConfig.isSilentMessageByDefaultEffective()
+        }
+
+        override fun setConfigBool(v: Boolean) {
+            GhostConfig.SILENT_MESSAGE_BY_DEFAULT.set(v)
+            this.value = v
         }
     }.also { configs.add(it) }
     val folderNameAsTitle = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.FOLDER_NAME_AS_TITLE))
@@ -1136,23 +1138,11 @@ object NaConfig {
             0
         )
     val silentMessageByDefaultMode =
-        addConfig(
-            "SilentMessageByDefaultMode",
-            ConfigItem.configTypeInt,
-            SILENT_SEND_NEVER
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(GhostConfig.SILENT_MESSAGE_BY_DEFAULT_MODE))
     val useScheduledMessages =
-        addConfig(
-            "UseScheduledMessages",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.USE_SCHEDULED_MESSAGES))
     val promptGhostBeforeStory =
-        addConfig(
-            "PromptGhostBeforeStory",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.PROMPT_GHOST_BEFORE_STORY))
     val saveReadReceipts =
         addConfig(
             "SaveReadReceipts",
@@ -1230,11 +1220,8 @@ object NaConfig {
             }
             getPreferences().edit { remove("SpringAnimation") }
         }
-        if (!getPreferences().contains(silentMessageByDefaultMode.key) &&
-            getPreferences().getBoolean(silentMessageByDefault.key, false)
-        ) {
-            silentMessageByDefaultMode.setConfigInt(SILENT_SEND_ALWAYS)
-        }
+        GhostConfig.registerAll()
+        GhostConfig.migrateLegacy()
 
         val mainPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
         if (!mainPreferences.contains("photoHighQualityDefault") && getPreferences().contains("SendHighQualityPhoto")) {

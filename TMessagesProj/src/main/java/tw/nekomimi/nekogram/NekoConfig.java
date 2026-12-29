@@ -37,6 +37,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 
 import tw.nekomimi.nekogram.config.ConfigItem;
@@ -191,21 +192,21 @@ public class NekoConfig {
     public static ConfigItem minimizedStickerCreator = addConfig("minimizedStickerCreator", configTypeBool, false);
 
     // --- Ghost Mode ---
-    public static ConfigItem sendReadMessagePackets = addConfig("sendReadMessagePackets", configTypeBool, true);
-    public static ConfigItem sendReadStoriesPackets = addConfig("sendReadStoriesPackets", configTypeBool, true);
-    public static ConfigItem sendOnlinePackets = addConfig("sendOnlinePackets", configTypeBool, true);
-    public static ConfigItem sendUploadProgress = addConfig("sendUploadProgress", configTypeBool, true);
-    public static ConfigItem sendOfflinePacketAfterOnline = addConfig("sendOfflinePacketAfterOnline", configTypeBool, false);
-    public static ConfigItem markReadAfterSend = addConfig("markReadAfterSend", configTypeBool, true);
-    public static ConfigItem showGhostInDrawer = addConfig("showGhostInDrawer", configTypeBool, true);
-    public static ConfigItem showGhostModeStatus = addConfig("showGhostModeStatus", configTypeBool, false);
+    public static ConfigItem sendReadMessagePackets = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_READ_MESSAGE_PACKETS));
+    public static ConfigItem sendReadStoriesPackets = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_READ_STORIES_PACKETS));
+    public static ConfigItem sendOnlinePackets = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_ONLINE_PACKETS));
+    public static ConfigItem sendUploadProgress = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_UPLOAD_PROGRESS));
+    public static ConfigItem sendOfflinePacketAfterOnline = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_OFFLINE_PACKET_AFTER_ONLINE));
+    public static ConfigItem markReadAfterSend = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.MARK_READ_AFTER_SEND));
+    public static ConfigItem showGhostInDrawer = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SHOW_GHOST_IN_DRAWER));
+    public static ConfigItem showGhostModeStatus = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SHOW_GHOST_MODE_STATUS));
 
     // --- Locked Status ---
-    public static ConfigItem sendReadMessagePacketsLocked = addConfig("sendReadMessagePacketsLocked", configTypeBool, false);
-    public static ConfigItem sendReadStoriesPacketsLocked = addConfig("sendReadStoriesPacketsLocked", configTypeBool, false);
-    public static ConfigItem sendOnlinePacketsLocked = addConfig("sendOnlinePacketsLocked", configTypeBool, false);
-    public static ConfigItem sendUploadProgressLocked = addConfig("sendUploadProgressLocked", configTypeBool, false);
-    public static ConfigItem sendOfflinePacketAfterOnlineLocked = addConfig("sendOfflinePacketAfterOnlineLocked", configTypeBool, false);
+    public static ConfigItem sendReadMessagePacketsLocked = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_READ_MESSAGE_PACKETS_LOCKED));
+    public static ConfigItem sendReadStoriesPacketsLocked = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_READ_STORIES_PACKETS_LOCKED));
+    public static ConfigItem sendOnlinePacketsLocked = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_ONLINE_PACKETS_LOCKED));
+    public static ConfigItem sendUploadProgressLocked = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_UPLOAD_PROGRESS_LOCKED));
+    public static ConfigItem sendOfflinePacketAfterOnlineLocked = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_OFFLINE_PACKET_AFTER_ONLINE_LOCKED));
     // --- Ghost Mode ---
 
     static {
@@ -214,6 +215,7 @@ public class NekoConfig {
 
     public static void init() {
         AppearanceConfig.registerAll();
+        GhostConfig.registerAll();
         loadConfig(false);
     }
 
@@ -301,47 +303,17 @@ public class NekoConfig {
 
     // --- Ghost Mode ---
     public static boolean isGhostModeActive() {
-        for (Pair<ConfigItem, ConfigItem> pair : ghostToggleItems) {
-            ConfigItem item = pair.first;
-            ConfigItem lockedItem = pair.second;
-            if (!lockedItem.Bool()) {
-                boolean currentValue = item.Bool();
-                boolean isGhostState = (item == sendOfflinePacketAfterOnline) == currentValue;
-
-                if (!isGhostState) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        return GhostConfig.isGhostModeActive();
     }
 
     public static void setGhostMode(boolean enabled) {
-        for (Pair<ConfigItem, ConfigItem> pair : ghostToggleItems) {
-            ConfigItem item = pair.first;
-            ConfigItem lockedItem = pair.second;
-            if (!lockedItem.Bool()) {
-                boolean targetValue = (item == sendOfflinePacketAfterOnline) == enabled;
-                item.setConfigBool(targetValue);
-            }
-        }
+        GhostConfig.setGhostMode(enabled);
     }
 
     public static void toggleGhostMode() {
-        boolean newState = !isGhostModeActive();
-        setGhostMode(newState);
-
-        boolean sendOnlineNow = !newState && !sendOfflinePacketAfterOnlineLocked.Bool() && sendOfflinePacketAfterOnline.Bool();
-        AyuGhostUtils.performStatusRequest(sendOnlineNow);
+        boolean newState = GhostConfig.toggleGhostModeState();
+        AyuGhostUtils.performStatusRequest(GhostConfig.shouldSendOfflineAfterToggle(newState));
     }
-
-    private static final List<Pair<ConfigItem, ConfigItem>> ghostToggleItems = Arrays.asList(
-            new Pair<>(sendReadMessagePackets, sendReadMessagePacketsLocked),
-            new Pair<>(sendReadStoriesPackets, sendReadStoriesPacketsLocked),
-            new Pair<>(sendOnlinePackets, sendOnlinePacketsLocked),
-            new Pair<>(sendUploadProgress, sendUploadProgressLocked),
-            new Pair<>(sendOfflinePacketAfterOnline, sendOfflinePacketAfterOnlineLocked)
-    );
     // --- Ghost Mode ---
 
     public static Map<String, Integer> getConfigTypes() {
