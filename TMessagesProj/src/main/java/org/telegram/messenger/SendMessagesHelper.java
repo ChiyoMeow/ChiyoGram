@@ -52,8 +52,8 @@ import androidx.collection.LongSparseArray;
 import androidx.core.view.inputmethod.InputContentInfoCompat;
 
 import com.radolyn.ayugram.utils.AyuGhostUtils;
-import com.radolyn.ayugram.utils.AyuState;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
 import org.json.JSONObject;
 import org.telegram.messenger.audioinfo.AudioInfo;
@@ -1722,7 +1722,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 mode = ChatActivity.MODE_SCHEDULED;
             }
             for (int i = 0; i < messageIds.size(); i++) {
-                AyuState.permitDeleteMessage(dialogId, messageIds.get(i));
+                GhostState.permitDeleteMessage(currentAccount, dialogId, messageIds.get(i));
             }
             getMessagesController().deleteMessages(messageIds, null, null, dialogId, topicId, false, mode);
         }

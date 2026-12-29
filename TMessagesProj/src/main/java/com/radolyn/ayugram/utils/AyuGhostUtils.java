@@ -26,6 +26,7 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -175,8 +176,11 @@ public class AyuGhostUtils {
             req = request;
         }
 
-        AyuState.setAllowReadPacket(true, 1);
+        int account = UserConfig.selectedAccount;
+        Long dialogId = getDialogId(peer);
+        GhostState.ReadPermission permit = GhostState.allowReadRequest(account, dialogId != null ? dialogId : 0L, req);
         getConnectionsManager().sendRequest(req, (response, error) -> {
+            permit.revoke();
             if (error == null) {
                 if (response instanceof TLRPC.TL_messages_affectedMessages res) {
                     getMessagesController().processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
@@ -227,8 +231,10 @@ public class AyuGhostUtils {
             req = request;
         }
 
-        AyuState.setAllowReadPacket(true, 1);
-        getConnectionsManager().sendRequest(req, (response, error) -> {
+        int account = message.currentAccount;
+        GhostState.ReadPermission permit = GhostState.allowReadRequest(account, dialogId, req);
+        ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
+            permit.revoke();
             if (error == null) {
                 if (response instanceof TLRPC.TL_messages_affectedMessages res) {
                     getMessagesController().processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
@@ -265,7 +271,7 @@ public class AyuGhostUtils {
 
         // Block read receipts if disabled
         if (!NekoConfig.sendReadMessagePackets.Bool() && (isReadMessageRequest(object))) {
-            if (!AyuState.getAllowReadPacket() && !readExcluded) {
+            if (!GhostState.consumeReadPermission(account, dialogId, object) && !readExcluded) {
                 FileLog.d("GhostMode: Blocking read status request and sending fake response.");
                 sendFakeReadResponse(onCompleteOrig);
                 return InterceptResult.Blocked(onCompleteOrig);

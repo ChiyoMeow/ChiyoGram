@@ -156,8 +156,8 @@ import com.radolyn.ayugram.ui.AyuMessageHistory;
 import com.radolyn.ayugram.ui.AyuViewDeleted;
 import com.radolyn.ayugram.ui.DummyView;
 import com.radolyn.ayugram.utils.AyuGhostUtils;
-import com.radolyn.ayugram.utils.AyuState;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 import com.radolyn.ayugram.utils.LastSeenHelper;
 import com.radolyn.ayugram.utils.ReadReceiptHelper;
 
@@ -27271,7 +27271,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
-            if (AyuState.getHideSelection()) {
+            if (GhostState.consumeHideSelection(currentAccount, dialog_id)) {
                 // thanks to the som fucking tg bug & poor design,
                 // I can't deselect messages rn
                 // neither they can deselect themselves
@@ -29185,8 +29185,8 @@ public class ChatActivity extends BaseFragment implements
             Integer mid = markAsDeletedMessages.get(a);
             MessageObject obj = chatAdapter != null && chatAdapter.isFiltered ? filteredMessagesDict.get(mid) :  messagesDict[loadIndex].get(mid);
 
-            if (!AyuSavePreferences.saveDeletedMessageFor(currentAccount, getDialogId(), obj) || AyuState.isDeletePermitted(getDialogId(), mid)) {
-                AyuState.messageDeleted(getDialogId(), mid);
+            if (!AyuSavePreferences.saveDeletedMessageFor(currentAccount, getDialogId(), obj) || GhostState.isDeletePermitted(currentAccount, getDialogId(), mid)) {
+                GhostState.messageDeleted(currentAccount, getDialogId(), mid);
             } else {
                 continue;
             }
@@ -36620,7 +36620,7 @@ public class ChatActivity extends BaseFragment implements
                 presentFragment(new AyuMessageHistory(selectedObject));
                 break;
             case AyuConstants.OPTION_TTL:
-                AyuState.setAllowReadPacket(true, 1);
+                GhostState.allowReadMessageContent(currentAccount, selectedObject.getDialogId(), selectedObject.getId());
                 if (selectedObject.messageOwner.ttl == 0x7FFFFFFF) {
                     selectedObject.messageOwner.ttl = 1;
                 }
@@ -37738,7 +37738,7 @@ public class ChatActivity extends BaseFragment implements
                                 TLRPC.Updates updates = (TLRPC.Updates) response;
                                 getMessagesController().processUpdates(updates, false);
                                 for (int i = 0; i < req.id.size(); i++) {
-                                    AyuState.permitDeleteMessage(dialog_id, req.id.get(i));
+                                    GhostState.permitDeleteMessage(currentAccount, dialog_id, req.id.get(i));
                                 }
                                 AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messagesDeleted, req.id, getUserConfig().getClientUserId() == dialog_id ? 0 : -dialog_id, true, true));
                             } else if (error.text != null) {

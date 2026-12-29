@@ -21,6 +21,7 @@ import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConf
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 
@@ -46,6 +47,7 @@ public class GhostModeAndPrivacyTest {
         SaveDeletedPreferences.registerDynamicRules();
         GhostModePreferences.invalidateCache();
         SaveDeletedPreferences.invalidateCache();
+        GhostState.resetForTesting();
         LegacyConfigPolicies.registerAll();
     }
 
@@ -53,6 +55,7 @@ public class GhostModeAndPrivacyTest {
     public void tearDown() {
         GhostModePreferences.invalidateCache();
         SaveDeletedPreferences.invalidateCache();
+        GhostState.resetForTesting();
         ConfigStores.resetForTesting();
     }
 
@@ -224,5 +227,81 @@ public class GhostModeAndPrivacyTest {
         GhostModePreferences.invalidateCache();
         assertTrue("Cache invalidation must surface restored exclusion immediately",
                 GhostModePreferences.isReadExcludedForUser(accountB, userDialog));
+    }
+
+    @Test
+    public void ghostStateBindsReadPermissionsToExactRequestAndIsolatesAccountsOnDeleteAndLogout() {
+        Object authorizedReq = new Object();
+        Object interleavedReq = new Object();
+
+        GhostState.ReadPermission permit = GhostState.allowReadRequest(0, -100555L, authorizedReq);
+
+        // Interleaved unrelated request on same account/dialog MUST NOT steal the permit.
+        assertFalse("Unrelated request must not consume request-bound permit",
+                GhostState.consumeReadPermission(0, -100555L, interleavedReq));
+        // Same request object on wrong account or wrong dialog MUST NOT consume it.
+        assertFalse("Wrong account must not consume request-bound permit",
+                GhostState.consumeReadPermission(1, -100555L, authorizedReq));
+        assertFalse("Wrong dialog must not consume request-bound permit",
+                GhostState.consumeReadPermission(0, -100999L, authorizedReq));
+
+        // Exact (account, dialog, request) consumes it once; second attempt returns false.
+        assertTrue("Exact authorized request must consume permit",
+                GhostState.consumeReadPermission(0, -100555L, authorizedReq));
+        assertFalse("Consumed permit must not be reusable",
+                GhostState.consumeReadPermission(0, -100555L, authorizedReq));
+
+        // Revocation cancels pending permit cleanly.
+        Object revokedReq = new Object();
+        GhostState.ReadPermission revokedPermit = GhostState.allowReadRequest(0, 42L, revokedReq);
+        revokedPermit.revoke();
+        assertFalse(GhostState.consumeReadPermission(0, 42L, revokedReq));
+
+        // Scoped TTL content-read permit matches only exact (account, messageId).
+        GhostState.allowReadMessageContent(0, 777L, 88);
+        org.telegram.tgnet.TLRPC.TL_messages_readMessageContents otherContentReq =
+                new org.telegram.tgnet.TLRPC.TL_messages_readMessageContents();
+        otherContentReq.id.add(99);
+        assertFalse(GhostState.consumeReadPermission(0, null, otherContentReq));
+
+        org.telegram.tgnet.TLRPC.TL_messages_readMessageContents matchContentReq =
+                new org.telegram.tgnet.TLRPC.TL_messages_readMessageContents();
+        matchContentReq.id.add(88);
+        assertFalse("Wrong account must not consume TTL content permit",
+                GhostState.consumeReadPermission(1, null, matchContentReq));
+        assertTrue("Exact account + messageId must consume TTL content permit",
+                GhostState.consumeReadPermission(0, null, matchContentReq));
+        assertFalse(GhostState.consumeReadPermission(0, null, matchContentReq));
+
+        // Account-scoped delete permissions & logout cleanup.
+        GhostState.permitDeleteMessage(0, -100555L, 500);
+        assertTrue(GhostState.isDeletePermitted(0, -100555L, 500));
+        assertTrue("Multiple checks during one delete flow remain permitted until messageDeleted",
+                GhostState.isDeletePermitted(0, -100555L, 500));
+        assertFalse("Account 1 must not see Account 0 delete permit",
+                GhostState.isDeletePermitted(1, -100555L, 500));
+        GhostState.messageDeleted(0, -100555L, 500);
+        assertFalse(GhostState.isDeletePermitted(0, -100555L, 500));
+
+        // Account logout clears all pending read, delete, and selection permits for that account only.
+        Object reqAcc0 = new Object();
+        Object reqAcc1 = new Object();
+        GhostState.allowReadRequest(0, 10L, reqAcc0);
+        GhostState.allowReadRequest(1, 10L, reqAcc1);
+        GhostState.permitDeleteMessage(0, 10L, 1);
+        GhostState.permitDeleteMessage(1, 10L, 1);
+        GhostState.markHideSelection(0, 10L);
+        GhostState.markHideSelection(1, 10L);
+
+        GhostState.clearAccount(0);
+        assertFalse(GhostState.consumeReadPermission(0, 10L, reqAcc0));
+        assertFalse(GhostState.isDeletePermitted(0, 10L, 1));
+        assertFalse(GhostState.consumeHideSelection(0, 10L));
+
+        assertTrue("Account 1 permits must survive Account 0 logout",
+                GhostState.consumeReadPermission(1, 10L, reqAcc1));
+        assertTrue(GhostState.isDeletePermitted(1, 10L, 1));
+        assertTrue(GhostState.consumeHideSelection(1, 10L));
+        assertNotNull(permit);
     }
 }

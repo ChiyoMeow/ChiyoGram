@@ -186,7 +186,7 @@ import xyz.nextalone.nagram.NaConfig;
 import com.radolyn.ayugram.AyuConstants;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.messages.AyuSavePreferences;
-import com.radolyn.ayugram.utils.AyuState;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
 public class AlertsCreator {
 
@@ -8142,7 +8142,7 @@ public class AlertsCreator {
 
         AlertDialog.OnButtonClickListener deleteAction = (dialogInterface, i) -> {
             if (keepLocally[0]) {
-                AyuState.setHideSelection(true, 1);
+                GhostState.markHideSelection(currentAccount, dialogId);
             }
 
             ArrayList<Integer> ids = null;
@@ -8165,7 +8165,7 @@ public class AlertsCreator {
                         ids.add(messageObject.getId());
                         // --- AyuGram hook
                         if (!keepLocally[0]) {
-                            AyuState.permitDeleteMessage(dialogId, messageObject.getId());
+                            GhostState.permitDeleteMessage(currentAccount, dialogId, messageObject.getId());
                         } else {
                             var prefs = new AyuSavePreferences(messageObject.messageOwner, currentAccount);
                             prefs.setDialogId(dialogId);
@@ -8186,7 +8186,7 @@ public class AlertsCreator {
                         ids.add(selectedMessage.getId());
                         // --- AyuGram hook
                     if (!keepLocally[0]) {
-                        AyuState.permitDeleteMessage(dialogId, selectedMessage.getId());
+                        GhostState.permitDeleteMessage(currentAccount, dialogId, selectedMessage.getId());
                     } else {
                         var prefs = new AyuSavePreferences(selectedMessage.messageOwner, currentAccount);
                         prefs.setDialogId(dialogId);
@@ -8223,7 +8223,7 @@ public class AlertsCreator {
                         ids.add(selectedMessages[a].keyAt(b));
                         // --- AyuGram hook
                         if (!keepLocally[0]) {
-                            AyuState.permitDeleteMessage(dialogId, selectedMessages[a].keyAt(b));
+                            GhostState.permitDeleteMessage(currentAccount, dialogId, selectedMessages[a].keyAt(b));
                         } else {
                             var prefs = new AyuSavePreferences(selectedMessages[a].valueAt(b).messageOwner, currentAccount);
                             prefs.setDialogId(dialogId);

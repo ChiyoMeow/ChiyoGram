@@ -31,7 +31,7 @@ import androidx.core.content.FileProvider;
 
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 import com.radolyn.ayugram.utils.AyuFileLocation;
-import com.radolyn.ayugram.utils.AyuState;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteException;
@@ -719,7 +719,7 @@ public class MessageHelper extends BaseController {
                 Runnable deleteAction = () -> {
                     for (ArrayList<Integer> list : lists) {
                         for (int msgId : list) {
-                            AyuState.permitDeleteMessage(dialogId, msgId);
+                            GhostState.permitDeleteMessage(currentAccount, dialogId, msgId);
                         }
                         getMessagesController().deleteMessages(list, null, null, dialogId, 0, true, 0);
                     }

@@ -157,7 +157,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPremiumStatus
 import com.radolyn.ayugram.AyuConstants;
 import com.radolyn.ayugram.messages.AyuSavePreferences;
 import com.radolyn.ayugram.messages.AyuMessagesController;
-import com.radolyn.ayugram.utils.AyuState;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 import com.radolyn.ayugram.utils.LastSeenHelper;
 import com.radolyn.ayugram.utils.ReadReceiptHelper;
 
@@ -7593,7 +7593,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     for (int a = 0; a < messagesCopy.size(); a++) {
                         int msgId = messagesCopy.get(a);
-                        if (AyuState.isDeletePermitted(dialogIdFinal, msgId)) {
+                        if (GhostState.isDeletePermitted(currentAccount, dialogIdFinal, msgId)) {
                             continue;
                         }
                         MessageObject obj = dialogMessagesByIds.get(msgId);
@@ -7620,7 +7620,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     var invalidate = new ArrayList<Integer>();
                     for (var msgId : messagesCopy) {
-                        if (AyuState.isDeletePermitted(dialogIdFinal, msgId)) {
+                        if (GhostState.isDeletePermitted(currentAccount, dialogIdFinal, msgId)) {
                             continue;
                         }
                         MessageObject obj = dialogMessagesByIds.get(msgId);
@@ -7642,7 +7642,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 var userId = UserConfig.getInstance(currentAccount).clientUserId;
                 ArrayList<Integer> permittedForAyuDeletion = new ArrayList<>();
                 for (var msgId : messages) {
-                    if (AyuState.isDeletePermitted(dialogId, msgId)) {
+                    if (GhostState.isDeletePermitted(currentAccount, dialogId, msgId)) {
                         permittedForAyuDeletion.add(msgId);
                     }
                 }
@@ -14604,6 +14604,7 @@ public class MessagesController extends BaseController implements NotificationCe
         FeedReports.loggedOut(currentAccount);
         SharedPrefsHelper.cleanupAccount(currentAccount);
         FilterEngine.onAccountLogout(currentAccount);
+        GhostState.clearAccount(currentAccount);
 
         boolean shouldHandle = true;
         ArrayList<NotificationCenter.NotificationCenterDelegate> observers = getNotificationCenter().getObservers(NotificationCenter.appDidLogout);

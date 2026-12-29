@@ -9,7 +9,7 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.radolyn.ayugram.utils.AyuState;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.NotificationCenter;
@@ -142,7 +142,7 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
             if (!view.isEnabled()) return;
             NekoConfig.sendReadMessagePackets.toggleConfigBool();
             ((CheckBoxCell) view).setChecked(NekoConfig.sendReadMessagePackets.Bool(), true);
-            AyuState.setAllowReadPacket(false, -1);
+            GhostState.revokeAllReadPermissions();
             updateGhostViews();
         } else if (position == sendReadStoriesPacketsRow) {
             if (!view.isEnabled()) return;
@@ -167,7 +167,7 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
         } else if (position == markReadAfterSendRow) {
             NekoConfig.markReadAfterSend.toggleConfigBool();
             ((TextCheckCell) view).setChecked(NekoConfig.markReadAfterSend.Bool());
-            AyuState.setAllowReadPacket(false, -1);
+            GhostState.revokeAllReadPermissions();
         } else if (position == useScheduledMessagesRow) {
             NaConfig.INSTANCE.getUseScheduledMessages().toggleConfigBool();
             ((TextCheckCell) view).setChecked(NaConfig.INSTANCE.getUseScheduledMessages().Bool());
