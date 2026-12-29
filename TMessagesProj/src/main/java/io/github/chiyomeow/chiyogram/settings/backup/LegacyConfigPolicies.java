@@ -25,6 +25,7 @@ import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameConfig;
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.messages.PinnedReactionsConfig;
+import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
@@ -120,6 +121,7 @@ public final class LegacyConfigPolicies {
         LocalNameConfig.registerAll();
         MessageBehaviorConfig.registerAll();
         PinnedReactionsConfig.registerAll();
+        DeleteMenuDefaults.registerAll();
         GeneralConfig.registerAll();
         ExperimentalConfig.registerAll();
         GhostModePreferences.registerDynamicRules();

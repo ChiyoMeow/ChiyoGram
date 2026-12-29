@@ -1,6 +1,8 @@
 package tw.nekomimi.nekogram.config;
 
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 
@@ -40,6 +42,57 @@ public final class LegacyConfigItemAdapter<T> extends ConfigItem {
 
     public static LegacyConfigItemAdapter<String> forString(ConfigKey.StringKey key) {
         return new LegacyConfigItemAdapter<>(key, configTypeString);
+    }
+
+    /**
+     * Stateless legacy {@link ConfigItem} view over a single bit inside an integer bitmask
+     * configuration key (replaces legacy cached {@code ConfigItemKeyLinked}). Uses
+     * {@link ConfigItem#configTypeBoolLinkInt} so backup type discovery never treats the view's
+     * UI label key as an independently persisted preference.
+     */
+    public static ConfigItem forBitFlag(
+            String displayKey,
+            BooleanSupplier getter,
+            Consumer<Boolean> setter
+    ) {
+        Objects.requireNonNull(displayKey, "displayKey");
+        Objects.requireNonNull(getter, "getter");
+        Objects.requireNonNull(setter, "setter");
+        return new ConfigItem(displayKey, configTypeBoolLinkInt, false) {
+            @Override
+            public boolean Bool() {
+                boolean current = getter.getAsBoolean();
+                this.value = current;
+                return current;
+            }
+
+            @Override
+            public boolean toggleConfigBool() {
+                boolean next = !getter.getAsBoolean();
+                setter.accept(next);
+                this.value = next;
+                return next;
+            }
+
+            @Override
+            public void setConfigBool(boolean v) {
+                setter.accept(v);
+                this.value = v;
+            }
+
+            @Override
+            public void changed(Object o) {
+                if (o instanceof Boolean b) {
+                    setter.accept(b);
+                    this.value = b;
+                }
+            }
+
+            @Override
+            public void saveConfig() {
+                // Backing bitmask persists immediately on every write.
+            }
+        };
     }
 
     public ConfigKey<T> getBackingKey() {

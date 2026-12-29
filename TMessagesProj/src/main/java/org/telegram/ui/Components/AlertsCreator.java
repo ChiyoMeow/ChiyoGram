@@ -177,7 +177,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static tw.nekomimi.nekogram.settings.NekoChatSettingsActivity.getDeleteMenuChecks;
+import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import io.github.chiyomeow.chiyogram.features.messages.ScheduleTimeHelper;
 import tw.nekomimi.nekogram.NekoConfig;
@@ -7893,7 +7893,7 @@ public class AlertsCreator {
             }
         }
 
-        final boolean[] checks = getDeleteMenuChecks();
+        final boolean[] checks = DeleteMenuDefaults.getDeleteMenuChecks();
         final boolean[] deleteForAll = new boolean[1];
         boolean canRevokeInbox = user != null && MessagesController.getInstance(currentAccount).canRevokePmInbox;
         int revokeTimeLimit;

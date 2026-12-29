@@ -21,6 +21,7 @@ import io.github.chiyomeow.chiyogram.features.media.MediaConfig
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig
 import io.github.chiyomeow.chiyogram.features.messages.PinnedReactionsConfig
+import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyConfig
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig
@@ -34,7 +35,6 @@ import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConf
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.config.ConfigItem
-import tw.nekomimi.nekogram.config.ConfigItemKeyLinked
 import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter
 import java.io.ByteArrayInputStream
 import java.io.ObjectInputStream
@@ -248,38 +248,30 @@ object NaConfig {
     val chatDecoration = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.CHAT_DECORATION))
     val doNotUnarchiveBySwipe = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.DO_NOT_UNARCHIVE_BY_SWIPE))
     val defaultDeleteMenu =
-        addConfig(
-            "DefaultDeleteMenu",
-            ConfigItem.configTypeInt,
-            0
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(DeleteMenuDefaults.DEFAULT_DELETE_MENU))
     val defaultDeleteMenuBanUsers =
-        addConfig(
+        LegacyConfigItemAdapter.forBitFlag(
             "DeleteBanUsers",
-            defaultDeleteMenu,
-            3,
-            false
+            DeleteMenuDefaults::isBanUsersEnabled,
+            DeleteMenuDefaults::setBanUsersEnabled
         )
     val defaultDeleteMenReportSpam =
-        addConfig(
+        LegacyConfigItemAdapter.forBitFlag(
             "DeleteReportSpam",
-            defaultDeleteMenu,
-            2,
-            false
+            DeleteMenuDefaults::isReportSpamEnabled,
+            DeleteMenuDefaults::setReportSpamEnabled
         )
     val defaultDeleteMenuDeleteAll =
-        addConfig(
+        LegacyConfigItemAdapter.forBitFlag(
             "DeleteAll",
-            defaultDeleteMenu,
-            1,
-            false
+            DeleteMenuDefaults::isDeleteAllEnabled,
+            DeleteMenuDefaults::setDeleteAllEnabled
         )
     val defaultDeleteMenuDoActionsInCommonGroups =
-        addConfig(
+        LegacyConfigItemAdapter.forBitFlag(
             "DoActionsInCommonGroups",
-            defaultDeleteMenu,
-            0,
-            false
+            DeleteMenuDefaults::isDoActionsInCommonGroupsEnabled,
+            DeleteMenuDefaults::setDoActionsInCommonGroupsEnabled
         )
     val disableStories = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.DISABLE_STORIES))
     val useLocalQuoteColorData =
@@ -1031,7 +1023,7 @@ object NaConfig {
     }
 
     private fun resetInvalidConfig(o: ConfigItem, e: RuntimeException) {
-        val key = if (o is ConfigItemKeyLinked) o.keyLinked.key else o.key
+        val key = o.key
         FileLog.e("Invalid config value for $key", e)
         o.value = o.defaultValue
         getPreferences().edit { remove(key) }
@@ -1047,22 +1039,6 @@ object NaConfig {
     ): ConfigItem {
         val a = ConfigItem(
             k, t, d
-        )
-        configs.add(
-            a
-        )
-        return a
-    }
-
-    @Suppress("SameParameterValue")
-    private fun addConfig(
-        k: String, t: ConfigItem, d: Int, e: Any?
-    ): ConfigItem {
-        val a = ConfigItemKeyLinked(
-            k,
-            t,
-            d,
-            e,
         )
         configs.add(
             a
@@ -1151,10 +1127,6 @@ object NaConfig {
                                 o.value = HashMap<Int, Int>()
                             }
                         }
-                    }
-                    if (o.type == ConfigItem.configTypeBoolLinkInt) {
-                        o as ConfigItemKeyLinked
-                        o.changedFromKeyLinked(getPreferences().getInt(o.keyLinked.key, 0))
                     }
                 } catch (e: ClassCastException) {
                     resetInvalidConfig(o, e)

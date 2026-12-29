@@ -60,6 +60,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck2;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheckIcon;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeClient;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.settings.components.TranscribeDialogs;
@@ -690,12 +691,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     }
 
     public static boolean[] getDeleteMenuChecks() {
-        return new boolean[]{
-                NaConfig.INSTANCE.getDefaultDeleteMenuBanUsers().Bool(),
-                NaConfig.INSTANCE.getDefaultDeleteMenReportSpam().Bool(),
-                NaConfig.INSTANCE.getDefaultDeleteMenuDeleteAll().Bool(),
-                NaConfig.INSTANCE.getDefaultDeleteMenuDoActionsInCommonGroups().Bool(),
-        };
+        return DeleteMenuDefaults.getDeleteMenuChecks();
     }
 
     @Override
