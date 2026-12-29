@@ -17,6 +17,7 @@ import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
+import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
@@ -125,6 +126,7 @@ public final class LegacyConfigPolicies {
         SaveDeletedConfig.registerAll();
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();
+        DownloadFilterPolicy.registerAll();
         GhostModePreferences.registerDynamicRules();
         SaveDeletedPreferences.registerDynamicRules();
         for (ConfigKey<?> key : LEGACY_POLICY_KEYS) {

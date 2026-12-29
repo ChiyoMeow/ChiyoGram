@@ -412,7 +412,7 @@ import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexFilterEditActivity;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.helpers.TranscribeHelper;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.features.messages.LinkPreviewRewriter;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
@@ -50541,7 +50541,7 @@ public class ChatActivity extends BaseFragment implements
                             if (TranscribeRoutingPolicy.shouldOfferAiRetry(
                                     TranscribeButton.isSecret(selectedObject),
                                     TranscribeButton.useLocal(selectedObject),
-                                    TranscribeHelper.useTranscribeAI(selectedObject.currentAccount))) {
+                                    TranscribeConfig.useTranscribeAi(selectedObject.currentAccount))) {
                                 items.add(getString(R.string.Retry));
                                 options.add(nkbtn_transcriptionRetry);
                                 icons.add(R.drawable.msg_retry);

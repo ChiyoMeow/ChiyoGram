@@ -20,6 +20,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
@@ -28,6 +30,12 @@ import io.github.chiyomeow.chiyogram.features.llm.GeminiCredentialSource;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Protocol;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 
 public class TranscribePrivacyAndClientTest {
 
@@ -319,5 +327,185 @@ public class TranscribePrivacyAndClientTest {
         assertTrue("Empty extracted audio must throw IOException", threw);
         assertNotNull(capturedTempFile[0]);
         assertFalse("Empty temp file must be cleaned up", capturedTempFile[0].exists());
+    }
+
+    @Test
+    public void geminiClientSendsApiKeyInHeaderNotQueryAndParsesExplicitJson() throws Exception {
+        File voice = temporaryFolder.newFile("voice.ogg");
+        Files.write(voice.toPath(), "fake-ogg".getBytes(StandardCharsets.UTF_8));
+
+        AtomicReference<Request> capturedRequest = new AtomicReference<>();
+        OkHttpClient client = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    capturedRequest.set(chain.request());
+                    return new Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(ResponseBody.create(
+                                    "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"  Hello from Gemini  \"}]}}]}",
+                                    MediaType.get("application/json")))
+                            .build();
+                })
+                .build();
+
+        TranscribeRequestConfig config = new TranscribeRequestConfig(
+                TranscribeConfig.TRANSCRIBE_GEMINI,
+                "", "",
+                "AIzaHeaderOnlySecretKey01234567890123456",
+                "gemini-2.5-flash",
+                "Transcribe verbatim",
+                "", "", "", "", false
+        );
+
+        String transcript = TranscribeClient.executeRequest(voice, false, config, client, null, null);
+        assertEquals("Hello from Gemini", transcript);
+
+        Request sent = capturedRequest.get();
+        assertNotNull(sent);
+        assertEquals("AIzaHeaderOnlySecretKey01234567890123456", sent.header("x-goog-api-key"));
+        assertFalse("API key must never appear in request URL query",
+                sent.url().toString().contains("AIzaHeaderOnlySecretKey"));
+        assertEquals(null, sent.url().queryParameter("key"));
+    }
+
+    @Test
+    public void clientMakesZeroHttpCallsWhenVideoAudioExtractionFails() throws Exception {
+        File cacheDir = temporaryFolder.newFolder("client_cache_fail");
+        File video = temporaryFolder.newFile("round.mp4");
+        Files.write(video.toPath(), "raw-video-bytes".getBytes(StandardCharsets.UTF_8));
+
+        AtomicInteger httpCalls = new AtomicInteger(0);
+        OkHttpClient client = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    httpCalls.incrementAndGet();
+                    throw new AssertionError("HTTP call must not happen when extraction fails");
+                })
+                .build();
+
+        TranscribeRequestConfig config = new TranscribeRequestConfig(
+                TranscribeConfig.TRANSCRIBE_GEMINI,
+                "", "",
+                "AIzaTestKey012345678901234567890123456789",
+                "gemini-2.5-flash",
+                "prompt",
+                "", "", "", "", false
+        );
+
+        boolean failed = false;
+        try {
+            TranscribeClient.executeRequest(
+                    video,
+                    true,
+                    config,
+                    client,
+                    (in, out) -> {
+                        throw new IOException("No audio track");
+                    },
+                    cacheDir
+            );
+        } catch (IOException expected) {
+            failed = true;
+        }
+        assertTrue(failed);
+        assertEquals(0, httpCalls.get());
+    }
+
+    @Test
+    public void httpErrorResponsesNeverLeakRawBodyOrKeysInExceptionMessages() throws Exception {
+        File voice = temporaryFolder.newFile("voice_err.ogg");
+        Files.write(voice.toPath(), "fake-ogg".getBytes(StandardCharsets.UTF_8));
+
+        OkHttpClient client = new OkHttpClient.Builder()
+                .addInterceptor(chain -> new Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(500)
+                        .message("Internal Server Error")
+                        .body(ResponseBody.create(
+                                "{\"error\":{\"message\":\"SECRET_RAW_BODY_DO_NOT_LEAK sk-live-999\"}}",
+                                MediaType.get("application/json")))
+                        .build())
+                .build();
+
+        TranscribeRequestConfig openAiConfig = new TranscribeRequestConfig(
+                TranscribeConfig.TRANSCRIBE_OPENAI,
+                "", "",
+                "", "", "",
+                "https://api.example.com/v1",
+                "gpt-4o-audio-preview",
+                "sk-live-999",
+                "prompt",
+                false
+        );
+
+        String errorMessage = null;
+        try {
+            TranscribeClient.executeRequest(voice, false, openAiConfig, client, null, null);
+        } catch (IOException expected) {
+            errorMessage = expected.getMessage();
+        }
+        assertNotNull(errorMessage);
+        assertTrue(errorMessage.contains("500"));
+        assertFalse("Raw response body must not leak in exception", errorMessage.contains("SECRET_RAW_BODY_DO_NOT_LEAK"));
+        assertFalse("API key must not leak in exception", errorMessage.contains("sk-live-999"));
+    }
+
+    @Test
+    public void workersAiAndOpenAiClientsParseExplicitJsonSuccessfully() throws Exception {
+        File voice = temporaryFolder.newFile("voice_ok.ogg");
+        Files.write(voice.toPath(), "audio-data".getBytes(StandardCharsets.UTF_8));
+
+        OkHttpClient cfClient = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    assertEquals("Bearer cf-secret-token", chain.request().header("Authorization"));
+                    return new Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(ResponseBody.create(
+                                    "{\"success\":true,\"result\":{\"text\":\"  Workers text  \"}}",
+                                    MediaType.get("application/json")))
+                            .build();
+                })
+                .build();
+
+        TranscribeRequestConfig cfConfig = new TranscribeRequestConfig(
+                TranscribeConfig.TRANSCRIBE_WORKERSAI,
+                "account-123", "cf-secret-token",
+                "", "", "",
+                "", "", "", "", false
+        );
+        assertEquals("Workers text", TranscribeClient.executeRequest(voice, false, cfConfig, cfClient, null, null));
+
+        OkHttpClient openAiClient = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    assertEquals("https://api.example.com/v1/chat/completions", chain.request().url().toString());
+                    assertEquals("Bearer sk-openai-token", chain.request().header("Authorization"));
+                    return new Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(ResponseBody.create(
+                                    "{\"choices\":[{\"message\":{\"content\":\"  OpenAI text  \"}}]}",
+                                    MediaType.get("application/json")))
+                            .build();
+                })
+                .build();
+
+        TranscribeRequestConfig openAiConfig = new TranscribeRequestConfig(
+                TranscribeConfig.TRANSCRIBE_OPENAI,
+                "", "",
+                "", "", "",
+                "https://api.example.com/v1",
+                "gpt-4o-audio",
+                "sk-openai-token",
+                "prompt",
+                false
+        );
+        assertEquals("OpenAI text", TranscribeClient.executeRequest(voice, false, openAiConfig, openAiClient, null, null));
     }
 }

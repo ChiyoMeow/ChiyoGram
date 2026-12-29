@@ -38,7 +38,7 @@ import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
 
 public class DownloadController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
 
@@ -616,7 +616,7 @@ public class DownloadController extends BaseController implements NotificationCe
 
     public boolean canDownloadMedia(MessageObject messageObject) {
         if (messageObject.getDocument() != null) {
-            if (AndroidUtil.isAutoDownloadDisabledFor(messageObject.getDocumentName()) || FilterEngine.isFiltered(messageObject, null)) {
+            if (DownloadFilterPolicy.isAutoDownloadDisabledFor(messageObject.getDocumentName()) || FilterEngine.isFiltered(messageObject, null)) {
                 return false;
             }
         }
@@ -678,7 +678,7 @@ public class DownloadController extends BaseController implements NotificationCe
         if (messageObject.isHiddenSensitive())
             return 0;
         if (messageObject.getDocument() != null) {
-            if (AndroidUtil.isAutoDownloadDisabledFor(messageObject.getDocumentName()) || FilterEngine.isFiltered(messageObject, null)) {
+            if (DownloadFilterPolicy.isAutoDownloadDisabledFor(messageObject.getDocumentName()) || FilterEngine.isFiltered(messageObject, null)) {
                 return 0;
             }
         }

@@ -60,7 +60,8 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck2;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheckIcon;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
-import tw.nekomimi.nekogram.helpers.TranscribeHelper;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
+import io.github.chiyomeow.chiyogram.settings.components.TranscribeDialogs;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.settings.components.EmojiSetCell;
 import io.github.chiyomeow.chiyogram.settings.screens.EmojiSettingsActivity;
@@ -487,7 +488,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
         if (NaConfig.INSTANCE.getUseEditedIcon().Bool()) {
             cellGroup.rows.remove(customEditedMessageRow);
         }
-        if (NaConfig.INSTANCE.getTranscribeProvider().Int() != TranscribeHelper.TRANSCRIBE_OPENAI) {
+        if (NaConfig.INSTANCE.getTranscribeProvider().Int() != TranscribeConfig.TRANSCRIBE_OPENAI) {
             cellGroup.rows.remove(transcribeProviderOpenAiRow);
         }
         if (!BuildVars.LOGS_ENABLED) {
@@ -557,7 +558,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             } else if (key.equals(NaConfig.INSTANCE.getPremiumItemCustomColorInReplies().getKey())) {
                 stickerSizeCell.invalidate();
             } else if (key.equals(NaConfig.INSTANCE.getTranscribeProvider().getKey())) {
-                if ((int) newValue == TranscribeHelper.TRANSCRIBE_OPENAI) {
+                if ((int) newValue == TranscribeConfig.TRANSCRIBE_OPENAI) {
                     if (!cellGroup.rows.contains(transcribeProviderOpenAiRow)) {
                         final int index = cellGroup.rows.indexOf(transcribeProviderGeminiApiKeyRow) + 1;
                         cellGroup.rows.add(index, transcribeProviderOpenAiRow);
@@ -641,11 +642,11 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
         } else if (position == cellGroup.rows.indexOf(emojiSetsRow)) {
             presentFragment(new EmojiSettingsActivity());
         } else if (position == cellGroup.rows.indexOf(transcribeProviderCfCredentialsRow)) {
-            TranscribeHelper.showCfCredentialsDialog(this);
+            TranscribeDialogs.showCfCredentialsDialog(this);
         } else if (position == cellGroup.rows.indexOf(transcribeProviderGeminiApiKeyRow)) {
-            TranscribeHelper.showGeminiApiKeyDialog(this);
+            TranscribeDialogs.showGeminiApiKeyDialog(this);
         } else if (position == cellGroup.rows.indexOf(transcribeProviderOpenAiRow)) {
-            TranscribeHelper.showOpenAiCredentialsDialog(this);
+            TranscribeDialogs.showOpenAiCredentialsDialog(this);
         }
     }
 

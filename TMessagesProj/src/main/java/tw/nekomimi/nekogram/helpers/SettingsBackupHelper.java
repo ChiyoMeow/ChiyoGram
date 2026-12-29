@@ -43,6 +43,7 @@ import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
+import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
@@ -89,6 +90,7 @@ public final class SettingsBackupHelper {
         SaveDeletedConfig.registerAll();
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();
+        DownloadFilterPolicy.registerAll();
         LegacyConfigPolicies.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
@@ -160,6 +162,7 @@ public final class SettingsBackupHelper {
         SaveDeletedConfig.registerAll();
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();
+        DownloadFilterPolicy.registerAll();
         LegacyConfigPolicies.registerAll();
         Map<String, Integer> configTypes = new HashMap<>();
         try {

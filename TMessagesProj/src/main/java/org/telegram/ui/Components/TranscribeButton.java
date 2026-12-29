@@ -54,8 +54,9 @@ import java.util.Objects;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeClient;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeRoutingPolicy;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
@@ -125,7 +126,7 @@ public class TranscribeButton {
 
         this.isOpen = false;
         this.shouldBeOpen = false;
-        premium = parent.getMessageObject() != null && (UserConfig.getInstance(parent.getMessageObject().currentAccount).isPremium() || TranscribeHelper.useTranscribeAI(parent.getMessageObject().currentAccount));
+        premium = parent.getMessageObject() != null && (UserConfig.getInstance(parent.getMessageObject().currentAccount).isPremium() || TranscribeConfig.useTranscribeAi(parent.getMessageObject().currentAccount));
 
         loadingFloat = new AnimatedFloat(parent, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
         animatedDrawLock = new AnimatedFloat(parent, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -714,7 +715,7 @@ public class TranscribeButton {
                         secret,
                         local,
                         localNeedsManualDownload,
-                        TranscribeHelper.useTranscribeAI(account)
+                        TranscribeConfig.useTranscribeAi(account)
                 );
                 if (decision == TranscribeRoutingPolicy.Route.LOCAL_NEEDS_MODEL) {
                     localNeedsModel(messageObject, localRoute != null ? localRoute.first() : null);
@@ -738,7 +739,7 @@ public class TranscribeButton {
                         transcribeOperationsByDialogPosition = new HashMap<>();
                     }
                     transcribeOperationsByDialogPosition.put(reqInfoHash(messageObject), messageObject);
-                    TranscribeHelper.sendRequest(path, messageObject.isRoundVideo(), (text, exception) -> {
+                    TranscribeClient.sendRequest(path, messageObject.isRoundVideo(), (text, exception) -> {
                         if (text != null) {
                             if (transcribeOperationsById == null) {
                                 transcribeOperationsById = new HashMap<>();
@@ -904,7 +905,7 @@ public class TranscribeButton {
                     secret,
                     local,
                     localNeedsManualDownload,
-                    TranscribeHelper.useTranscribeAI(account)
+                    TranscribeConfig.useTranscribeAi(account)
             );
             if (decision == TranscribeRoutingPolicy.Route.LOCAL_NEEDS_MODEL) {
                 localNeedsModel(messageObject, localRoute != null ? localRoute.first() : null);
@@ -930,7 +931,7 @@ public class TranscribeButton {
                 transcribeOperationsByDialogPosition = new HashMap<>();
             }
             transcribeOperationsByDialogPosition.put(reqInfoHash(messageObject), messageObject);
-            TranscribeHelper.sendRequest(path, messageObject.isRoundVideo(), (text, exception) -> {
+            TranscribeClient.sendRequest(path, messageObject.isRoundVideo(), (text, exception) -> {
                 if (text != null) {
                     if (transcribeOperationsById == null) {
                         transcribeOperationsById = new HashMap<>();
@@ -1437,7 +1438,7 @@ public class TranscribeButton {
         if (UserConfig.getInstance(messageObject.currentAccount).isPremium()) {
             return false;
         }
-        if (TranscribeHelper.useTranscribeAI(messageObject.currentAccount)) {
+        if (TranscribeConfig.useTranscribeAi(messageObject.currentAccount)) {
             return false;
         }
         ConnectionsManager cc = ConnectionsManager.getInstance(messageObject.currentAccount);
