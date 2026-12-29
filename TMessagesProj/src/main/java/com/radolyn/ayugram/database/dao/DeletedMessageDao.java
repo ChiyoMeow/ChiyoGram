@@ -61,6 +61,9 @@ public interface DeletedMessageDao {
     @Query("SELECT COUNT(*) FROM deletedmessage WHERE mediaPath = :mediaPath")
     int countMediaPathReferences(String mediaPath);
 
+    @Query("SELECT DISTINCT mediaPath FROM deletedmessage WHERE mediaPath IN (:mediaPaths)")
+    List<String> getReferencedMediaPaths(List<String> mediaPaths);
+
     @Transaction
     @Query("SELECT * FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId ORDER BY messageId DESC LIMIT :limit")
     List<DeletedMessageFull> getLatestMessages(long userId, long dialogId, int limit);

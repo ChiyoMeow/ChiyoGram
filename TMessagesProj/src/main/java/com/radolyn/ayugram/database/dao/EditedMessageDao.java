@@ -39,6 +39,9 @@ public interface EditedMessageDao {
     @Query("SELECT COUNT(*) FROM editedmessage WHERE mediaPath = :mediaPath")
     int countMediaPathReferences(String mediaPath);
 
+    @Query("SELECT DISTINCT mediaPath FROM editedmessage WHERE mediaPath IN (:mediaPaths)")
+    List<String> getReferencedMediaPaths(List<String> mediaPaths);
+
     @Query("DELETE FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId")
     void deleteByDialog(long userId, long dialogId);
 

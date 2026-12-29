@@ -25,13 +25,22 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
 
 /**
@@ -311,6 +320,80 @@ public class HistoryAccountIsolationTest {
         assertTrue("Fail-closed controller without attachments root must not unlink files", failClosedFile.exists());
     }
 
+    @Test
+    public void deleteCurrentRunsOffCallerThreadInTransactionAndBatchesReferenceChecks() throws Exception {
+        File ownedDir = tempFolder.newFolder("Saved Attachments Batch");
+        InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
+        InMemoryEditedDao editedDao = new InMemoryEditedDao();
+        AtomicInteger transactionCount = new AtomicInteger(0);
+        AtomicReference<Thread> executionThread = new AtomicReference<>();
+        ExecutorService backgroundExecutor = Executors.newSingleThreadExecutor();
+        try {
+            AyuMessagesController controller = AyuMessagesController.createForTesting(
+                    deletedDao,
+                    editedDao,
+                    () -> ownedDir,
+                    work -> {
+                        transactionCount.incrementAndGet();
+                        work.run();
+                    },
+                    work -> backgroundExecutor.execute(() -> {
+                        executionThread.set(Thread.currentThread());
+                        work.run();
+                    })
+            );
+
+            long accountA = 4001L;
+            long accountB = 4002L;
+            long channelId = -100888L;
+
+            // Seed 1,000 unique owned attachment paths (plus 1 shared with Account B) to prove batching.
+            File sharedFile = new File(ownedDir, "batch_shared.jpg");
+            FileUtils.writeUtf8String("shared", sharedFile);
+            deletedDao.insert(deletedRow(accountA, channelId, 0, sharedFile.getAbsolutePath()));
+            deletedDao.insert(deletedRow(accountB, channelId, 0, sharedFile.getAbsolutePath()));
+
+            File firstExclusive = new File(ownedDir, "batch_0001.jpg");
+            FileUtils.writeUtf8String("first", firstExclusive);
+            deletedDao.insert(deletedRow(accountA, channelId, 1, firstExclusive.getAbsolutePath()));
+            for (int i = 2; i < 1000; i++) {
+                // Non-existent files inside ownedDir still go through batched reference checks cleanly.
+                deletedDao.insert(deletedRow(accountA, channelId, i,
+                        new File(ownedDir, "batch_" + i + ".jpg").getAbsolutePath()));
+            }
+
+            CountDownLatch done = new CountDownLatch(1);
+            controller.deleteCurrent(accountA, channelId, 0L, done::countDown);
+            assertTrue("Async deleteCurrent must finish promptly", done.await(5, TimeUnit.SECONDS));
+
+            assertNotNull(executionThread.get());
+            assertFalse("deleteCurrent must run off the caller/UI thread",
+                    executionThread.get() == Thread.currentThread());
+            assertEquals("DB deletions must be coordinated inside a transaction", 1, transactionCount.get());
+            assertEquals("Per-path count queries must NOT be used during cleanup",
+                    0, deletedDao.perPathCountCalls.get());
+            assertEquals("Per-path count queries must NOT be used during cleanup",
+                    0, editedDao.perPathCountCalls.get());
+            int expectedBatches = (1000 + AyuMessagesController.MEDIA_PATH_QUERY_BATCH_SIZE - 1)
+                    / AyuMessagesController.MEDIA_PATH_QUERY_BATCH_SIZE;
+            assertEquals("1,000 paths must be checked in ceil(1000/400)=3 batches per table",
+                    expectedBatches, deletedDao.batchRefCalls.get());
+            assertEquals("1,000 paths must be checked in ceil(1000/400)=3 batches per table",
+                    expectedBatches, editedDao.batchRefCalls.get());
+            assertFalse("Unreferenced owned file must be deleted", firstExclusive.exists());
+            assertTrue("Shared owned file still referenced by Account B must survive", sharedFile.exists());
+            assertEquals(0, deletedDao.countByDialog(accountA, channelId));
+            assertEquals(1, deletedDao.countByDialog(accountB, channelId));
+        } finally {
+            backgroundExecutor.shutdownNow();
+        }
+
+        // SaveDeletedPreferences must never block main thread or storageQueue with CountDownLatch.
+        assertFalse(SaveDeletedPreferences.shouldBlockForStorageUserLookup(true, false));
+        assertFalse(SaveDeletedPreferences.shouldBlockForStorageUserLookup(false, true));
+        assertTrue(SaveDeletedPreferences.shouldBlockForStorageUserLookup(false, false));
+    }
+
     private static DeletedMessage deletedRow(long userId, long dialogId, int msgId, String mediaPath) {
         DeletedMessage m = new DeletedMessage();
         m.userId = userId;
@@ -332,6 +415,8 @@ public class HistoryAccountIsolationTest {
 
     private static final class InMemoryDeletedDao implements DeletedMessageDao {
         private final List<DeletedMessage> rows = new ArrayList<>();
+        final AtomicInteger perPathCountCalls = new AtomicInteger(0);
+        final AtomicInteger batchRefCalls = new AtomicInteger(0);
         private long nextFakeId = 1L;
 
         @Override
@@ -412,6 +497,7 @@ public class HistoryAccountIsolationTest {
 
         @Override
         public int countMediaPathReferences(String mediaPath) {
+            perPathCountCalls.incrementAndGet();
             int count = 0;
             for (DeletedMessage m : rows) {
                 if (mediaPath != null && mediaPath.equals(m.mediaPath)) {
@@ -419,6 +505,22 @@ public class HistoryAccountIsolationTest {
                 }
             }
             return count;
+        }
+
+        @Override
+        public List<String> getReferencedMediaPaths(List<String> mediaPaths) {
+            batchRefCalls.incrementAndGet();
+            if (mediaPaths == null || mediaPaths.isEmpty()) {
+                return Collections.emptyList();
+            }
+            Set<String> lookup = new HashSet<>(mediaPaths);
+            Set<String> found = new HashSet<>();
+            for (DeletedMessage m : rows) {
+                if (m.mediaPath != null && lookup.contains(m.mediaPath)) {
+                    found.add(m.mediaPath);
+                }
+            }
+            return new ArrayList<>(found);
         }
 
         @Override
@@ -515,6 +617,8 @@ public class HistoryAccountIsolationTest {
 
     private static final class InMemoryEditedDao implements EditedMessageDao {
         private final List<EditedMessage> rows = new ArrayList<>();
+        final AtomicInteger perPathCountCalls = new AtomicInteger(0);
+        final AtomicInteger batchRefCalls = new AtomicInteger(0);
 
         @Override
         public List<EditedMessage> getAllRevisions(long userId, long dialogId, long messageId) {
@@ -568,6 +672,7 @@ public class HistoryAccountIsolationTest {
 
         @Override
         public int countMediaPathReferences(String mediaPath) {
+            perPathCountCalls.incrementAndGet();
             int count = 0;
             for (EditedMessage e : rows) {
                 if (mediaPath != null && mediaPath.equals(e.mediaPath)) {
@@ -575,6 +680,22 @@ public class HistoryAccountIsolationTest {
                 }
             }
             return count;
+        }
+
+        @Override
+        public List<String> getReferencedMediaPaths(List<String> mediaPaths) {
+            batchRefCalls.incrementAndGet();
+            if (mediaPaths == null || mediaPaths.isEmpty()) {
+                return Collections.emptyList();
+            }
+            Set<String> lookup = new HashSet<>(mediaPaths);
+            Set<String> found = new HashSet<>();
+            for (EditedMessage e : rows) {
+                if (e.mediaPath != null && lookup.contains(e.mediaPath)) {
+                    found.add(e.mediaPath);
+                }
+            }
+            return new ArrayList<>(found);
         }
 
         @Override

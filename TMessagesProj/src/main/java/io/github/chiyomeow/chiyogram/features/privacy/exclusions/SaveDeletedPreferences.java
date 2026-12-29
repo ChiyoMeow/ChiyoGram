@@ -1,5 +1,7 @@
 package io.github.chiyomeow.chiyogram.features.privacy.exclusions;
 
+import android.os.Looper;
+
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.DispatchQueue2;
 import org.telegram.messenger.MessageObject;
@@ -268,9 +270,14 @@ public final class SaveDeletedPreferences {
         }
         MessagesStorage messagesStorage = MessagesStorage.getInstance(accountId);
         DispatchQueue2 storageQueue = messagesStorage.getStorageQueue();
-        // Guard against same-thread deadlock when already executing on storageQueue.
-        if (Thread.currentThread() == storageQueue) {
+        boolean onMainThread = isMainThread();
+        boolean onStorageQueue = Thread.currentThread() == storageQueue;
+        if (onStorageQueue) {
             return messagesStorage.getUser(userId);
+        }
+        if (!shouldBlockForStorageUserLookup(onMainThread, false)) {
+            // Never block the Android UI thread waiting on storageQueue with CountDownLatch.
+            return null;
         }
         CountDownLatch latch = new CountDownLatch(1);
         TLRPC.User[] holder = new TLRPC.User[]{null};
@@ -287,6 +294,19 @@ public final class SaveDeletedPreferences {
             Thread.currentThread().interrupt();
         }
         return holder[0];
+    }
+
+    public static boolean shouldBlockForStorageUserLookup(boolean onMainThread, boolean onStorageQueue) {
+        return !onMainThread && !onStorageQueue;
+    }
+
+    private static boolean isMainThread() {
+        try {
+            Looper mainLooper = Looper.getMainLooper();
+            return mainLooper != null && Looper.myLooper() == mainLooper;
+        } catch (Throwable ignore) {
+            return false;
+        }
     }
 
     private static boolean readLegacyExclusion(ConfigStore store, long dialogId) {

@@ -32,10 +32,12 @@ import org.telegram.tgnet.TLRPC;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
@@ -44,9 +46,12 @@ import xyz.nextalone.nagram.NaConfig;
 
 public class AyuMessagesController {
     public static final String DEFAULT_ATTACHMENTS_SUBFOLDER = "Saved Attachments";
+    public static final int MEDIA_PATH_QUERY_BATCH_SIZE = 400;
     private static volatile boolean lruCleanupScheduled;
     private static AyuMessagesController instance;
     private final Supplier<File> attachmentsDirSupplier;
+    private final Consumer<Runnable> transactionRunner;
+    private final Consumer<Runnable> cleanupExecutor;
     private EditedMessageDao editedMessageDao;
     private DeletedMessageDao deletedMessageDao;
 
@@ -135,6 +140,8 @@ public class AyuMessagesController {
 
     private AyuMessagesController() {
         this.attachmentsDirSupplier = AyuMessagesController::getAttachmentsPath;
+        this.transactionRunner = AyuMessagesController::runInDatabaseTransaction;
+        this.cleanupExecutor = Utilities.globalQueue::postRunnable;
         initializeAttachmentsFolder();
         AyuSavePreferences.loadAllExclusions();
 
@@ -145,18 +152,22 @@ public class AyuMessagesController {
     private AyuMessagesController(
             DeletedMessageDao deletedMessageDao,
             EditedMessageDao editedMessageDao,
-            Supplier<File> attachmentsDirSupplier
+            Supplier<File> attachmentsDirSupplier,
+            Consumer<Runnable> transactionRunner,
+            Consumer<Runnable> cleanupExecutor
     ) {
         this.deletedMessageDao = deletedMessageDao;
         this.editedMessageDao = editedMessageDao;
         this.attachmentsDirSupplier = attachmentsDirSupplier;
+        this.transactionRunner = transactionRunner != null ? transactionRunner : Runnable::run;
+        this.cleanupExecutor = cleanupExecutor != null ? cleanupExecutor : Runnable::run;
     }
 
     public static AyuMessagesController createForTesting(
             DeletedMessageDao deletedMessageDao,
             EditedMessageDao editedMessageDao
     ) {
-        return new AyuMessagesController(deletedMessageDao, editedMessageDao, () -> null);
+        return new AyuMessagesController(deletedMessageDao, editedMessageDao, () -> null, Runnable::run, Runnable::run);
     }
 
     public static AyuMessagesController createForTesting(
@@ -164,7 +175,32 @@ public class AyuMessagesController {
             EditedMessageDao editedMessageDao,
             Supplier<File> attachmentsDirSupplier
     ) {
-        return new AyuMessagesController(deletedMessageDao, editedMessageDao, attachmentsDirSupplier);
+        return new AyuMessagesController(deletedMessageDao, editedMessageDao, attachmentsDirSupplier, Runnable::run, Runnable::run);
+    }
+
+    public static AyuMessagesController createForTesting(
+            DeletedMessageDao deletedMessageDao,
+            EditedMessageDao editedMessageDao,
+            Supplier<File> attachmentsDirSupplier,
+            Consumer<Runnable> transactionRunner,
+            Consumer<Runnable> cleanupExecutor
+    ) {
+        return new AyuMessagesController(
+                deletedMessageDao,
+                editedMessageDao,
+                attachmentsDirSupplier,
+                transactionRunner,
+                cleanupExecutor
+        );
+    }
+
+    private static void runInDatabaseTransaction(Runnable work) {
+        var db = AyuData.getDatabase();
+        if (db != null) {
+            db.runInTransaction(work);
+        } else {
+            work.run();
+        }
     }
 
     public void refreshDaos() {
@@ -449,12 +485,15 @@ public class AyuMessagesController {
         if (userId == 0L) {
             return;
         }
-        String mediaPath = deletedMessageDao.getMediaPath(userId, dialogId, messageId);
-        deletedMessageDao.delete(userId, dialogId, messageId);
-
-        if (mediaPath != null && !mediaPath.isEmpty()) {
-            Set<String> candidates = new LinkedHashSet<>();
-            candidates.add(mediaPath);
+        Set<String> candidates = new LinkedHashSet<>();
+        transactionRunner.accept(() -> {
+            String mediaPath = deletedMessageDao.getMediaPath(userId, dialogId, messageId);
+            deletedMessageDao.delete(userId, dialogId, messageId);
+            if (mediaPath != null && !mediaPath.isEmpty()) {
+                candidates.add(mediaPath);
+            }
+        });
+        if (!candidates.isEmpty()) {
             deleteUnreferencedMediaPaths(candidates);
         }
     }
@@ -464,14 +503,16 @@ public class AyuMessagesController {
             return;
         }
 
-        // Collect all candidate attachment paths BEFORE deleting database rows so cleanup
-        // actually finds the paths while respecting cross-account / cross-row references.
+        // Collect all candidate attachment paths BEFORE deleting database rows inside one transaction
+        // so cleanup finds every path while respecting cross-account / cross-row references.
         Set<String> candidatePaths = new LinkedHashSet<>();
-        addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByIds(userId, dialogId, messageIds));
-        addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByIds(userId, dialogId, messageIds));
+        transactionRunner.accept(() -> {
+            addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByIds(userId, dialogId, messageIds));
+            addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByIds(userId, dialogId, messageIds));
 
-        deletedMessageDao.deleteMessages(userId, dialogId, messageIds);
-        editedMessageDao.deleteByDialogIdAndMessageIds(userId, dialogId, messageIds);
+            deletedMessageDao.deleteMessages(userId, dialogId, messageIds);
+            editedMessageDao.deleteByDialogIdAndMessageIds(userId, dialogId, messageIds);
+        });
 
         deleteUnreferencedMediaPaths(candidatePaths);
     }
@@ -480,14 +521,15 @@ public class AyuMessagesController {
         if (userId == 0L) {
             return;
         }
-        String mediaPath = editedMessageDao.getMediaPathByFakeId(userId, fakeId);
-        int deleted = editedMessageDao.deleteByFakeId(userId, fakeId);
-        if (deleted == 0) {
-            return;
-        }
-        if (mediaPath != null && !mediaPath.isEmpty()) {
-            Set<String> candidates = new LinkedHashSet<>();
-            candidates.add(mediaPath);
+        Set<String> candidates = new LinkedHashSet<>();
+        transactionRunner.accept(() -> {
+            String mediaPath = editedMessageDao.getMediaPathByFakeId(userId, fakeId);
+            int deleted = editedMessageDao.deleteByFakeId(userId, fakeId);
+            if (deleted > 0 && mediaPath != null && !mediaPath.isEmpty()) {
+                candidates.add(mediaPath);
+            }
+        });
+        if (!candidates.isEmpty()) {
             deleteUnreferencedMediaPaths(candidates);
         }
     }
@@ -497,30 +539,38 @@ public class AyuMessagesController {
             return;
         }
 
-        Set<String> candidatePaths = new LinkedHashSet<>();
-        addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByDialog(userId, dialogId));
-        addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByDialog(userId, dialogId));
+        cleanupExecutor.accept(() -> {
+            Set<String> candidatePaths = new LinkedHashSet<>();
+            try {
+                transactionRunner.accept(() -> {
+                    addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByDialog(userId, dialogId));
+                    addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByDialog(userId, dialogId));
 
-        if (mergeDialogId != 0L && mergeDialogId != dialogId) {
-            addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByDialog(userId, mergeDialogId));
-            addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByDialog(userId, mergeDialogId));
-        }
+                    if (mergeDialogId != 0L && mergeDialogId != dialogId) {
+                        addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByDialog(userId, mergeDialogId));
+                        addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByDialog(userId, mergeDialogId));
+                    }
 
-        // Delete ONLY this account's messages and edit history from database
-        deletedMessageDao.deleteByDialog(userId, dialogId);
-        editedMessageDao.deleteByDialog(userId, dialogId);
+                    // Delete ONLY this account's messages and edit history from database
+                    deletedMessageDao.deleteByDialog(userId, dialogId);
+                    editedMessageDao.deleteByDialog(userId, dialogId);
 
-        if (mergeDialogId != 0L && mergeDialogId != dialogId) {
-            deletedMessageDao.deleteByDialog(userId, mergeDialogId);
-            editedMessageDao.deleteByDialog(userId, mergeDialogId);
-        }
+                    if (mergeDialogId != 0L && mergeDialogId != dialogId) {
+                        deletedMessageDao.deleteByDialog(userId, mergeDialogId);
+                        editedMessageDao.deleteByDialog(userId, mergeDialogId);
+                    }
+                });
 
-        // Clean up media files ONLY when no other account or revision still references them
-        deleteUnreferencedMediaPaths(candidatePaths);
-
-        if (callback != null) {
-            callback.run();
-        }
+                // Clean up owned attachment copies ONLY when no other account or revision still references them
+                deleteUnreferencedMediaPaths(candidatePaths);
+            } catch (Exception e) {
+                FileLog.e("deleteCurrent", e);
+            } finally {
+                if (callback != null) {
+                    callback.run();
+                }
+            }
+        });
     }
 
     private static void addNonEmptyPaths(Set<String> target, List<String> paths) {
@@ -554,19 +604,38 @@ public class AyuMessagesController {
         if (attachmentsRoot == null) {
             return;
         }
+        List<String> ownedPaths = new ArrayList<>();
         for (String path : candidatePaths) {
             if (path == null || path.isEmpty()) {
                 continue;
             }
+            if (HistoryMediaUtils.isOwnedAttachmentFile(new File(path), attachmentsRoot)) {
+                ownedPaths.add(path);
+            }
+        }
+        if (ownedPaths.isEmpty()) {
+            return;
+        }
+
+        Set<String> stillReferenced = new HashSet<>();
+        for (int start = 0; start < ownedPaths.size(); start += MEDIA_PATH_QUERY_BATCH_SIZE) {
+            int end = Math.min(start + MEDIA_PATH_QUERY_BATCH_SIZE, ownedPaths.size());
+            List<String> batch = ownedPaths.subList(start, end);
+            List<String> deletedRefs = deletedMessageDao.getReferencedMediaPaths(batch);
+            if (deletedRefs != null) {
+                stillReferenced.addAll(deletedRefs);
+            }
+            List<String> editedRefs = editedMessageDao.getReferencedMediaPaths(batch);
+            if (editedRefs != null) {
+                stillReferenced.addAll(editedRefs);
+            }
+        }
+
+        for (String path : ownedPaths) {
+            if (stillReferenced.contains(path)) {
+                continue;
+            }
             File mediaFile = new File(path);
-            if (!HistoryMediaUtils.isOwnedAttachmentFile(mediaFile, attachmentsRoot)) {
-                continue;
-            }
-            int remainingRefs = deletedMessageDao.countMediaPathReferences(path)
-                    + editedMessageDao.countMediaPathReferences(path);
-            if (remainingRefs > 0) {
-                continue;
-            }
             try {
                 if (mediaFile.exists() && !mediaFile.delete()) {
                     mediaFile.deleteOnExit();
