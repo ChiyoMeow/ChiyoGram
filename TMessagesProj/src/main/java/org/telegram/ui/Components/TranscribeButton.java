@@ -656,7 +656,131 @@ public class TranscribeButton {
 
     private static HashMap<Long, MessageObject> transcribeOperationsById;
     private static HashMap<Integer, MessageObject> transcribeOperationsByDialogPosition;
+    private static HashMap<Integer, TranscribeClient.RequestHandle> activeThirdPartyRequests;
     private static ArrayList<Integer> videoTranscriptionsOpen;
+
+    public static void onAccountLogout(int accountId) {
+        TranscribeClient.onAccountLogout(accountId);
+        AndroidUtilities.runOnUIThread(() -> {
+            if (activeThirdPartyRequests != null) {
+                java.util.Iterator<java.util.Map.Entry<Integer, TranscribeClient.RequestHandle>> it =
+                        activeThirdPartyRequests.entrySet().iterator();
+                while (it.hasNext()) {
+                    java.util.Map.Entry<Integer, TranscribeClient.RequestHandle> entry = it.next();
+                    TranscribeClient.RequestHandle handle = entry.getValue();
+                    if (handle != null && handle.getAccountId() == accountId) {
+                        handle.cancel();
+                        it.remove();
+                    }
+                }
+            }
+            if (transcribeOperationsByDialogPosition != null) {
+                transcribeOperationsByDialogPosition.values().removeIf(
+                        msg -> msg != null && msg.currentAccount == accountId);
+            }
+            if (transcribeOperationsById != null) {
+                transcribeOperationsById.values().removeIf(
+                        msg -> msg != null && msg.currentAccount == accountId);
+            }
+        });
+    }
+
+    private static void cancelActiveThirdPartyRequest(int reqKey) {
+        if (activeThirdPartyRequests != null) {
+            TranscribeClient.RequestHandle existing = activeThirdPartyRequests.remove(reqKey);
+            if (existing != null) {
+                existing.cancel();
+            }
+        }
+    }
+
+    private static boolean isAccountStillOwner(int account, long expectedUserId) {
+        if (expectedUserId == 0L) {
+            return true;
+        }
+        UserConfig userConfig = UserConfig.getInstance(account);
+        return userConfig.isClientActivated() && userConfig.getClientUserId() == expectedUserId;
+    }
+
+    private static void dispatchThirdPartyTranscription(
+            MessageObject messageObject,
+            int account,
+            long dialogId,
+            int messageId,
+            String path,
+            long start,
+            long minDuration
+    ) {
+        final long id = Utilities.random.nextLong();
+        final int reqKey = reqInfoHash(messageObject);
+        final long expectedUserId = UserConfig.getInstance(account).getClientUserId();
+        cancelActiveThirdPartyRequest(reqKey);
+        if (transcribeOperationsByDialogPosition == null) {
+            transcribeOperationsByDialogPosition = new HashMap<>();
+        }
+        transcribeOperationsByDialogPosition.put(reqKey, messageObject);
+        if (activeThirdPartyRequests == null) {
+            activeThirdPartyRequests = new HashMap<>();
+        }
+        final TranscribeClient.RequestHandle[] handleRef = new TranscribeClient.RequestHandle[1];
+        TranscribeClient.RequestHandle handle = TranscribeClient.sendRequest(
+                account,
+                expectedUserId,
+                path,
+                messageObject.isRoundVideo(),
+                (text, exception) -> {
+                    // Always dispatched on the UI thread by TranscribeClient.
+                    TranscribeClient.RequestHandle expectedHandle = handleRef[0];
+                    if (activeThirdPartyRequests != null) {
+                        TranscribeClient.RequestHandle current = activeThirdPartyRequests.get(reqKey);
+                        if (expectedHandle != null && current != null && current != expectedHandle) {
+                            return;
+                        }
+                        if (expectedHandle == null || current == expectedHandle) {
+                            activeThirdPartyRequests.remove(reqKey);
+                        }
+                    }
+                    if ((expectedHandle != null && expectedHandle.isCancelled())
+                            || !isAccountStillOwner(account, expectedUserId)) {
+                        if (transcribeOperationsByDialogPosition != null) {
+                            transcribeOperationsByDialogPosition.remove(reqKey);
+                        }
+                        return;
+                    }
+                    if (text != null) {
+                        if (transcribeOperationsById == null) {
+                            transcribeOperationsById = new HashMap<>();
+                        }
+                        transcribeOperationsById.put(id, messageObject);
+                        messageObject.messageOwner.voiceTranscriptionId = id;
+
+                        final long duration = SystemClock.elapsedRealtime() - start;
+                        TranscribeButton.openVideoTranscription(messageObject);
+                        messageObject.messageOwner.voiceTranscriptionOpen = true;
+                        messageObject.messageOwner.voiceTranscriptionFinal = true;
+                        messageObject.messageOwner.voiceTranscriptionLocal = false;
+
+                        MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageId, text, messageObject.messageOwner);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (isAccountStillOwner(account, expectedUserId)) {
+                                finishTranscription(messageObject, id, text);
+                            }
+                        }, Math.max(0, minDuration - duration));
+                    } else {
+                        if (transcribeOperationsByDialogPosition != null) {
+                            transcribeOperationsByDialogPosition.remove(reqKey);
+                        }
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
+                        AlertHelper.showErrorDialog(exception);
+                    }
+                }
+        );
+        handleRef[0] = handle;
+        if (handle != null && !handle.isCancelled()) {
+            activeThirdPartyRequests.put(reqKey, handle);
+        }
+    }
 
     public static void openVideoTranscription(MessageObject messageObject) {
         if (messageObject == null || isVideoTranscriptionOpen(messageObject)) {
@@ -734,38 +858,7 @@ public class TranscribeButton {
                         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(R.string.PleaseDownload));
                         return;
                     }
-                    long id = Utilities.random.nextLong();
-                    if (transcribeOperationsByDialogPosition == null) {
-                        transcribeOperationsByDialogPosition = new HashMap<>();
-                    }
-                    transcribeOperationsByDialogPosition.put(reqInfoHash(messageObject), messageObject);
-                    TranscribeClient.sendRequest(path, messageObject.isRoundVideo(), (text, exception) -> {
-                        if (text != null) {
-                            if (transcribeOperationsById == null) {
-                                transcribeOperationsById = new HashMap<>();
-                            }
-                            transcribeOperationsById.put(id, messageObject);
-                            messageObject.messageOwner.voiceTranscriptionId = id;
-
-                            final long duration = SystemClock.elapsedRealtime() - start;
-                            TranscribeButton.openVideoTranscription(messageObject);
-                            messageObject.messageOwner.voiceTranscriptionOpen = true;
-                            messageObject.messageOwner.voiceTranscriptionFinal = true;
-                            messageObject.messageOwner.voiceTranscriptionLocal = false;
-
-                            MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageId, text, messageObject.messageOwner);
-                            AndroidUtilities.runOnUIThread(() -> finishTranscription(messageObject, id, text), Math.max(0, minDuration - duration));
-                        } else {
-                            AndroidUtilities.runOnUIThread(() -> {
-                                if (transcribeOperationsByDialogPosition != null) {
-                                    transcribeOperationsByDialogPosition.remove(reqInfoHash(messageObject));
-                                }
-                                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
-                                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
-                                AlertHelper.showErrorDialog(exception);
-                            });
-                        }
-                    });
+                    dispatchThirdPartyTranscription(messageObject, account, dialogId, messageId, path, start, minDuration);
                     return;
                 } else {
                     if (BuildVars.LOGS_ENABLED) {
@@ -859,6 +952,7 @@ public class TranscribeButton {
             }
         } else {
             stopLocal(messageObject); // [DICTATION] closing it stops an on-device transcription in progress
+            cancelActiveThirdPartyRequest(reqInfoHash(messageObject));
             if (transcribeOperationsByDialogPosition != null) {
                 transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
             }
@@ -926,38 +1020,7 @@ public class TranscribeButton {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, getString(R.string.PleaseDownload));
                 return;
             }
-            long id = Utilities.random.nextLong();
-            if (transcribeOperationsByDialogPosition == null) {
-                transcribeOperationsByDialogPosition = new HashMap<>();
-            }
-            transcribeOperationsByDialogPosition.put(reqInfoHash(messageObject), messageObject);
-            TranscribeClient.sendRequest(path, messageObject.isRoundVideo(), (text, exception) -> {
-                if (text != null) {
-                    if (transcribeOperationsById == null) {
-                        transcribeOperationsById = new HashMap<>();
-                    }
-                    transcribeOperationsById.put(id, messageObject);
-                    messageObject.messageOwner.voiceTranscriptionId = id;
-
-                    final long duration = SystemClock.elapsedRealtime() - start;
-                    TranscribeButton.openVideoTranscription(messageObject);
-                    messageObject.messageOwner.voiceTranscriptionOpen = true;
-                    messageObject.messageOwner.voiceTranscriptionFinal = true;
-                    messageObject.messageOwner.voiceTranscriptionLocal = false;
-
-                    MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageId, text, messageObject.messageOwner);
-                    AndroidUtilities.runOnUIThread(() -> finishTranscription(messageObject, id, text), Math.max(0, minDuration - duration));
-                } else {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (transcribeOperationsByDialogPosition != null) {
-                            transcribeOperationsByDialogPosition.remove(reqInfoHash(messageObject));
-                        }
-                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
-                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
-                        AlertHelper.showErrorDialog(exception);
-                    });
-                }
-            });
+            dispatchThirdPartyTranscription(messageObject, account, dialogId, messageId, path, start, minDuration);
             return;
         }
 

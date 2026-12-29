@@ -124,7 +124,10 @@ public class MessageHelper extends BaseController {
     }
 
     public static String getPathToMessage(MessageObject messageObject) {
-        return getPathToMessage(messageObject, UserConfig.selectedAccount);
+        if (messageObject == null) {
+            return null;
+        }
+        return getPathToMessage(messageObject, messageObject.currentAccount);
     }
 
     private static String getPathToMessage(MessageObject messageObject, int accountId) {

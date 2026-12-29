@@ -17,6 +17,7 @@ public final class TranscribeRequestConfig {
     private final String openAiApiKey;
     private final String openAiPrompt;
     private final boolean invalidCustomBaseUrl;
+    private final long configEpoch;
 
     public TranscribeRequestConfig(
             int effectiveProvider,
@@ -31,6 +32,36 @@ public final class TranscribeRequestConfig {
             String openAiPrompt,
             boolean invalidCustomBaseUrl
     ) {
+        this(
+                effectiveProvider,
+                cfAccountId,
+                cfApiToken,
+                geminiApiKey,
+                geminiModel,
+                geminiPrompt,
+                openAiApiBase,
+                openAiModel,
+                openAiApiKey,
+                openAiPrompt,
+                invalidCustomBaseUrl,
+                TranscribeConfig.getConfigEpoch()
+        );
+    }
+
+    public TranscribeRequestConfig(
+            int effectiveProvider,
+            String cfAccountId,
+            String cfApiToken,
+            String geminiApiKey,
+            String geminiModel,
+            String geminiPrompt,
+            String openAiApiBase,
+            String openAiModel,
+            String openAiApiKey,
+            String openAiPrompt,
+            boolean invalidCustomBaseUrl,
+            long configEpoch
+    ) {
         this.effectiveProvider = effectiveProvider;
         this.cfAccountId = nonNull(cfAccountId);
         this.cfApiToken = nonNull(cfApiToken);
@@ -42,6 +73,7 @@ public final class TranscribeRequestConfig {
         this.openAiApiKey = nonNull(openAiApiKey);
         this.openAiPrompt = nonNull(openAiPrompt);
         this.invalidCustomBaseUrl = invalidCustomBaseUrl;
+        this.configEpoch = configEpoch;
     }
 
     public int getEffectiveProvider() {
@@ -86,6 +118,10 @@ public final class TranscribeRequestConfig {
 
     public boolean isInvalidCustomBaseUrl() {
         return invalidCustomBaseUrl;
+    }
+
+    public long getConfigEpoch() {
+        return configEpoch;
     }
 
     private static String nonNull(String value) {

@@ -137,6 +137,7 @@ public final class TranscribeDialogs {
                 }
                 TranscribeConfig.CF_ACCOUNT_ID.set(accountId == null ? "" : accountId.toString().trim());
                 TranscribeConfig.CF_API_TOKEN.set(apiToken == null ? "" : apiToken.toString().trim());
+                TranscribeConfig.bumpConfigEpoch();
                 dialog.dismiss();
             });
         }
@@ -202,6 +203,7 @@ public final class TranscribeDialogs {
                 TranscribeConfig.GEMINI_API_KEY.set(apiKey == null ? "" : apiKey.toString().trim());
                 CharSequence prompt = editTextPrompt.getText();
                 TranscribeConfig.GEMINI_PROMPT.set(prompt == null ? "" : prompt.toString());
+                TranscribeConfig.bumpConfigEpoch();
                 dialog.dismiss();
             });
         }

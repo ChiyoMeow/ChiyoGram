@@ -18,10 +18,20 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+
+import okio.Buffer;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
@@ -414,8 +424,8 @@ public class TranscribePrivacyAndClientTest {
 
     @Test
     public void httpErrorResponsesNeverLeakRawBodyOrKeysInExceptionMessages() throws Exception {
-        File voice = temporaryFolder.newFile("voice_err.ogg");
-        Files.write(voice.toPath(), "fake-ogg".getBytes(StandardCharsets.UTF_8));
+        File voice = temporaryFolder.newFile("voice_err.wav");
+        Files.write(voice.toPath(), AudioTrackExtractor.wrapPcm16AsWav(new byte[]{1, 2, 3, 4}, 16000, 1));
 
         OkHttpClient client = new OkHttpClient.Builder()
                 .addInterceptor(chain -> new Response.Builder()
@@ -454,8 +464,9 @@ public class TranscribePrivacyAndClientTest {
 
     @Test
     public void workersAiAndOpenAiClientsParseExplicitJsonSuccessfully() throws Exception {
-        File voice = temporaryFolder.newFile("voice_ok.ogg");
-        Files.write(voice.toPath(), "audio-data".getBytes(StandardCharsets.UTF_8));
+        File voiceOgg = temporaryFolder.newFile("voice_ok.ogg");
+        byte[] oggBytes = "OggS\0\2fake-opus-voice".getBytes(StandardCharsets.ISO_8859_1);
+        Files.write(voiceOgg.toPath(), oggBytes);
 
         OkHttpClient cfClient = new OkHttpClient.Builder()
                 .addInterceptor(chain -> {
@@ -478,12 +489,16 @@ public class TranscribePrivacyAndClientTest {
                 "", "", "",
                 "", "", "", "", false
         );
-        assertEquals("Workers text", TranscribeClient.executeRequest(voice, false, cfConfig, cfClient, null, null));
+        assertEquals("Workers text", TranscribeClient.executeRequest(voiceOgg, false, cfConfig, cfClient, null, null));
 
+        AtomicReference<JsonObject> openAiPayload = new AtomicReference<>();
         OkHttpClient openAiClient = new OkHttpClient.Builder()
                 .addInterceptor(chain -> {
                     assertEquals("https://api.example.com/v1/chat/completions", chain.request().url().toString());
                     assertEquals("Bearer sk-openai-token", chain.request().header("Authorization"));
+                    Buffer bodyBuf = new Buffer();
+                    chain.request().body().writeTo(bodyBuf);
+                    openAiPayload.set(JsonParser.parseString(bodyBuf.readUtf8()).getAsJsonObject());
                     return new Response.Builder()
                             .request(chain.request())
                             .protocol(Protocol.HTTP_1_1)
@@ -506,6 +521,246 @@ public class TranscribePrivacyAndClientTest {
                 "prompt",
                 false
         );
-        assertEquals("OpenAI text", TranscribeClient.executeRequest(voice, false, openAiConfig, openAiClient, null, null));
+        AtomicInteger transcoderCalls = new AtomicInteger(0);
+        String openAiText = TranscribeClient.executeRequest(
+                voiceOgg,
+                false,
+                openAiConfig,
+                openAiClient,
+                null,
+                file -> {
+                    transcoderCalls.incrementAndGet();
+                    return AudioTrackExtractor.wrapPcm16AsWav(new byte[]{10, 20, 30, 40}, 16000, 1);
+                },
+                null
+        );
+        assertEquals("OpenAI text", openAiText);
+        assertEquals("OGG input MUST be transcoded before declaring format=wav", 1, transcoderCalls.get());
+        JsonObject inputAudio = openAiPayload.get()
+                .getAsJsonArray("messages").get(0).getAsJsonObject()
+                .getAsJsonArray("content").get(1).getAsJsonObject()
+                .getAsJsonObject("input_audio");
+        assertEquals("wav", inputAudio.get("format").getAsString());
+        byte[] sentAudioBytes = Base64.getDecoder().decode(inputAudio.get("data").getAsString());
+        assertEquals("wav", AudioTrackExtractor.detectAudioFormat(sentAudioBytes));
+        assertTrue("Advertised wav payload MUST actually start with RIFF/WAVE header",
+                AudioTrackExtractor.isValidWav(sentAudioBytes));
+    }
+
+    @Test
+    public void openAiAudioFormatStrictlyMatchesActualPayloadBytesForMp3WavAndVideo() throws Exception {
+        TranscribeRequestConfig openAiConfig = new TranscribeRequestConfig(
+                TranscribeConfig.TRANSCRIBE_OPENAI,
+                "", "",
+                "", "", "",
+                "https://api.example.com/v1",
+                "gpt-4o-audio-preview",
+                "sk-openai-format-test",
+                "prompt",
+                false
+        );
+
+        AtomicReference<String> advertisedFormat = new AtomicReference<>();
+        AtomicReference<byte[]> sentBytes = new AtomicReference<>();
+        AtomicInteger httpCalls = new AtomicInteger(0);
+        OkHttpClient client = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    httpCalls.incrementAndGet();
+                    Buffer buf = new Buffer();
+                    chain.request().body().writeTo(buf);
+                    JsonObject root = JsonParser.parseString(buf.readUtf8()).getAsJsonObject();
+                    JsonObject inputAudio = root.getAsJsonArray("messages").get(0).getAsJsonObject()
+                            .getAsJsonArray("content").get(1).getAsJsonObject()
+                            .getAsJsonObject("input_audio");
+                    advertisedFormat.set(inputAudio.get("format").getAsString());
+                    sentBytes.set(Base64.getDecoder().decode(inputAudio.get("data").getAsString()));
+                    return new Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(ResponseBody.create(
+                                    "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}",
+                                    MediaType.get("application/json")))
+                            .build();
+                })
+                .build();
+
+        // 1. Native MP3 file passes through with format="mp3" and untouched ID3 signature.
+        File mp3File = temporaryFolder.newFile("note.mp3");
+        byte[] mp3Bytes = "ID3\3\0\0\0\0\0\0mp3-body".getBytes(StandardCharsets.ISO_8859_1);
+        Files.write(mp3File.toPath(), mp3Bytes);
+        AtomicInteger transcoderCalls = new AtomicInteger(0);
+        assertEquals("ok", TranscribeClient.executeRequest(mp3File, false, openAiConfig, client, null,
+                f -> {
+                    transcoderCalls.incrementAndGet();
+                    return AudioTrackExtractor.wrapPcm16AsWav(new byte[]{1, 2}, 16000, 1);
+                }, null));
+        assertEquals(0, transcoderCalls.get());
+        assertEquals("mp3", advertisedFormat.get());
+        assertEquals("mp3", AudioTrackExtractor.detectAudioFormat(sentBytes.get()));
+
+        // 2. Native WAV file passes through with format="wav" without re-transcoding.
+        File wavFile = temporaryFolder.newFile("note.wav");
+        byte[] wavBytes = AudioTrackExtractor.wrapPcm16AsWav(new byte[]{5, 6, 7, 8}, 24000, 2);
+        Files.write(wavFile.toPath(), wavBytes);
+        assertEquals("ok", TranscribeClient.executeRequest(wavFile, false, openAiConfig, client, null,
+                f -> {
+                    transcoderCalls.incrementAndGet();
+                    return wavBytes;
+                }, null));
+        assertEquals(0, transcoderCalls.get());
+        assertEquals("wav", advertisedFormat.get());
+        assertTrue(AudioTrackExtractor.isValidWav(sentBytes.get()));
+
+        // 3. OGG file whose transcoder fails MUST throw IOException and make 0 HTTP calls (never lie format=wav).
+        File oggFile = temporaryFolder.newFile("bad.ogg");
+        Files.write(oggFile.toPath(), "OggS\0\2opus".getBytes(StandardCharsets.ISO_8859_1));
+        int callsBefore = httpCalls.get();
+        boolean failed = false;
+        try {
+            TranscribeClient.executeRequest(oggFile, false, openAiConfig, client, null,
+                    f -> {
+                        throw new IOException("Codec unavailable");
+                    }, null);
+        } catch (IOException expected) {
+            failed = true;
+        }
+        assertTrue(failed);
+        assertEquals("Transcoding failure must make 0 HTTP calls", callsBefore, httpCalls.get());
+    }
+
+    @Test
+    public void transcribeLifecycleEnforcesConfigEpochAccountLogoutBoundedQueueAndCallbackIsolation() throws Exception {
+        assertTrue("Production queue capacity must be bounded", TranscribeClient.getQueueCapacity() > 0);
+        File wavFile = temporaryFolder.newFile("lifecycle.wav");
+        Files.write(wavFile.toPath(), AudioTrackExtractor.wrapPcm16AsWav(new byte[]{1, 2, 3, 4}, 16000, 1));
+
+        TranscribeConfig.PROVIDER.set(TranscribeConfig.TRANSCRIBE_OPENAI);
+        TranscribeConfig.updateOpenAiCredentials("https://api-a.example/v1", "gpt-4o-audio", "sk-key-a", "prompt");
+
+        // 1. Config change while queued prevents sending stale credentials to old endpoint.
+        TranscribeRequestConfig staleSnapshot = TranscribeConfig.captureRequestConfig("gemini", "prompt");
+        TranscribeConfig.updateOpenAiCredentials("https://api-b.example/v1", "gpt-4o-audio", "sk-key-b", "prompt");
+
+        AtomicInteger staleHttpCalls = new AtomicInteger(0);
+        OkHttpClient countingClient = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    staleHttpCalls.incrementAndGet();
+                    return new Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(ResponseBody.create(
+                                    "{\"choices\":[{\"message\":{\"content\":\"done\"}}]}",
+                                    MediaType.get("application/json")))
+                            .build();
+                })
+                .build();
+
+        ExecutorService singleExec = Executors.newSingleThreadExecutor();
+        try {
+            CountDownLatch staleDone = new CountDownLatch(1);
+            AtomicReference<Exception> staleError = new AtomicReference<>();
+            TranscribeClient.submitRequest(
+                    0, 1001L, () -> true, wavFile, false, staleSnapshot, "gemini", "prompt",
+                    countingClient, null, null, null, singleExec, Runnable::run,
+                    (text, err) -> {
+                        staleError.set(err);
+                        staleDone.countDown();
+                    }
+            );
+            assertTrue(staleDone.await(5, TimeUnit.SECONDS));
+            assertEquals("Stale config snapshot MUST NOT issue HTTP call", 0, staleHttpCalls.get());
+            assertNotNull("Stale config snapshot should report error cleanly", staleError.get());
+
+            // 2. Account logout cancels queued task for that account -> 0 HTTP calls & 0 callbacks.
+            CountDownLatch blocker = new CountDownLatch(1);
+            CountDownLatch workerBusy = new CountDownLatch(1);
+            singleExec.execute(() -> {
+                workerBusy.countDown();
+                try {
+                    blocker.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ignore) {
+                }
+            });
+            assertTrue(workerBusy.await(5, TimeUnit.SECONDS));
+
+            TranscribeRequestConfig freshSnapshot = TranscribeConfig.captureRequestConfig("gemini", "prompt");
+            AtomicBoolean account0Active = new AtomicBoolean(true);
+            AtomicInteger logoutCallbacks = new AtomicInteger(0);
+            TranscribeClient.RequestHandle handleAcc0 = TranscribeClient.submitRequest(
+                    0, 1001L, account0Active::get, wavFile, false, freshSnapshot, "gemini", "prompt",
+                    countingClient, null, null, null, singleExec, Runnable::run,
+                    (text, err) -> logoutCallbacks.incrementAndGet()
+            );
+            account0Active.set(false);
+            TranscribeClient.onAccountLogout(0);
+            assertTrue(handleAcc0.isCancelled());
+            blocker.countDown();
+
+            // 3. Throwing success callback is isolated on dispatcher and NEVER fires a second error callback.
+            CountDownLatch callbackRan = new CountDownLatch(1);
+            AtomicInteger callbackInvocations = new AtomicInteger(0);
+            AtomicBoolean dispatchedViaMain = new AtomicBoolean(false);
+            TranscribeClient.submitRequest(
+                    1, 2002L, () -> true, wavFile, false, freshSnapshot, "gemini", "prompt",
+                    countingClient, null, null, null, singleExec,
+                    r -> {
+                        dispatchedViaMain.set(true);
+                        r.run();
+                    },
+                    (text, err) -> {
+                        callbackInvocations.incrementAndGet();
+                        callbackRan.countDown();
+                        if (text != null) {
+                            throw new RuntimeException("Simulated UI callback crash");
+                        }
+                    }
+            );
+            assertTrue(callbackRan.await(5, TimeUnit.SECONDS));
+            // Give worker thread a beat to confirm no second error callback is dispatched.
+            CountDownLatch drain = new CountDownLatch(1);
+            singleExec.execute(drain::countDown);
+            assertTrue(drain.await(5, TimeUnit.SECONDS));
+            assertEquals("Account 0 logged-out task must never invoke callback", 0, logoutCallbacks.get());
+            assertEquals("Only the live Account 1 request may hit HTTP", 1, staleHttpCalls.get());
+            assertTrue("Callback must run through result dispatcher", dispatchedViaMain.get());
+            assertEquals("Throwing success callback MUST NOT trigger a second failure callback",
+                    1, callbackInvocations.get());
+        } finally {
+            singleExec.shutdownNow();
+        }
+
+        // 4. Bounded queue rejects overflow cleanly via error callback instead of throwing.
+        ThreadPoolExecutor tinyBounded = new ThreadPoolExecutor(
+                1, 1, 1L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1), new ThreadPoolExecutor.AbortPolicy());
+        CountDownLatch holdTiny = new CountDownLatch(1);
+        CountDownLatch tinyStarted = new CountDownLatch(1);
+        try {
+            tinyBounded.execute(() -> {
+                tinyStarted.countDown();
+                try {
+                    holdTiny.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ignore) {
+                }
+            });
+            assertTrue(tinyStarted.await(5, TimeUnit.SECONDS));
+            // Fill the single queue slot
+            tinyBounded.execute(() -> {});
+
+            TranscribeRequestConfig fresh = TranscribeConfig.captureRequestConfig("gemini", "prompt");
+            AtomicReference<Exception> overflowErr = new AtomicReference<>();
+            TranscribeClient.submitRequest(
+                    2, 3003L, () -> true, wavFile, false, fresh, "gemini", "prompt",
+                    countingClient, null, null, null, tinyBounded, Runnable::run,
+                    (text, err) -> overflowErr.set(err)
+            );
+            assertNotNull("Bounded queue overflow must report clean IOException via callback", overflowErr.get());
+        } finally {
+            holdTiny.countDown();
+            tinyBounded.shutdownNow();
+        }
     }
 }

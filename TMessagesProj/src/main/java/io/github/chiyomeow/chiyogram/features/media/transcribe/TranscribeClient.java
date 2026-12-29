@@ -7,21 +7,33 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Locale;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClient;
+import okhttp3.Call;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -66,11 +78,69 @@ public final class TranscribeClient {
                     + "See! I told you!"
     ).trim();
 
+    public static final int MAX_QUEUED_REQUESTS = 16;
+
     private static final String DEFAULT_GEMINI_MODEL_FALLBACK = "gemini-2.5-flash";
     private static final String GEMINI_BASE_HOST = "generativelanguage.googleapis.com";
     private static final String CLOUDFLARE_HOST = "api.cloudflare.com";
 
     private static final ThreadPoolExecutor EXECUTOR = createExecutor();
+    private static final Set<RequestHandle> ACTIVE_HANDLES =
+            Collections.newSetFromMap(new ConcurrentHashMap<>());
+
+    /**
+     * Cancellable lifecycle handle for a single queued or in-flight transcription request.
+     */
+    public static final class RequestHandle {
+        private final int accountId;
+        private final long expectedUserId;
+        private final AtomicBoolean cancelled = new AtomicBoolean(false);
+        private final AtomicReference<Call> activeCall = new AtomicReference<>();
+
+        RequestHandle(int accountId, long expectedUserId) {
+            this.accountId = accountId;
+            this.expectedUserId = expectedUserId;
+        }
+
+        public int getAccountId() {
+            return accountId;
+        }
+
+        public long getExpectedUserId() {
+            return expectedUserId;
+        }
+
+        public boolean isCancelled() {
+            return cancelled.get();
+        }
+
+        public void cancel() {
+            if (cancelled.compareAndSet(false, true)) {
+                ACTIVE_HANDLES.remove(this);
+                Call call = activeCall.getAndSet(null);
+                if (call != null) {
+                    call.cancel();
+                }
+            }
+        }
+
+        void attachCall(Call call) {
+            if (call == null) {
+                return;
+            }
+            activeCall.set(call);
+            if (cancelled.get()) {
+                Call toCancel = activeCall.getAndSet(null);
+                if (toCancel != null) {
+                    toCancel.cancel();
+                }
+            }
+        }
+
+        void clearCall() {
+            activeCall.set(null);
+        }
+    }
 
     private TranscribeClient() {
     }
@@ -87,44 +157,181 @@ public final class TranscribeClient {
                 4,
                 60L,
                 TimeUnit.SECONDS,
-                new LinkedBlockingQueue<>(),
-                factory
+                new ArrayBlockingQueue<>(MAX_QUEUED_REQUESTS),
+                factory,
+                new ThreadPoolExecutor.AbortPolicy()
         );
         executor.allowCoreThreadTimeOut(true);
         return executor;
     }
 
-    public static void sendRequest(String path, boolean video, BiConsumer<String, Exception> callback) {
-        if (callback == null) {
-            return;
+    public static int getQueueCapacity() {
+        return MAX_QUEUED_REQUESTS;
+    }
+
+    /**
+     * Cancels every queued and in-flight transcription request owned by {@code accountId}.
+     * Called on account logout so logged-out or reassigned slots never receive stale results.
+     */
+    public static void onAccountLogout(int accountId) {
+        for (RequestHandle handle : ACTIVE_HANDLES) {
+            if (handle.accountId == accountId) {
+                handle.cancel();
+            }
         }
+    }
+
+    public static RequestHandle sendRequest(String path, boolean video, BiConsumer<String, Exception> callback) {
+        return sendRequest(-1, 0L, path, video, callback);
+    }
+
+    public static RequestHandle sendRequest(
+            int accountId,
+            long expectedUserId,
+            String path,
+            boolean video,
+            BiConsumer<String, Exception> callback
+    ) {
         String defaultGeminiModel = resolveDefaultGeminiModel();
         TranscribeRequestConfig config = TranscribeConfig.captureRequestConfig(defaultGeminiModel, DEFAULT_PROMPT);
+        BooleanSupplier accountCheck = () -> isAccountStillActiveOwner(accountId, expectedUserId);
+        return submitRequest(
+                accountId,
+                expectedUserId,
+                accountCheck,
+                path == null || path.trim().isEmpty() ? null : new File(path),
+                video,
+                config,
+                defaultGeminiModel,
+                DEFAULT_PROMPT,
+                ChiyoHttpClient.transcribeClient(),
+                AudioTrackExtractor::extractWithAndroidMediaApis,
+                AudioTrackExtractor::transcodeToWavWithAndroidMediaApis,
+                null,
+                EXECUTOR,
+                AndroidUtilities::runOnUIThread,
+                callback
+        );
+    }
+
+    public static RequestHandle submitRequest(
+            int accountId,
+            long expectedUserId,
+            BooleanSupplier accountOwnershipCheck,
+            File sourceFile,
+            boolean video,
+            TranscribeRequestConfig config,
+            String defaultGeminiModel,
+            String defaultPrompt,
+            OkHttpClient client,
+            AudioTrackExtractor.ExtractorEngine extractorEngine,
+            AudioTrackExtractor.WavTranscoder wavTranscoder,
+            File tempCacheDir,
+            ExecutorService executor,
+            Consumer<Runnable> resultDispatcher,
+            BiConsumer<String, Exception> callback
+    ) {
+        RequestHandle handle = new RequestHandle(accountId, expectedUserId);
+        if (callback == null) {
+            handle.cancel();
+            return handle;
+        }
+        Consumer<Runnable> dispatcher = resultDispatcher != null ? resultDispatcher : Runnable::run;
+        BooleanSupplier ownerCheck = accountOwnershipCheck != null ? accountOwnershipCheck : () -> true;
+
         String validationError = validateConfigBeforeDispatch(config);
         if (validationError != null) {
-            callback.accept(null, new IOException(validationError));
-            return;
+            dispatchCallbackSafely(dispatcher, callback, null, new IOException(validationError));
+            handle.cancel();
+            return handle;
         }
-        if (path == null || path.trim().isEmpty()) {
-            callback.accept(null, new IOException("Audio file not found"));
-            return;
+        if (sourceFile == null) {
+            dispatchCallbackSafely(dispatcher, callback, null, new IOException("Audio file not found"));
+            handle.cancel();
+            return handle;
+        }
+        if (!ownerCheck.getAsBoolean()) {
+            handle.cancel();
+            return handle;
         }
 
-        final File sourceFile = new File(path);
-        EXECUTOR.execute(() -> {
+        ACTIVE_HANDLES.add(handle);
+        try {
+            executor.execute(() -> {
+                String transcript = null;
+                Exception failure = null;
+                try {
+                    if (handle.isCancelled() || !ownerCheck.getAsBoolean()) {
+                        return;
+                    }
+                    if (!TranscribeConfig.isRequestConfigStillValid(config, defaultGeminiModel, defaultPrompt)) {
+                        failure = new IOException("Transcription configuration changed");
+                    } else {
+                        transcript = executeRequest(
+                                sourceFile,
+                                video,
+                                config,
+                                client,
+                                extractorEngine,
+                                wavTranscoder,
+                                tempCacheDir,
+                                handle,
+                                () -> !handle.isCancelled()
+                                        && ownerCheck.getAsBoolean()
+                                        && TranscribeConfig.isRequestConfigStillValid(
+                                                config, defaultGeminiModel, defaultPrompt)
+                        );
+                    }
+                } catch (Exception e) {
+                    failure = e;
+                } finally {
+                    handle.clearCall();
+                    ACTIVE_HANDLES.remove(handle);
+                }
+
+                if (handle.isCancelled() || !ownerCheck.getAsBoolean()) {
+                    return;
+                }
+                if (failure != null) {
+                    logRedactedFailure(config.getEffectiveProvider(), failure);
+                    dispatchCallbackSafely(dispatcher, callback, null, failure);
+                } else {
+                    dispatchCallbackSafely(dispatcher, callback, transcript, null);
+                }
+            });
+        } catch (RejectedExecutionException rejected) {
+            ACTIVE_HANDLES.remove(handle);
+            handle.cancel();
+            dispatchCallbackSafely(dispatcher, callback, null,
+                    new IOException("Too many transcription requests queued; please retry shortly"));
+        }
+        return handle;
+    }
+
+    private static boolean isAccountStillActiveOwner(int accountId, long expectedUserId) {
+        if (accountId < 0 || expectedUserId == 0L) {
+            return true;
+        }
+        try {
+            UserConfig userConfig = UserConfig.getInstance(accountId);
+            return userConfig.isClientActivated() && userConfig.getClientUserId() == expectedUserId;
+        } catch (Throwable ignore) {
+            return true;
+        }
+    }
+
+    private static void dispatchCallbackSafely(
+            Consumer<Runnable> dispatcher,
+            BiConsumer<String, Exception> callback,
+            String text,
+            Exception error
+    ) {
+        dispatcher.accept(() -> {
             try {
-                String text = executeRequest(
-                        sourceFile,
-                        video,
-                        config,
-                        ChiyoHttpClient.transcribeClient(),
-                        AudioTrackExtractor::extractWithAndroidMediaApis,
-                        null
-                );
-                callback.accept(text, null);
-            } catch (Exception e) {
-                logRedactedFailure(config.getEffectiveProvider(), e);
-                callback.accept(null, e);
+                callback.accept(text, error);
+            } catch (Throwable callbackError) {
+                // Isolate callback failures so a throwing success handler never triggers a second error callback.
+                FileLog.e("TranscribeClient callback error: " + callbackError.getClass().getSimpleName());
             }
         });
     }
@@ -137,6 +344,52 @@ public final class TranscribeClient {
             AudioTrackExtractor.ExtractorEngine extractorEngine,
             File tempCacheDir
     ) throws IOException {
+        return executeRequest(
+                sourceFile,
+                video,
+                config,
+                client,
+                extractorEngine,
+                AudioTrackExtractor::transcodeToWavWithAndroidMediaApis,
+                tempCacheDir,
+                null,
+                null
+        );
+    }
+
+    public static String executeRequest(
+            File sourceFile,
+            boolean video,
+            TranscribeRequestConfig config,
+            OkHttpClient client,
+            AudioTrackExtractor.ExtractorEngine extractorEngine,
+            AudioTrackExtractor.WavTranscoder wavTranscoder,
+            File tempCacheDir
+    ) throws IOException {
+        return executeRequest(
+                sourceFile,
+                video,
+                config,
+                client,
+                extractorEngine,
+                wavTranscoder,
+                tempCacheDir,
+                null,
+                null
+        );
+    }
+
+    private static String executeRequest(
+            File sourceFile,
+            boolean video,
+            TranscribeRequestConfig config,
+            OkHttpClient client,
+            AudioTrackExtractor.ExtractorEngine extractorEngine,
+            AudioTrackExtractor.WavTranscoder wavTranscoder,
+            File tempCacheDir,
+            RequestHandle handle,
+            BooleanSupplier preSendValidityCheck
+    ) throws IOException {
         if (config == null) {
             throw new IOException("Transcription configuration is unavailable");
         }
@@ -144,18 +397,46 @@ public final class TranscribeClient {
         if (validationError != null) {
             throw new IOException(validationError);
         }
+        if (config.getEffectiveProvider() == TranscribeConfig.TRANSCRIBE_OPENAI) {
+            AudioTrackExtractor.PreparedAudio prepared = AudioTrackExtractor.prepareAudioForOpenAi(
+                    sourceFile, video, tempCacheDir, extractorEngine, wavTranscoder);
+            String base64Audio = Base64.getEncoder().encodeToString(prepared.bytes());
+            return requestOpenAiCompatible(base64Audio, prepared.format(), config, client, handle, preSendValidityCheck);
+        }
+
         byte[] audioBytes = AudioTrackExtractor.readAudioBytes(sourceFile, video, tempCacheDir, extractorEngine);
         String base64Audio = Base64.getEncoder().encodeToString(audioBytes);
 
         switch (config.getEffectiveProvider()) {
             case TranscribeConfig.TRANSCRIBE_GEMINI:
-                return requestGemini(base64Audio, video, config, client);
-            case TranscribeConfig.TRANSCRIBE_OPENAI:
-                return requestOpenAiCompatible(base64Audio, config, client);
+                return requestGemini(base64Audio, video, config, client, handle, preSendValidityCheck);
             case TranscribeConfig.TRANSCRIBE_WORKERSAI:
             default:
-                return requestWorkersAi(base64Audio, config, client);
+                return requestWorkersAi(base64Audio, config, client, handle, preSendValidityCheck);
         }
+    }
+
+    private static Response executeGuardedHttpCall(
+            OkHttpClient client,
+            Request request,
+            RequestHandle handle,
+            BooleanSupplier preSendValidityCheck
+    ) throws IOException {
+        if (handle != null && handle.isCancelled()) {
+            throw new IOException("Transcription request cancelled");
+        }
+        if (preSendValidityCheck != null && !preSendValidityCheck.getAsBoolean()) {
+            throw new IOException("Transcription configuration changed");
+        }
+        Call call = client.newCall(request);
+        if (handle != null) {
+            handle.attachCall(call);
+            if (handle.isCancelled()) {
+                call.cancel();
+                throw new IOException("Transcription request cancelled");
+            }
+        }
+        return call.execute();
     }
 
     private static String validateConfigBeforeDispatch(TranscribeRequestConfig config) {
@@ -187,7 +468,9 @@ public final class TranscribeClient {
     private static String requestWorkersAi(
             String base64Audio,
             TranscribeRequestConfig config,
-            OkHttpClient client
+            OkHttpClient client,
+            RequestHandle handle,
+            BooleanSupplier preSendValidityCheck
     ) throws IOException {
         HttpUrl url = new HttpUrl.Builder()
                 .scheme("https")
@@ -213,7 +496,7 @@ public final class TranscribeClient {
                 .post(RequestBody.create(payload.toString(), ChiyoHttpClient.MEDIA_TYPE_JSON))
                 .build();
 
-        try (Response response = client.newCall(request).execute()) {
+        try (Response response = executeGuardedHttpCall(client, request, handle, preSendValidityCheck)) {
             int code = response.code();
             String body = readBodyString(response);
             if (!response.isSuccessful()) {
@@ -238,7 +521,9 @@ public final class TranscribeClient {
             String base64Audio,
             boolean video,
             TranscribeRequestConfig config,
-            OkHttpClient client
+            OkHttpClient client,
+            RequestHandle handle,
+            BooleanSupplier preSendValidityCheck
     ) throws IOException {
         String model = config.getGeminiModel().isEmpty()
                 ? DEFAULT_GEMINI_MODEL_FALLBACK
@@ -281,7 +566,7 @@ public final class TranscribeClient {
                 .post(RequestBody.create(payload.toString(), ChiyoHttpClient.MEDIA_TYPE_JSON))
                 .build();
 
-        try (Response response = client.newCall(request).execute()) {
+        try (Response response = executeGuardedHttpCall(client, request, handle, preSendValidityCheck)) {
             int code = response.code();
             String body = readBodyString(response);
             if (!response.isSuccessful()) {
@@ -320,8 +605,11 @@ public final class TranscribeClient {
 
     private static String requestOpenAiCompatible(
             String base64Audio,
+            String audioFormat,
             TranscribeRequestConfig config,
-            OkHttpClient client
+            OkHttpClient client,
+            RequestHandle handle,
+            BooleanSupplier preSendValidityCheck
     ) throws IOException {
         String endpointUrl = config.getOpenAiApiBase() + "/chat/completions";
         HttpUrl parsedUrl = HttpUrl.parse(endpointUrl);
@@ -335,7 +623,7 @@ public final class TranscribeClient {
 
         JsonObject inputAudio = new JsonObject();
         inputAudio.addProperty("data", base64Audio);
-        inputAudio.addProperty("format", "wav");
+        inputAudio.addProperty("format", audioFormat);
 
         JsonObject audioPart = new JsonObject();
         audioPart.addProperty("type", "input_audio");
@@ -368,7 +656,7 @@ public final class TranscribeClient {
                 .post(RequestBody.create(payload.toString(), ChiyoHttpClient.MEDIA_TYPE_JSON))
                 .build();
 
-        try (Response response = client.newCall(request).execute()) {
+        try (Response response = executeGuardedHttpCall(client, request, handle, preSendValidityCheck)) {
             int code = response.code();
             String body = readBodyString(response);
             if (!response.isSuccessful()) {

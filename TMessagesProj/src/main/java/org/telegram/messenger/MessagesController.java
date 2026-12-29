@@ -14608,6 +14608,7 @@ public class MessagesController extends BaseController implements NotificationCe
         SharedPrefsHelper.cleanupAccount(currentAccount);
         FilterEngine.onAccountLogout(currentAccount);
         GhostState.clearAccount(currentAccount);
+        TranscribeButton.onAccountLogout(currentAccount);
 
         boolean shouldHandle = true;
         ArrayList<NotificationCenter.NotificationCenterDelegate> observers = getNotificationCenter().getObservers(NotificationCenter.appDidLogout);

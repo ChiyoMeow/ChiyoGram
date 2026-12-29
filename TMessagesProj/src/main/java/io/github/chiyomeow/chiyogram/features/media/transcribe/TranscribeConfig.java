@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
@@ -134,8 +135,17 @@ public final class TranscribeConfig {
     ));
 
     private static final Object CONFIG_LOCK = new Object();
+    private static final AtomicLong CONFIG_EPOCH = new AtomicLong(1L);
 
     private TranscribeConfig() {
+    }
+
+    public static long getConfigEpoch() {
+        return CONFIG_EPOCH.get();
+    }
+
+    public static long bumpConfigEpoch() {
+        return CONFIG_EPOCH.incrementAndGet();
     }
 
     public static void registerAll() {
@@ -185,6 +195,7 @@ public final class TranscribeConfig {
                 }
                 editor.putString(KEY_OPENAI_PROMPT, safePrompt);
             });
+            CONFIG_EPOCH.incrementAndGet();
         }
     }
 
@@ -198,7 +209,9 @@ public final class TranscribeConfig {
     ) {
         Map<String, ?> snapshot;
         String fallbackGeminiKey;
+        long epoch;
         synchronized (CONFIG_LOCK) {
+            epoch = CONFIG_EPOCH.get();
             snapshot = ConfigStores.main().getAll();
             fallbackGeminiKey = GeminiCredentialSource.getFallbackGeminiApiKey();
         }
@@ -272,8 +285,44 @@ public final class TranscribeConfig {
                 openAiModel,
                 openAiApiKey,
                 effectiveOpenAiPrompt,
-                invalidOpenAiBase
+                invalidOpenAiBase,
+                epoch
         );
+    }
+
+    /**
+     * Verifies that a previously captured transcription request snapshot is still valid against
+     * both the current {@code configEpoch} and the live credentials/endpoint for its provider so
+     * queued tasks never send stale credentials or hit an outdated endpoint after config changes.
+     */
+    public static boolean isRequestConfigStillValid(
+            TranscribeRequestConfig captured,
+            String defaultGeminiModel,
+            String defaultPrompt
+    ) {
+        if (captured == null) {
+            return false;
+        }
+        TranscribeRequestConfig live = captureRequestConfig(defaultGeminiModel, defaultPrompt);
+        if (captured.getConfigEpoch() != live.getConfigEpoch()) {
+            return false;
+        }
+        if (captured.getEffectiveProvider() != live.getEffectiveProvider()) {
+            return false;
+        }
+        switch (captured.getEffectiveProvider()) {
+            case TRANSCRIBE_OPENAI:
+                return !live.isInvalidCustomBaseUrl()
+                        && captured.getOpenAiApiBase().equals(live.getOpenAiApiBase())
+                        && captured.getOpenAiModel().equals(live.getOpenAiModel())
+                        && captured.getOpenAiApiKey().equals(live.getOpenAiApiKey());
+            case TRANSCRIBE_GEMINI:
+                return captured.getGeminiApiKey().equals(live.getGeminiApiKey());
+            case TRANSCRIBE_WORKERSAI:
+            default:
+                return captured.getCfAccountId().equals(live.getCfAccountId())
+                        && captured.getCfApiToken().equals(live.getCfApiToken());
+        }
     }
 
     public static boolean shouldClearLocalOpenAiApiKeyOnRestore(

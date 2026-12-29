@@ -228,6 +228,7 @@ public final class SettingsBackupHelper {
             editor.commit();
         }
         LlmConfig.bumpConfigEpoch();
+        TranscribeConfig.bumpConfigEpoch();
         FilterEngine.rebuildCache();
         GhostModePreferences.invalidateCache();
         SaveDeletedPreferences.invalidateCache();
