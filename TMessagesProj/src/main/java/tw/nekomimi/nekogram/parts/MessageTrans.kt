@@ -28,6 +28,7 @@ import io.github.chiyomeow.chiyogram.features.translator.RichMessageTranslationC
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy
+import io.github.chiyomeow.chiyogram.features.translator.messages.RichMessageTranslationCoordinator
 import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.helpers.MessageHelper
 import tw.nekomimi.nekogram.translate.Translator
@@ -46,51 +47,30 @@ const val TRANSLATE_MODE_WITH_ORIGINAL_ALL = TranslationDisplayPolicy.MODE_WITH_
 const val TRANSLATION_SEPARATOR = TranslationDisplayPolicy.TRANSLATION_SEPARATOR
 
 object RichMessageTransHelper {
-    private val cache = RichMessageTranslationCache<TL_iv.RichMessage>()
+    private val coordinator = RichMessageTranslationCoordinator.getDefault()
 
     @JvmStatic
-    fun isTranslated(messageObject: MessageObject?): Boolean {
-        val message = messageObject?.messageOwner ?: return false
-        return message.rich_message != null &&
-                message.translated &&
-                !message.translatedToLanguage.isNullOrBlank()
-    }
+    fun isTranslated(messageObject: MessageObject?): Boolean =
+        RichMessageTranslationCoordinator.isTranslated(messageObject)
 
     @JvmStatic
-    fun getTranslatedLanguage(messageObject: MessageObject?): String? {
-        return if (isTranslated(messageObject)) {
-            normalizeLanguage(messageObject?.messageOwner?.translatedToLanguage)
-        } else {
-            null
-        }
-    }
+    fun getTranslatedLanguage(messageObject: MessageObject?): String? =
+        RichMessageTranslationCoordinator.getTranslatedLanguage(messageObject)
 
     @JvmStatic
-    fun getTranslatedProvider(messageObject: MessageObject?): Int {
-        if (!isTranslated(messageObject)) return TranslationProviderId.AUTO
-        return cache.getActiveProvider(messageObject?.messageOwner?.rich_message)
-    }
+    fun getTranslatedProvider(messageObject: MessageObject?): Int =
+        coordinator.getTranslatedProvider(messageObject)
 
     @JvmStatic
-    fun getTranslatedCacheToken(messageObject: MessageObject?): String? {
-        if (!isTranslated(messageObject)) return null
-        return cache.getActiveLayoutToken(messageObject?.messageOwner?.rich_message)
-    }
+    fun getTranslatedCacheToken(messageObject: MessageObject?): String? =
+        coordinator.getTranslatedCacheToken(messageObject)
 
     @JvmStatic
-    fun getCachedTranslation(messageObject: MessageObject?, text: String?): String? {
-        val language = getTranslatedLanguage(messageObject) ?: return null
-        val richMessage = messageObject?.messageOwner?.rich_message
-        if (text.isNullOrEmpty()) return null
-        return cache.getActiveTranslation(richMessage, language, text)
-    }
+    fun getCachedTranslation(messageObject: MessageObject?, text: String?): String? =
+        coordinator.getCachedTranslation(messageObject, text)
 
-    fun resolveAccountScopeId(accountSlot: Int): Long {
-        val userId = runCatching {
-            UserConfig.getInstance(accountSlot).getClientUserId()
-        }.getOrDefault(0L)
-        return if (userId > 0L) userId else (-1L - accountSlot.toLong())
-    }
+    fun resolveAccountScopeId(accountSlot: Int): Long =
+        RichMessageTranslationCoordinator.resolveAccountScopeId(accountSlot)
 
     fun getCachedTranslation(
         richMessage: TL_iv.RichMessage?,
@@ -100,9 +80,9 @@ object RichMessageTransHelper {
         allowGlobalCache: Boolean,
         language: String,
         text: String
-    ): String? {
-        return cache.get(richMessage, accountId, providerId, variantKey, allowGlobalCache, language, text)
-    }
+    ): String? = coordinator.getCachedTranslation(
+        richMessage, accountId, providerId, variantKey, allowGlobalCache, language, text
+    )
 
     fun putCachedTranslation(
         richMessage: TL_iv.RichMessage?,
@@ -113,22 +93,19 @@ object RichMessageTransHelper {
         language: String,
         text: String,
         translated: String
-    ) {
-        cache.put(richMessage, accountId, providerId, variantKey, allowGlobalCache, language, text, translated)
-    }
+    ) = coordinator.putCachedTranslation(
+        richMessage, accountId, providerId, variantKey, allowGlobalCache, language, text, translated
+    )
 
     fun setActiveSelection(
         richMessage: TL_iv.RichMessage?,
         accountId: Long,
         providerId: Int,
         variantKey: String
-    ) {
-        cache.setActiveSelection(richMessage, accountId, providerId, variantKey)
-    }
+    ) = coordinator.setActiveSelection(richMessage, accountId, providerId, variantKey)
 
-    fun clearActiveProvider(richMessage: TL_iv.RichMessage?) {
-        cache.clearActiveProvider(richMessage)
-    }
+    fun clearActiveProvider(richMessage: TL_iv.RichMessage?) =
+        coordinator.clearActiveProvider(richMessage)
 
     fun hasFullCache(
         richMessage: TL_iv.RichMessage?,
@@ -137,127 +114,26 @@ object RichMessageTransHelper {
         variantKey: String,
         allowGlobalCache: Boolean,
         language: String
-    ): Boolean {
-        if (richMessage == null) return false
-        val texts = collectPlainTexts(richMessage)
-        return cache.hasFullCache(richMessage, accountId, providerId, variantKey, allowGlobalCache, language, texts)
-    }
+    ): Boolean = coordinator.hasFullCache(
+        richMessage, accountId, providerId, variantKey, allowGlobalCache, language
+    )
 
     fun matchesActiveSelection(
         richMessage: TL_iv.RichMessage?,
         accountId: Long,
         providerId: Int,
         variantKey: String
-    ): Boolean {
-        return cache.matchesActiveSelection(richMessage, accountId, providerId, variantKey)
-    }
+    ): Boolean = coordinator.matchesActiveSelection(richMessage, accountId, providerId, variantKey)
 
-    fun hasActiveTranslation(messageObject: MessageObject?): Boolean {
-        val language = getTranslatedLanguage(messageObject) ?: return false
-        val richMessage = messageObject?.messageOwner?.rich_message ?: return false
-        return cache.hasActiveFullCache(richMessage, language, collectPlainTexts(richMessage))
-    }
+    fun hasActiveTranslation(messageObject: MessageObject?): Boolean =
+        coordinator.hasActiveTranslation(messageObject)
 
     @JvmStatic
-    fun collectPlainTexts(richMessage: TL_iv.RichMessage?): LinkedHashSet<String> {
-        val texts = LinkedHashSet<String>()
-        richMessage?.blocks?.forEach { collectBlock(it, texts) }
-        return texts
-    }
+    fun collectPlainTexts(richMessage: TL_iv.RichMessage?): LinkedHashSet<String> =
+        RichMessageTranslationCoordinator.collectPlainTexts(richMessage)
 
-    fun normalizeLanguage(language: String?): String {
-        return RichMessageTranslationCache.normalizeLanguage(language)
-    }
-
-    private fun collectCaption(caption: TL_iv.PageCaption?, out: MutableSet<String>) {
-        collectRichText(caption?.text, out)
-        collectRichText(caption?.credit, out)
-    }
-
-    private fun collectBlock(block: TL_iv.PageBlock?, out: MutableSet<String>) {
-        if (block == null) return
-        when (block) {
-            is TL_iv.pageBlockPreformatted -> return
-            is TL_iv.pageBlockBlockquote -> {
-                collectRichText(block.text, out)
-                return
-            }
-            is TL_iv.pageBlockBlockquoteBlocks -> {
-                block.blocks.forEach { collectBlock(it, out) }
-                return
-            }
-        }
-
-        collectRichText(block.text, out)
-        when (block) {
-            is TL_iv.pageBlockAuthorDate -> collectRichText(block.author, out)
-            is TL_iv.pageBlockList -> block.items.forEach { item ->
-                when (item) {
-                    is TL_iv.TL_pageListItemText -> collectRichText(item.text, out)
-                    is TL_iv.TL_pageListItemBlocks -> item.blocks.forEach { collectBlock(it, out) }
-                }
-            }
-            is TL_iv.pageBlockPullquote -> collectRichText(block.caption, out)
-            is TL_iv.pageBlockCover -> collectBlock(block.cover, out)
-            is TL_iv.pageBlockEmbedPost -> {
-                block.blocks.forEach { collectBlock(it, out) }
-                collectCaption(block.caption, out)
-            }
-            is TL_iv.pageBlockCollage -> {
-                block.items.forEach { collectBlock(it, out) }
-                collectCaption(block.caption, out)
-            }
-            is TL_iv.pageBlockSlideshow -> {
-                block.items.forEach { collectBlock(it, out) }
-                collectCaption(block.caption, out)
-            }
-            is TL_iv.pageBlockTable -> {
-                collectRichText(block.title, out)
-                block.rows.forEach { row ->
-                    row.cells.forEach { cell ->
-                        collectRichText(cell.text, out)
-                    }
-                }
-            }
-            is TL_iv.pageBlockOrderedList -> block.items.forEach { item ->
-                when (item) {
-                    is TL_iv.TL_pageListOrderedItemText -> collectRichText(item.text, out)
-                    is TL_iv.TL_pageListOrderedItemBlocks -> item.blocks.forEach { collectBlock(it, out) }
-                }
-            }
-            is TL_iv.pageBlockDetails -> {
-                block.blocks.forEach { collectBlock(it, out) }
-                collectRichText(block.title, out)
-            }
-            is TL_iv.pageBlockRelatedArticles -> collectRichText(block.title, out)
-            else -> collectCaption(block.caption, out)
-        }
-    }
-
-    private fun collectRichText(richText: TL_iv.RichText?, out: MutableSet<String>) {
-        when (richText) {
-            null,
-            is TL_iv.textEmpty,
-            is TL_iv.textEmail,
-            is TL_iv.textPhone,
-            is TL_iv.textMention,
-            is TL_iv.textHashtag,
-            is TL_iv.textBotCommand,
-            is TL_iv.textAutoUrl,
-            is TL_iv.textAutoEmail,
-            is TL_iv.textAutoPhone,
-            is TL_iv.textBankCard,
-            is TL_iv.textMentionName -> return
-            is TL_iv.textPlain -> {
-                val text = richText.text
-                if (!text.isNullOrBlank()) {
-                    out.add(text)
-                }
-            }
-            is TL_iv.textConcat -> richText.texts.forEach { collectRichText(it, out) }
-            else -> collectRichText(richText.text, out)
-        }
-    }
+    fun normalizeLanguage(language: String?): String =
+        RichMessageTranslationCoordinator.normalizeLanguage(language)
 }
 
 private val ChatActivity.translateController: TranslateController

@@ -61,4 +61,49 @@ public final class TranslationDisplayPolicy {
         }
         return originalText + TRANSLATION_SEPARATOR + translatedText;
     }
+
+    /**
+     * Returns {@code true} when {@code message} is empty or consists exclusively of whitespace,
+     * mentions ({@code @...}), hashtags ({@code #...}), bot commands ({@code /...}), or URLs
+     * ({@code http://}, {@code https://}, {@code ftp://}).
+     */
+    public static boolean shouldSkipTranslation(String message) {
+        if (message == null || message.isEmpty()) {
+            return true;
+        }
+        int len = message.length();
+        int wordStart = 0;
+        for (int i = 0; i <= len; i++) {
+            if (i == len || Character.isWhitespace(message.charAt(i))) {
+                if (wordStart < i && !isSkippedWord(message, wordStart, i)) {
+                    return false;
+                }
+                wordStart = i + 1;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isSkippedWord(String message, int start, int end) {
+        int wordLen = end - start;
+        if (wordLen == 0) {
+            return true;
+        }
+        char firstChar = message.charAt(start);
+        switch (firstChar) {
+            case '@':
+            case '#':
+            case '/':
+                return true;
+            case 'h':
+                if (wordLen >= 8) {
+                    return message.startsWith("http://", start) || message.startsWith("https://", start);
+                }
+                return wordLen == 7 && message.startsWith("http://", start);
+            case 'f':
+                return wordLen >= 6 && message.startsWith("ftp://", start);
+            default:
+                return false;
+        }
+    }
 }
