@@ -707,6 +707,32 @@ public class TranscribeButton {
         return TranscribeClient.isAccountStillActiveOwner(account, expectedUserId);
     }
 
+    private static void finalizeCancelledThirdPartyRequest(
+            TranscriptionKey key,
+            TranscribeClient.RequestHandle expectedHandle,
+            int account,
+            MessageObject messageObject
+    ) {
+        boolean removed = false;
+        if (activeThirdPartyRequests != null) {
+            TranscribeClient.RequestHandle current = activeThirdPartyRequests.get(key);
+            if (expectedHandle != null && current != null && current != expectedHandle) {
+                // A newer request now owns this message slot; never clobber its loading state.
+                return;
+            }
+            if (expectedHandle == null || current == expectedHandle) {
+                removed |= activeThirdPartyRequests.remove(key) != null;
+            }
+        }
+        if (transcribeOperationsByDialogPosition != null) {
+            removed |= transcribeOperationsByDialogPosition.remove(key) != null;
+        }
+        if (removed) {
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
+        }
+    }
+
     private static void dispatchThirdPartyTranscription(
             MessageObject messageObject,
             int account,
@@ -755,19 +781,24 @@ public class TranscribeButton {
                         if (transcribeOperationsByDialogPosition != null) {
                             transcribeOperationsByDialogPosition.remove(key);
                         }
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
                         return;
                     }
                     if (!isAccountStillOwner(account, expectedUserId)) {
                         if (transcribeOperationsByDialogPosition != null) {
                             transcribeOperationsByDialogPosition.remove(key);
                         }
-                        if (text == null && exception != null) {
-                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
-                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
-                        }
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
                         return;
                     }
                     if (text != null) {
+                        // Final guard right before mutating message state or persisting to SQLite.
+                        if (expectedHandle != null && !expectedHandle.isStillValidForDelivery()) {
+                            finalizeCancelledThirdPartyRequest(key, expectedHandle, account, messageObject);
+                            return;
+                        }
                         if (transcribeOperationsById == null) {
                             transcribeOperationsById = new HashMap<>();
                         }
@@ -782,8 +813,14 @@ public class TranscribeButton {
 
                         MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageId, text, messageObject.messageOwner);
                         AndroidUtilities.runOnUIThread(() -> {
-                            if (isAccountStillOwner(account, expectedUserId)) {
+                            if (isAccountStillOwner(account, expectedUserId)
+                                    && (expectedHandle == null || !expectedHandle.isCancelled())) {
                                 finishTranscription(messageObject, id, text);
+                            } else {
+                                if (transcribeOperationsById != null) {
+                                    transcribeOperationsById.remove(id);
+                                }
+                                finalizeCancelledThirdPartyRequest(key, expectedHandle, account, messageObject);
                             }
                         }, Math.max(0, minDuration - duration));
                     } else {
@@ -794,10 +831,11 @@ public class TranscribeButton {
                         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
                         AlertHelper.showErrorDialog(exception);
                     }
-                }
+                },
+                cancelledHandle -> finalizeCancelledThirdPartyRequest(key, cancelledHandle, account, messageObject)
         );
         handleRef[0] = handle;
-        if (handle != null && !handle.isFinished()) {
+        if (handle != null) {
             activeThirdPartyRequests.put(key, handle);
         }
     }

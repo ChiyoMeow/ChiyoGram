@@ -951,4 +951,173 @@ public class TranscribePrivacyAndClientTest {
             dummyExec.shutdownNow();
         }
     }
+
+    @Test
+    public void pendingUiTranscriptIsBlockedAfterProviderSwitchAndCancelledRequestsFinalizeExactlyOnce() throws Exception {
+        File voice = temporaryFolder.newFile("pending_ui_switch.ogg");
+        Files.write(voice.toPath(), "OggS\0\2voice".getBytes(StandardCharsets.ISO_8859_1));
+
+        TranscribeConfig.setProvider(TranscribeConfig.TRANSCRIBE_GEMINI);
+        TranscribeConfig.GEMINI_API_KEY.set("AIzaPendingUiValidationKey01234567890123");
+        OkHttpClient mockGeminiClient = new OkHttpClient.Builder()
+                .addInterceptor(chain -> new Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(ResponseBody.create(
+                                "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"stale transcript\"}]}}]}",
+                                MediaType.get("application/json")))
+                        .build())
+                .build();
+
+        ExecutorService singleExec = Executors.newSingleThreadExecutor();
+        try {
+            // 1. HTTP finishes and queues UI delivery; user switches to Telegram via setProvider()
+            //    BEFORE the UI runnable executes -> cancelAll() intercepts it, 0 transcripts delivered,
+            //    onCancelled fires exactly once to clear loading state!
+            TranscribeRequestConfig snap1 = TranscribeConfig.captureRequestConfig("gemini-2.5-flash", "prompt");
+            List<Runnable> uiQueue1 = Collections.synchronizedList(new ArrayList<>());
+            CountDownLatch uiEnqueued1 = new CountDownLatch(1);
+            AtomicInteger delivered1 = new AtomicInteger(0);
+            AtomicInteger errors1 = new AtomicInteger(0);
+            AtomicInteger cancelled1 = new AtomicInteger(0);
+            TranscribeClient.RequestHandle handle1 = TranscribeClient.submitRequest(
+                    0, 1001L, () -> true, () -> true, voice, false, snap1, "gemini-2.5-flash", "prompt",
+                    mockGeminiClient, null, null, null, singleExec,
+                    r -> {
+                        uiQueue1.add(r);
+                        uiEnqueued1.countDown();
+                    },
+                    (text, err) -> {
+                        if (text != null) {
+                            delivered1.incrementAndGet();
+                        }
+                        if (err != null) {
+                            errors1.incrementAndGet();
+                        }
+                    },
+                    h -> cancelled1.incrementAndGet()
+            );
+            assertTrue("Worker must enqueue UI delivery runnable", uiEnqueued1.await(5, TimeUnit.SECONDS));
+
+            // Switch to Telegram + cancelAll() while UI delivery is still queued!
+            TranscribeConfig.setProvider(TranscribeConfig.TRANSCRIBE_PREMIUM);
+            assertTrue("Pending UI handle must still be cancellable by cancelAll()", handle1.isCancelled());
+            assertFalse("Pending UI handle must fail delivery validity check", handle1.isStillValidForDelivery());
+
+            // Drain all queued UI runnables (both the worker's delivery runnable and the cancel runnable).
+            List<Runnable> snapshotQueue1;
+            synchronized (uiQueue1) {
+                snapshotQueue1 = new ArrayList<>(uiQueue1);
+                uiQueue1.clear();
+            }
+            for (Runnable r : snapshotQueue1) {
+                r.run();
+            }
+            assertEquals("Stale transcript MUST NOT be delivered after provider switch", 0, delivered1.get());
+            assertEquals("Cancelled switch must not trigger an error dialog callback", 0, errors1.get());
+            assertEquals("Silent cancellation finalizer must run exactly once", 1, cancelled1.get());
+
+            // 2. Direct PROVIDER.set(TRANSCRIBE_PREMIUM) WITHOUT cancelAll() while UI delivery is queued:
+            //    UI-thread delivery guard MUST still block the stale transcript and run onCancelled once!
+            TranscribeConfig.setProvider(TranscribeConfig.TRANSCRIBE_GEMINI);
+            TranscribeRequestConfig snap2 = TranscribeConfig.captureRequestConfig("gemini-2.5-flash", "prompt");
+            List<Runnable> uiQueue2 = Collections.synchronizedList(new ArrayList<>());
+            CountDownLatch uiEnqueued2 = new CountDownLatch(1);
+            AtomicInteger delivered2 = new AtomicInteger(0);
+            AtomicInteger cancelled2 = new AtomicInteger(0);
+            TranscribeClient.submitRequest(
+                    0, 1001L, () -> true, () -> true, voice, false, snap2, "gemini-2.5-flash", "prompt",
+                    mockGeminiClient, null, null, null, singleExec,
+                    r -> {
+                        uiQueue2.add(r);
+                        uiEnqueued2.countDown();
+                    },
+                    (text, err) -> {
+                        if (text != null) {
+                            delivered2.incrementAndGet();
+                        }
+                    },
+                    h -> cancelled2.incrementAndGet()
+            );
+            assertTrue(uiEnqueued2.await(5, TimeUnit.SECONDS));
+
+            // Switch provider directly without calling cancelAll().
+            TranscribeConfig.PROVIDER.set(TranscribeConfig.TRANSCRIBE_PREMIUM);
+
+            // Drain UI queue (delivery runnable will enqueue onCancelled onto uiQueue2; drain until empty).
+            int guard = 0;
+            while (guard++ < 10) {
+                Runnable next;
+                synchronized (uiQueue2) {
+                    next = uiQueue2.isEmpty() ? null : uiQueue2.remove(0);
+                }
+                if (next == null) {
+                    break;
+                }
+                next.run();
+            }
+            assertEquals("Stale transcript MUST be blocked at UI delivery time even without cancelAll()",
+                    0, delivered2.get());
+            assertEquals("Silent finalizer must clear loading state once when UI delivery rejects stale result",
+                    1, cancelled2.get());
+
+            // 3. Queued task cancelled by cancelAll() before worker starts fires onCancelled ONCE
+            //    so loading UI is never left spinning indefinitely.
+            TranscribeConfig.setProvider(TranscribeConfig.TRANSCRIBE_GEMINI);
+            TranscribeRequestConfig snap3 = TranscribeConfig.captureRequestConfig("gemini-2.5-flash", "prompt");
+            CountDownLatch blocker = new CountDownLatch(1);
+            CountDownLatch busy = new CountDownLatch(1);
+            singleExec.execute(() -> {
+                busy.countDown();
+                try {
+                    blocker.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ignore) {
+                }
+            });
+            assertTrue(busy.await(5, TimeUnit.SECONDS));
+
+            AtomicInteger delivered3 = new AtomicInteger(0);
+            AtomicInteger errors3 = new AtomicInteger(0);
+            AtomicInteger cancelled3 = new AtomicInteger(0);
+            List<Runnable> uiQueue3 = Collections.synchronizedList(new ArrayList<>());
+            TranscribeClient.RequestHandle handle3 = TranscribeClient.submitRequest(
+                    0, 1001L, () -> true, () -> true, voice, false, snap3, "gemini-2.5-flash", "prompt",
+                    mockGeminiClient, null, null, null, singleExec,
+                    uiQueue3::add,
+                    (text, err) -> {
+                        if (text != null) {
+                            delivered3.incrementAndGet();
+                        }
+                        if (err != null) {
+                            errors3.incrementAndGet();
+                        }
+                    },
+                    h -> cancelled3.incrementAndGet()
+            );
+            TranscribeClient.cancelAll();
+            blocker.countDown();
+            CountDownLatch drained = new CountDownLatch(1);
+            singleExec.execute(drained::countDown);
+            assertTrue(drained.await(5, TimeUnit.SECONDS));
+
+            while (true) {
+                Runnable next;
+                synchronized (uiQueue3) {
+                    next = uiQueue3.isEmpty() ? null : uiQueue3.remove(0);
+                }
+                if (next == null) {
+                    break;
+                }
+                next.run();
+            }
+            assertTrue(handle3.isCancelled());
+            assertEquals(0, delivered3.get());
+            assertEquals(0, errors3.get());
+            assertEquals("Queued cancelled request must invoke silent finalizer exactly once", 1, cancelled3.get());
+        } finally {
+            singleExec.shutdownNow();
+        }
+    }
 }

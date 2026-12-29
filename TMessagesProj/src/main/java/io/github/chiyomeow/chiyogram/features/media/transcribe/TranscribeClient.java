@@ -89,18 +89,34 @@ public final class TranscribeClient {
             Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     /**
-     * Cancellable lifecycle handle for a single queued or in-flight transcription request.
+     * Cancellable lifecycle handle for a single queued, in-flight, or pending-UI-delivery
+     * transcription request.
      */
     public static final class RequestHandle {
         private final int accountId;
         private final long expectedUserId;
         private final AtomicBoolean cancelled = new AtomicBoolean(false);
         private final AtomicBoolean finished = new AtomicBoolean(false);
+        private final AtomicBoolean terminalDispatched = new AtomicBoolean(false);
         private final AtomicReference<Call> activeCall = new AtomicReference<>();
+        private final Consumer<Runnable> resultDispatcher;
+        private final Consumer<RequestHandle> onCancelled;
+        private volatile BooleanSupplier deliveryValidityCheck;
 
         RequestHandle(int accountId, long expectedUserId) {
+            this(accountId, expectedUserId, Runnable::run, null);
+        }
+
+        RequestHandle(
+                int accountId,
+                long expectedUserId,
+                Consumer<Runnable> resultDispatcher,
+                Consumer<RequestHandle> onCancelled
+        ) {
             this.accountId = accountId;
             this.expectedUserId = expectedUserId;
+            this.resultDispatcher = resultDispatcher != null ? resultDispatcher : Runnable::run;
+            this.onCancelled = onCancelled;
         }
 
         public int getAccountId() {
@@ -123,6 +139,55 @@ public final class TranscribeClient {
             return finished.get() || cancelled.get();
         }
 
+        /**
+         * Re-verifies cancellation, account ownership, route eligibility, and config/epoch
+         * validity right before delivering a completed transcription result on the UI thread.
+         */
+        public boolean isStillValidForDelivery() {
+            if (cancelled.get()) {
+                return false;
+            }
+            BooleanSupplier check = deliveryValidityCheck;
+            return check == null || check.getAsBoolean();
+        }
+
+        void setDeliveryValidityCheck(BooleanSupplier check) {
+            this.deliveryValidityCheck = check;
+        }
+
+        boolean tryClaimTerminalDispatch() {
+            return terminalDispatched.compareAndSet(false, true);
+        }
+
+        void notifyCancelledOnce() {
+            if (!tryClaimTerminalDispatch()) {
+                return;
+            }
+            if (onCancelled == null) {
+                return;
+            }
+            resultDispatcher.accept(this::invokeCancelledSafely);
+        }
+
+        void notifyCancelledInlineOnce() {
+            if (!tryClaimTerminalDispatch()) {
+                return;
+            }
+            invokeCancelledSafely();
+        }
+
+        private void invokeCancelledSafely() {
+            if (onCancelled == null) {
+                return;
+            }
+            try {
+                onCancelled.accept(this);
+            } catch (Throwable cancelCallbackError) {
+                FileLog.e("TranscribeClient cancel callback error: "
+                        + cancelCallbackError.getClass().getSimpleName());
+            }
+        }
+
         public void cancel() {
             if (cancelled.compareAndSet(false, true)) {
                 finished.set(true);
@@ -131,6 +196,7 @@ public final class TranscribeClient {
                 if (call != null) {
                     call.cancel();
                 }
+                notifyCancelledOnce();
             }
         }
 
@@ -214,7 +280,7 @@ public final class TranscribeClient {
             boolean video,
             BiConsumer<String, Exception> callback
     ) {
-        return sendRequest(accountId, expectedUserId, null, path, video, callback);
+        return sendRequest(accountId, expectedUserId, null, path, video, callback, null);
     }
 
     public static RequestHandle sendRequest(
@@ -224,6 +290,18 @@ public final class TranscribeClient {
             String path,
             boolean video,
             BiConsumer<String, Exception> callback
+    ) {
+        return sendRequest(accountId, expectedUserId, routeStillAllowedCheck, path, video, callback, null);
+    }
+
+    public static RequestHandle sendRequest(
+            int accountId,
+            long expectedUserId,
+            BooleanSupplier routeStillAllowedCheck,
+            String path,
+            boolean video,
+            BiConsumer<String, Exception> callback,
+            Consumer<RequestHandle> onCancelled
     ) {
         String defaultGeminiModel = resolveDefaultGeminiModel();
         TranscribeRequestConfig config = TranscribeConfig.captureRequestConfig(defaultGeminiModel, DEFAULT_PROMPT);
@@ -247,7 +325,8 @@ public final class TranscribeClient {
                 null,
                 EXECUTOR,
                 AndroidUtilities::runOnUIThread,
-                callback
+                callback,
+                onCancelled
         );
     }
 
@@ -284,7 +363,8 @@ public final class TranscribeClient {
                 tempCacheDir,
                 executor,
                 resultDispatcher,
-                callback
+                callback,
+                null
         );
     }
 
@@ -306,37 +386,84 @@ public final class TranscribeClient {
             Consumer<Runnable> resultDispatcher,
             BiConsumer<String, Exception> callback
     ) {
-        RequestHandle handle = new RequestHandle(accountId, expectedUserId);
+        return submitRequest(
+                accountId,
+                expectedUserId,
+                accountOwnershipCheck,
+                routeStillAllowedCheck,
+                sourceFile,
+                video,
+                config,
+                defaultGeminiModel,
+                defaultPrompt,
+                client,
+                extractorEngine,
+                wavTranscoder,
+                tempCacheDir,
+                executor,
+                resultDispatcher,
+                callback,
+                null
+        );
+    }
+
+    public static RequestHandle submitRequest(
+            int accountId,
+            long expectedUserId,
+            BooleanSupplier accountOwnershipCheck,
+            BooleanSupplier routeStillAllowedCheck,
+            File sourceFile,
+            boolean video,
+            TranscribeRequestConfig config,
+            String defaultGeminiModel,
+            String defaultPrompt,
+            OkHttpClient client,
+            AudioTrackExtractor.ExtractorEngine extractorEngine,
+            AudioTrackExtractor.WavTranscoder wavTranscoder,
+            File tempCacheDir,
+            ExecutorService executor,
+            Consumer<Runnable> resultDispatcher,
+            BiConsumer<String, Exception> callback,
+            Consumer<RequestHandle> onCancelled
+    ) {
+        Consumer<Runnable> dispatcher = resultDispatcher != null ? resultDispatcher : Runnable::run;
+        RequestHandle handle = new RequestHandle(accountId, expectedUserId, dispatcher, onCancelled);
         if (callback == null) {
             handle.cancel();
             return handle;
         }
-        Consumer<Runnable> dispatcher = resultDispatcher != null ? resultDispatcher : Runnable::run;
         BooleanSupplier ownerCheck = accountOwnershipCheck != null
                 ? accountOwnershipCheck
                 : () -> isAccountStillActiveOwner(accountId, expectedUserId);
         BooleanSupplier routeCheck = routeStillAllowedCheck != null ? routeStillAllowedCheck : () -> true;
+        BooleanSupplier deliveryCheck = () -> !handle.isCancelled()
+                && ownerCheck.getAsBoolean()
+                && routeCheck.getAsBoolean()
+                && TranscribeConfig.isRequestConfigStillValid(config, defaultGeminiModel, defaultPrompt);
+        handle.setDeliveryValidityCheck(deliveryCheck);
 
         if (!ownerCheck.getAsBoolean()) {
             handle.markFinished();
-            dispatchCallbackSafely(dispatcher, callback, null, new IOException("Account session is no longer active"));
+            dispatchImmediateFailure(handle, dispatcher, callback,
+                    new IOException("Account session is no longer active"));
             return handle;
         }
         if (!routeCheck.getAsBoolean()) {
             handle.markFinished();
-            dispatchCallbackSafely(dispatcher, callback, null, new IOException("Third-party transcription is disabled"));
+            dispatchImmediateFailure(handle, dispatcher, callback,
+                    new IOException("Third-party transcription is disabled"));
             return handle;
         }
         String validationError = validateConfigBeforeDispatch(config);
         if (validationError != null) {
             // Mark finished (NOT cancelled) so the UI callback runs and shows the error dialog + unlocks UI.
             handle.markFinished();
-            dispatchCallbackSafely(dispatcher, callback, null, new IOException(validationError));
+            dispatchImmediateFailure(handle, dispatcher, callback, new IOException(validationError));
             return handle;
         }
         if (sourceFile == null) {
             handle.markFinished();
-            dispatchCallbackSafely(dispatcher, callback, null, new IOException("Audio file not found"));
+            dispatchImmediateFailure(handle, dispatcher, callback, new IOException("Audio file not found"));
             return handle;
         }
 
@@ -347,6 +474,8 @@ public final class TranscribeClient {
                 Exception failure = null;
                 try {
                     if (handle.isCancelled() || !ownerCheck.getAsBoolean()) {
+                        handle.markFinished();
+                        handle.notifyCancelledOnce();
                         return;
                     }
                     if (!routeCheck.getAsBoolean()
@@ -362,33 +491,61 @@ public final class TranscribeClient {
                                 wavTranscoder,
                                 tempCacheDir,
                                 handle,
-                                () -> !handle.isCancelled()
-                                        && ownerCheck.getAsBoolean()
-                                        && routeCheck.getAsBoolean()
-                                        && TranscribeConfig.isRequestConfigStillValid(
-                                                config, defaultGeminiModel, defaultPrompt)
+                                deliveryCheck
                         );
                     }
                 } catch (Exception e) {
                     failure = e;
                 } finally {
-                    handle.markFinished();
+                    handle.clearCall();
                 }
 
                 if (handle.isCancelled() || !ownerCheck.getAsBoolean()) {
+                    handle.markFinished();
+                    handle.notifyCancelledOnce();
                     return;
                 }
-                if (failure != null) {
-                    logRedactedFailure(config.getEffectiveProvider(), failure);
-                    dispatchCallbackSafely(dispatcher, callback, null, failure);
-                } else {
-                    dispatchCallbackSafely(dispatcher, callback, transcript, null);
+                final String finalTranscript = transcript;
+                final Exception finalFailure = failure;
+                if (finalFailure != null) {
+                    logRedactedFailure(config.getEffectiveProvider(), finalFailure);
+                }
+                // Keep handle registered in ACTIVE_HANDLES until the UI-thread delivery runnable
+                // executes so cancelAll()/onAccountLogout() also intercepts queued UI results.
+                try {
+                    dispatcher.accept(() -> {
+                        handle.markFinished();
+                        if (finalFailure != null) {
+                            if (handle.isCancelled() || !ownerCheck.getAsBoolean()) {
+                                handle.notifyCancelledInlineOnce();
+                                return;
+                            }
+                            if (!handle.tryClaimTerminalDispatch()) {
+                                return;
+                            }
+                            invokeCallbackSafely(callback, null, finalFailure);
+                        } else {
+                            // Re-verify config epoch, provider/route eligibility, account ownership,
+                            // and cancellation right on the UI thread before delivering a transcript.
+                            if (!handle.isStillValidForDelivery()) {
+                                handle.notifyCancelledInlineOnce();
+                                return;
+                            }
+                            if (!handle.tryClaimTerminalDispatch()) {
+                                return;
+                            }
+                            invokeCallbackSafely(callback, finalTranscript, null);
+                        }
+                    });
+                } catch (Throwable dispatchErr) {
+                    handle.markFinished();
+                    FileLog.e("TranscribeClient dispatch error: " + dispatchErr.getClass().getSimpleName());
                 }
             });
         } catch (RejectedExecutionException rejected) {
             // Mark finished (NOT cancelled) so caller UI receives the queue-full failure and clears loading state.
             handle.markFinished();
-            dispatchCallbackSafely(dispatcher, callback, null,
+            dispatchImmediateFailure(handle, dispatcher, callback,
                     new IOException("Too many transcription requests queued; please retry shortly"));
         }
         return handle;
@@ -408,20 +565,35 @@ public final class TranscribeClient {
         }
     }
 
-    private static void dispatchCallbackSafely(
+    private static void dispatchImmediateFailure(
+            RequestHandle handle,
             Consumer<Runnable> dispatcher,
+            BiConsumer<String, Exception> callback,
+            Exception error
+    ) {
+        dispatcher.accept(() -> {
+            if (handle.isCancelled()) {
+                handle.notifyCancelledInlineOnce();
+                return;
+            }
+            if (!handle.tryClaimTerminalDispatch()) {
+                return;
+            }
+            invokeCallbackSafely(callback, null, error);
+        });
+    }
+
+    private static void invokeCallbackSafely(
             BiConsumer<String, Exception> callback,
             String text,
             Exception error
     ) {
-        dispatcher.accept(() -> {
-            try {
-                callback.accept(text, error);
-            } catch (Throwable callbackError) {
-                // Isolate callback failures so a throwing success handler never triggers a second error callback.
-                FileLog.e("TranscribeClient callback error: " + callbackError.getClass().getSimpleName());
-            }
-        });
+        try {
+            callback.accept(text, error);
+        } catch (Throwable callbackError) {
+            // Isolate callback failures so a throwing success handler never triggers a second error callback.
+            FileLog.e("TranscribeClient callback error: " + callbackError.getClass().getSimpleName());
+        }
     }
 
     public static String executeRequest(
