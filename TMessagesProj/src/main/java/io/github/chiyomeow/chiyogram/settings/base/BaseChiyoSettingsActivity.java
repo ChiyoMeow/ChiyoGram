@@ -115,6 +115,20 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
     }
 
     /**
+     * Pre-write validation hook invoked before deep-link value import writes to {@code configKey}.
+     * Subclasses with dynamic invariants (such as locked Ghost Mode switches) override this to
+     * reject disallowed imports before mutating persisted state.
+     */
+    protected boolean canImportConfig(String rowKey, ConfigKey<?> configKey, Object parsedValue) {
+        return true;
+    }
+
+    @FunctionalInterface
+    public interface ImportPreWriteValidator {
+        boolean allow(String rowKey, ConfigKey<?> configKey, Object parsedValue);
+    }
+
+    /**
      * Optional compatibility mapping from legacy numeric {@code r=<index>} deep-link indices
      * to canonical string row keys.
      */
@@ -330,13 +344,18 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
         }
         String resolvedKey = meta.rowKey;
         ConfigKey<?> targetKey = meta.configKey;
+        if (!canImportConfig(resolvedKey, targetKey, parsed)) {
+            scrollToRow(resolvedKey, unknown);
+            return;
+        }
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         builder.setTitle(getString(R.string.ImportSettings));
         builder.setMessage(getString(R.string.ImportSettingsAlert));
         builder.setNegativeButton(getString(R.string.Cancel), (dialog, which) -> scrollToRow(resolvedKey, unknown));
         builder.setPositiveButton(getString(R.string.Import), (dialog, which) -> {
-            applyParsedValue(targetKey, parsed);
-            onConfigImported(resolvedKey, parsed);
+            if (applyValidatedImport(resolvedKey, targetKey, parsed, this::canImportConfig)) {
+                onConfigImported(resolvedKey, parsed);
+            }
             updateItems(true);
             scrollToRow(resolvedKey, unknown);
         });
@@ -572,5 +591,26 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
             return;
         }
         configKey.set((T) parsedValue);
+    }
+
+    /**
+     * Applies {@code parsedValue} to {@code configKey} only if {@code validator} approves the
+     * mutation before write. Re-checks right before writing so state changes while a confirmation
+     * dialog is visible cannot bypass subclass invariants.
+     */
+    public static boolean applyValidatedImport(
+            String rowKey,
+            ConfigKey<?> configKey,
+            Object parsedValue,
+            @Nullable ImportPreWriteValidator validator
+    ) {
+        if (configKey == null || parsedValue == null || !configKey.isValidRawObject(parsedValue)) {
+            return false;
+        }
+        if (validator != null && !validator.allow(rowKey, configKey, parsedValue)) {
+            return false;
+        }
+        applyParsedValue(configKey, parsedValue);
+        return true;
     }
 }

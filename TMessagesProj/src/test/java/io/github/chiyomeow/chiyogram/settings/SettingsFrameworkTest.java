@@ -35,6 +35,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanc
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AboutSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
@@ -415,6 +416,34 @@ public class SettingsFrameworkTest {
                 DialogAppearanceConfig.KEY_HIDE_ARCHIVE,
                 AppearanceSettingsActivity.SEARCH_DESCRIPTOR.findRowByKey(DialogAppearanceConfig.KEY_OPEN_ARCHIVE_ON_PULL).fallbackRowKey
         );
+    }
+
+    @Test
+    public void preWriteImportValidatorPreventsOverwritingLockedGhostModeSwitches() {
+        GhostConfig.registerAll();
+        GhostConfig.SEND_READ_MESSAGE_PACKETS.set(true);
+        assertTrue(GhostConfig.trySetLocked(GhostConfig.CoreSwitch.READ_MESSAGE_PACKETS, true));
+
+        boolean appliedWhileLocked = BaseChiyoSettingsActivity.applyValidatedImport(
+                GhostConfig.KEY_SEND_READ_MESSAGE_PACKETS,
+                GhostConfig.SEND_READ_MESSAGE_PACKETS,
+                Boolean.FALSE,
+                (rowKey, key, val) -> GhostConfig.canModifyKey(key.getKey(), val)
+        );
+        assertFalse("Locked Ghost Mode switch must reject deep-link import before write", appliedWhileLocked);
+        assertTrue("Persisted value must remain untouched when validator rejects",
+                GhostConfig.SEND_READ_MESSAGE_PACKETS.get());
+
+        // Unlocking allows import to succeed.
+        assertTrue(GhostConfig.trySetLocked(GhostConfig.CoreSwitch.READ_MESSAGE_PACKETS, false));
+        boolean appliedAfterUnlock = BaseChiyoSettingsActivity.applyValidatedImport(
+                GhostConfig.KEY_SEND_READ_MESSAGE_PACKETS,
+                GhostConfig.SEND_READ_MESSAGE_PACKETS,
+                Boolean.FALSE,
+                (rowKey, key, val) -> GhostConfig.canModifyKey(key.getKey(), val)
+        );
+        assertTrue(appliedAfterUnlock);
+        assertFalse(GhostConfig.SEND_READ_MESSAGE_PACKETS.get());
     }
 
     private static boolean containsGuid(ArrayList<SettingsSearchResult> results, int guid) {
