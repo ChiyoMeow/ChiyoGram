@@ -45,6 +45,8 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
+import io.github.chiyomeow.chiyogram.features.messages.LocalNameConfig;
+import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
@@ -91,6 +93,7 @@ public final class SettingsBackupHelper {
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();
         DownloadFilterPolicy.registerAll();
+        LocalNameConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
@@ -163,6 +166,7 @@ public final class SettingsBackupHelper {
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();
         DownloadFilterPolicy.registerAll();
+        LocalNameConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         Map<String, Integer> configTypes = new HashMap<>();
         try {
@@ -213,6 +217,7 @@ public final class SettingsBackupHelper {
         GhostModePreferences.invalidateCache();
         SaveDeletedPreferences.invalidateCache();
         BookmarkRepository.invalidateCache();
+        LocalNameRepository.invalidateCaches();
         PushListenerController.reconcilePushRegistration();
         return plan;
     }

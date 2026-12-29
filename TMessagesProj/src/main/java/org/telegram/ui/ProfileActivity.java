@@ -384,7 +384,7 @@ import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexChatFiltersLi
 import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexFiltersSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.filters.ShadowBanListActivity;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
-import tw.nekomimi.nekogram.helpers.LocalNameHelper;
+import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.helpers.ProfileDateHelper;
@@ -18612,7 +18612,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         editText.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
         editText.setHintText(getString(R.string.Name));
-        String existingOverride = LocalNameHelper.getUserNameOverride(userId);
+        String existingOverride = LocalNameRepository.getUserNameOverride(userId);
         editText.setText(Objects.requireNonNullElseGet(existingOverride, () -> UserObject.getUserName(user)));
         editText.setHeaderHintColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader));
         editText.setSingleLine(true);
@@ -18628,17 +18628,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 (dialogInterface, i) -> {
                     String newName = editText.getText().toString().trim();
                     if (restoredServerName[0] != null && newName.equals(restoredServerName[0])) {
-                        LocalNameHelper.clearUserNameOverride(userId);
+                        LocalNameRepository.clearUserNameOverride(userId);
                         getMessagesController().loadFullUser(user, 0, true);
                     } else if (existingOverride != null) {
                         if (newName.equals(existingOverride)) {
                             return;
                         }
                         if (newName.isEmpty()) {
-                            LocalNameHelper.clearUserNameOverride(userId);
+                            LocalNameRepository.clearUserNameOverride(userId);
                             getMessagesController().loadFullUser(user, 0, true);
                         } else {
-                            LocalNameHelper.setUserNameOverride(userId, newName);
+                            LocalNameRepository.setUserNameOverride(userId, newName);
                             user.first_name = newName;
                             user.last_name = "";
                         }
@@ -18646,7 +18646,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (newName.isEmpty() || newName.equals(UserObject.getUserName(user))) {
                             return;
                         }
-                        LocalNameHelper.setUserNameOverride(userId, newName);
+                        LocalNameRepository.setUserNameOverride(userId, newName);
                         user.first_name = newName;
                         user.last_name = "";
                     }

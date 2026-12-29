@@ -124,7 +124,7 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.LocalNameHelper;
+import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 
 public class ChatEditActivity extends BaseFragment implements ImageUpdater.ImageUpdaterDelegate, NotificationCenter.NotificationCenterDelegate {
@@ -2858,7 +2858,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         if (currentUser == null || nameTextView == null) {
             return;
         }
-        String existingOverride = LocalNameHelper.getUserNameOverride(userId);
+        String existingOverride = LocalNameRepository.getUserNameOverride(userId);
         String newName = nameTextView.getText().toString().trim();
         if (existingOverride != null) {
             if (newName.equals(existingOverride)) {
@@ -2866,7 +2866,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                 return;
             }
             if (newName.isEmpty()) {
-                LocalNameHelper.clearUserNameOverride(userId);
+                LocalNameRepository.clearUserNameOverride(userId);
                 getMessagesController().loadFullUser(currentUser, 0, true);
                 AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME), 200);
                 finishFragment();
@@ -2878,7 +2878,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                 return;
             }
         }
-        LocalNameHelper.setUserNameOverride(userId, newName);
+        LocalNameRepository.setUserNameOverride(userId, newName);
         currentUser.first_name = newName;
         currentUser.last_name = "";
         getMessagesController().putUser(currentUser, false);
@@ -2891,7 +2891,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         if (currentChat == null || nameTextView == null) {
             return;
         }
-        String existingOverride = LocalNameHelper.getChatNameOverride(currentChat.id);
+        String existingOverride = LocalNameRepository.getChatNameOverride(currentChat.id);
         String newName = nameTextView.getText().toString().trim();
         if (existingOverride != null) {
             if (newName.equals(existingOverride)) {
@@ -2899,7 +2899,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                 return;
             }
             if (newName.isEmpty()) {
-                LocalNameHelper.clearChatNameOverride(currentChat.id);
+                LocalNameRepository.clearChatNameOverride(currentChat.id);
                 getMessagesController().loadFullChat(currentChat.id, 0, true);
                 AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_CHAT_NAME), 200);
                 finishFragment();
@@ -2911,7 +2911,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                 return;
             }
         }
-        LocalNameHelper.setChatNameOverride(currentChat.id, newName);
+        LocalNameRepository.setChatNameOverride(currentChat.id, newName);
         currentChat.title = newName;
         getMessagesController().putChat(currentChat, false);
         AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_CHAT_NAME), 200);

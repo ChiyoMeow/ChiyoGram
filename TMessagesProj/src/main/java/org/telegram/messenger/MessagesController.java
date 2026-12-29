@@ -148,7 +148,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
-import tw.nekomimi.nekogram.helpers.LocalNameHelper;
+import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
@@ -4895,7 +4895,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
         // user name override start
         String overrideName = userOverrideNameCache.computeIfAbsent(user.id, k -> {
-            String fetchedName = LocalNameHelper.getUserNameOverride(k);
+            String fetchedName = LocalNameRepository.getUserNameOverride(k);
             return (fetchedName != null) ? fetchedName : "";
         });
         if (!overrideName.isEmpty()) {
@@ -5066,7 +5066,7 @@ public class MessagesController extends BaseController implements NotificationCe
         // chat name override start
         if (ChatObject.isChannel(chat)) {
             String overrideName = chatOverrideNameCache.computeIfAbsent(chat.id, k -> {
-                String fetchedName = LocalNameHelper.getChatNameOverride(k);
+                String fetchedName = LocalNameRepository.getChatNameOverride(k);
                 return (fetchedName != null) ? fetchedName : "";
             });
             if (!overrideName.isEmpty()) {

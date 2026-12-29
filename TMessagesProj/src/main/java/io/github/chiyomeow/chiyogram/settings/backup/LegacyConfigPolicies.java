@@ -19,6 +19,7 @@ import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
+import io.github.chiyomeow.chiyogram.features.messages.LocalNameConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
@@ -87,22 +88,6 @@ public final class LegacyConfigPolicies {
         LEGACY_DYNAMIC_RULES = Collections.unmodifiableList(Arrays.asList(
                 new ConfigRegistry.DynamicKeyRule(
                         ConfigStores.STORE_MAIN,
-                        "chatNameOverride",
-                        k -> matchesSignedLongSuffix(k, PREFIX_CHAT_NAME_OVERRIDE),
-                        ConfigValueType.STRING,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_DIALOG
-                ),
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
-                        "userNameOverride",
-                        k -> matchesSignedLongSuffix(k, PREFIX_USER_NAME_OVERRIDE),
-                        ConfigValueType.STRING,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_DIALOG
-                ),
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
                         "perChatTranslateInputLang",
                         k -> matchesSignedLongSuffix(k, PREFIX_TRANSLATE_INPUT_LANG),
                         ConfigValueType.STRING,
@@ -127,6 +112,7 @@ public final class LegacyConfigPolicies {
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();
         DownloadFilterPolicy.registerAll();
+        LocalNameConfig.registerAll();
         GhostModePreferences.registerDynamicRules();
         SaveDeletedPreferences.registerDynamicRules();
         for (ConfigKey<?> key : LEGACY_POLICY_KEYS) {

@@ -141,7 +141,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.helpers.LocalNameHelper;
+import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 
@@ -1313,7 +1313,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                                 progressDialog.setCanCancel(false);
                                 progressDialog.show();
                                 Utilities.globalQueue.postRunnable(() -> {
-                                    LocalNameHelper.clearAllLocalNameOverrides();
+                                    LocalNameRepository.clearAllLocalNameOverrides();
                                     AndroidUtilities.runOnUIThread(() -> {
                                         progressDialog.dismiss();
                                         BulletinFactory.of(CacheControlActivity.this).createSimpleBulletin(R.raw.done, getString(R.string.ResetChatNameNotification)).show();
