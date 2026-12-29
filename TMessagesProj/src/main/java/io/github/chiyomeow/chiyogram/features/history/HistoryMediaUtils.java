@@ -17,6 +17,8 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 
 /**
@@ -28,6 +30,41 @@ public final class HistoryMediaUtils {
     private static final char[] CHARS = "abcdefghijklmnopqrstuvwxyz1234567890".toCharArray();
 
     private HistoryMediaUtils() {
+    }
+
+    /**
+     * Returns {@code true} strictly when {@code candidate} is a regular (non-directory,
+     * non-symlink) file whose canonical path resides strictly inside {@code attachmentsRoot},
+     * excluding {@code attachmentsRoot} itself and {@code .nomedia}.
+     *
+     * <p>Fail-closed: any null input, I/O canonicalization error, path-traversal ({@code ..}),
+     * symlink escape, or sibling-directory prefix collision returns {@code false}.
+     */
+    public static boolean isOwnedAttachmentFile(File candidate, File attachmentsRoot) {
+        if (candidate == null || attachmentsRoot == null) {
+            return false;
+        }
+        String rawPath = candidate.getPath();
+        if (rawPath == null || rawPath.trim().isEmpty()) {
+            return false;
+        }
+        if (".nomedia".equals(candidate.getName())) {
+            return false;
+        }
+        try {
+            Path rawCandidatePath = candidate.toPath();
+            if (Files.isSymbolicLink(rawCandidatePath)) {
+                return false;
+            }
+            Path canonicalRoot = attachmentsRoot.getCanonicalFile().toPath();
+            Path canonicalCandidate = candidate.getCanonicalFile().toPath();
+            if (canonicalCandidate.equals(canonicalRoot) || !canonicalCandidate.startsWith(canonicalRoot)) {
+                return false;
+            }
+            return !candidate.isDirectory();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public static boolean moveOrCopyFile(File from, File to) {

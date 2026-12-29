@@ -36,6 +36,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.function.Supplier;
 
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
@@ -45,6 +46,7 @@ public class AyuMessagesController {
     public static final String DEFAULT_ATTACHMENTS_SUBFOLDER = "Saved Attachments";
     private static volatile boolean lruCleanupScheduled;
     private static AyuMessagesController instance;
+    private final Supplier<File> attachmentsDirSupplier;
     private EditedMessageDao editedMessageDao;
     private DeletedMessageDao deletedMessageDao;
 
@@ -132,6 +134,7 @@ public class AyuMessagesController {
     }
 
     private AyuMessagesController() {
+        this.attachmentsDirSupplier = AyuMessagesController::getAttachmentsPath;
         initializeAttachmentsFolder();
         AyuSavePreferences.loadAllExclusions();
 
@@ -139,16 +142,29 @@ public class AyuMessagesController {
         enforceAttachmentsSizeLimitAsync();
     }
 
-    private AyuMessagesController(DeletedMessageDao deletedMessageDao, EditedMessageDao editedMessageDao) {
+    private AyuMessagesController(
+            DeletedMessageDao deletedMessageDao,
+            EditedMessageDao editedMessageDao,
+            Supplier<File> attachmentsDirSupplier
+    ) {
         this.deletedMessageDao = deletedMessageDao;
         this.editedMessageDao = editedMessageDao;
+        this.attachmentsDirSupplier = attachmentsDirSupplier;
     }
 
     public static AyuMessagesController createForTesting(
             DeletedMessageDao deletedMessageDao,
             EditedMessageDao editedMessageDao
     ) {
-        return new AyuMessagesController(deletedMessageDao, editedMessageDao);
+        return new AyuMessagesController(deletedMessageDao, editedMessageDao, () -> null);
+    }
+
+    public static AyuMessagesController createForTesting(
+            DeletedMessageDao deletedMessageDao,
+            EditedMessageDao editedMessageDao,
+            Supplier<File> attachmentsDirSupplier
+    ) {
+        return new AyuMessagesController(deletedMessageDao, editedMessageDao, attachmentsDirSupplier);
     }
 
     public void refreshDaos() {
@@ -518,9 +534,32 @@ public class AyuMessagesController {
         }
     }
 
+    private File resolveAttachmentsRoot() {
+        if (attachmentsDirSupplier == null) {
+            return null;
+        }
+        try {
+            return attachmentsDirSupplier.get();
+        } catch (Exception e) {
+            FileLog.e("resolveAttachmentsRoot", e);
+            return null;
+        }
+    }
+
     private void deleteUnreferencedMediaPaths(Set<String> candidatePaths) {
+        if (candidatePaths == null || candidatePaths.isEmpty()) {
+            return;
+        }
+        File attachmentsRoot = resolveAttachmentsRoot();
+        if (attachmentsRoot == null) {
+            return;
+        }
         for (String path : candidatePaths) {
             if (path == null || path.isEmpty()) {
+                continue;
+            }
+            File mediaFile = new File(path);
+            if (!HistoryMediaUtils.isOwnedAttachmentFile(mediaFile, attachmentsRoot)) {
                 continue;
             }
             int remainingRefs = deletedMessageDao.countMediaPathReferences(path)
@@ -528,7 +567,6 @@ public class AyuMessagesController {
             if (remainingRefs > 0) {
                 continue;
             }
-            File mediaFile = new File(path);
             try {
                 if (mediaFile.exists() && !mediaFile.delete()) {
                     mediaFile.deleteOnExit();

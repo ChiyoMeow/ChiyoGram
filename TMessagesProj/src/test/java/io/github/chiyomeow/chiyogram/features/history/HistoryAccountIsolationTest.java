@@ -110,20 +110,21 @@ public class HistoryAccountIsolationTest {
 
     @Test
     public void deleteCurrentIsolatesAccountsAcrossPrimaryAndMergeDialogsAndPreservesSharedAttachments() throws Exception {
+        File ownedDir = tempFolder.newFolder("Saved Attachments");
         InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
         InMemoryEditedDao editedDao = new InMemoryEditedDao();
-        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao);
+        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao, () -> ownedDir);
 
         long accountA = 1001L;
         long accountB = 2002L;
         long channelId = -100999888L;
         long mergeGroupId = -555444L;
 
-        File exclusiveA = tempFolder.newFile("exclusive_a.jpg");
-        File exclusiveAMerge = tempFolder.newFile("exclusive_a_merge.jpg");
-        File exclusiveAEdit = tempFolder.newFile("exclusive_a_edit.jpg");
-        File sharedAB = tempFolder.newFile("shared_ab.jpg");
-        File exclusiveB = tempFolder.newFile("exclusive_b.jpg");
+        File exclusiveA = new File(ownedDir, "exclusive_a.jpg");
+        File exclusiveAMerge = new File(ownedDir, "exclusive_a_merge.jpg");
+        File exclusiveAEdit = new File(ownedDir, "exclusive_a_edit.jpg");
+        File sharedAB = new File(ownedDir, "shared_ab.jpg");
+        File exclusiveB = new File(ownedDir, "exclusive_b.jpg");
         FileUtils.writeUtf8String("a", exclusiveA);
         FileUtils.writeUtf8String("am", exclusiveAMerge);
         FileUtils.writeUtf8String("ae", exclusiveAEdit);
@@ -169,17 +170,18 @@ public class HistoryAccountIsolationTest {
 
     @Test
     public void deleteMessagesCollectsAttachmentsBeforeDeletionAndIsolatesEditedHistoryByAccount() throws Exception {
+        File ownedDir = tempFolder.newFolder("Saved Attachments");
         InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
         InMemoryEditedDao editedDao = new InMemoryEditedDao();
-        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao);
+        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao, () -> ownedDir);
 
         long accountA = 1001L;
         long accountB = 2002L;
         long channelId = -100777L;
 
-        File fileADeleted = tempFolder.newFile("a_del_42.jpg");
-        File fileAEdited = tempFolder.newFile("a_edit_42.jpg");
-        File fileBShared = tempFolder.newFile("shared_42.jpg");
+        File fileADeleted = new File(ownedDir, "a_del_42.jpg");
+        File fileAEdited = new File(ownedDir, "a_edit_42.jpg");
+        File fileBShared = new File(ownedDir, "shared_42.jpg");
         FileUtils.writeUtf8String("d", fileADeleted);
         FileUtils.writeUtf8String("e", fileAEdited);
         FileUtils.writeUtf8String("s", fileBShared);
@@ -207,15 +209,16 @@ public class HistoryAccountIsolationTest {
 
     @Test
     public void deleteRevisionAndZeroUserIdGuardsEnforceAccountBoundaries() throws Exception {
+        File ownedDir = tempFolder.newFolder("Saved Attachments");
         InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
         InMemoryEditedDao editedDao = new InMemoryEditedDao();
-        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao);
+        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao, () -> ownedDir);
 
         long accountA = 1001L;
         long accountB = 2002L;
         long channelId = -100333L;
 
-        File fileB = tempFolder.newFile("rev_b.jpg");
+        File fileB = new File(ownedDir, "rev_b.jpg");
         FileUtils.writeUtf8String("revb", fileB);
         editedDao.insert(editedRow(99L, accountB, channelId, 5, fileB.getAbsolutePath()));
         deletedDao.insert(deletedRow(accountB, channelId, 5, fileB.getAbsolutePath()));
@@ -244,6 +247,68 @@ public class HistoryAccountIsolationTest {
         assertEquals(0, deletedDao.countByDialog(accountB, channelId));
         assertFalse("Unreferenced file must be cleaned up after final reference is removed", fileB.exists());
         assertNotNull(deletedDao);
+    }
+
+    @Test
+    public void cleanupNeverDeletesOriginalTelegramMediaOrPathsOutsideOwnedAttachmentsDir() throws Exception {
+        File ownedDir = tempFolder.newFolder("Saved Attachments");
+        File siblingPrefixDir = tempFolder.newFolder("Saved Attachments_extra");
+        File telegramMediaDir = tempFolder.newFolder("Telegram Images");
+
+        File telegramOriginal = new File(telegramMediaDir, "normal_photo.jpg");
+        File siblingFile = new File(siblingPrefixDir, "other.jpg");
+        File traversalTarget = new File(telegramMediaDir, "traversal.jpg");
+        File nomedia = new File(ownedDir, ".nomedia");
+        File ownedCopy = new File(ownedDir, "copied@abc123.jpg");
+        FileUtils.writeUtf8String("orig", telegramOriginal);
+        FileUtils.writeUtf8String("sib", siblingFile);
+        FileUtils.writeUtf8String("trav", traversalTarget);
+        FileUtils.writeUtf8String("", nomedia);
+        FileUtils.writeUtf8String("copy", ownedCopy);
+
+        // Verify pure ownership helper directly on tricky boundary cases.
+        assertTrue(HistoryMediaUtils.isOwnedAttachmentFile(ownedCopy, ownedDir));
+        assertFalse(HistoryMediaUtils.isOwnedAttachmentFile(telegramOriginal, ownedDir));
+        assertFalse(HistoryMediaUtils.isOwnedAttachmentFile(siblingFile, ownedDir));
+        assertFalse(HistoryMediaUtils.isOwnedAttachmentFile(nomedia, ownedDir));
+        assertFalse(HistoryMediaUtils.isOwnedAttachmentFile(ownedDir, ownedDir));
+        File dotDotEscape = new File(ownedDir, "../Telegram Images/traversal.jpg");
+        assertFalse(HistoryMediaUtils.isOwnedAttachmentFile(dotDotEscape, ownedDir));
+        assertFalse(HistoryMediaUtils.isOwnedAttachmentFile(ownedCopy, null));
+
+        InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
+        InMemoryEditedDao editedDao = new InMemoryEditedDao();
+        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao, () -> ownedDir);
+
+        long userId = 3003L;
+        long dialogId = -100555L;
+        // Edit-only history revision referencing Telegram's normal media file (sameMedia == true).
+        editedDao.insert(editedRow(1L, userId, dialogId, 100, telegramOriginal.getAbsolutePath()));
+        // Prefix collision, path traversal, and .nomedia must also never be deleted.
+        editedDao.insert(editedRow(2L, userId, dialogId, 101, siblingFile.getAbsolutePath()));
+        editedDao.insert(editedRow(3L, userId, dialogId, 102, dotDotEscape.getPath()));
+        deletedDao.insert(deletedRow(userId, dialogId, 103, nomedia.getAbsolutePath()));
+        // Owned attachment copy SHOULD be deleted once DB rows are removed.
+        deletedDao.insert(deletedRow(userId, dialogId, 104, ownedCopy.getAbsolutePath()));
+
+        controller.deleteCurrent(userId, dialogId, 0L, null);
+
+        assertEquals(0, deletedDao.countByDialog(userId, dialogId));
+        assertFalse(editedDao.hasAnyRevisions(userId, dialogId, 100));
+        assertTrue("Original Telegram media referenced by edit-only history MUST survive", telegramOriginal.exists());
+        assertTrue("Sibling directory with same prefix MUST NOT be treated as owned", siblingFile.exists());
+        assertTrue("Path traversal target outside attachments root MUST survive", traversalTarget.exists());
+        assertTrue(".nomedia sentinel MUST survive", nomedia.exists());
+        assertFalse("Unreferenced owned copy inside Saved Attachments should be cleaned up", ownedCopy.exists());
+
+        // Fail-closed: when no attachments root is configured, even owned files are never unlinked.
+        File failClosedFile = new File(ownedDir, "fail_closed@111111.jpg");
+        FileUtils.writeUtf8String("keep", failClosedFile);
+        deletedDao.insert(deletedRow(userId, dialogId, 105, failClosedFile.getAbsolutePath()));
+        AyuMessagesController failClosedController = AyuMessagesController.createForTesting(deletedDao, editedDao);
+        failClosedController.delete(userId, dialogId, 105);
+        assertEquals(0, deletedDao.countByDialog(userId, dialogId));
+        assertTrue("Fail-closed controller without attachments root must not unlink files", failClosedFile.exists());
     }
 
     private static DeletedMessage deletedRow(long userId, long dialogId, int msgId, String mediaPath) {
