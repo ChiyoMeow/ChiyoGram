@@ -22,6 +22,7 @@ import org.telegram.tgnet.tl.TL_account;
 import java.util.ArrayList;
 import java.util.Arrays;
 
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import tw.nekomimi.nekogram.NekoConfig;
 
 public class UserConfig extends BaseController {
@@ -471,6 +472,14 @@ public class UserConfig extends BaseController {
     }
 
     public void clearConfig() {
+        long previousUserId = clientUserId;
+        if (previousUserId == 0L && currentUser != null) {
+            previousUserId = currentUser.id;
+        }
+        try {
+            BookmarkRepository.onAccountLogout(currentAccount, previousUserId);
+        } catch (Throwable ignore) {
+        }
         getPreferences().edit().clear().apply();
 
         sharingMyLocationUntil = 0;

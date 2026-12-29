@@ -223,6 +223,75 @@ public class BookmarkRepositoryTest {
     }
 
     @Test
+    public void forcedLogoutWithUnknownOwnerQuarantinesLegacyV1WithoutDeletingOrLeakingToNewUser() {
+        long newAccountInSlot0 = 777L;
+        long dialog = 123L;
+        String legacyV1Key = BookmarkRepository.LEGACY_KEY_PREFIX + "0_" + dialog;
+        String orphanKey = BookmarkRepository.ORPHANED_LEGACY_KEY_PREFIX + "0_" + dialog;
+        mainStore.putString(legacyV1Key, "27,31");
+
+        // Simulate forced logout / SESSION_REVOKE when userId is already 0 (worst-case fallback).
+        BookmarkRepository.onAccountLogout(0, 0L);
+
+        assertNull("Active v1 key must be cleared from slot 0 so new user cannot claim it",
+                mainStore.getString(legacyV1Key, null));
+        assertEquals("Original unowned v1 data must be preserved in quarantine rather than deleted",
+                "27,31", mainStore.getString(orphanKey, null));
+
+        // New user=777 logs into slot 0 -> MUST NOT inherit [27,31].
+        assertArrayEquals(new int[0], BookmarkRepository.getBookmarkedMessageIdsForUser(0, newAccountInSlot0, dialog));
+
+        // Orphaned quarantine keys must never be exported or imported by SettingsBackupCodec.
+        String exported = SettingsBackupCodec.exportSettingsToJson(
+                s -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(s) ? mainStore.getAll() : Collections.emptyMap(),
+                Collections.emptySet(), false, 0, false);
+        JsonObject exportedNeko = JsonParser.parseString(exported)
+                .getAsJsonObject()
+                .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertFalse("Quarantined orphaned v1 keys must not be exported", exportedNeko.has(orphanKey));
+    }
+
+    @Test
+    public void upgradeThenImmediateBackupMigratesConfirmedActiveSlotsAndReportsUnownedSlots() {
+        long userSlot0 = 100001L;
+        long userSlot1 = 200002L;
+        long dialogA = -100111L;
+        long dialogB = -100222L;
+        long dialogUnowned = -100333L;
+
+        // Device upgraded from legacy version with 2 active slots + 1 inactive unowned slot; user never opened bookmarks yet.
+        mainStore.putString(BookmarkRepository.LEGACY_KEY_PREFIX + "0_" + dialogA, "11,12");
+        mainStore.putString(BookmarkRepository.LEGACY_KEY_PREFIX + "1_" + dialogB, "21,22");
+        mainStore.putString(BookmarkRepository.LEGACY_KEY_PREFIX + "2_" + dialogUnowned, "31,32");
+
+        int skippedUnowned = BookmarkRepository.prepareLocalBookmarksForBackupExport(slot -> {
+            if (slot == 0) return userSlot0;
+            if (slot == 1) return userSlot1;
+            return 0L;
+        }, 4);
+
+        assertEquals("Exactly 1 unowned slot v1 entry should remain skipped", 1, skippedUnowned);
+        assertNull("Confirmed slot 0 v1 migrated to v2",
+                mainStore.getString(BookmarkRepository.LEGACY_KEY_PREFIX + "0_" + dialogA, null));
+        assertNull("Confirmed slot 1 v1 migrated to v2",
+                mainStore.getString(BookmarkRepository.LEGACY_KEY_PREFIX + "1_" + dialogB, null));
+        assertEquals("Unowned slot 2 v1 preserved locally",
+                "31,32", mainStore.getString(BookmarkRepository.LEGACY_KEY_PREFIX + "2_" + dialogUnowned, null));
+
+        // Exporting right after prepareLocalBookmarksForBackupExport includes BOTH active accounts' v2 bookmarks!
+        String exported = SettingsBackupCodec.exportSettingsToJson(
+                s -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(s) ? mainStore.getAll() : Collections.emptyMap(),
+                Collections.emptySet(), false, 0, false);
+        JsonObject exportedNeko = JsonParser.parseString(exported)
+                .getAsJsonObject()
+                .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals("11,12", exportedNeko.get(BookmarkRepository.CURRENT_KEY_PREFIX + userSlot0 + "_" + dialogA).getAsString());
+        assertEquals("21,22", exportedNeko.get(BookmarkRepository.CURRENT_KEY_PREFIX + userSlot1 + "_" + dialogB).getAsString());
+        assertFalse("Unowned slot 2 v1 must NOT be exported",
+                exportedNeko.has(BookmarkRepository.LEGACY_KEY_PREFIX + "2_" + dialogUnowned));
+    }
+
+    @Test
     public void batchAddRejectsOverflowWithoutPartialWritesAndToggleRemovesAll() {
         long userId = 333444L;
         long dialog = 42L;

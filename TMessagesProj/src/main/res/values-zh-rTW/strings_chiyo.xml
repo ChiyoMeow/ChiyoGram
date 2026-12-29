@@ -13,4 +13,5 @@
     <string name="TranscribeOpenAiBackupClearedLocalKeyNotice">備份變更了語音轉寫 OpenAI 服務位址，為防止憑證外洩已自動清除本機舊 API 金鑰，如需使用請於聊天設定中重新填寫。</string>
     <string name="TranscribeOpenAiBackupSkippedUnpairedKeyNotice">備份包含缺少配對服務位址的語音轉寫 OpenAI API 金鑰，而本機已設定自訂位址；為安全起見已略過該金鑰匯入。</string>
     <string name="BookmarksBackupSkippedLegacyV1Notice">備份中的舊版 v1 書籤僅依帳號槽位儲存、缺少帳號歸屬資訊，為防止跨帳號錯歸已略過匯入。請於新版裝置重新匯出以備份具帳號歸屬的 v2 書籤。</string>
+    <string name="BookmarksBackupExportSkippedUnownedV1Notice">本機有 %1$d 筆未登入槽位的舊版 v1 書籤無法確認帳號歸屬，已保留於本機並略過匯出。</string>
 </resources>

@@ -142,8 +142,9 @@ public final class SettingsBackupCodec {
                     continue;
                 }
                 if (STORE_NEKO_CONFIG.equals(storeName)
-                        && BookmarkConfig.matchesBookmarkKey(key, BookmarkConfig.LEGACY_KEY_PREFIX, true)) {
-                    // Slot-indexed v1 bookmark keys lack verifiable account ownership across devices/reinstalls.
+                        && (BookmarkConfig.matchesBookmarkKey(key, BookmarkConfig.LEGACY_KEY_PREFIX, true)
+                        || BookmarkConfig.matchesBookmarkKey(key, BookmarkConfig.ORPHANED_LEGACY_KEY_PREFIX, true))) {
+                    // Slot-indexed v1 and orphaned bookmark keys lack verifiable account ownership across devices/reinstalls.
                     continue;
                 }
                 BackupPolicy declaredPolicy = ConfigRegistry.findBackupPolicy(storeName, key);
@@ -272,8 +273,9 @@ public final class SettingsBackupCodec {
                     continue;
                 }
                 if (STORE_NEKO_CONFIG.equals(spName)
-                        && BookmarkConfig.matchesBookmarkKey(actualKey, BookmarkConfig.LEGACY_KEY_PREFIX, true)) {
-                    // Never import slot-indexed v1 bookmarks blindly into active storage: doing so
+                        && (BookmarkConfig.matchesBookmarkKey(actualKey, BookmarkConfig.LEGACY_KEY_PREFIX, true)
+                        || BookmarkConfig.matchesBookmarkKey(actualKey, BookmarkConfig.ORPHANED_LEGACY_KEY_PREFIX, true))) {
+                    // Never import slot-indexed v1 or orphaned bookmarks blindly into active storage: doing so
                     // would auto-migrate them to whichever account happens to occupy that slot.
                     continue;
                 }

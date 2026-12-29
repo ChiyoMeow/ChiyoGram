@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntToLongFunction;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
@@ -31,6 +32,7 @@ public final class BookmarkRepository {
 
     public static final String KEY_PREFIX = BookmarkConfig.KEY_PREFIX;
     public static final String LEGACY_KEY_PREFIX = BookmarkConfig.LEGACY_KEY_PREFIX;
+    public static final String ORPHANED_LEGACY_KEY_PREFIX = BookmarkConfig.ORPHANED_LEGACY_KEY_PREFIX;
     public static final String CURRENT_KEY_PREFIX = BookmarkConfig.CURRENT_KEY_PREFIX;
     public static final int MAX_PER_CHAT = 30;
 
@@ -55,18 +57,98 @@ public final class BookmarkRepository {
     }
 
     /**
-     * Called right before {@code accountId} logs out and clears its {@link UserConfig}.
+     * Called right before {@code accountId} clears its {@link UserConfig} on user-initiated logout,
+     * server-forced logout ({@code ConnectionsManager.onLogout}), or {@code SESSION_REVOKE}.
      *
      * <p>If {@code ownerUserId > 0}, migrates any remaining local slot-indexed v1 bookmarks into
-     * {@code nax_bookmarks_v2_<ownerUserId>_*} while slot ownership is still known so a future
-     * account reusing {@code accountId} can never inherit the previous owner's v1 bookmarks.
+     * {@code nax_bookmarks_v2_<ownerUserId>_*} while slot ownership is still known. If ownership
+     * cannot be determined ({@code ownerUserId <= 0}), quarantines remaining active v1 keys for
+     * that slot under {@link #ORPHANED_LEGACY_KEY_PREFIX} so raw data is preserved without ever
+     * letting a future account reusing {@code accountId} claim them.
      */
     public static void onAccountLogout(int accountId, long ownerUserId) {
         synchronized (MIGRATION_LOCK) {
             if (ownerUserId > 0L) {
                 ensureMigrated(accountId, ownerUserId);
+            } else {
+                quarantineUnownedLegacySlotLocked(accountId);
             }
             MIGRATED_OWNERS.remove(accountId);
+        }
+    }
+
+    /**
+     * Prepares local bookmarks right before exporting a settings backup: migrates every slot
+     * whose active owner {@code userId > 0} is known into account-bound {@code v2} keys so newly
+     * upgraded users who export before opening bookmarks do not lose them, and returns the count
+     * of remaining local {@code v1} entries whose slot owner could not be confirmed (kept intact
+     * on device and skipped from export).
+     */
+    public static int prepareLocalBookmarksForBackupExport(
+            IntToLongFunction activeSlotOwnerLookup,
+            int maxAccountCount
+    ) {
+        synchronized (MIGRATION_LOCK) {
+            if (activeSlotOwnerLookup != null && maxAccountCount > 0) {
+                for (int slot = 0; slot < maxAccountCount; slot++) {
+                    long userId = activeSlotOwnerLookup.applyAsLong(slot);
+                    if (userId > 0L) {
+                        ensureMigrated(slot, userId);
+                    }
+                }
+            }
+            int remainingUnownedV1 = 0;
+            Map<String, ?> all = ConfigStores.main().getAll();
+            if (all != null) {
+                for (Map.Entry<String, ?> entry : all.entrySet()) {
+                    String key = entry.getKey();
+                    Object val = entry.getValue();
+                    if (BookmarkConfig.matchesBookmarkKey(key, LEGACY_KEY_PREFIX, true)
+                            && val instanceof String s
+                            && !s.trim().isEmpty()) {
+                        remainingUnownedV1++;
+                    }
+                }
+            }
+            return remainingUnownedV1;
+        }
+    }
+
+    private static void quarantineUnownedLegacySlotLocked(int accountId) {
+        if (accountId < 0) {
+            return;
+        }
+        String legacyPrefix = LEGACY_KEY_PREFIX + accountId + "_";
+        ConfigStore store = ConfigStores.main();
+        Map<String, ?> all = store.getAll();
+        List<String> legacyKeys = new ArrayList<>();
+        if (all != null) {
+            for (String key : all.keySet()) {
+                if (key != null && key.startsWith(legacyPrefix)) {
+                    legacyKeys.add(key);
+                }
+            }
+        }
+        if (legacyKeys.isEmpty()) {
+            return;
+        }
+        String orphanPrefix = ORPHANED_LEGACY_KEY_PREFIX + accountId + "_";
+        store.edit(editor -> {
+            for (String oldKey : legacyKeys) {
+                String dialogPart = oldKey.substring(legacyPrefix.length());
+                String raw = store.getString(oldKey, null);
+                if (!dialogPart.isEmpty() && raw != null && !raw.trim().isEmpty()) {
+                    String orphanKey = orphanPrefix + dialogPart;
+                    List<Integer> merged = mergeIds(parseIds(store.getString(orphanKey, null)), parseIds(raw));
+                    if (!merged.isEmpty()) {
+                        editor.putString(orphanKey, joinIds(merged));
+                    }
+                }
+                editor.remove(oldKey);
+            }
+        });
+        for (String oldKey : legacyKeys) {
+            CACHE.remove(oldKey);
         }
     }
 

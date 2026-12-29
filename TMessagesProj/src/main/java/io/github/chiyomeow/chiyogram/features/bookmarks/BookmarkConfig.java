@@ -15,6 +15,7 @@ public final class BookmarkConfig {
     public static final String KEY_SHOW_ADD_TO_BOOKMARK = "ShowAddToBookmark";
     public static final String KEY_PREFIX = "nax_bookmarks_";
     public static final String LEGACY_KEY_PREFIX = "nax_bookmarks_v1_";
+    public static final String ORPHANED_LEGACY_KEY_PREFIX = "nax_bookmarks_orphaned_v1_";
     public static final String CURRENT_KEY_PREFIX = "nax_bookmarks_v2_";
 
     public static final ConfigKey.BooleanKey SHOW_ADD_TO_BOOKMARK = ConfigKey.booleanKey(
@@ -40,6 +41,15 @@ public final class BookmarkConfig {
             ConfigScope.USER_DIALOG
     );
 
+    private static final ConfigRegistry.DynamicKeyRule RULE_BOOKMARKS_ORPHANED_V1 = new ConfigRegistry.DynamicKeyRule(
+            ConfigStores.STORE_MAIN,
+            "bookmarksOrphanedV1",
+            key -> matchesBookmarkKey(key, ORPHANED_LEGACY_KEY_PREFIX, true),
+            ConfigValueType.STRING,
+            BackupPolicy.DEVICE_ONLY,
+            ConfigScope.USER_DIALOG
+    );
+
     private static final ConfigRegistry.DynamicKeyRule RULE_BOOKMARKS_V2 = new ConfigRegistry.DynamicKeyRule(
             ConfigStores.STORE_MAIN,
             "bookmarksV2",
@@ -59,6 +69,7 @@ public final class BookmarkConfig {
     public static void registerAll() {
         ConfigRegistry.register(SHOW_ADD_TO_BOOKMARK);
         ConfigRegistry.registerDynamicRule(RULE_BOOKMARKS_V1);
+        ConfigRegistry.registerDynamicRule(RULE_BOOKMARKS_ORPHANED_V1);
         ConfigRegistry.registerDynamicRule(RULE_BOOKMARKS_V2);
     }
 

@@ -13,4 +13,5 @@
     <string name="TranscribeOpenAiBackupClearedLocalKeyNotice">OpenAI transcription API URL changed; existing local API key was cleared for safety. Please re-enter it in Chat settings if needed.</string>
     <string name="TranscribeOpenAiBackupSkippedUnpairedKeyNotice">Backup contained an OpenAI transcription API key without a matching API URL while this device uses a custom endpoint; that key was skipped for safety.</string>
     <string name="BookmarksBackupSkippedLegacyV1Notice">Legacy slot-based v1 bookmarks in this backup lack account ownership metadata and were skipped to prevent cross-account mix-up. Please re-export settings from an updated device to back up account-bound v2 bookmarks.</string>
+    <string name="BookmarksBackupExportSkippedUnownedV1Notice">%1$d legacy bookmark entry/entries from inactive account slots could not be verified by account ID and were kept locally without being exported.</string>
 </resources>

@@ -18,6 +18,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.PushListenerController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.CheckBoxCell;
@@ -76,6 +77,11 @@ public final class SettingsBackupHelper {
      * and are therefore excluded from backup exports by default.
      */
     public static final boolean DEFAULT_INCLUDE_API_KEYS = false;
+    private static volatile int lastExportSkippedUnownedV1Bookmarks;
+
+    public static int getLastExportSkippedUnownedV1Bookmarks() {
+        return lastExportSkippedUnownedV1Bookmarks;
+    }
 
     public static String backupSettingsJson(boolean isCloud, int indentSpaces) throws JSONException {
         return backupSettingsJson(isCloud, indentSpaces, DEFAULT_INCLUDE_API_KEYS);
@@ -104,6 +110,17 @@ public final class SettingsBackupHelper {
         GeneralConfig.registerAll();
         ExperimentalConfig.registerAll();
         LegacyConfigPolicies.registerAll();
+        lastExportSkippedUnownedV1Bookmarks = BookmarkRepository.prepareLocalBookmarksForBackupExport(
+                slot -> {
+                    try {
+                        UserConfig uc = UserConfig.getInstance(slot);
+                        return (uc != null && uc.isClientActivated()) ? uc.getClientUserId() : 0L;
+                    } catch (Throwable ignore) {
+                        return 0L;
+                    }
+                },
+                UserConfig.MAX_ACCOUNT_COUNT
+        );
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
                         .getSharedPreferences(sp, Activity.MODE_PRIVATE)
@@ -266,6 +283,13 @@ public final class SettingsBackupHelper {
             try {
                 File cacheFile = new File(AndroidUtilities.getCacheDir(), new Date() + ".nekox-settings.json");
                 FileUtils.writeUtf8String(SettingsBackupHelper.backupSettingsJson(false, 4, includeApiKeys), cacheFile);
+                int skippedUnownedV1 = getLastExportSkippedUnownedV1Bookmarks();
+                if (skippedUnownedV1 > 0) {
+                    AlertHelper.showSimpleAlert(context,
+                            LocaleController.formatString(
+                                    R.string.BookmarksBackupExportSkippedUnownedV1Notice,
+                                    skippedUnownedV1));
+                }
                 ShareUtils.shareFile(context, cacheFile);
             } catch (Exception e) {
                 AlertHelper.showSimpleAlert(context, e);
