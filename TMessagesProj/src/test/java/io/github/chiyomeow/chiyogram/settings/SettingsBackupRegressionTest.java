@@ -24,11 +24,13 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
 import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
@@ -1107,7 +1109,8 @@ public class SettingsBackupRegressionTest {
         // 5. Legacy RearVideoMessages migrates to CameraInVideoMessages (true -> 1 rear, false -> 0 front)
         // even when legacy configTypes still lists RearVideoMessages and target device had CameraInVideoMessages=2.
         Map<String, Integer> legacyWithRearCamera = new LinkedHashMap<>(sampleConfigTypes());
-        legacyWithRearCamera.put(MediaConfig.KEY_LEGACY_REAR_VIDEO_MESSAGES, 1);
+        legacyWithRearCamera.put(MediaConfig.KEY_LEGACY_REAR_VIDEO_MESSAGES,
+                ConfigValueType.BOOLEAN.getLegacyTypeCode());
 
         JsonObject legacyRearTrue = JsonParser.parseString(
                 "{\"nkmrcfg\":{\"RearVideoMessages\":true}}"
@@ -1152,5 +1155,81 @@ public class SettingsBackupRegressionTest {
                 wrongCamera, legacyWithRearCamera, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertTrue(decodedWrongCamera.isEmpty());
+    }
+
+    @Test
+    public void malformedOneSidedConflictingAndChainedMigratedLinksAreRejectedOnRestoreAndRead() {
+        SaveDeletedPreferences.registerDynamicRules();
+
+        // Crafted backup containing:
+        // - One-sided link: 300: -44 -> -55 (missing reverse)
+        // - Chain: 300: -10 <-> -20 AND -20 <-> -30 (-20 acts as both basic and super)
+        // - Conflict (fan-in > 1): 300: -60 -> -80, -61 -> -80, -80 <- -60
+        // - Positive / self-link: 300: -70 -> 70 and -71 -> -71
+        // - Valid bidirectional pair: 300: -100 <-> -200 (and independent exclusions for -55 & -44)
+        JsonObject crafted = JsonParser.parseString("{"
+                + "\"nkmrcfg\":{"
+                + "\"saveDeletedExclusion_v2_300_-55\":true,"
+                + "\"saveDeletedExclusion_v2_300_-44\":true,"
+                + "\"saveDeletedMigratedTo_v2_300_-44_long\":-55,"
+                + "\"saveDeletedMigratedTo_v2_300_-10_long\":-20,"
+                + "\"saveDeletedMigratedFrom_v2_300_-20_long\":-10,"
+                + "\"saveDeletedMigratedTo_v2_300_-20_long\":-30,"
+                + "\"saveDeletedMigratedFrom_v2_300_-30_long\":-20,"
+                + "\"saveDeletedMigratedTo_v2_300_-60_long\":-80,"
+                + "\"saveDeletedMigratedTo_v2_300_-61_long\":-80,"
+                + "\"saveDeletedMigratedFrom_v2_300_-80_long\":-60,"
+                + "\"saveDeletedMigratedTo_v2_300_-70_long\":70,"
+                + "\"saveDeletedMigratedTo_v2_300_-71_long\":-71,"
+                + "\"saveDeletedMigratedTo_v2_300_-100_long\":-200,"
+                + "\"saveDeletedMigratedFrom_v2_300_-200_long\":-100"
+                + "}}").getAsJsonObject();
+
+        Map<String, Object> decoded = SettingsBackupCodec.decodeImport(
+                crafted, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertNotNull(decoded);
+
+        // Independent boolean exclusions survive untouched.
+        assertEquals(Boolean.TRUE, decoded.get("saveDeletedExclusion_v2_300_-55"));
+        assertEquals(Boolean.TRUE, decoded.get("saveDeletedExclusion_v2_300_-44"));
+
+        // Valid bidirectional pair survives cleanly.
+        assertEquals(Long.valueOf(-200L), decoded.get("saveDeletedMigratedTo_v2_300_-100"));
+        assertEquals(Long.valueOf(-100L), decoded.get("saveDeletedMigratedFrom_v2_300_-200"));
+
+        // Every malformed / one-sided / chained / conflicting link is stripped.
+        assertFalse(decoded.containsKey("saveDeletedMigratedTo_v2_300_-44"));
+        assertFalse(decoded.containsKey("saveDeletedMigratedTo_v2_300_-10"));
+        assertFalse(decoded.containsKey("saveDeletedMigratedFrom_v2_300_-20"));
+        assertFalse(decoded.containsKey("saveDeletedMigratedTo_v2_300_-20"));
+        assertFalse(decoded.containsKey("saveDeletedMigratedFrom_v2_300_-30"));
+        assertFalse(decoded.containsKey("saveDeletedMigratedTo_v2_300_-60"));
+        assertFalse(decoded.containsKey("saveDeletedMigratedTo_v2_300_-61"));
+        assertFalse(decoded.containsKey("saveDeletedMigratedFrom_v2_300_-80"));
+        assertFalse(decoded.containsKey("saveDeletedMigratedTo_v2_300_-70"));
+        assertFalse(decoded.containsKey("saveDeletedMigratedTo_v2_300_-71"));
+
+        // Runtime defense-in-depth: even if a one-sided link is injected directly into storage,
+        // un-excluding -44 MUST NOT clear unrelated -55!
+        ConfigStores.InMemoryConfigStore directStore = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAIN);
+        ConfigStores.setFactoryForTesting(name -> directStore);
+        try {
+            SaveDeletedPreferences.invalidateCache();
+            SaveDeletedPreferences.setExcludedForUser(300L, -55L, true);
+            SaveDeletedPreferences.setExcludedForUser(300L, -44L, true);
+            directStore.putLong(SaveDeletedPreferences.migratedToKey(300L, -44L), -55L);
+            SaveDeletedPreferences.invalidateCache();
+
+            assertEquals("One-sided persisted link must be ignored at runtime",
+                    0L, SaveDeletedPreferences.getPersistedLinkedDialogId(300L, -44L));
+            SaveDeletedPreferences.setExcludedWithLinkedDialog(300L, -44L, 0L, false);
+            assertFalse(SaveDeletedPreferences.isExcludedForUser(300L, -44L));
+            assertTrue("Unrelated group -55 MUST remain excluded despite one-sided link from -44",
+                    SaveDeletedPreferences.isExcludedForUser(300L, -55L));
+        } finally {
+            SaveDeletedPreferences.invalidateCache();
+            ConfigStores.resetForTesting();
+        }
     }
 }

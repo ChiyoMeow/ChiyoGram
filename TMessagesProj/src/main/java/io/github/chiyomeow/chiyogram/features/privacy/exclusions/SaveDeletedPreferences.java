@@ -207,7 +207,8 @@ public final class SaveDeletedPreferences {
 
     /**
      * Returns the persisted migrated counterpart dialog ID for {@code (accountUserId, dialogId)},
-     * or {@code 0} when none has been recorded for this account.
+     * or {@code 0} when none has been recorded or the stored relationship is not bidirectionally
+     * consistent (e.g. a corrupted one-sided entry).
      */
     public static long getPersistedLinkedDialogId(long accountUserId, long dialogId) {
         if (accountUserId <= 0L || dialogId >= 0L || dialogId == Long.MIN_VALUE) {
@@ -220,29 +221,156 @@ public final class SaveDeletedPreferences {
         }
         long epochBeforeRead = CACHE_EPOCH.get();
         ConfigStore store = ConfigStores.main();
-        long found = 0L;
-        String toKey = migratedToKey(accountUserId, dialogId);
-        if (store.contains(toKey)) {
-            long candidate = store.getLong(toKey, 0L);
-            if (candidate < 0L && candidate != Long.MIN_VALUE && candidate != dialogId) {
-                found = candidate;
-            }
-        }
-        if (found == 0L) {
-            String fromKey = migratedFromKey(accountUserId, dialogId);
-            if (store.contains(fromKey)) {
-                long candidate = store.getLong(fromKey, 0L);
-                if (candidate < 0L && candidate != Long.MIN_VALUE && candidate != dialogId) {
-                    found = candidate;
-                }
-            }
-        }
+        long found = readVerifiedBidirectionalLink(store, accountUserId, dialogId);
         synchronized (WRITE_LOCK) {
             if (CACHE_EPOCH.get() == epochBeforeRead) {
                 LINK_CACHE.put(cacheKey, found);
             }
         }
         return found;
+    }
+
+    private static long readVerifiedBidirectionalLink(
+            ConfigStore store,
+            long accountUserId,
+            long dialogId
+    ) {
+        String toKey = migratedToKey(accountUserId, dialogId);
+        String fromKey = migratedFromKey(accountUserId, dialogId);
+        boolean hasTo = store.contains(toKey);
+        boolean hasFrom = store.contains(fromKey);
+        // Reject chained entries where one dialog claims to be both basic group and supergroup.
+        if (hasTo && hasFrom) {
+            return 0L;
+        }
+        if (hasTo) {
+            long superId = store.getLong(toKey, 0L);
+            if (isValidMigratedPair(accountUserId, dialogId, superId)
+                    && !store.contains(migratedToKey(accountUserId, superId))
+                    && store.contains(migratedFromKey(accountUserId, superId))
+                    && store.getLong(migratedFromKey(accountUserId, superId), 0L) == dialogId) {
+                return superId;
+            }
+            return 0L;
+        }
+        if (hasFrom) {
+            long basicId = store.getLong(fromKey, 0L);
+            if (isValidMigratedPair(accountUserId, basicId, dialogId)
+                    && !store.contains(migratedFromKey(accountUserId, basicId))
+                    && store.contains(migratedToKey(accountUserId, basicId))
+                    && store.getLong(migratedToKey(accountUserId, basicId), 0L) == dialogId) {
+                return basicId;
+            }
+        }
+        return 0L;
+    }
+
+    /**
+     * Validates migrated-group link keys inside a decoded {@code nkmrcfg} backup map, dropping any
+     * malformed, one-sided, conflicting (non-1:1), or chained link entries per account while
+     * leaving independent boolean exclusion entries untouched.
+     */
+    public static void sanitizeMigratedLinksInDecodedStore(Map<String, Object> decodedNeko) {
+        if (decodedNeko == null || decodedNeko.isEmpty()) {
+            return;
+        }
+        Map<Long, Map<Long, Long>> toByUser = new HashMap<>();
+        Map<Long, Map<Long, Long>> fromByUser = new HashMap<>();
+        Set<String> allLinkKeys = new HashSet<>();
+
+        for (Map.Entry<String, Object> entry : decodedNeko.entrySet()) {
+            String key = entry.getKey();
+            if (key == null) {
+                continue;
+            }
+            boolean isTo = key.startsWith(MIGRATED_TO_V2_PREFIX);
+            boolean isFrom = !isTo && key.startsWith(MIGRATED_FROM_V2_PREFIX);
+            if (!isTo && !isFrom) {
+                continue;
+            }
+            allLinkKeys.add(key);
+            if (!(entry.getValue() instanceof Long targetDialogId)) {
+                continue;
+            }
+            String prefix = isTo ? MIGRATED_TO_V2_PREFIX : MIGRATED_FROM_V2_PREFIX;
+            long[] parsed = parseAccountAndDialog(key, prefix);
+            if (parsed == null) {
+                continue;
+            }
+            long userId = parsed[0];
+            long keyDialogId = parsed[1];
+            if (!isValidMigratedPair(userId, keyDialogId, targetDialogId)) {
+                continue;
+            }
+            if (isTo) {
+                toByUser.computeIfAbsent(userId, u -> new HashMap<>()).put(keyDialogId, targetDialogId);
+            } else {
+                fromByUser.computeIfAbsent(userId, u -> new HashMap<>()).put(keyDialogId, targetDialogId);
+            }
+        }
+        if (allLinkKeys.isEmpty()) {
+            return;
+        }
+
+        Set<String> validKeys = new HashSet<>();
+        for (Map.Entry<Long, Map<Long, Long>> userEntry : toByUser.entrySet()) {
+            long userId = userEntry.getKey();
+            Map<Long, Long> toMap = userEntry.getValue();
+            Map<Long, Long> fromMap = fromByUser.get(userId);
+            if (fromMap == null || fromMap.isEmpty()) {
+                continue;
+            }
+            Map<Long, Integer> superInCount = new HashMap<>();
+            for (Long superId : toMap.values()) {
+                superInCount.merge(superId, 1, Integer::sum);
+            }
+            Map<Long, Integer> basicInCount = new HashMap<>();
+            for (Long basicId : fromMap.values()) {
+                basicInCount.merge(basicId, 1, Integer::sum);
+            }
+            for (Map.Entry<Long, Long> pair : toMap.entrySet()) {
+                long basicId = pair.getKey();
+                long superId = pair.getValue();
+                Long reverse = fromMap.get(superId);
+                if (reverse == null || reverse != basicId) {
+                    continue;
+                }
+                if (superInCount.getOrDefault(superId, 0) != 1
+                        || basicInCount.getOrDefault(basicId, 0) != 1) {
+                    continue;
+                }
+                // Reject chains where either endpoint acts as both a basic group and a supergroup.
+                if (fromMap.containsKey(basicId) || toMap.containsKey(superId)) {
+                    continue;
+                }
+                validKeys.add(migratedToKey(userId, basicId));
+                validKeys.add(migratedFromKey(userId, superId));
+            }
+        }
+
+        for (String linkKey : allLinkKeys) {
+            if (!validKeys.contains(linkKey)) {
+                decodedNeko.remove(linkKey);
+            }
+        }
+    }
+
+    private static long[] parseAccountAndDialog(String key, String prefix) {
+        String rest = key.substring(prefix.length());
+        int sep = rest.indexOf('_');
+        if (sep <= 0 || sep >= rest.length() - 1) {
+            return null;
+        }
+        try {
+            long userId = Long.parseLong(rest.substring(0, sep));
+            long dialogId = Long.parseLong(rest.substring(sep + 1));
+            if (userId <= 0L || dialogId >= 0L || dialogId == Long.MIN_VALUE) {
+                return null;
+            }
+            return new long[]{userId, dialogId};
+        } catch (NumberFormatException ignore) {
+            return null;
+        }
     }
 
     /**
@@ -518,7 +646,8 @@ public final class SaveDeletedPreferences {
         Map<Long, Boolean> v2Entries = new HashMap<>();
         Set<Long> v2CoveredLegacyIds = new HashSet<>();
         Set<Long> legacyTrueIds = new LinkedHashSet<>();
-        Map<Long, Long> migratedToByBasic = new HashMap<>();
+        Map<Long, Long> rawToByBasic = new HashMap<>();
+        Map<Long, Long> rawFromBySuper = new HashMap<>();
 
         for (Map.Entry<String, ?> entry : all.entrySet()) {
             String key = entry.getKey();
@@ -531,7 +660,7 @@ public final class SaveDeletedPreferences {
                     try {
                         long basicId = Long.parseLong(key.substring(accountMigratedToPrefix.length()));
                         if (isValidMigratedPair(accountUserId, basicId, linkedId)) {
-                            migratedToByBasic.put(basicId, linkedId);
+                            rawToByBasic.put(basicId, linkedId);
                         }
                     } catch (NumberFormatException ignored) {
                     }
@@ -539,7 +668,7 @@ public final class SaveDeletedPreferences {
                     try {
                         long superId = Long.parseLong(key.substring(accountMigratedFromPrefix.length()));
                         if (isValidMigratedPair(accountUserId, linkedId, superId)) {
-                            migratedToByBasic.putIfAbsent(linkedId, superId);
+                            rawFromBySuper.put(superId, linkedId);
                         }
                     } catch (NumberFormatException ignored) {
                     }
@@ -592,9 +721,25 @@ public final class SaveDeletedPreferences {
                 result.add(absId);
             }
         }
-        for (Map.Entry<Long, Long> migration : migratedToByBasic.entrySet()) {
+        Map<Long, Integer> superInCount = new HashMap<>();
+        for (Long superId : rawToByBasic.values()) {
+            superInCount.merge(superId, 1, Integer::sum);
+        }
+        Map<Long, Integer> basicInCount = new HashMap<>();
+        for (Long basicId : rawFromBySuper.values()) {
+            basicInCount.merge(basicId, 1, Integer::sum);
+        }
+        for (Map.Entry<Long, Long> migration : rawToByBasic.entrySet()) {
             long basicId = migration.getKey();
             long superId = migration.getValue();
+            Long reverse = rawFromBySuper.get(superId);
+            if (reverse == null || reverse != basicId
+                    || superInCount.getOrDefault(superId, 0) != 1
+                    || basicInCount.getOrDefault(basicId, 0) != 1
+                    || rawFromBySuper.containsKey(basicId)
+                    || rawToByBasic.containsKey(superId)) {
+                continue;
+            }
             if (result.contains(superId)) {
                 result.remove(basicId);
                 long basicAbs = safeAbs(basicId);

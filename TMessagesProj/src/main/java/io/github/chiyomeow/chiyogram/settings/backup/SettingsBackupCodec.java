@@ -28,6 +28,7 @@ import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.telegram.TelegramBackupSchema;
 
@@ -342,8 +343,11 @@ public final class SettingsBackupCodec {
                     storeValues.put(actualKey, decodedValue);
                 }
             }
-            if (STORE_NEKO_CONFIG.equals(spName) && retiredNekoValues != null && !retiredNekoValues.isEmpty()) {
-                RetiredBackupKeyMigrations.applyToDecodedNeko(storeValues, retiredNekoValues);
+            if (STORE_NEKO_CONFIG.equals(spName)) {
+                if (retiredNekoValues != null && !retiredNekoValues.isEmpty()) {
+                    RetiredBackupKeyMigrations.applyToDecodedNeko(storeValues, retiredNekoValues);
+                }
+                SaveDeletedPreferences.sanitizeMigratedLinksInDecodedStore(storeValues);
             }
             decodedByStore.put(spName, storeValues);
         }
