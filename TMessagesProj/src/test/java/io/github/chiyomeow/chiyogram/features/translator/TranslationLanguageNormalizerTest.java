@@ -1,11 +1,18 @@
 package io.github.chiyomeow.chiyogram.features.translator;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Locale;
+
+import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
+import tw.nekomimi.nekogram.helpers.MessageHelper;
 
 public class TranslationLanguageNormalizerTest {
 
@@ -61,5 +68,58 @@ public class TranslationLanguageNormalizerTest {
 
         assertEquals("pt-BR", TranslationLanguageNormalizer.toYandexTarget("pt-BR"));
         assertEquals("pt", TranslationLanguageNormalizer.toYandexTarget("pt-PT"));
+    }
+
+    @Test
+    public void displayPolicyAndLocaleUtilitiesMatchLegacyCharacterForCharacter() {
+        assertEquals("\n\n--------\n\n", TranslationDisplayPolicy.TRANSLATION_SEPARATOR);
+        assertFalse(TranslationDisplayPolicy.shouldKeepOriginalForManualTranslation(0));
+        assertTrue(TranslationDisplayPolicy.shouldKeepOriginalForManualTranslation(1));
+        assertTrue(TranslationDisplayPolicy.shouldKeepOriginalForManualTranslation(2));
+        assertFalse(TranslationDisplayPolicy.shouldKeepOriginalForDisplay(1, false, true));
+        assertTrue(TranslationDisplayPolicy.shouldKeepOriginalForDisplay(2, false, true));
+
+        assertEquals("Original\n\n--------\n\nTranslated",
+                TranslationDisplayPolicy.buildTranslatedDisplayText("Original", "Translated", true));
+        assertEquals("Original\n\n--------\n\nTranslated",
+                MessageHelper.buildTranslatedDisplayText("Original", "Translated", true));
+        assertEquals("Translated",
+                TranslationDisplayPolicy.buildTranslatedDisplayText("Original", "Translated", false));
+        assertEquals("Original",
+                TranslationDisplayPolicy.buildTranslatedDisplayText("Original", "", true));
+        assertEquals("Translated",
+                TranslationDisplayPolicy.buildTranslatedDisplayText("", "Translated", true));
+
+        // Locale parsing & formatting.
+        Locale fallback = Locale.JAPANESE;
+        assertEquals(fallback, TranslationLocaleUtils.parseLocaleCode("", () -> fallback));
+        assertEquals(fallback, TranslationLocaleUtils.parseLocaleCode("   ", () -> fallback));
+        assertEquals(new Locale("zh", "CN"), TranslationLocaleUtils.parseLocaleCode("zh-CN", () -> fallback));
+        assertEquals(new Locale("zh", "TW"), TranslationLocaleUtils.parseLocaleCode("zh_TW", () -> fallback));
+        assertEquals("zh-CN", TranslationLocaleUtils.formatLocaleCode(new Locale("zh", "CN")));
+        assertEquals("ja", TranslationLocaleUtils.formatLocaleCode(Locale.JAPANESE));
+
+        // Preferred target languages list.
+        assertEquals(Arrays.asList("ja", "zh_cn", "en_us"),
+                TranslationLocaleUtils.parsePreferredTargetLanguages(" ja , zh-CN , en_US "));
+        assertEquals(Collections.emptyList(),
+                TranslationLocaleUtils.parsePreferredTargetLanguages("   "));
+
+        // Telegram target language conversion & resolveProviderTargetCode across all providers.
+        assertEquals("zh-CN", TranslationLocaleUtils.toTelegramLanguageCode("zh", "CN"));
+        assertEquals("zh-TW", TranslationLocaleUtils.toTelegramLanguageCode("zh", "TW"));
+        assertEquals("zh-CN", TranslationLocaleUtils.toTelegramLanguageCode("zh", "DG"));
+        assertEquals("zh", TranslationLocaleUtils.toTelegramLanguageCode("zh", "SG"));
+        assertEquals("en", TranslationLocaleUtils.toTelegramLanguageCode("en", "US"));
+
+        assertEquals("id", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.GOOGLE, new Locale("in")));
+        assertEquals("zh-CN", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.GOOGLE, new Locale("zh", "duang")));
+        assertEquals("zh-TW", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.GOOGLE, new Locale("zh", "HK")));
+        assertEquals("zh-Hans", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.MICROSOFT, new Locale("zh", "CN")));
+        assertEquals("zh-Hant", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.REAL_MICROSOFT, new Locale("zh", "HK")));
+        assertEquals("pt-PT", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.MICROSOFT, new Locale("pt", "PT")));
+        assertEquals("en-GB", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.DEEPL, new Locale("en", "GB")));
+        assertEquals("pt-BR", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.YANDEX, new Locale("pt", "BR")));
+        assertEquals("zh-CN", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.TELEGRAM, new Locale("zh", "CN")));
     }
 }

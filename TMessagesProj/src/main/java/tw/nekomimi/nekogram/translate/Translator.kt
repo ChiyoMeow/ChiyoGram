@@ -20,6 +20,7 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslationCallback
 import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken
 import io.github.chiyomeow.chiyogram.features.translator.TranslationEngine
 import io.github.chiyomeow.chiyogram.features.translator.TranslationException
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils
 import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest
 import io.github.chiyomeow.chiyogram.features.translator.TranslationResult
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
@@ -35,30 +36,14 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-val String.code2Locale: Locale by receiveLazy<String, Locale> {
-    val ret: Locale = if (this.isBlank()) {
-        LocaleController.getInstance().currentLocale
-    } else {
-        val args = replace('-', '_').split('_')
+val String.code2Locale: Locale
+    get() = TranslationLocaleUtils.parseLocaleCode(this)
 
-        if (args.size == 1) {
-            Locale(args[0])
-        } else {
-            Locale(args[0], args[1])
-        }
-    }
-    ret
-}
+val Locale.locale2code: String
+    get() = TranslationLocaleUtils.formatLocaleCode(this)
 
-val Locale.locale2code by receiveLazy<Locale, String> {
-    if (TextUtils.isEmpty(country)) {
-        language
-    } else {
-        "$language-$country"
-    }
-}
-
-val LocaleController.LocaleInfo.locale by receiveLazy<LocaleController.LocaleInfo, Locale> { pluralLangCode.code2Locale }
+val LocaleController.LocaleInfo.locale: Locale
+    get() = TranslationLocaleUtils.parseLocaleCode(pluralLangCode)
 
 @Suppress("ConstPropertyName")
 interface Translator {
@@ -285,49 +270,7 @@ interface Translator {
         private suspend fun translateBase(
             to: Locale, query: String, entities: ArrayList<TLRPC.MessageEntity>, provider: Int
         ): TLRPC.TL_textWithEntities {
-            var language = to.language
-            var country = to.country
-
-            if (language == "in") language = "id"
-            if (country.lowercase() == "duang") country = "CN"
-            val countryUpperCase = country.uppercase(Locale.ROOT)
-
-            when (provider) {
-                providerDeepL -> language = when (language) {
-                    "en" if (countryUpperCase == "GB" || countryUpperCase == "US") ->
-                        "en-$countryUpperCase"
-
-                    "pt" if (countryUpperCase == "BR" || countryUpperCase == "PT") ->
-                        "pt-$countryUpperCase"
-
-                    "zh" if countryUpperCase == "CN" -> "zh-CN"
-                    "zh" if (countryUpperCase == "TW" || countryUpperCase == "HK") ->
-                        "zh-TW"
-                    else -> language
-                }
-                providerYandex -> if (language == "pt" && countryUpperCase == "BR") {
-                    language = "pt-BR"
-                }
-                providerMicrosoft, providerRealMicrosoft, providerGoogle -> {
-                    if (language == "zh") {
-                        if (countryUpperCase == "CN") {
-                            language =
-                                if (provider == providerMicrosoft || provider == providerRealMicrosoft) "zh-Hans" else "zh-CN"
-                        } else if (countryUpperCase == "TW" || countryUpperCase == "HK") {
-                            language =
-                                if (provider == providerMicrosoft || provider == providerRealMicrosoft) "zh-Hant" else "zh-TW"
-                        }
-                    } else if (
-                        language == "pt" && countryUpperCase == "PT" &&
-                        (provider == providerMicrosoft || provider == providerRealMicrosoft)
-                    ) {
-                        language = "pt-PT"
-                    }
-                }
-
-                providerTelegram -> language =
-                    TelegramAPITranslator.convertLanguageCode(language, country)
-            }
+            val language = TranslationLocaleUtils.resolveProviderTargetCode(provider, to)
             val translator = when (provider) {
                 providerGoogle -> GoogleAppTranslator
                 providerYandex -> YandexTranslator

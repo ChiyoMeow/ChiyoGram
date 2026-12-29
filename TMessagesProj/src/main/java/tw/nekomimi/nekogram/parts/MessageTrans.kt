@@ -27,6 +27,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig
 import io.github.chiyomeow.chiyogram.features.translator.RichMessageTranslationCache
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
+import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy
 import tw.nekomimi.nekogram.NekoConfig
 import tw.nekomimi.nekogram.helpers.MessageHelper
 import tw.nekomimi.nekogram.translate.Translator
@@ -39,10 +40,10 @@ import xyz.nextalone.nagram.NaConfig
 import java.util.Locale
 
 // const val TRANSLATE_MODE_WITH_ORIGINAL_OFF = 0
-const val TRANSLATE_MODE_WITH_ORIGINAL_MANUAL_ONLY = 1
-const val TRANSLATE_MODE_WITH_ORIGINAL_ALL = 2
+const val TRANSLATE_MODE_WITH_ORIGINAL_MANUAL_ONLY = TranslationDisplayPolicy.MODE_WITH_ORIGINAL_MANUAL_ONLY
+const val TRANSLATE_MODE_WITH_ORIGINAL_ALL = TranslationDisplayPolicy.MODE_WITH_ORIGINAL_ALL
 
-const val TRANSLATION_SEPARATOR = "\n\n--------\n\n"
+const val TRANSLATION_SEPARATOR = TranslationDisplayPolicy.TRANSLATION_SEPARATOR
 
 object RichMessageTransHelper {
     private val cache = RichMessageTranslationCache<TL_iv.RichMessage>()

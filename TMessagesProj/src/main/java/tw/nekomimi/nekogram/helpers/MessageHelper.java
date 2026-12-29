@@ -95,6 +95,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTimeHintFormatter;
@@ -1269,29 +1270,19 @@ public class MessageHelper extends BaseController {
     }
 
     public static boolean shouldKeepOriginalForManualTranslation(int translatorMode) {
-        return translatorMode == MessageTransKt.TRANSLATE_MODE_WITH_ORIGINAL_MANUAL_ONLY
-            || translatorMode == MessageTransKt.TRANSLATE_MODE_WITH_ORIGINAL_ALL;
+        return TranslationDisplayPolicy.shouldKeepOriginalForManualTranslation(translatorMode);
     }
 
     public static boolean shouldKeepOriginalForDisplay(int translatorMode, boolean manualTranslated, boolean autoTranslated) {
-        if (translatorMode == MessageTransKt.TRANSLATE_MODE_WITH_ORIGINAL_ALL) {
-            return manualTranslated || autoTranslated;
-        }
-        return translatorMode == MessageTransKt.TRANSLATE_MODE_WITH_ORIGINAL_MANUAL_ONLY && manualTranslated;
+        return TranslationDisplayPolicy.shouldKeepOriginalForDisplay(translatorMode, manualTranslated, autoTranslated);
     }
 
     public static String buildTranslatedDisplayText(CharSequence originalText, TLRPC.TL_textWithEntities translatedText, boolean keepOriginal) {
-        return buildTranslatedDisplayText(originalText, translatedText != null ? translatedText.text : null, keepOriginal);
+        return TranslationDisplayPolicy.buildTranslatedDisplayText(originalText, translatedText, keepOriginal);
     }
 
     public static String buildTranslatedDisplayText(CharSequence originalText, String translatedText, boolean keepOriginal) {
-        if (TextUtils.isEmpty(translatedText)) {
-            return originalText == null ? "" : originalText.toString();
-        }
-        if (!keepOriginal || TextUtils.isEmpty(originalText)) {
-            return translatedText;
-        }
-        return originalText + MessageTransKt.TRANSLATION_SEPARATOR + translatedText;
+        return TranslationDisplayPolicy.buildTranslatedDisplayText(originalText, translatedText, keepOriginal);
     }
 
     public boolean sendMessageAsCopy(MessageObject messageObject, MessageObject.GroupedMessages messageGroup, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
