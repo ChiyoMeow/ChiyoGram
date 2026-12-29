@@ -444,6 +444,7 @@ import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkToggleResult;
 import io.github.chiyomeow.chiyogram.features.gestures.DoubleTapAction;
+import io.github.chiyomeow.chiyogram.features.history.DeletedMessageLookup;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeRoutingPolicy;
 
 @SuppressWarnings("unchecked")
@@ -27263,8 +27264,8 @@ public class ChatActivity extends BaseFragment implements
         // --- AyuGram hook (ayuDeleted)
         else if (id == AyuConstants.MESSAGES_DELETED_NOTIFICATION) {
             long dialogId = (Long) args[0];
-            boolean isMergedDialog = mergeDialogId != 0 && dialogId == mergeDialogId;
-            if (getDialogId() != dialogId && !isMergedDialog && (ChatObject.isChannel(currentChat) || dialogId != 0)) {
+            boolean isChannel = ChatObject.isChannel(currentChat);
+            if (!DeletedMessageLookup.shouldHandleNotification(getDialogId(), mergeDialogId, isChannel, dialogId)) {
                 return;
             }
             if (chatAdapter == null) {
@@ -27274,19 +27275,23 @@ public class ChatActivity extends BaseFragment implements
             if (SaveDeletedPreferences.isExcludedWithLinkedDialog(accountUserId, getDialogId(), mergeDialogId)) {
                 return;
             }
+            boolean isMergedDialog = mergeDialogId != 0 && dialogId == mergeDialogId;
             ArrayList<Integer> messageIds = (ArrayList<Integer>) args[1];
-            int primaryDictIndex = isMergedDialog ? 1 : 0;
-            long effectiveDialogId = isMergedDialog ? mergeDialogId : getDialogId();
             for (int a = 0, N = messageIds.size(); a < N; a++) {
                 int mid = messageIds.get(a);
-                MessageObject currentMessage = messagesDict[primaryDictIndex].get(mid);
-                if (currentMessage == null && isMergedDialog) {
-                    currentMessage = messagesDict[0].get(mid);
-                } else if (currentMessage == null && dialogId == 0 && mergeDialogId != 0) {
-                    currentMessage = messagesDict[1].get(mid);
-                }
-                if (currentMessage != null) {
-                    if (!AyuSavePreferences.saveDeletedMessageFor(currentAccount, effectiveDialogId, currentMessage)) {
+                DeletedMessageLookup.Match<MessageObject> match = DeletedMessageLookup.resolveMessage(
+                        getDialogId(),
+                        mergeDialogId,
+                        isChannel,
+                        dialogId,
+                        mid,
+                        messagesDict[0]::get,
+                        messagesDict[1]::get,
+                        MessageObject::getDialogId
+                );
+                if (match != null) {
+                    MessageObject currentMessage = match.message();
+                    if (!AyuSavePreferences.saveDeletedMessageFor(currentAccount, match.effectiveDialogId(), currentMessage)) {
                         continue;
                     }
                     currentMessage.messageOwner.ayuDeleted = true;

@@ -3,6 +3,8 @@ package io.github.chiyomeow.chiyogram.features.history;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.radolyn.ayugram.database.dao.DeletedMessageDao;
@@ -29,6 +31,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -499,6 +502,87 @@ public class HistoryAccountIsolationTest {
         assertEquals("userId == 0 MUST report false to callback", Boolean.FALSE, zeroUserOutcome.get());
         assertEquals(1, deletedDao.countByDialog(userId, dialogId));
         assertTrue(ownedFile.exists());
+    }
+
+    @Test
+    public void mergedDialogDeletedLookupStrictlyScopesByDialogIdentityAndNeverMisMarksSupergroupMessage() {
+        long supergroupId = -1001234567890L;
+        long basicGroupId = -7654321L;
+        record FakeMessage(long dialogId, int id, String label) {
+        }
+
+        // Supergroup (messagesDict[0]) has msg #42; legacy basic group (messagesDict[1]) does NOT have msg #42 loaded.
+        FakeMessage superMsg42 = new FakeMessage(supergroupId, 42, "supergroup-42");
+        FakeMessage basicMsg77 = new FakeMessage(basicGroupId, 77, "basic-77");
+        Map<Integer, FakeMessage> primaryDict = Collections.singletonMap(42, superMsg42);
+        Map<Integer, FakeMessage> mergedDict = Collections.singletonMap(77, basicMsg77);
+
+        // 1. Explicit delete notification for legacy basic group (mid=42 unloaded) MUST NOT fall back to supergroup #42!
+        DeletedMessageLookup.Match<FakeMessage> unloadedBasicMatch = DeletedMessageLookup.resolveMessage(
+                supergroupId, basicGroupId, true, basicGroupId, 42,
+                primaryDict::get, mergedDict::get, FakeMessage::dialogId
+        );
+        assertNull("Unloaded legacy basic-group message MUST NOT cross-match supergroup message with same ID",
+                unloadedBasicMatch);
+
+        // 2. Explicit delete notification for legacy basic group (mid=77 loaded) matches ONLY the legacy message.
+        DeletedMessageLookup.Match<FakeMessage> loadedBasicMatch = DeletedMessageLookup.resolveMessage(
+                supergroupId, basicGroupId, true, basicGroupId, 77,
+                primaryDict::get, mergedDict::get, FakeMessage::dialogId
+        );
+        assertNotNull(loadedBasicMatch);
+        assertSame(basicMsg77, loadedBasicMatch.message());
+        assertEquals(basicGroupId, loadedBasicMatch.effectiveDialogId());
+
+        // 3. Explicit delete notification for supergroup (mid=77 unloaded) MUST NOT cross-match basic group #77.
+        DeletedMessageLookup.Match<FakeMessage> unloadedSuperMatch = DeletedMessageLookup.resolveMessage(
+                supergroupId, basicGroupId, true, supergroupId, 77,
+                primaryDict::get, mergedDict::get, FakeMessage::dialogId
+        );
+        assertNull("Unloaded supergroup message MUST NOT cross-match legacy basic-group message",
+                unloadedSuperMatch);
+
+        // 4. Explicit delete notification for supergroup (mid=42 loaded) matches ONLY the supergroup message.
+        DeletedMessageLookup.Match<FakeMessage> loadedSuperMatch = DeletedMessageLookup.resolveMessage(
+                supergroupId, basicGroupId, true, supergroupId, 42,
+                primaryDict::get, mergedDict::get, FakeMessage::dialogId
+        );
+        assertNotNull(loadedSuperMatch);
+        assertSame(superMsg42, loadedSuperMatch.message());
+        assertEquals(supergroupId, loadedSuperMatch.effectiveDialogId());
+
+        // 5. Unknown-source non-channel update (eventDialogId == 0) in a migrated supergroup MUST NEVER
+        //    touch supergroup messagesDict[0], and may only match non-channel legacy messagesDict[1].
+        assertNull("Unknown-source non-channel delete must not mark supergroup channel message #42",
+                DeletedMessageLookup.resolveMessage(
+                        supergroupId, basicGroupId, true, 0L, 42,
+                        primaryDict::get, mergedDict::get, FakeMessage::dialogId
+                ));
+        DeletedMessageLookup.Match<FakeMessage> unknownMergedMatch = DeletedMessageLookup.resolveMessage(
+                supergroupId, basicGroupId, true, 0L, 77,
+                primaryDict::get, mergedDict::get, FakeMessage::dialogId
+        );
+        assertNotNull(unknownMergedMatch);
+        assertSame(basicMsg77, unknownMergedMatch.message());
+        assertEquals(basicGroupId, unknownMergedMatch.effectiveDialogId());
+
+        // 6. Regular non-channel chat handles eventDialogId == 0 against primaryDict and rejects unrelated dialogs.
+        long privateChatId = 99999L;
+        FakeMessage pmMsg5 = new FakeMessage(privateChatId, 5, "pm-5");
+        Map<Integer, FakeMessage> pmDict = Collections.singletonMap(5, pmMsg5);
+        DeletedMessageLookup.Match<FakeMessage> pmUnknownMatch = DeletedMessageLookup.resolveMessage(
+                privateChatId, 0L, false, 0L, 5,
+                pmDict::get, id -> null, FakeMessage::dialogId
+        );
+        assertNotNull(pmUnknownMatch);
+        assertSame(pmMsg5, pmUnknownMatch.message());
+        assertEquals(privateChatId, pmUnknownMatch.effectiveDialogId());
+
+        assertNull("Unrelated dialog notification must be ignored",
+                DeletedMessageLookup.resolveMessage(
+                        privateChatId, 0L, false, 88888L, 5,
+                        pmDict::get, id -> null, FakeMessage::dialogId
+                ));
     }
 
     private static DeletedMessage deletedRow(long userId, long dialogId, int msgId, String mediaPath) {
