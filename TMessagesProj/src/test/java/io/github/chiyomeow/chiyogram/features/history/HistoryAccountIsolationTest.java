@@ -34,7 +34,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
@@ -86,9 +85,14 @@ public class HistoryAccountIsolationTest {
                     );
                 }
                 if (methodName.equals("getMessagesByDialog")
+                        || methodName.equals("getMediaPath")
+                        || methodName.equals("getHqThumbPath")
                         || methodName.equals("getMediaPathsByDialog")
+                        || methodName.equals("getHqThumbPathsByDialog")
                         || methodName.equals("getMediaPathsByIds")
-                        || methodName.equals("getMediaPathByFakeId")) {
+                        || methodName.equals("getHqThumbPathsByIds")
+                        || methodName.equals("getMediaPathByFakeId")
+                        || methodName.equals("getHqThumbPathByFakeId")) {
                     mediaAndDialogQueriesChecked++;
                     assertTrue(
                             file.getFileName() + "." + methodName
@@ -100,8 +104,8 @@ public class HistoryAccountIsolationTest {
         }
         assertEquals("Expected 7 DELETE queries across DeletedMessageDao, EditedMessageDao, ReadReceiptDao",
                 7, deleteQueriesChecked);
-        assertEquals("Expected 6 dialog/fakeId media & dialog queries across DeletedMessageDao & EditedMessageDao",
-                6, mediaAndDialogQueriesChecked);
+        assertEquals("Expected 13 dialog/fakeId media, hqThumb & dialog queries across DeletedMessageDao & EditedMessageDao",
+                13, mediaAndDialogQueriesChecked);
     }
 
     private static Path resolveModuleSource(String relPath) {
@@ -153,10 +157,10 @@ public class HistoryAccountIsolationTest {
         editedDao.insert(editedRow(3L, accountB, channelId, 10, exclusiveB.getAbsolutePath()));
         editedDao.insert(editedRow(4L, accountB, mergeGroupId, 12, null));
 
-        AtomicBoolean callbackRan = new AtomicBoolean(false);
-        controller.deleteCurrent(accountA, channelId, mergeGroupId, () -> callbackRan.set(true));
+        AtomicReference<Boolean> callbackOutcome = new AtomicReference<>();
+        controller.deleteCurrent(accountA, channelId, mergeGroupId, callbackOutcome::set);
 
-        assertTrue(callbackRan.get());
+        assertEquals(Boolean.TRUE, callbackOutcome.get());
         // Account A rows in both primary and merge dialogs are gone.
         assertEquals(0, deletedDao.countByDialog(accountA, channelId));
         assertEquals(0, deletedDao.countByDialog(accountA, mergeGroupId));
@@ -363,8 +367,13 @@ public class HistoryAccountIsolationTest {
             }
 
             CountDownLatch done = new CountDownLatch(1);
-            controller.deleteCurrent(accountA, channelId, 0L, done::countDown);
+            AtomicReference<Boolean> asyncOutcome = new AtomicReference<>();
+            controller.deleteCurrent(accountA, channelId, 0L, success -> {
+                asyncOutcome.set(success);
+                done.countDown();
+            });
             assertTrue("Async deleteCurrent must finish promptly", done.await(5, TimeUnit.SECONDS));
+            assertEquals(Boolean.TRUE, asyncOutcome.get());
 
             assertNotNull(executionThread.get());
             assertFalse("deleteCurrent must run off the caller/UI thread",
@@ -394,22 +403,134 @@ public class HistoryAccountIsolationTest {
         assertTrue(SaveDeletedPreferences.shouldBlockForStorageUserLookup(false, false));
     }
 
+    @Test
+    public void cleanupIncludesOwnedHqThumbPathsAndRespectsCrossColumnAndCrossAccountReferences() throws Exception {
+        File ownedDir = tempFolder.newFolder("Saved Attachments Thumbs");
+        File externalDir = tempFolder.newFolder("External Thumbs");
+        InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
+        InMemoryEditedDao editedDao = new InMemoryEditedDao();
+        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao, () -> ownedDir);
+
+        long accountA = 5001L;
+        long accountB = 5002L;
+        long dialogId = -100112233L;
+        long mergeDialogId = -445566L;
+
+        File ownedDelThumb = new File(ownedDir, "video_del_thumb@aaa.jpg");
+        File ownedMsgThumb = new File(ownedDir, "video_msgs_thumb@bbb.jpg");
+        File ownedRevThumb = new File(ownedDir, "video_rev_thumb@ccc.jpg");
+        File ownedCurrThumb = new File(ownedDir, "video_curr_thumb@ddd.jpg");
+        File ownedMergeThumb = new File(ownedDir, "video_merge_thumb@eee.jpg");
+        File sharedAccountThumb = new File(ownedDir, "video_shared_acct@fff.jpg");
+        File crossColumnShared = new File(ownedDir, "video_cross_col@ggg.jpg");
+        File externalThumb = new File(externalDir, "telegram_thumb.jpg");
+        for (File f : new File[]{ownedDelThumb, ownedMsgThumb, ownedRevThumb, ownedCurrThumb,
+                ownedMergeThumb, sharedAccountThumb, crossColumnShared, externalThumb}) {
+            FileUtils.writeUtf8String("thumb", f);
+        }
+
+        // 1. delete(userId, dialogId, msgId) cleans up owned hqThumbPath.
+        deletedDao.insert(deletedRowWithThumb(accountA, dialogId, 1, null, ownedDelThumb.getAbsolutePath()));
+        controller.delete(accountA, dialogId, 1);
+        assertFalse("Owned hqThumbPath must be cleaned up on single delete", ownedDelThumb.exists());
+
+        // 2. deleteMessages cleans up owned hqThumbPath while protecting cross-account & cross-column refs.
+        deletedDao.insert(deletedRowWithThumb(accountA, dialogId, 2, null, ownedMsgThumb.getAbsolutePath()));
+        deletedDao.insert(deletedRowWithThumb(accountA, dialogId, 3, null, sharedAccountThumb.getAbsolutePath()));
+        deletedDao.insert(deletedRowWithThumb(accountB, dialogId, 3, null, sharedAccountThumb.getAbsolutePath()));
+        // Account A row 4 has path in hqThumbPath; Account B row 4 references the exact same file in mediaPath!
+        deletedDao.insert(deletedRowWithThumb(accountA, dialogId, 4, null, crossColumnShared.getAbsolutePath()));
+        editedDao.insert(editedRowWithThumb(70L, accountB, dialogId, 4, crossColumnShared.getAbsolutePath(), null));
+        controller.deleteMessages(accountA, dialogId, Arrays.asList(2, 3, 4));
+        assertFalse("Exclusive owned hqThumbPath must be cleaned up on deleteMessages", ownedMsgThumb.exists());
+        assertTrue("Cross-account shared hqThumbPath MUST survive", sharedAccountThumb.exists());
+        assertTrue("Path still referenced in editedmessage.mediaPath MUST survive", crossColumnShared.exists());
+
+        // 3. deleteRevision cleans up owned hqThumbPath.
+        editedDao.insert(editedRowWithThumb(80L, accountA, dialogId, 5, null, ownedRevThumb.getAbsolutePath()));
+        controller.deleteRevision(accountA, 80L);
+        assertFalse("Owned hqThumbPath must be cleaned up on deleteRevision", ownedRevThumb.exists());
+
+        // 4. deleteCurrent cleans up owned hqThumbPath across primary & merge dialogs, never external paths.
+        deletedDao.insert(deletedRowWithThumb(accountA, dialogId, 6, null, ownedCurrThumb.getAbsolutePath()));
+        editedDao.insert(editedRowWithThumb(81L, accountA, mergeDialogId, 7, null, ownedMergeThumb.getAbsolutePath()));
+        deletedDao.insert(deletedRowWithThumb(accountA, dialogId, 8, null, externalThumb.getAbsolutePath()));
+        AtomicReference<Boolean> currOutcome = new AtomicReference<>();
+        controller.deleteCurrent(accountA, dialogId, mergeDialogId, currOutcome::set);
+        assertEquals(Boolean.TRUE, currOutcome.get());
+        assertFalse("Primary dialog owned hqThumbPath must be cleaned up on deleteCurrent", ownedCurrThumb.exists());
+        assertFalse("Merge dialog owned hqThumbPath must be cleaned up on deleteCurrent", ownedMergeThumb.exists());
+        assertTrue("External hqThumbPath outside Saved Attachments MUST survive", externalThumb.exists());
+    }
+
+    @Test
+    public void deleteCurrentReportsFailureOnTransactionErrorOrZeroUserIdWithoutUnlinkingFiles() throws Exception {
+        File ownedDir = tempFolder.newFolder("Saved Attachments Failure");
+        InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
+        InMemoryEditedDao editedDao = new InMemoryEditedDao();
+
+        File ownedFile = new File(ownedDir, "must_survive_tx_failure.jpg");
+        FileUtils.writeUtf8String("keep", ownedFile);
+        long userId = 6001L;
+        long dialogId = -100666L;
+        deletedDao.insert(deletedRow(userId, dialogId, 1, ownedFile.getAbsolutePath()));
+
+        // Simulate DB transaction throwing RuntimeException (e.g., disk full / SQLite failure).
+        AyuMessagesController failingController = AyuMessagesController.createForTesting(
+                deletedDao,
+                editedDao,
+                () -> ownedDir,
+                work -> {
+                    throw new IllegalStateException("simulated database failure");
+                },
+                Runnable::run
+        );
+        AtomicReference<Boolean> failedOutcome = new AtomicReference<>();
+        failingController.deleteCurrent(userId, dialogId, 0L, failedOutcome::set);
+        assertEquals("Failed DB transaction MUST report false to callback",
+                Boolean.FALSE, failedOutcome.get());
+        assertEquals("Rows must remain intact when transaction fails",
+                1, deletedDao.countByDialog(userId, dialogId));
+        assertTrue("Owned attachment must NOT be unlinked when DB transaction fails", ownedFile.exists());
+
+        // Uninitialized userId == 0 must report false immediately without touching rows or files.
+        AtomicReference<Boolean> zeroUserOutcome = new AtomicReference<>();
+        failingController.deleteCurrent(0L, dialogId, 0L, zeroUserOutcome::set);
+        assertEquals("userId == 0 MUST report false to callback", Boolean.FALSE, zeroUserOutcome.get());
+        assertEquals(1, deletedDao.countByDialog(userId, dialogId));
+        assertTrue(ownedFile.exists());
+    }
+
     private static DeletedMessage deletedRow(long userId, long dialogId, int msgId, String mediaPath) {
+        return deletedRowWithThumb(userId, dialogId, msgId, mediaPath, null);
+    }
+
+    private static DeletedMessage deletedRowWithThumb(
+            long userId, long dialogId, int msgId, String mediaPath, String hqThumbPath
+    ) {
         DeletedMessage m = new DeletedMessage();
         m.userId = userId;
         m.dialogId = dialogId;
         m.messageId = msgId;
         m.mediaPath = mediaPath;
+        m.hqThumbPath = hqThumbPath;
         return m;
     }
 
     private static EditedMessage editedRow(long fakeId, long userId, long dialogId, int msgId, String mediaPath) {
+        return editedRowWithThumb(fakeId, userId, dialogId, msgId, mediaPath, null);
+    }
+
+    private static EditedMessage editedRowWithThumb(
+            long fakeId, long userId, long dialogId, int msgId, String mediaPath, String hqThumbPath
+    ) {
         EditedMessage e = new EditedMessage();
         e.fakeId = fakeId;
         e.userId = userId;
         e.dialogId = dialogId;
         e.messageId = msgId;
         e.mediaPath = mediaPath;
+        e.hqThumbPath = hqThumbPath;
         return e;
     }
 
@@ -433,6 +554,12 @@ public class HistoryAccountIsolationTest {
         public String getMediaPath(long userId, long dialogId, int messageId) {
             DeletedMessageFull full = getMessage(userId, dialogId, messageId);
             return full != null ? full.message.mediaPath : null;
+        }
+
+        @Override
+        public String getHqThumbPath(long userId, long dialogId, int messageId) {
+            DeletedMessageFull full = getMessage(userId, dialogId, messageId);
+            return full != null ? full.message.hqThumbPath : null;
         }
 
         @Override
@@ -483,6 +610,17 @@ public class HistoryAccountIsolationTest {
         }
 
         @Override
+        public List<String> getHqThumbPathsByDialog(long userId, long dialogId) {
+            List<String> out = new ArrayList<>();
+            for (DeletedMessage m : rows) {
+                if (m.userId == userId && m.dialogId == dialogId && m.hqThumbPath != null && !m.hqThumbPath.isEmpty()) {
+                    out.add(m.hqThumbPath);
+                }
+            }
+            return out;
+        }
+
+        @Override
         public List<String> getMediaPathsByIds(long userId, long dialogId, List<Integer> messageIds) {
             List<String> out = new ArrayList<>();
             for (DeletedMessage m : rows) {
@@ -490,6 +628,19 @@ public class HistoryAccountIsolationTest {
                         && messageIds.contains(m.messageId)
                         && m.mediaPath != null && !m.mediaPath.isEmpty()) {
                     out.add(m.mediaPath);
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public List<String> getHqThumbPathsByIds(long userId, long dialogId, List<Integer> messageIds) {
+            List<String> out = new ArrayList<>();
+            for (DeletedMessage m : rows) {
+                if (m.userId == userId && m.dialogId == dialogId
+                        && messageIds.contains(m.messageId)
+                        && m.hqThumbPath != null && !m.hqThumbPath.isEmpty()) {
+                    out.add(m.hqThumbPath);
                 }
             }
             return out;
@@ -518,6 +669,21 @@ public class HistoryAccountIsolationTest {
             for (DeletedMessage m : rows) {
                 if (m.mediaPath != null && lookup.contains(m.mediaPath)) {
                     found.add(m.mediaPath);
+                }
+            }
+            return new ArrayList<>(found);
+        }
+
+        @Override
+        public List<String> getReferencedHqThumbPaths(List<String> paths) {
+            if (paths == null || paths.isEmpty()) {
+                return Collections.emptyList();
+            }
+            Set<String> lookup = new HashSet<>(paths);
+            Set<String> found = new HashSet<>();
+            for (DeletedMessage m : rows) {
+                if (m.hqThumbPath != null && lookup.contains(m.hqThumbPath)) {
+                    found.add(m.hqThumbPath);
                 }
             }
             return new ArrayList<>(found);
@@ -658,6 +824,17 @@ public class HistoryAccountIsolationTest {
         }
 
         @Override
+        public List<String> getHqThumbPathsByDialog(long userId, long dialogId) {
+            List<String> out = new ArrayList<>();
+            for (EditedMessage e : rows) {
+                if (e.userId == userId && e.dialogId == dialogId && e.hqThumbPath != null && !e.hqThumbPath.isEmpty()) {
+                    out.add(e.hqThumbPath);
+                }
+            }
+            return out;
+        }
+
+        @Override
         public List<String> getMediaPathsByIds(long userId, long dialogId, List<Integer> messageIds) {
             List<String> out = new ArrayList<>();
             for (EditedMessage e : rows) {
@@ -665,6 +842,19 @@ public class HistoryAccountIsolationTest {
                         && messageIds.contains(e.messageId)
                         && e.mediaPath != null && !e.mediaPath.isEmpty()) {
                     out.add(e.mediaPath);
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public List<String> getHqThumbPathsByIds(long userId, long dialogId, List<Integer> messageIds) {
+            List<String> out = new ArrayList<>();
+            for (EditedMessage e : rows) {
+                if (e.userId == userId && e.dialogId == dialogId
+                        && messageIds.contains(e.messageId)
+                        && e.hqThumbPath != null && !e.hqThumbPath.isEmpty()) {
+                    out.add(e.hqThumbPath);
                 }
             }
             return out;
@@ -699,6 +889,21 @@ public class HistoryAccountIsolationTest {
         }
 
         @Override
+        public List<String> getReferencedHqThumbPaths(List<String> paths) {
+            if (paths == null || paths.isEmpty()) {
+                return Collections.emptyList();
+            }
+            Set<String> lookup = new HashSet<>(paths);
+            Set<String> found = new HashSet<>();
+            for (EditedMessage e : rows) {
+                if (e.hqThumbPath != null && lookup.contains(e.hqThumbPath)) {
+                    found.add(e.hqThumbPath);
+                }
+            }
+            return new ArrayList<>(found);
+        }
+
+        @Override
         public void deleteByDialog(long userId, long dialogId) {
             rows.removeIf(e -> e.userId == userId && e.dialogId == dialogId);
         }
@@ -727,6 +932,16 @@ public class HistoryAccountIsolationTest {
             for (EditedMessage e : rows) {
                 if (e.userId == userId && e.fakeId == fakeId) {
                     return e.mediaPath;
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public String getHqThumbPathByFakeId(long userId, long fakeId) {
+            for (EditedMessage e : rows) {
+                if (e.userId == userId && e.fakeId == fakeId) {
+                    return e.hqThumbPath;
                 }
             }
             return null;

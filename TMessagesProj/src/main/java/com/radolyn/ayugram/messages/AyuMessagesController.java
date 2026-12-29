@@ -488,10 +488,10 @@ public class AyuMessagesController {
         Set<String> candidates = new LinkedHashSet<>();
         transactionRunner.accept(() -> {
             String mediaPath = deletedMessageDao.getMediaPath(userId, dialogId, messageId);
+            String hqThumbPath = deletedMessageDao.getHqThumbPath(userId, dialogId, messageId);
             deletedMessageDao.delete(userId, dialogId, messageId);
-            if (mediaPath != null && !mediaPath.isEmpty()) {
-                candidates.add(mediaPath);
-            }
+            addNonEmptyPath(candidates, mediaPath);
+            addNonEmptyPath(candidates, hqThumbPath);
         });
         if (!candidates.isEmpty()) {
             deleteUnreferencedMediaPaths(candidates);
@@ -503,12 +503,14 @@ public class AyuMessagesController {
             return;
         }
 
-        // Collect all candidate attachment paths BEFORE deleting database rows inside one transaction
-        // so cleanup finds every path while respecting cross-account / cross-row references.
+        // Collect all candidate attachment & thumbnail paths BEFORE deleting database rows inside
+        // one transaction so cleanup finds every path while respecting cross-account / cross-row references.
         Set<String> candidatePaths = new LinkedHashSet<>();
         transactionRunner.accept(() -> {
             addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByIds(userId, dialogId, messageIds));
+            addNonEmptyPaths(candidatePaths, deletedMessageDao.getHqThumbPathsByIds(userId, dialogId, messageIds));
             addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByIds(userId, dialogId, messageIds));
+            addNonEmptyPaths(candidatePaths, editedMessageDao.getHqThumbPathsByIds(userId, dialogId, messageIds));
 
             deletedMessageDao.deleteMessages(userId, dialogId, messageIds);
             editedMessageDao.deleteByDialogIdAndMessageIds(userId, dialogId, messageIds);
@@ -524,9 +526,11 @@ public class AyuMessagesController {
         Set<String> candidates = new LinkedHashSet<>();
         transactionRunner.accept(() -> {
             String mediaPath = editedMessageDao.getMediaPathByFakeId(userId, fakeId);
+            String hqThumbPath = editedMessageDao.getHqThumbPathByFakeId(userId, fakeId);
             int deleted = editedMessageDao.deleteByFakeId(userId, fakeId);
-            if (deleted > 0 && mediaPath != null && !mediaPath.isEmpty()) {
-                candidates.add(mediaPath);
+            if (deleted > 0) {
+                addNonEmptyPath(candidates, mediaPath);
+                addNonEmptyPath(candidates, hqThumbPath);
             }
         });
         if (!candidates.isEmpty()) {
@@ -534,21 +538,29 @@ public class AyuMessagesController {
         }
     }
 
-    public void deleteCurrent(long userId, long dialogId, long mergeDialogId, Runnable callback) {
+    public void deleteCurrent(long userId, long dialogId, long mergeDialogId, Consumer<Boolean> callback) {
         if (userId == 0L) {
+            if (callback != null) {
+                callback.accept(false);
+            }
             return;
         }
 
         cleanupExecutor.accept(() -> {
             Set<String> candidatePaths = new LinkedHashSet<>();
+            boolean dbDeleted = false;
             try {
                 transactionRunner.accept(() -> {
                     addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByDialog(userId, dialogId));
+                    addNonEmptyPaths(candidatePaths, deletedMessageDao.getHqThumbPathsByDialog(userId, dialogId));
                     addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByDialog(userId, dialogId));
+                    addNonEmptyPaths(candidatePaths, editedMessageDao.getHqThumbPathsByDialog(userId, dialogId));
 
                     if (mergeDialogId != 0L && mergeDialogId != dialogId) {
                         addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByDialog(userId, mergeDialogId));
+                        addNonEmptyPaths(candidatePaths, deletedMessageDao.getHqThumbPathsByDialog(userId, mergeDialogId));
                         addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByDialog(userId, mergeDialogId));
+                        addNonEmptyPaths(candidatePaths, editedMessageDao.getHqThumbPathsByDialog(userId, mergeDialogId));
                     }
 
                     // Delete ONLY this account's messages and edit history from database
@@ -560,17 +572,29 @@ public class AyuMessagesController {
                         editedMessageDao.deleteByDialog(userId, mergeDialogId);
                     }
                 });
+                dbDeleted = true;
 
-                // Clean up owned attachment copies ONLY when no other account or revision still references them
-                deleteUnreferencedMediaPaths(candidatePaths);
+                // Clean up owned attachment & thumbnail copies ONLY when no other account, row, or
+                // column still references them. File unlink failures do not undo DB deletion.
+                try {
+                    deleteUnreferencedMediaPaths(candidatePaths);
+                } catch (Exception cleanupError) {
+                    FileLog.e("deleteCurrent#cleanup", cleanupError);
+                }
             } catch (Exception e) {
                 FileLog.e("deleteCurrent", e);
             } finally {
                 if (callback != null) {
-                    callback.run();
+                    callback.accept(dbDeleted);
                 }
             }
         });
+    }
+
+    private static void addNonEmptyPath(Set<String> target, String path) {
+        if (path != null && !path.isEmpty()) {
+            target.add(path);
+        }
     }
 
     private static void addNonEmptyPaths(Set<String> target, List<String> paths) {
@@ -578,9 +602,7 @@ public class AyuMessagesController {
             return;
         }
         for (String path : paths) {
-            if (path != null && !path.isEmpty()) {
-                target.add(path);
-            }
+            addNonEmptyPath(target, path);
         }
     }
 
@@ -625,9 +647,17 @@ public class AyuMessagesController {
             if (deletedRefs != null) {
                 stillReferenced.addAll(deletedRefs);
             }
+            List<String> deletedThumbRefs = deletedMessageDao.getReferencedHqThumbPaths(batch);
+            if (deletedThumbRefs != null) {
+                stillReferenced.addAll(deletedThumbRefs);
+            }
             List<String> editedRefs = editedMessageDao.getReferencedMediaPaths(batch);
             if (editedRefs != null) {
                 stillReferenced.addAll(editedRefs);
+            }
+            List<String> editedThumbRefs = editedMessageDao.getReferencedHqThumbPaths(batch);
+            if (editedThumbRefs != null) {
+                stillReferenced.addAll(editedThumbRefs);
             }
         }
 

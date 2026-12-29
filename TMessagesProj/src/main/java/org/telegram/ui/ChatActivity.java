@@ -48108,10 +48108,20 @@ public class ChatActivity extends BaseFragment implements
             builder.setMessage(LocaleController.getString(R.string.ClearDeletedAlertMessage));
             builder.setPositiveButton(LocaleController.getString(R.string.Clear), (dialogInterface, i) -> {
                 long accountUserId = getUserConfig().getClientUserId();
-                AyuMessagesController.getInstance().deleteCurrent(accountUserId, dialog_id, mergeDialogId, () -> {
+                long targetDialogId = dialog_id;
+                AyuMessagesController.getInstance().deleteCurrent(accountUserId, targetDialogId, mergeDialogId, success -> {
                     AndroidUtilities.runOnUIThread(() -> {
+                        if (isFinished || getParentActivity() == null || dialog_id != targetDialogId) {
+                            return;
+                        }
+                        if (!Boolean.TRUE.equals(success)) {
+                            BulletinFactory.of(ChatActivity.this)
+                                    .createErrorBulletin(LocaleController.getString(R.string.UnknownError), themeDelegate)
+                                    .show();
+                            return;
+                        }
                         getNotificationCenter().removeObserver(ChatActivity.this, NotificationCenter.closeChats);
-                        getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
+                        getNotificationCenter().postNotificationName(NotificationCenter.closeChats, targetDialogId);
                         finishFragment();
                         if (!NekoConfig.disableVibration.Bool()) {
                             BaseFragment lastFragment = LaunchActivity.getLastFragment();
