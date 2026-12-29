@@ -283,6 +283,7 @@ import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeRoutingPolicy;
 
 import static tw.nekomimi.nekogram.helpers.MessageHelper.showForwardDate;
 
@@ -11319,7 +11320,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     ) ||
                     TranscribeButton.canTranscribeTrial(currentMessageObject) || true
                 )
-                || TranscribeHelper.useTranscribeAI(currentAccount)
+                || TranscribeRoutingPolicy.canShowThirdPartyTranscribeButton(
+                        TranscribeButton.isSecret(currentMessageObject),
+                        TranscribeHelper.useTranscribeAI(currentAccount))
                 /*||
                 MessagesController.getInstance(currentAccount).transcribeAudioTrialWeeklyNumber <= 0 &&
                 !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() &&

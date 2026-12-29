@@ -440,6 +440,7 @@ import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkToggleResult;
 import io.github.chiyomeow.chiyogram.features.gestures.DoubleTapAction;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeRoutingPolicy;
 
 @SuppressWarnings("unchecked")
 public class ChatActivity extends BaseFragment implements
@@ -50537,7 +50538,10 @@ public class ChatActivity extends BaseFragment implements
                             items.add(LlmConfig.isLLMTranslatorAvailable() ? getString(R.string.TranslateMessageLLM) : getString(R.string.Translate));
                             options.add(nkbtn_translateVoice);
                             icons.add(LlmConfig.isLLMTranslatorAvailable() ? R.drawable.magic_stick_solar : R.drawable.msg_translate);
-                            if (TranscribeHelper.useTranscribeAI(selectedObject.currentAccount)) {
+                            if (TranscribeRoutingPolicy.shouldOfferAiRetry(
+                                    TranscribeButton.isSecret(selectedObject),
+                                    TranscribeButton.useLocal(selectedObject),
+                                    TranscribeHelper.useTranscribeAI(selectedObject.currentAccount))) {
                                 items.add(getString(R.string.Retry));
                                 options.add(nkbtn_transcriptionRetry);
                                 icons.add(R.drawable.msg_retry);
