@@ -145,9 +145,12 @@ public final class SaveDeletedPreferences {
     }
 
     /**
-     * Records a migrated basic-group ↔ supergroup relationship for {@code accountUserId} and
-     * atomically propagates an active exclusion on either side to the other side so cold-start
-     * checks remain accurate even before Telegram loads {@code ChatFull}.
+     * Records a migrated basic-group ↔ supergroup relationship for {@code accountUserId} without
+     * synthesizing new {@code v2} exclusion booleans. Preserving existing exclusion storage ensures
+     * passive migration discovery never silently disambiguates or drops legacy {@code v1}
+     * exclusions for same-ID users or secret chats; linked exclusion queries inherit either side
+     * automatically, and explicit user toggles via {@link #setExcludedWithLinkedDialog} write
+     * disambiguated {@code v2} entries.
      */
     public static void recordMigratedDialogLink(
             long accountUserId,
@@ -162,32 +165,17 @@ public final class SaveDeletedPreferences {
         Long cachedSuper = LINK_CACHE.get(basicCacheKey);
         Long cachedBasic = LINK_CACHE.get(superCacheKey);
         if (cachedSuper != null && cachedSuper == supergroupDialogId
-                && cachedBasic != null && cachedBasic == basicGroupDialogId
-                && isExcludedForUser(accountUserId, basicGroupDialogId)
-                        == isExcludedForUser(accountUserId, supergroupDialogId)) {
+                && cachedBasic != null && cachedBasic == basicGroupDialogId) {
             return;
         }
         synchronized (WRITE_LOCK) {
             ConfigStore store = ConfigStores.main();
-            boolean basicExcluded = isExcludedForUser(accountUserId, basicGroupDialogId);
-            boolean superExcluded = isExcludedForUser(accountUserId, supergroupDialogId);
-            boolean eitherExcluded = basicExcluded || superExcluded;
             store.edit(editor -> {
                 editor.putLong(migratedToKey(accountUserId, basicGroupDialogId), supergroupDialogId);
                 editor.putLong(migratedFromKey(accountUserId, supergroupDialogId), basicGroupDialogId);
-                if (eitherExcluded) {
-                    editor.putBoolean(v2Key(accountUserId, basicGroupDialogId), true);
-                    editor.putBoolean(v2Key(accountUserId, supergroupDialogId), true);
-                }
             });
             LINK_CACHE.put(basicCacheKey, supergroupDialogId);
             LINK_CACHE.put(superCacheKey, basicGroupDialogId);
-            if (eitherExcluded) {
-                evictSiblingCacheEntries(accountUserId, basicGroupDialogId);
-                evictSiblingCacheEntries(accountUserId, supergroupDialogId);
-                CACHE.put(basicCacheKey, true);
-                CACHE.put(superCacheKey, true);
-            }
         }
     }
 
@@ -592,6 +580,11 @@ public final class SaveDeletedPreferences {
                 if (basicAbs > 0L && !Boolean.TRUE.equals(v2Entries.get(basicAbs))) {
                     result.remove(basicAbs);
                 }
+            } else if (result.contains(basicId) && !Boolean.FALSE.equals(v2Entries.get(superId))) {
+                // Basic group was explicitly excluded in v2 and later migrated to superId:
+                // surface the active upgraded supergroup once instead of the obsolete basic group.
+                result.remove(basicId);
+                result.add(superId);
             }
         }
         ArrayList<Long> sorted = new ArrayList<>(result);

@@ -815,4 +815,71 @@ public class GhostModeAndPrivacyTest {
         assertEquals(Collections.singletonList(supergroupId),
                 SaveDeletedPreferences.getExcludedDialogIdsForUser(accountA));
     }
+
+    @Test
+    public void passiveMigrationDiscoveryPreservesLegacyV1ExclusionsForSameIdUserAndSecretChat() {
+        long accountA = 100L;
+        long accountB = 200L;
+        long user123 = 123L;
+        long secret123 = 0x4000000000000000L | 123L;
+        long basicGroup123 = -123L;
+        long supergroup456 = -456L;
+
+        // Legacy v1 exclusion without dialog-type distinction covers user 123, secret 123, and group -123.
+        mainStore.putBoolean(SaveDeletedPreferences.LEGACY_EXCLUSION_PREFIX + "123", true);
+        SaveDeletedPreferences.invalidateCache();
+
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, user123));
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, secret123));
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, basicGroup123));
+        assertFalse(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, supergroup456, 0L));
+
+        // Passive discovery of -123 -> -456 MUST NOT write v2_-123 and MUST NOT drop user 123 / secret 123.
+        SaveDeletedPreferences.recordMigratedDialogLink(accountA, basicGroup123, supergroup456);
+        assertFalse("Passive link discovery must not synthesize v2 exclusion for basic group",
+                mainStore.contains(SaveDeletedPreferences.v2Key(accountA, basicGroup123)));
+        assertFalse("Passive link discovery must not synthesize v2 exclusion for supergroup",
+                mainStore.contains(SaveDeletedPreferences.v2Key(accountA, supergroup456)));
+
+        // Verify both warm and cold-start (cache cleared) reads.
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass == 1) {
+                SaveDeletedPreferences.invalidateCache();
+            }
+            assertTrue("Same-ID user 123 MUST remain excluded after passive migration discovery",
+                    SaveDeletedPreferences.isExcludedForUser(accountA, user123));
+            assertTrue("Same-ID secret chat 123 MUST remain excluded after passive migration discovery",
+                    SaveDeletedPreferences.isExcludedForUser(accountA, secret123));
+            assertTrue("Basic group -123 MUST remain excluded",
+                    SaveDeletedPreferences.isExcludedForUser(accountA, basicGroup123));
+            assertTrue("Upgraded supergroup -456 MUST inherit legacy exclusion via persisted link",
+                    SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, supergroup456, 0L));
+            assertTrue("Account B remains unaffected on legacy 123",
+                    SaveDeletedPreferences.isExcludedForUser(accountB, user123));
+            assertFalse("Account B must not inherit Account A's persisted migration link",
+                    SaveDeletedPreferences.isExcludedWithLinkedDialog(accountB, supergroup456, 0L));
+        }
+
+        // Reverse direction: legacy v1 on supergroup side (saveDeletedExclusion_789=true) + link -321 -> -789.
+        long user789 = 789L;
+        long secret789 = 0x4000000000000000L | 789L;
+        long basic321 = -321L;
+        long super789 = -789L;
+        mainStore.putBoolean(SaveDeletedPreferences.LEGACY_EXCLUSION_PREFIX + "789", true);
+        SaveDeletedPreferences.invalidateCache();
+        SaveDeletedPreferences.recordMigratedDialogLink(accountA, basic321, super789);
+        SaveDeletedPreferences.invalidateCache();
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, user789));
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, secret789));
+        assertTrue(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, basic321, 0L));
+        assertTrue(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, super789, 0L));
+
+        // Explicit v2=false override on basic group -123 still stops supergroup -456 from inheriting exclusion.
+        SaveDeletedPreferences.setExcludedWithLinkedDialog(accountA, supergroup456, 0L, false);
+        SaveDeletedPreferences.invalidateCache();
+        assertFalse(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, supergroup456, 0L));
+        assertFalse(SaveDeletedPreferences.isExcludedForUser(accountA, basicGroup123));
+        assertTrue("Account B remains isolated after Account A explicit removal",
+                SaveDeletedPreferences.isExcludedForUser(accountB, basicGroup123));
+    }
 }
