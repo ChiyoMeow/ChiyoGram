@@ -23,6 +23,7 @@ import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults;
+import io.github.chiyomeow.chiyogram.features.stickers.StickerDisplayConfig;
 import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChatSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
@@ -191,5 +192,44 @@ public class ChatSettingsActivityTest {
                         MessageBehaviorConfig.KEY_SHOW_TIME_HINT,
                         MessageBehaviorConfig.SHOW_TIME_HINT,
                         Boolean.TRUE));
+    }
+
+    @Test
+    public void recentStickerCountImportMatchesServerLimitPickerOptions() {
+        // When server cap is 30, UI picker offers [20, 30] — deep-link import must allow ONLY those.
+        assertTrue(ChatSettingsActivity.isAllowedChatSettingImport(
+                StickerDisplayConfig.KEY_MAX_RECENT_STICKER_COUNT,
+                StickerDisplayConfig.MAX_RECENT_STICKER_COUNT,
+                20,
+                30));
+        assertTrue(ChatSettingsActivity.isAllowedChatSettingImport(
+                StickerDisplayConfig.KEY_MAX_RECENT_STICKER_COUNT,
+                StickerDisplayConfig.MAX_RECENT_STICKER_COUNT,
+                30,
+                30));
+        assertFalse("Arbitrary value 1 not in UI picker must be rejected",
+                ChatSettingsActivity.isAllowedChatSettingImport(
+                        StickerDisplayConfig.KEY_MAX_RECENT_STICKER_COUNT,
+                        StickerDisplayConfig.MAX_RECENT_STICKER_COUNT,
+                        1,
+                        30));
+        assertFalse("Non-option value 25 must be rejected",
+                ChatSettingsActivity.isAllowedChatSettingImport(
+                        StickerDisplayConfig.KEY_MAX_RECENT_STICKER_COUNT,
+                        StickerDisplayConfig.MAX_RECENT_STICKER_COUNT,
+                        25,
+                        30));
+        assertFalse("Value 40 exceeding server cap 30 must be rejected",
+                ChatSettingsActivity.isAllowedChatSettingImport(
+                        StickerDisplayConfig.KEY_MAX_RECENT_STICKER_COUNT,
+                        StickerDisplayConfig.MAX_RECENT_STICKER_COUNT,
+                        40,
+                        30));
+        assertTrue("Value 200 is allowed when server cap is 200",
+                ChatSettingsActivity.isAllowedChatSettingImport(
+                        StickerDisplayConfig.KEY_MAX_RECENT_STICKER_COUNT,
+                        StickerDisplayConfig.MAX_RECENT_STICKER_COUNT,
+                        200,
+                        200));
     }
 }

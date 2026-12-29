@@ -561,6 +561,20 @@ public class ChatSettingsActivity extends BaseChiyoSettingsActivity
             @Nullable ConfigKey<?> configKey,
             @Nullable Object parsedValue
     ) {
+        return isAllowedChatSettingImport(
+                rowKey,
+                configKey,
+                parsedValue,
+                StickerDisplayConfig.MAX_ALLOWED_RECENT_STICKER_COUNT
+        );
+    }
+
+    public static boolean isAllowedChatSettingImport(
+            @Nullable String rowKey,
+            @Nullable ConfigKey<?> configKey,
+            @Nullable Object parsedValue,
+            int serverMaxRecentStickersCount
+    ) {
         if (rowKey == null || configKey == null || parsedValue == null) {
             return false;
         }
@@ -573,6 +587,11 @@ public class ChatSettingsActivity extends BaseChiyoSettingsActivity
         }
         if (ROW_DOUBLE_TAP_INCOMING.equals(rowKey) && parsedValue instanceof Integer actionId) {
             return isAllowedDoubleTapImport(rowKey, actionId);
+        }
+        if (StickerDisplayConfig.KEY_MAX_RECENT_STICKER_COUNT.equals(rowKey)
+                && parsedValue instanceof Integer count) {
+            return StickerDisplayConfig.getAvailableRecentStickerCounts(serverMaxRecentStickersCount)
+                    .contains(count);
         }
         return true;
     }
@@ -597,7 +616,8 @@ public class ChatSettingsActivity extends BaseChiyoSettingsActivity
 
     @Override
     protected boolean canImportConfig(String rowKey, ConfigKey<?> configKey, Object parsedValue) {
-        if (!isAllowedChatSettingImport(rowKey, configKey, parsedValue)) {
+        int serverMaxRecent = getMessagesController().maxRecentStickersCount;
+        if (!isAllowedChatSettingImport(rowKey, configKey, parsedValue, serverMaxRecent)) {
             return false;
         }
         return super.canImportConfig(rowKey, configKey, parsedValue);

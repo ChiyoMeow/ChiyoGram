@@ -184,6 +184,10 @@ public class ChiyoDnsResolverTest {
         NetworkConfig.DNS_TYPE.set(NetworkConfig.DNS_TYPE_CUSTOM_DOH);
         NetworkConfig.CUSTOM_DOH.set("https://hang.doh.test/dns-query");
 
+        // Pre-warm dnsjava Name/Message initialization so cold-JVM classloading does not consume
+        // the resolver timeout budget before the OkHttp interceptor is entered.
+        Message.newQuery(Record.newRecord(Name.fromString("warmup.example."), Type.A, DClass.IN)).toWire();
+
         AtomicBoolean callCancelled = new AtomicBoolean(false);
         CountDownLatch finished = new CountDownLatch(1);
         OkHttpClient hangingClient = new OkHttpClient.Builder()
@@ -209,7 +213,7 @@ public class ChiyoDnsResolverTest {
 
         InetAddress fallbackAddr = InetAddress.getByName("198.51.100.7");
         ChiyoDnsResolver resolver = new ChiyoDnsResolver(
-                hangingClient, executor, 150L, () -> false,
+                hangingClient, executor, 450L, () -> false,
                 d -> Collections.singletonList(fallbackAddr), capturingSink);
         resolver.setNetworkCapabilitiesForTesting(true, false, false, ChiyoDnsResolver.USE_IPV4_ONLY);
 

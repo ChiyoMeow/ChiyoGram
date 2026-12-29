@@ -9,6 +9,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 
 /**
  * Explicit allowlist and value-conversion rules for retired {@code nkmrcfg} preference keys
@@ -28,6 +29,7 @@ public final class RetiredBackupKeyMigrations {
         map.put(GeneralConfig.KEY_LEGACY_SHOW_ID_AND_DC, ConfigValueType.BOOLEAN);
         map.put(DialogAppearanceConfig.LEGACY_KEY_IGNORE_FOLDER_COUNT, ConfigValueType.BOOLEAN);
         map.put(DialogAppearanceConfig.LEGACY_KEY_IGNORE_MUTED_COUNT, ConfigValueType.BOOLEAN);
+        map.put(MediaConfig.KEY_LEGACY_REAR_VIDEO_MESSAGES, ConfigValueType.BOOLEAN);
         RETIRED_NEKO_KEY_TYPES = Collections.unmodifiableMap(map);
     }
 
@@ -92,6 +94,16 @@ public final class RetiredBackupKeyMigrations {
                 derivedUnreadMode = DialogAppearanceConfig.UNREAD_EXCLUDE_MUTED;
             }
             putIfValid(decodedNeko, DialogAppearanceConfig.IGNORE_UNREAD_COUNT, derivedUnreadMode);
+        }
+
+        // 4. Media: RearVideoMessages -> CameraInVideoMessages (true -> 1 rear, false -> 0 front)
+        if (!decodedNeko.containsKey(MediaConfig.KEY_CAMERA_IN_VIDEO_MESSAGES)
+                && retiredValues.containsKey(MediaConfig.KEY_LEGACY_REAR_VIDEO_MESSAGES)) {
+            Object rawRear = retiredValues.get(MediaConfig.KEY_LEGACY_REAR_VIDEO_MESSAGES);
+            if (rawRear instanceof Boolean rearEnabled) {
+                putIfValid(decodedNeko, MediaConfig.CAMERA_IN_VIDEO_MESSAGES,
+                        rearEnabled ? MediaConfig.CAMERA_VIDEO_REAR : MediaConfig.CAMERA_VIDEO_FRONT);
+            }
         }
 
         // Never leave retired keys themselves inside the decoded target map.

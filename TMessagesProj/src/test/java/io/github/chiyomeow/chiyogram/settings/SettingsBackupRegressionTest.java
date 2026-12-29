@@ -28,6 +28,7 @@ import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
@@ -985,6 +986,7 @@ public class SettingsBackupRegressionTest {
         ExperimentalConfig.registerAll();
         GeneralConfig.registerAll();
         DialogAppearanceConfig.registerAll();
+        MediaConfig.registerAll();
 
         // 1. Legacy SpringAnimation=true migrates to BackAnimationStyle=1 even with empty legacy configTypes,
         // and never leaves raw SpringAnimation behind.
@@ -1100,5 +1102,55 @@ public class SettingsBackupRegressionTest {
         assertFalse(decodedUnrelated.containsKey(ExperimentalConfig.KEY_BACK_ANIMATION_STYLE));
         assertFalse(decodedUnrelated.containsKey(GeneralConfig.KEY_ID_DC_TYPE));
         assertFalse(decodedUnrelated.containsKey(DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT));
+        assertFalse(decodedUnrelated.containsKey(MediaConfig.KEY_CAMERA_IN_VIDEO_MESSAGES));
+
+        // 5. Legacy RearVideoMessages migrates to CameraInVideoMessages (true -> 1 rear, false -> 0 front)
+        // even when legacy configTypes still lists RearVideoMessages and target device had CameraInVideoMessages=2.
+        Map<String, Integer> legacyWithRearCamera = new LinkedHashMap<>(sampleConfigTypes());
+        legacyWithRearCamera.put(MediaConfig.KEY_LEGACY_REAR_VIDEO_MESSAGES, 1);
+
+        JsonObject legacyRearTrue = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"RearVideoMessages\":true}}"
+        ).getAsJsonObject();
+        SettingsBackupCodec.ImportPlan rearTruePlan = SettingsBackupCodec.planImport(
+                legacyRearTrue, legacyWithRearCamera, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY,
+                sp -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(sp)
+                        ? Collections.singletonMap(MediaConfig.KEY_CAMERA_IN_VIDEO_MESSAGES, MediaConfig.CAMERA_VIDEO_ASK)
+                        : Collections.emptyMap());
+        Map<String, Object> restoredRearTrue = rearTruePlan.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(MediaConfig.CAMERA_VIDEO_REAR),
+                restoredRearTrue.get(MediaConfig.KEY_CAMERA_IN_VIDEO_MESSAGES));
+        assertFalse("Retired RearVideoMessages must not be written raw",
+                restoredRearTrue.containsKey(MediaConfig.KEY_LEGACY_REAR_VIDEO_MESSAGES));
+
+        JsonObject legacyRearFalse = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"RearVideoMessages\":false}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedRearFalse = SettingsBackupCodec.decodeImport(
+                legacyRearFalse, legacyWithRearCamera, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(MediaConfig.CAMERA_VIDEO_FRONT),
+                decodedRearFalse.get(MediaConfig.KEY_CAMERA_IN_VIDEO_MESSAGES));
+        assertFalse(decodedRearFalse.containsKey(MediaConfig.KEY_LEGACY_REAR_VIDEO_MESSAGES));
+
+        // Explicit modern CameraInVideoMessages=2 (ask) takes precedence over retired RearVideoMessages.
+        JsonObject cameraConflict = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"RearVideoMessages\":true,\"CameraInVideoMessages\":2}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedCameraConflict = SettingsBackupCodec.decodeImport(
+                cameraConflict, legacyWithRearCamera, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(MediaConfig.CAMERA_VIDEO_ASK),
+                decodedCameraConflict.get(MediaConfig.KEY_CAMERA_IN_VIDEO_MESSAGES));
+        assertFalse(decodedCameraConflict.containsKey(MediaConfig.KEY_LEGACY_REAR_VIDEO_MESSAGES));
+
+        // Wrong-typed RearVideoMessages is strictly rejected.
+        JsonObject wrongCamera = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"RearVideoMessages\":\"true\"}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedWrongCamera = SettingsBackupCodec.decodeImport(
+                wrongCamera, legacyWithRearCamera, DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertTrue(decodedWrongCamera.isEmpty());
     }
 }
