@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.cells;
+package io.github.chiyomeow.chiyogram.ui.cells;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -9,10 +9,12 @@ import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
@@ -23,11 +25,13 @@ import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CombinedDrawable;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.messenger.Emoji;
 
-import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
-import xyz.nextalone.nagram.NaConfig;
-
+/**
+ * Shared chat row cell for the bookmarks manager.
+ *
+ * <p>Icon drawables for Saved Messages and fallback placeholders are supplied by the caller so the
+ * shared {@code ui} layer stays decoupled from {@code features.appearance}.
+ */
 public class BookmarksChatCell extends FrameLayout {
 
     private final TextView titleView;
@@ -81,13 +85,20 @@ public class BookmarksChatCell extends FrameLayout {
         }
     }
 
-    public void setData(TLObject peer, CharSequence title, CharSequence subtitle, int bookmarkCount, boolean divider) {
+    public void setData(
+            TLObject peer,
+            CharSequence title,
+            CharSequence subtitle,
+            int bookmarkCount,
+            boolean divider,
+            @DrawableRes int savedIconResId,
+            @DrawableRes int fallbackIconResId
+    ) {
         needDivider = divider;
-        boolean useSolar = NaConfig.INSTANCE.getIconReplacements().Int() == IconsResources.ICON_REPLACE_SOLAR;
 
         if (peer instanceof TLRPC.User user) {
             if (UserObject.isUserSelf(user)) {
-                CombinedDrawable combinedDrawable = Theme.createCircleDrawableWithIcon(dp(40), useSolar ? R.drawable.chats_saved_solar : R.drawable.chats_saved);
+                CombinedDrawable combinedDrawable = Theme.createCircleDrawableWithIcon(dp(40), savedIconResId);
                 combinedDrawable.setIconSize(dp(20), dp(20));
                 Theme.setCombinedDrawableColor(combinedDrawable, Theme.getColor(Theme.key_avatar_backgroundSaved), false);
                 Theme.setCombinedDrawableColor(combinedDrawable, Theme.getColor(Theme.key_avatar_text), true);
@@ -104,7 +115,7 @@ public class BookmarksChatCell extends FrameLayout {
             imageView.setRoundRadius(ChatObject.isForum(chat) ? dp(16) : dp(20));
             imageView.setForUserOrChat(chat, avatarDrawable);
         } else {
-            CombinedDrawable combinedDrawable = Theme.createCircleDrawableWithIcon(dp(40), useSolar ? R.drawable.ghost_solar : R.drawable.ghost);
+            CombinedDrawable combinedDrawable = Theme.createCircleDrawableWithIcon(dp(40), fallbackIconResId);
             combinedDrawable.setIconSize(dp(20), dp(20));
             Theme.setCombinedDrawableColor(combinedDrawable, Theme.getColor(Theme.keys_avatar_background[AvatarDrawable.getColorIndex(0)]), false);
             Theme.setCombinedDrawableColor(combinedDrawable, Theme.getColor(Theme.key_avatar_text), true);
@@ -128,4 +139,3 @@ public class BookmarksChatCell extends FrameLayout {
         setMeasuredDimension(width, height);
     }
 }
-

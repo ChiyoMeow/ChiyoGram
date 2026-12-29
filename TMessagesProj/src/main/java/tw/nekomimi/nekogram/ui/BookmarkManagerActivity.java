@@ -75,9 +75,11 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 
-import tw.nekomimi.nekogram.ui.cells.BookmarksChatCell;
+import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
+import io.github.chiyomeow.chiyogram.ui.cells.BookmarksChatCell;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
+import xyz.nextalone.nagram.NaConfig;
 
 public class BookmarkManagerActivity extends BaseFragment {
 
@@ -835,7 +837,16 @@ public class BookmarkManagerActivity extends BaseFragment {
                 return;
             }
             BookmarkChatItem item = items.get(position);
-            cell.setData(item.peer, item.title, item.subtitle, item.bookmarkCount, false);
+            boolean useSolar = NaConfig.INSTANCE.getIconReplacements().Int() == IconsResources.ICON_REPLACE_SOLAR;
+            cell.setData(
+                    item.peer,
+                    item.title,
+                    item.subtitle,
+                    item.bookmarkCount,
+                    false,
+                    useSolar ? R.drawable.chats_saved_solar : R.drawable.chats_saved,
+                    useSolar ? R.drawable.ghost_solar : R.drawable.ghost
+            );
         }
 
         @Override
