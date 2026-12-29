@@ -17,6 +17,7 @@ import java.util.Map;
 import io.github.chiyomeow.chiyogram.settings.base.SettingsNavigation;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
+import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
@@ -24,7 +25,6 @@ import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoAyuSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity;
-import tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoPasscodeSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSpySettingsActivity;
@@ -63,6 +63,14 @@ public class SettingsHelper {
         } else {
             SettingsSearchIndex.ScreenDescriptor registeredScreen = SettingsSearchIndex.findByAlias(segments.get(1));
             if (registeredScreen != null) {
+                if (GeneralSettingsActivity.SCREEN_KEY.equals(registeredScreen.screenKey)
+                        && !TextUtils.isEmpty(row)
+                        && !registeredScreen.hasRowKey(row)) {
+                    SettingsSearchIndex.ScreenDescriptor appDesc = SettingsSearchIndex.findByKey(AppearanceSettingsActivity.SCREEN_KEY);
+                    if (appDesc != null && appDesc.hasRowKey(row)) {
+                        registeredScreen = appDesc;
+                    }
+                }
                 fragment = registeredScreen.createFragment();
                 if (fragment instanceof SettingsNavigation nav) {
                     chiyo_nav = nav;
@@ -95,24 +103,6 @@ public class SettingsHelper {
                         }
                     } else {
                         fragment = nekox_fragment = exp;
-                    }
-                    break;
-                }
-                case "general":
-                case "g": {
-                    NekoGeneralSettingsActivity gen = new NekoGeneralSettingsActivity();
-                    if (!TextUtils.isEmpty(row) && !gen.hasRowKey(row)) {
-                        SettingsSearchIndex.ScreenDescriptor appDesc = SettingsSearchIndex.findByKey(AppearanceSettingsActivity.SCREEN_KEY);
-                        if (appDesc != null && appDesc.hasRowKey(row)) {
-                            fragment = appDesc.createFragment();
-                            if (fragment instanceof SettingsNavigation nav) {
-                                chiyo_nav = nav;
-                            }
-                        } else {
-                            fragment = nekox_fragment = gen;
-                        }
-                    } else {
-                        fragment = nekox_fragment = gen;
                     }
                     break;
                 }
@@ -163,7 +153,6 @@ public class SettingsHelper {
         ChiyoSettingsRegistry.registerAll();
         ArrayList<SettingsSearchResult> items = new ArrayList<>();
         ArrayList<BaseNekoXSettingsActivity> fragments = new ArrayList<>();
-        fragments.add(new NekoGeneralSettingsActivity());
         fragments.add(new NekoAyuSettingsActivity());
         fragments.add(new NekoSpySettingsActivity());
         fragments.add(new NekoChatSettingsActivity());

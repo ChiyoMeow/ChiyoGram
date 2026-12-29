@@ -20,7 +20,9 @@ import org.telegram.ui.Components.LayoutHelper;
 
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder;
 
 /**
@@ -106,5 +108,69 @@ public final class SettingsDialogs {
             AndroidUtilities.showKeyboard(editText);
         }, 100));
         dialog.show();
+    }
+
+    public static void showValidatedTextInputDialog(
+            Context context,
+            CharSequence title,
+            @Nullable String currentValue,
+            @Nullable String hint,
+            Predicate<String> onConfirmOrReject
+    ) {
+        if (context == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+        builder.setTitle(title);
+
+        LinearLayout container = new LinearLayout(context);
+        container.setOrientation(LinearLayout.VERTICAL);
+
+        EditTextBoldCursor editText = new EditTextBoldCursor(context);
+        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        editText.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        editText.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
+        editText.setHeaderHintColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
+        editText.setSingleLine(true);
+        editText.setFocusable(true);
+        editText.setLineColors(
+                Theme.getColor(Theme.key_windowBackgroundWhiteInputField),
+                Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated),
+                Theme.getColor(Theme.key_text_RedRegular)
+        );
+        editText.setCursorColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        editText.setCursorSize(dp(20));
+        editText.setCursorWidth(1.5f);
+        if (hint != null) {
+            editText.setHint(hint);
+        }
+        if (currentValue != null) {
+            editText.setText(currentValue);
+            editText.setSelection(currentValue.length());
+        }
+        container.addView(editText, LayoutHelper.createLinear(
+                LayoutHelper.MATCH_PARENT, 36, Gravity.TOP | Gravity.LEFT, 24, 10, 24, 6));
+
+        builder.setView(container);
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        builder.setPositiveButton(getString(R.string.OK), null);
+
+        AlertDialog dialog = builder.create();
+        dialog.setOnShowListener(d -> AndroidUtilities.runOnUIThread(() -> {
+            editText.requestFocus();
+            AndroidUtilities.showKeyboard(editText);
+        }, 100));
+        dialog.show();
+        View okButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (okButton != null) {
+            okButton.setOnClickListener(v -> {
+                String text = editText.getText() != null ? editText.getText().toString() : "";
+                if (onConfirmOrReject != null && !onConfirmOrReject.test(text)) {
+                    InputFeedback.showInputError(editText);
+                    return;
+                }
+                dialog.dismiss();
+            });
+        }
     }
 }

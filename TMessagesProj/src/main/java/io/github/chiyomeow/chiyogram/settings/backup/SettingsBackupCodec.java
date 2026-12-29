@@ -22,6 +22,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
 import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
@@ -425,6 +426,7 @@ public final class SettingsBackupCodec {
 
         if (importedNeko != null) {
             AppearanceConfig.reconcileImportedPreferences(importedNeko, existingNeko);
+            GeneralConfig.reconcileImportedPreferences(importedNeko, existingNeko);
             NetworkConfig.reconcileImportedPreferences(importedNeko, existingNeko);
             GhostConfig.reconcileImportedPreferences(importedNeko, existingNeko);
         }

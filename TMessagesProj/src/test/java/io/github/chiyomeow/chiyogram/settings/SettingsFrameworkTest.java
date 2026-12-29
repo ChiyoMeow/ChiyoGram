@@ -29,18 +29,22 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AboutSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
+import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.privacy.GhostModeSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.privacy.SaveExclusionsSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
@@ -248,9 +252,9 @@ public class SettingsFrameworkTest {
                 fragment -> {},
                 Runnable::run
         );
-        // 37 titled rows in Appearance + 4 in BottomBar + 9 in About + 2 in Emoji + 5 in Filters
-        // + 12 in GhostMode + 1 in SaveExclusions = 70
-        assertEquals(70, results.size());
+        // 19 default-visible in General + 37 in Appearance + 4 in BottomBar + 9 in About
+        // + 2 in Emoji + 5 in Filters + 12 in GhostMode + 1 in SaveExclusions = 89
+        assertEquals(89, results.size());
 
         // Indexing Appearance metadata must NEVER mutate persisted CenterActionBarTitleType.
         assertFalse(ConfigStores.get(ConfigStores.STORE_MAIN)
@@ -460,6 +464,48 @@ public class SettingsFrameworkTest {
         assertEquals(SaveExclusionsSettingsActivity.SCREEN_KEY, exclusions.screenKey);
         assertEquals(19801, ghost.computeSearchGuid(ghost.findRowByKey(GhostModeSettingsActivity.ROW_GHOST_MODE)));
         assertEquals(19901, exclusions.computeSearchGuid(exclusions.findRowByKey("SaveExclusionsAdd")));
+    }
+
+    @Test
+    public void generalSettingsDescriptorPreservesLegacyGuidsConditionalVisibilityAndMigrations() {
+        GeneralConfig.registerAll();
+        NetworkConfig.registerAll();
+        ChiyoSettingsRegistry.registerAll();
+
+        SettingsSearchIndex.ScreenDescriptor general = SettingsSearchIndex.findByAlias("g");
+        assertNotNull(general);
+        assertSame(general, SettingsSearchIndex.findByAlias("general"));
+        assertEquals(GeneralSettingsActivity.SCREEN_KEY, general.screenKey);
+        assertEquals(12001, general.computeSearchGuid(general.findRowByKey(GeneralConfig.KEY_DISABLE_NUMBER_ROUNDING)));
+        assertEquals(12003, general.computeSearchGuid(general.findRowByKey(GeneralConfig.KEY_LEGACY_SHOW_ID_AND_DC)));
+        assertEquals(12018, general.computeSearchGuid(general.findRowByKey(GeneralConfig.KEY_MAP_DRIFTING_FIX_FOR_GOOGLE_MAPS)));
+        assertEquals(12026, general.computeSearchGuid(general.findRowByKey(PushServiceCoordinator.KEY_PUSH_SERVICE_TYPE)));
+        assertEquals(12031, general.computeSearchGuid(general.findRowByKey("ArchiveFiles")));
+
+        // Conditional rows start hidden, then become searchable when parent switches enable them.
+        ArrayList<SettingsSearchResult> defaultResults = SettingsSearchIndex.buildSearchResults(
+                "Chiyo Settings", resId -> "Title_" + resId, f -> {}, Runnable::run);
+        assertFalse(containsGuid(defaultResults, 12052));
+        assertFalse(containsGuid(defaultResults, 12053));
+        assertTrue(containsGuid(defaultResults, 12018));
+
+        NetworkConfig.DNS_TYPE.set(NetworkConfig.DNS_TYPE_CUSTOM_DOH);
+        PushServiceCoordinator.PUSH_SERVICE_TYPE.set(PushServiceCoordinator.PUSH_UNIFIED);
+        GeneralConfig.USE_OSMDROID_MAP.set(true);
+        ArrayList<SettingsSearchResult> toggledResults = SettingsSearchIndex.buildSearchResults(
+                "Chiyo Settings", resId -> "Title_" + resId, f -> {}, Runnable::run);
+        assertTrue(containsGuid(toggledResults, 12052));
+        assertTrue(containsGuid(toggledResults, 12053));
+        assertFalse(containsGuid(toggledResults, 12018));
+
+        // Legacy ShowIdAndDc=false -> IdDcType=0 migration & safe custom save path validation.
+        ConfigStores.main().putBoolean(GeneralConfig.KEY_LEGACY_SHOW_ID_AND_DC, false);
+        GeneralConfig.migrateLegacy();
+        assertEquals(Integer.valueOf(GeneralConfig.ID_TYPE_HIDDEN), GeneralConfig.ID_DC_TYPE.get());
+        assertEquals("ChiyoGram", GeneralConfig.sanitizeCustomSavePath("../escape"));
+        assertTrue(GeneralConfig.shouldShowCustomSavePathInputError("../escape", "ChiyoGram"));
+        assertEquals("My_Folder", GeneralConfig.sanitizeCustomSavePath("  My_Folder  "));
+        assertFalse(GeneralConfig.shouldShowCustomSavePathInputError("  My_Folder  ", "My_Folder"));
     }
 
     private static boolean containsGuid(ArrayList<SettingsSearchResult> results, int guid) {

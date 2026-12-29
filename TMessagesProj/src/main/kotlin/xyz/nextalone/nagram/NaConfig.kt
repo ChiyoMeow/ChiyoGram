@@ -13,6 +13,7 @@ import tw.nekomimi.nekogram.NekoConfig
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig
 import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
@@ -403,12 +404,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val defaultHlsVideoQuality =
-        addConfig(
-            "DefaultHlsVideoQuality",
-            ConfigItem.configTypeInt,
-            0
-        )
+    val defaultHlsVideoQuality = addConfig(LegacyConfigItemAdapter.forInt(GeneralConfig.DEFAULT_HLS_VIDEO_QUALITY))
     val disableBotOpenButton = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.DISABLE_BOT_OPEN_BUTTON))
     val customTitleUserName = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME))
     val enhancedVideoBitrate =
@@ -595,12 +591,7 @@ object NaConfig {
         )
     val useDeletedIcon = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.USE_DELETED_ICON))
     val useEditedIcon = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.USE_EDITED_ICON))
-    val saveToChatSubfolder =
-        addConfig(
-            "SaveToChatSubfolder",
-            ConfigItem.configTypeBool,
-            false
-        )
+    val saveToChatSubfolder = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.SAVE_TO_CHAT_SUBFOLDER))
     val silentMessageByDefault: ConfigItem = object : ConfigItem(
         GhostConfig.KEY_SILENT_MESSAGE_BY_DEFAULT,
         configTypeBool,
@@ -832,12 +823,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val preferCommonGroupsTab =
-        addConfig(
-            "PreferCommonGroupsTab",
-            ConfigItem.configTypeBool,
-            true
-        )
+    val preferCommonGroupsTab = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.PREFER_COMMON_GROUPS_TAB))
     val groupedMessageMenu = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.GROUPED_MESSAGE_MENU))
     val premiumItemEmojiStatus =
         addConfig(
@@ -920,12 +906,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val idDcType =
-        addConfig(
-            "IdDcType",
-            ConfigItem.configTypeInt,
-            1
-        )
+    val idDcType = addConfig(LegacyConfigItemAdapter.forInt(GeneralConfig.ID_DC_TYPE))
     val fixLinkPreview =
         addConfig(
             "FixLinkPreview",
@@ -1071,12 +1052,8 @@ object NaConfig {
         if (translatorMode.Int() !in 0..2) {
             translatorMode.setConfigInt(0)
         }
-        if (!getPreferences().contains(idDcType.key) && !getPreferences().getBoolean(
-                "ShowIdAndDc", true
-            )
-        ) {
-            idDcType.setConfigInt(0)
-        }
+        GeneralConfig.registerAll()
+        GeneralConfig.migrateLegacy()
         if (!getPreferences().contains(cameraInVideoMessages.key)) {
             val legacyRear = getPreferences().getBoolean("RearVideoMessages", false)
             cameraInVideoMessages.setConfigInt(if (legacyRear) 1 else 0)

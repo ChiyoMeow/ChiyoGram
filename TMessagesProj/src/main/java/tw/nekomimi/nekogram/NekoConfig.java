@@ -38,6 +38,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
@@ -97,14 +98,14 @@ public class NekoConfig {
 
     // From NekoConfig
     public static ConfigItem useIPv6 = addConfig(LegacyConfigItemAdapter.forBoolean(NetworkConfig.USE_IPV6));
-    public static ConfigItem hidePhone = addConfig("HidePhone", configTypeBool, true);
+    public static ConfigItem hidePhone = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.HIDE_PHONE));
     public static ConfigItem ignoreBlocked = addConfig(LegacyConfigItemAdapter.forBoolean(FilterConfig.IGNORE_BLOCKED));
     public static ConfigItem tabletMode = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.TABLET_MODE));
 
     public static ConfigItem typeface = addConfig(LegacyConfigItemAdapter.forBoolean(FontConfig.USE_SYSTEM_TYPEFACE));
     public static ConfigItem forceFontWeightFallback = addConfig(LegacyConfigItemAdapter.forBoolean(FontConfig.FORCE_FONT_WEIGHT_FALLBACK));
-    public static ConfigItem nameOrder = addConfig("NameOrder", configTypeInt, 1);
-    public static ConfigItem mapPreviewProvider = addConfig("MapPreviewProvider", configTypeInt, 0);
+    public static ConfigItem nameOrder = addConfig(LegacyConfigItemAdapter.forInt(GeneralConfig.NAME_ORDER));
+    public static ConfigItem mapPreviewProvider = addConfig(LegacyConfigItemAdapter.forInt(GeneralConfig.MAP_PREVIEW_PROVIDER));
     public static ConfigItem showAddToSavedMessages = addConfig("showAddToSavedMessages", configTypeBool, true);
     public static ConfigItem showReport = addConfig("showReport", configTypeBool, false);
     public static ConfigItem showViewHistory = addConfig("showViewHistory", configTypeBool, true);
@@ -132,25 +133,25 @@ public class NekoConfig {
     public static ConfigItem sortByUser = addConfig("sort_by_user", configTypeBool, true);
     public static ConfigItem sortByContacts = addConfig("sort_by_contacts", configTypeBool, true);
 
-    public static ConfigItem disableSystemAccount = addConfig("DisableSystemAccount", configTypeBool, false);
+    public static ConfigItem disableSystemAccount = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.DISABLE_SYSTEM_ACCOUNT));
     public static ConfigItem skipOpenLinkConfirm = addConfig("SkipOpenLinkConfirm", configTypeBool, false);
 
     public static ConfigItem showIdAndDc = addConfig("ShowIdAndDc", configTypeBool, true);
 
     public static ConfigItem cachePath = addConfig("cache_path", configTypeString, "");
-    public static ConfigItem customSavePath = addConfig("customSavePath", configTypeString, "ChiyoGram");
+    public static ConfigItem customSavePath = addConfig(LegacyConfigItemAdapter.forString(GeneralConfig.CUSTOM_SAVE_PATH));
 
     public static ConfigItem translationProvider = addConfig(LegacyConfigItemAdapter.forInt(TranslatorConfig.TRANSLATION_PROVIDER));
     public static ConfigItem translateToLang = addConfig("TransToLang", configTypeString, ""); // "" -> translate to current language (MessageTrans.kt & Translator.kt)
     public static ConfigItem translateInputLang = addConfig("TransInputToLang", configTypeString, "en");
     public static ConfigItem googleCloudTranslateKey = addConfig("GoogleCloudTransKey", configTypeString, "");
 
-    public static ConfigItem disableNotificationBubbles = addConfig("disableNotificationBubbles", configTypeBool, false);
+    public static ConfigItem disableNotificationBubbles = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.DISABLE_NOTIFICATION_BUBBLES));
 
     public static ConfigItem tabsTitleType = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.TAB_TITLE_TYPE));
     public static ConfigItem confirmAVMessage = addConfig("ConfirmAVMessage", configTypeBool, false);
     public static ConfigItem askBeforeCall = addConfig("AskBeforeCalling", configTypeBool, true);
-    public static ConfigItem disableNumberRounding = addConfig("DisableNumberRounding", configTypeBool, false);
+    public static ConfigItem disableNumberRounding = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.DISABLE_NUMBER_ROUNDING));
 
     public static ConfigItem dnsType = addConfig(LegacyConfigItemAdapter.forInt(NetworkConfig.DNS_TYPE));
     public static ConfigItem customDoH = addConfig(LegacyConfigItemAdapter.forString(NetworkConfig.CUSTOM_DOH));
@@ -184,13 +185,13 @@ public class NekoConfig {
     public static ConfigItem customAudioBitrate = addConfig("customAudioBitrate", configTypeInt, 32);
     public static ConfigItem enhancedFileLoader = addConfig("enhancedFileLoader", configTypeBool, false);
     public static ConfigItem uploadBoost = addConfig("uploadBoost", configTypeBool, false);
-    public static ConfigItem useOSMDroidMap = addConfig("useOSMDroidMap", configTypeBool, false);
-    public static ConfigItem mapDriftingFixForGoogleMaps = addConfig("mapDriftingFixForGoogleMaps", configTypeBool, true);
+    public static ConfigItem useOSMDroidMap = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.USE_OSMDROID_MAP));
+    public static ConfigItem mapDriftingFixForGoogleMaps = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.MAP_DRIFTING_FIX_FOR_GOOGLE_MAPS));
 
     public static ConfigItem localPremium = addConfig(LegacyConfigItemAdapter.forBoolean(LocalPeerAppearanceConfig.LOCAL_PREMIUM));
 
-    public static ConfigItem usePersianCalendar = addConfig("UsePersianCalendar", configTypeBool, false);
-    public static ConfigItem displayPersianCalendarByLatin = addConfig("DisplayPersianCalendarByLatin", configTypeBool, false);
+    public static ConfigItem usePersianCalendar = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.USE_PERSIAN_CALENDAR));
+    public static ConfigItem displayPersianCalendarByLatin = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.DISPLAY_PERSIAN_CALENDAR_BY_LATIN));
 
     public static ConfigItem minimizedStickerCreator = addConfig("minimizedStickerCreator", configTypeBool, false);
 

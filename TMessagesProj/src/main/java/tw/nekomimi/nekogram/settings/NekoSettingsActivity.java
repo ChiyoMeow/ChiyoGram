@@ -58,6 +58,7 @@ import java.util.UUID;
 
 import io.github.chiyomeow.chiyogram.settings.screens.AboutSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
@@ -358,7 +359,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == generalRow) {
-            presentFragment(new NekoGeneralSettingsActivity());
+            presentFragment(new GeneralSettingsActivity());
         } else if (position == appearanceRow) {
             presentFragment(new AppearanceSettingsActivity());
         } else if (position == ayuRow) {

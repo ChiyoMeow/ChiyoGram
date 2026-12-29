@@ -40,7 +40,7 @@ import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
-import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
@@ -99,7 +99,7 @@ public final class SettingsBackupHelper {
         LocalNameConfig.registerAll();
         MessageBehaviorConfig.registerAll();
         PinnedReactionsConfig.registerAll();
-        PushServiceCoordinator.registerAll();
+        GeneralConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
                 sp -> ApplicationLoader.applicationContext
@@ -175,7 +175,7 @@ public final class SettingsBackupHelper {
         LocalNameConfig.registerAll();
         MessageBehaviorConfig.registerAll();
         PinnedReactionsConfig.registerAll();
-        PushServiceCoordinator.registerAll();
+        GeneralConfig.registerAll();
         LegacyConfigPolicies.registerAll();
         Map<String, Integer> configTypes = new HashMap<>();
         try {

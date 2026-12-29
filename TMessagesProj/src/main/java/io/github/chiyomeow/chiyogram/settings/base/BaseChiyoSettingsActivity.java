@@ -266,10 +266,28 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
         if (meta == null || meta.rowKey == null || meta.rowKey.isEmpty()) {
             return false;
         }
+        ItemOptions options = makeRowLongClickOptions(view);
+        addDefaultLongClickOptions(options, item);
+        options.show();
+        return true;
+    }
+
+    protected final ItemOptions makeRowLongClickOptions(View view) {
         ItemOptions options = ItemOptions.makeOptions(this, view);
         Drawable scrimBg = listView != null ? listView.getClipBackground(view) : null;
         options.setScrimViewBackground(scrimBg);
+        return options;
+    }
 
+    protected final void addDefaultLongClickOptions(ItemOptions options, @Nullable UItem item) {
+        String prefix = getSettingsPrefix();
+        if (prefix == null || prefix.isEmpty() || item == null) {
+            return;
+        }
+        RowMeta meta = rowMetaById.get(item.id);
+        if (meta == null || meta.rowKey == null || meta.rowKey.isEmpty()) {
+            return;
+        }
         String linkPrefix = getMessagesController().linkPrefix;
         String key = meta.rowKey;
         options.add(R.drawable.msg_link2, getString(R.string.CopyLink), () -> {
@@ -285,9 +303,6 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
                     AndroidUtilities.addToClipboard(buildSettingsLink(linkPrefix, prefix, key, exportableValue));
                     BulletinFactory.of(this).createCopyLinkBulletin().show();
                 });
-
-        options.show();
-        return true;
     }
 
     @Override
