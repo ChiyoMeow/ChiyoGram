@@ -52,7 +52,7 @@ public class AyuSaveExclusionsActivity extends BaseNekoSettingsActivity {
 
     private void reloadExclusions() {
         excludedIds.clear();
-        List<Long> ids = AyuSavePreferences.getExcludedChatIds();
+        List<Long> ids = AyuSavePreferences.getExcludedChatIds(currentAccount);
         excludedIds.addAll(ids);
         resolveMissingPeers();
     }
@@ -132,7 +132,7 @@ public class AyuSaveExclusionsActivity extends BaseNekoSettingsActivity {
                     for (int i = 0; i < dids.size(); i++) {
                         long did = dids.get(i).dialogId;
                         if (did != 0) {
-                            AyuSavePreferences.setSaveDeletedExclusion(did, true);
+                            AyuSavePreferences.setSaveDeletedExclusion(currentAccount, did, true);
                         }
                     }
                     reloadExclusions();
@@ -156,7 +156,7 @@ public class AyuSaveExclusionsActivity extends BaseNekoSettingsActivity {
                     .setMessage(getString(R.string.SaveExclusionsRemoveAlert))
                     .setNegativeButton(getString(R.string.Cancel), null)
                     .setPositiveButton(getString(R.string.Delete), (d, w) -> {
-                        AyuSavePreferences.setSaveDeletedExclusion(absId, false);
+                        AyuSavePreferences.setSaveDeletedExclusion(currentAccount, absId, false);
                         reloadExclusions();
                         updateRows();
                         if (listAdapter != null) {

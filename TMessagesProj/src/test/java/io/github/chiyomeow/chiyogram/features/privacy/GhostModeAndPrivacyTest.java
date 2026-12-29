@@ -17,7 +17,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 
@@ -38,11 +41,18 @@ public class GhostModeAndPrivacyTest {
         ConfigStores.setFactoryForTesting(name ->
                 stores.computeIfAbsent(name, ConfigStores.InMemoryConfigStore::new));
         GhostConfig.registerAll();
+        SaveDeletedConfig.registerAll();
+        GhostModePreferences.registerDynamicRules();
+        SaveDeletedPreferences.registerDynamicRules();
+        GhostModePreferences.invalidateCache();
+        SaveDeletedPreferences.invalidateCache();
         LegacyConfigPolicies.registerAll();
     }
 
     @After
     public void tearDown() {
+        GhostModePreferences.invalidateCache();
+        SaveDeletedPreferences.invalidateCache();
         ConfigStores.resetForTesting();
     }
 
@@ -134,5 +144,85 @@ public class GhostModeAndPrivacyTest {
         }
         assertTrue("Backup must never leave more than 4 core switches locked",
                 lockedInRestored <= GhostConfig.MAX_LOCKED_SWITCHES);
+    }
+
+    @Test
+    public void ghostAndSaveExclusionsIsolateAccountsDialogTypesAndOverrideLegacyV1() {
+        long accountA = 10001L;
+        long accountB = 20002L;
+        long userDialog = 123L;
+        long groupDialog = -123L;
+        long secretDialog = 0x4000000000000000L | 123L;
+
+        // 1. User 123 vs Group -123 vs Secret Chat 123 MUST NOT collide within or across accounts.
+        GhostModePreferences.setReadExcludedForUser(accountA, userDialog, true);
+        assertTrue(GhostModePreferences.isReadExcludedForUser(accountA, userDialog));
+        assertFalse("Group -123 must not inherit User 123 exclusion",
+                GhostModePreferences.isReadExcludedForUser(accountA, groupDialog));
+        assertFalse("Secret chat 123 must not inherit User 123 exclusion",
+                GhostModePreferences.isReadExcludedForUser(accountA, secretDialog));
+        assertFalse("Account B must not inherit Account A exclusion",
+                GhostModePreferences.isReadExcludedForUser(accountB, userDialog));
+
+        SaveDeletedPreferences.setExcludedForUser(accountA, groupDialog, true);
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, groupDialog));
+        assertFalse(SaveDeletedPreferences.isExcludedForUser(accountA, userDialog));
+        assertFalse(SaveDeletedPreferences.isExcludedForUser(accountA, secretDialog));
+        assertFalse(SaveDeletedPreferences.isExcludedForUser(accountB, groupDialog));
+
+        // 2. Legacy v1 fallback works on read, and explicit v2=false overrides v1 ONLY for that account.
+        mainStore.putBoolean(GhostModePreferences.LEGACY_READ_EXCLUSION_PREFIX + "777", true);
+        mainStore.putBoolean(SaveDeletedPreferences.LEGACY_EXCLUSION_PREFIX + "888", true);
+        GhostModePreferences.invalidateCache();
+        SaveDeletedPreferences.invalidateCache();
+
+        assertTrue("Account A falls back to legacy v1 read exclusion",
+                GhostModePreferences.isReadExcludedForUser(accountA, -777L));
+        assertTrue("Account B falls back to legacy v1 read exclusion",
+                GhostModePreferences.isReadExcludedForUser(accountB, -777L));
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, -888L));
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountB, -888L));
+
+        // Account A explicitly disables exclusion -> v2=false overrides v1 for Account A only!
+        GhostModePreferences.setReadExcludedForUser(accountA, -777L, false);
+        SaveDeletedPreferences.setExcludedForUser(accountA, -888L, false);
+
+        assertFalse("Explicit v2=false must override legacy v1=true for Account A",
+                GhostModePreferences.isReadExcludedForUser(accountA, -777L));
+        assertTrue("Account B must still see legacy v1=true unaffected by Account A",
+                GhostModePreferences.isReadExcludedForUser(accountB, -777L));
+
+        assertFalse("Explicit v2=false must override legacy v1=true for Account A save exclusion",
+                SaveDeletedPreferences.isExcludedForUser(accountA, -888L));
+        assertTrue("Account B must still see legacy v1=true save exclusion",
+                SaveDeletedPreferences.isExcludedForUser(accountB, -888L));
+
+        // 3. Backup export + import round-trips v2 keys & cache invalidation reflects restored values.
+        String exported = SettingsBackupCodec.exportSettingsToJson(
+                store -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(store) ? mainStore.getAll() : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0,
+                false
+        );
+        JsonObject root = JsonParser.parseString(exported).getAsJsonObject();
+        Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
+                root,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType"
+        );
+        Map<String, Object> restored = decoded.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertNotNull(restored);
+        assertEquals(Boolean.TRUE, restored.get(GhostModePreferences.v2ReadKey(accountA, userDialog)));
+        assertEquals(Boolean.FALSE, restored.get(GhostModePreferences.v2ReadKey(accountA, -777L)));
+        assertEquals(Boolean.TRUE, restored.get(SaveDeletedPreferences.v2Key(accountA, groupDialog)));
+        assertEquals(Boolean.FALSE, restored.get(SaveDeletedPreferences.v2Key(accountA, -888L)));
+
+        // Simulate in-place restore mutating backing store directly, then invalidating caches.
+        mainStore.putBoolean(GhostModePreferences.v2ReadKey(accountB, userDialog), true);
+        GhostModePreferences.invalidateCache();
+        assertTrue("Cache invalidation must surface restored exclusion immediately",
+                GhostModePreferences.isReadExcludedForUser(accountB, userDialog));
     }
 }

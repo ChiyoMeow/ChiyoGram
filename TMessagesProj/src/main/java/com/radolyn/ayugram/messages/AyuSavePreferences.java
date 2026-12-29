@@ -9,29 +9,17 @@
 
 package com.radolyn.ayugram.messages;
 
-
 import org.telegram.messenger.MessageObject;
-import org.telegram.messenger.MessagesController;
-import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
-import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 
-import tw.nekomimi.nekogram.NekoConfig;
-
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
 
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 
 public class AyuSavePreferences {
-    public static final String saveExclusionPrefix = "saveDeletedExclusion_";
-    public static ConcurrentHashMap<Long, Boolean> saveDeletedExclusions = new ConcurrentHashMap<>();
-    public static boolean isSaveDeletedExclusionsLoaded = false;
+    public static final String saveExclusionPrefix = SaveDeletedPreferences.LEGACY_EXCLUSION_PREFIX;
+
     private final TLRPC.Message message;
     private final int accountId;
     private final long userId;
@@ -71,131 +59,31 @@ public class AyuSavePreferences {
     }
 
     public static boolean saveDeletedMessageFor(int accountId, long dialogId, MessageObject messageObject) {
-        if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.from_id != null) {
-            return saveDeletedMessageFor(accountId, dialogId, messageObject.messageOwner.from_id.user_id);
-        }
-        return saveDeletedMessageFor(accountId, dialogId, 0);
+        return SaveDeletedPreferences.shouldSaveDeletedMessage(accountId, dialogId, messageObject);
     }
 
     public static boolean saveDeletedMessageFor(int accountId, long dialogId, long userId) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
-            return false;
-        }
-
-        if (getSaveDeletedExclusion(dialogId)) {
-            return false;
-        }
-
-        if (userId != 0) {
-            if (getSaveDeletedExclusion(userId)) {
-                return false;
-            }
-            var fromUser = MessagesController.getInstance(accountId).getUser(userId);
-            if (fromUser != null) {
-                return !fromUser.bot || NaConfig.INSTANCE.getSaveDeletedMessageForBotUser().Bool();
-            } else {
-                final MessagesStorage messagesStorage = MessagesStorage.getInstance(accountId);
-                final CountDownLatch countDownLatch = new CountDownLatch(1);
-                final TLRPC.User[] user = {null};
-                messagesStorage.getStorageQueue().postRunnable(() -> {
-                    user[0] = messagesStorage.getUser(userId);
-                    countDownLatch.countDown();
-                });
-                try {
-                    countDownLatch.await();
-                } catch (Exception ignored) {
-                }
-                if (user[0] != null) {
-                    return !user[0].bot || NaConfig.INSTANCE.getSaveDeletedMessageForBotUser().Bool();
-                }
-            }
-        }
-
-        var user = MessagesController.getInstance(accountId).getUser(Math.abs(dialogId));
-        if (user == null) {
-            return true;
-        }
-
-        return !user.bot || NaConfig.INSTANCE.getSaveDeletedMessageForBot().Bool();
+        return SaveDeletedPreferences.shouldSaveDeletedMessage(accountId, dialogId, userId);
     }
 
-    public static void setSaveDeletedExclusion(long chatId, boolean value) {
-        long absId = Math.abs(chatId);
-        if (value) {
-            saveDeletedExclusions.put(absId, true);
-            NekoConfig.getPreferences().edit().putBoolean(saveExclusionPrefix + absId, true).apply();
-        } else {
-            saveDeletedExclusions.put(absId, false);
-            NekoConfig.getPreferences().edit().remove(saveExclusionPrefix + absId).apply();
-        }
+    public static void setSaveDeletedExclusion(int accountId, long dialogId, boolean value) {
+        SaveDeletedPreferences.setExcluded(accountId, dialogId, value);
     }
 
-    public static void ensureExclusionsLoadedSync() {
-        if (isSaveDeletedExclusionsLoaded) {
-            return;
-        }
-        Map<String, ?> allEntries = NekoConfig.getPreferences().getAll();
-        for (Map.Entry<String, ?> entry : allEntries.entrySet()) {
-            if (entry.getKey().startsWith(saveExclusionPrefix)) {
-                try {
-                    long chatId = Long.parseLong(entry.getKey().substring(saveExclusionPrefix.length()));
-                    if (entry.getValue() instanceof Boolean) {
-                        saveDeletedExclusions.put(chatId, (Boolean) entry.getValue());
-                    }
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        isSaveDeletedExclusionsLoaded = true;
+    public static List<Long> getExcludedChatIds(int accountId) {
+        return SaveDeletedPreferences.getExcludedDialogIds(accountId);
     }
 
-    public static List<Long> getExcludedChatIds() {
-        ensureExclusionsLoadedSync();
-        ArrayList<Long> ids = new ArrayList<>();
-        for (Map.Entry<Long, Boolean> entry : saveDeletedExclusions.entrySet()) {
-            if (Boolean.TRUE.equals(entry.getValue()) && entry.getKey() != null && entry.getKey() != 0L) {
-                ids.add(entry.getKey());
-            }
-        }
-        Collections.sort(ids);
-        return ids;
+    public static int getExcludedCount(int accountId) {
+        return SaveDeletedPreferences.getExcludedCount(accountId);
     }
 
-    public static int getExcludedCount() {
-        ensureExclusionsLoadedSync();
-        int count = 0;
-        for (Boolean value : saveDeletedExclusions.values()) {
-            if (Boolean.TRUE.equals(value)) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    public static boolean getSaveDeletedExclusion(long chatId) {
-        if (isSaveDeletedExclusionsLoaded) {
-            return Boolean.TRUE.equals(saveDeletedExclusions.getOrDefault(Math.abs(chatId), false));
-        } else {
-            return saveDeletedExclusions.computeIfAbsent(Math.abs(chatId), k -> NekoConfig.getPreferences().getBoolean(saveExclusionPrefix + Math.abs(chatId), false));
-        }
+    public static boolean getSaveDeletedExclusion(int accountId, long dialogId) {
+        return SaveDeletedPreferences.isExcluded(accountId, dialogId);
     }
 
     public static void loadAllExclusions() {
-        Utilities.stageQueue.postRunnable(() -> {
-            Map<String, ?> allEntries = NekoConfig.getPreferences().getAll();
-            for (Map.Entry<String, ?> entry : allEntries.entrySet()) {
-                if (entry.getKey().startsWith(saveExclusionPrefix)) {
-                    try {
-                        long chatId = Long.parseLong(entry.getKey().substring(saveExclusionPrefix.length()));
-                        if (entry.getValue() instanceof Boolean) {
-                            saveDeletedExclusions.put(chatId, (Boolean) entry.getValue());
-                        }
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
-            isSaveDeletedExclusionsLoaded = true;
-        });
+        SaveDeletedPreferences.preloadAsync();
     }
 
     public TLRPC.Message getMessage() {
@@ -239,5 +127,4 @@ public class AyuSavePreferences {
         }
         return message.from_id.user_id;
     }
-
 }

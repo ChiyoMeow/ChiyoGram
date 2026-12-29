@@ -3,7 +3,6 @@ package com.radolyn.ayugram.utils;
 import com.radolyn.ayugram.database.AyuData;
 import com.radolyn.ayugram.database.dao.ReadReceiptDao;
 import com.radolyn.ayugram.database.entities.ReadReceiptEntity;
-import com.radolyn.ayugram.messages.AyuSavePreferences;
 
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
@@ -11,6 +10,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import xyz.nextalone.nagram.NaConfig;
 
 public class ReadReceiptHelper {
@@ -29,7 +29,7 @@ public class ReadReceiptHelper {
         if (newMaxId <= prevMaxId) {
             return;
         }
-        if (AyuSavePreferences.getSaveDeletedExclusion(dialogId)) {
+        if (SaveDeletedPreferences.isExcludedForUser(selfUserId, dialogId)) {
             return;
         }
         TLRPC.User peerUser = MessagesController.getInstance(account).getUser(dialogId);
@@ -68,7 +68,7 @@ public class ReadReceiptHelper {
         if (selfUserId == 0 || dialogId == selfUserId) {
             return;
         }
-        if (AyuSavePreferences.getSaveDeletedExclusion(dialogId)) {
+        if (SaveDeletedPreferences.isExcludedForUser(selfUserId, dialogId)) {
             return;
         }
         AyuQueues.lastSeenQueue.postRunnable(() -> {

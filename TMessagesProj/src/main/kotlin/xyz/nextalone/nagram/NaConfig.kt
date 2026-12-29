@@ -23,6 +23,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationCo
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.config.ConfigItem
@@ -475,11 +476,7 @@ object NaConfig {
 
     // NagramX
     val enableSaveDeletedMessages =
-        addConfig(
-            "EnableSaveDeletedMessages",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES))
     val enableSaveEditsHistory =
         addConfig(
             "EnableSaveEditsHistory",
@@ -529,17 +526,9 @@ object NaConfig {
             true
         )
     val saveDeletedMessageForBot =
-        addConfig(
-            "SaveDeletedMessageForBot", // save in bot chats
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(SaveDeletedConfig.SAVE_DELETED_MESSAGE_FOR_BOT))
     val saveDeletedMessageForBotUser =
-        addConfig(
-            "SaveDeletedMessageForBotUser", // all messages from bot
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(SaveDeletedConfig.SAVE_DELETED_MESSAGE_FOR_BOT_USER))
     val customDeletedMark =
         addConfig(
             "CustomDeletedMark",

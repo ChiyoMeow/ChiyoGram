@@ -1,0 +1,325 @@
+package io.github.chiyomeow.chiyogram.features.privacy.exclusions;
+
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.DispatchQueue2;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.TLRPC;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+
+/**
+ * Account-isolated deleted-message exclusion preferences and save-eligibility evaluation.
+ *
+ * <p>Uses versioned {@code saveDeletedExclusion_v2_<userId>_<dialogId>} keys to prevent
+ * cross-account leakage and user/group/secret dialog ID collisions, with read-only fallback
+ * to legacy {@code saveDeletedExclusion_<absId>} keys and explicit {@code false} v2 overrides.
+ */
+public final class SaveDeletedPreferences {
+
+    public static final String LEGACY_EXCLUSION_PREFIX = "saveDeletedExclusion_";
+    public static final String EXCLUSION_V2_PREFIX = "saveDeletedExclusion_v2_";
+
+    private static final long ENCRYPTED_DIALOG_FLAG = 0x4000000000000000L;
+    private static final long ENCRYPTED_SIGN_MASK = 0x8000000000000000L;
+    private static final long ENCRYPTED_CHAT_ID_MASK = 0x00000000ffffffffL;
+
+    private static final ConcurrentHashMap<String, Boolean> CACHE = new ConcurrentHashMap<>();
+
+    private static final ConfigRegistry.DynamicKeyRule RULE_LEGACY_SAVE = new ConfigRegistry.DynamicKeyRule(
+            ConfigStores.STORE_MAIN,
+            "saveDeletedExclusion",
+            key -> GhostModePreferences.matchesNonNegativeLongSuffix(key, LEGACY_EXCLUSION_PREFIX),
+            ConfigValueType.BOOLEAN,
+            BackupPolicy.NORMAL,
+            ConfigScope.USER_DIALOG
+    );
+    private static final ConfigRegistry.DynamicKeyRule RULE_V2_SAVE = new ConfigRegistry.DynamicKeyRule(
+            ConfigStores.STORE_MAIN,
+            "saveDeletedExclusionV2",
+            key -> GhostModePreferences.matchesVersionedAccountDialogKey(key, EXCLUSION_V2_PREFIX),
+            ConfigValueType.BOOLEAN,
+            BackupPolicy.NORMAL,
+            ConfigScope.USER_DIALOG
+    );
+
+    static {
+        registerDynamicRules();
+    }
+
+    private SaveDeletedPreferences() {
+    }
+
+    public static void registerDynamicRules() {
+        ConfigRegistry.registerDynamicRule(RULE_LEGACY_SAVE);
+        ConfigRegistry.registerDynamicRule(RULE_V2_SAVE);
+    }
+
+    public static void invalidateCache() {
+        CACHE.clear();
+    }
+
+    public static void preloadAsync() {
+        Utilities.stageQueue.postRunnable(() -> ConfigStores.main().getAll());
+    }
+
+    public static String v2Key(long accountUserId, long dialogId) {
+        return EXCLUSION_V2_PREFIX + accountUserId + "_" + dialogId;
+    }
+
+    public static boolean isExcluded(int accountId, long dialogId) {
+        return isExcludedForUser(resolveUserId(accountId), dialogId);
+    }
+
+    public static void setExcluded(int accountId, long dialogId, boolean excluded) {
+        setExcludedForUser(resolveUserId(accountId), dialogId, excluded);
+    }
+
+    public static List<Long> getExcludedDialogIds(int accountId) {
+        return getExcludedDialogIdsForUser(resolveUserId(accountId));
+    }
+
+    public static int getExcludedCount(int accountId) {
+        return getExcludedDialogIds(accountId).size();
+    }
+
+    public static boolean isExcludedForUser(long accountUserId, long dialogId) {
+        if (dialogId == 0L) {
+            return false;
+        }
+        String cacheKey = accountUserId + ":" + dialogId;
+        Boolean cached = CACHE.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        ConfigStore store = ConfigStores.main();
+        if (accountUserId > 0L) {
+            String v2 = v2Key(accountUserId, dialogId);
+            if (store.contains(v2)) {
+                boolean value = store.getBoolean(v2, false);
+                CACHE.put(cacheKey, value);
+                return value;
+            }
+            // If an explicit false override was saved on the legacy positive absId entry
+            // from the exclusion list UI for a group/channel, respect it as well.
+            long absId = safeAbs(dialogId);
+            if (dialogId < 0L && absId > 0L) {
+                String legacyOverrideKey = v2Key(accountUserId, absId);
+                if (store.contains(legacyOverrideKey) && !store.getBoolean(legacyOverrideKey, false)
+                        && readLegacyExclusion(store, dialogId)) {
+                    CACHE.put(cacheKey, false);
+                    return false;
+                }
+            }
+        }
+        boolean legacy = readLegacyExclusion(store, dialogId);
+        if (accountUserId > 0L) {
+            CACHE.put(cacheKey, legacy);
+        }
+        return legacy;
+    }
+
+    public static void setExcludedForUser(long accountUserId, long dialogId, boolean excluded) {
+        if (accountUserId <= 0L || dialogId == 0L) {
+            return;
+        }
+        ConfigStore store = ConfigStores.main();
+        String v2 = v2Key(accountUserId, dialogId);
+        if (excluded) {
+            store.putBoolean(v2, true);
+            CACHE.put(accountUserId + ":" + dialogId, true);
+        } else {
+            if (readLegacyExclusion(store, dialogId)) {
+                // Keep explicit false in v2 so legacy v1 true does not resurface for this account.
+                store.putBoolean(v2, false);
+            } else {
+                store.remove(v2);
+            }
+            CACHE.put(accountUserId + ":" + dialogId, false);
+            // If removing a legacy-only positive ID while a negative v2 entry might exist, clear cache.
+            if (dialogId > 0L) {
+                CACHE.remove(accountUserId + ":" + (-dialogId));
+            }
+        }
+    }
+
+    /**
+     * Returns all dialog IDs currently excluded for {@code accountUserId}, combining v2 entries
+     * with non-overridden legacy v1 entries.
+     */
+    public static List<Long> getExcludedDialogIdsForUser(long accountUserId) {
+        Map<String, ?> all = ConfigStores.main().getAll();
+        if (all == null || all.isEmpty()) {
+            return Collections.emptyList();
+        }
+        String accountV2Prefix = accountUserId > 0L ? (EXCLUSION_V2_PREFIX + accountUserId + "_") : null;
+        Map<Long, Boolean> v2Entries = new HashMap<>();
+        Set<Long> v2CoveredAbsIds = new HashSet<>();
+        Set<Long> legacyTrueIds = new LinkedHashSet<>();
+
+        for (Map.Entry<String, ?> entry : all.entrySet()) {
+            String key = entry.getKey();
+            Object val = entry.getValue();
+            if (key == null || !(val instanceof Boolean)) {
+                continue;
+            }
+            boolean boolVal = (Boolean) val;
+            if (accountV2Prefix != null && key.startsWith(accountV2Prefix)) {
+                try {
+                    long dialogId = Long.parseLong(key.substring(accountV2Prefix.length()));
+                    if (dialogId != 0L) {
+                        v2Entries.put(dialogId, boolVal);
+                        long absId = legacyLookupId(dialogId);
+                        if (absId > 0L) {
+                            v2CoveredAbsIds.add(absId);
+                        }
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            } else if (key.startsWith(LEGACY_EXCLUSION_PREFIX) && !key.startsWith(EXCLUSION_V2_PREFIX)) {
+                if (boolVal) {
+                    try {
+                        long absId = Long.parseLong(key.substring(LEGACY_EXCLUSION_PREFIX.length()));
+                        if (absId > 0L) {
+                            legacyTrueIds.add(absId);
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        }
+
+        LinkedHashSet<Long> result = new LinkedHashSet<>();
+        for (Map.Entry<Long, Boolean> e : v2Entries.entrySet()) {
+            if (Boolean.TRUE.equals(e.getValue())) {
+                result.add(e.getKey());
+            }
+        }
+        for (Long absId : legacyTrueIds) {
+            if (!v2CoveredAbsIds.contains(absId)) {
+                result.add(absId);
+            }
+        }
+        ArrayList<Long> sorted = new ArrayList<>(result);
+        Collections.sort(sorted);
+        return sorted;
+    }
+
+    public static boolean shouldSaveDeletedMessage(int accountId, long dialogId, MessageObject messageObject) {
+        if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.from_id != null) {
+            return shouldSaveDeletedMessage(accountId, dialogId, messageObject.messageOwner.from_id.user_id);
+        }
+        return shouldSaveDeletedMessage(accountId, dialogId, 0L);
+    }
+
+    public static boolean shouldSaveDeletedMessage(int accountId, long dialogId, long fromUserId) {
+        if (!SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
+            return false;
+        }
+        long accountUserId = resolveUserId(accountId);
+        if (isExcludedForUser(accountUserId, dialogId)) {
+            return false;
+        }
+
+        if (fromUserId != 0L) {
+            if (isExcludedForUser(accountUserId, fromUserId)) {
+                return false;
+            }
+            TLRPC.User fromUser = lookupUserSafely(accountId, fromUserId);
+            if (fromUser != null) {
+                return !fromUser.bot || SaveDeletedConfig.SAVE_DELETED_MESSAGE_FOR_BOT_USER.get();
+            }
+        }
+
+        if (DialogObject.isUserDialog(dialogId)) {
+            TLRPC.User peerUser = MessagesController.getInstance(accountId).getUser(dialogId);
+            if (peerUser != null) {
+                return !peerUser.bot || SaveDeletedConfig.SAVE_DELETED_MESSAGE_FOR_BOT.get();
+            }
+        }
+        return true;
+    }
+
+    private static TLRPC.User lookupUserSafely(int accountId, long userId) {
+        TLRPC.User cached = MessagesController.getInstance(accountId).getUser(userId);
+        if (cached != null) {
+            return cached;
+        }
+        MessagesStorage messagesStorage = MessagesStorage.getInstance(accountId);
+        DispatchQueue2 storageQueue = messagesStorage.getStorageQueue();
+        // Guard against same-thread deadlock when already executing on storageQueue.
+        if (Thread.currentThread() == storageQueue) {
+            return messagesStorage.getUser(userId);
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        TLRPC.User[] holder = new TLRPC.User[]{null};
+        storageQueue.postRunnable(() -> {
+            try {
+                holder[0] = messagesStorage.getUser(userId);
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return holder[0];
+    }
+
+    private static boolean readLegacyExclusion(ConfigStore store, long dialogId) {
+        if (isEncryptedDialog(dialogId)) {
+            int encId = (int) (dialogId & ENCRYPTED_CHAT_ID_MASK);
+            if (encId >= 0 && store.getBoolean(LEGACY_EXCLUSION_PREFIX + encId, false)) {
+                return true;
+            }
+        }
+        long absId = safeAbs(dialogId);
+        return absId >= 0L && store.getBoolean(LEGACY_EXCLUSION_PREFIX + absId, false);
+    }
+
+    private static long legacyLookupId(long dialogId) {
+        if (isEncryptedDialog(dialogId)) {
+            return dialogId & ENCRYPTED_CHAT_ID_MASK;
+        }
+        return safeAbs(dialogId);
+    }
+
+    private static boolean isEncryptedDialog(long dialogId) {
+        return (dialogId & ENCRYPTED_DIALOG_FLAG) != 0L && (dialogId & ENCRYPTED_SIGN_MASK) == 0L;
+    }
+
+    private static long safeAbs(long value) {
+        return value == Long.MIN_VALUE ? -1L : Math.abs(value);
+    }
+
+    private static long resolveUserId(int accountId) {
+        try {
+            return UserConfig.getInstance(accountId).getClientUserId();
+        } catch (Throwable ignore) {
+            return 0L;
+        }
+    }
+}

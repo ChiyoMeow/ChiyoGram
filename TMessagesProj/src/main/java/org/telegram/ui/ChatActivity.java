@@ -155,9 +155,9 @@ import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 import com.radolyn.ayugram.ui.AyuMessageHistory;
 import com.radolyn.ayugram.ui.AyuViewDeleted;
 import com.radolyn.ayugram.ui.DummyView;
-import com.radolyn.ayugram.utils.AyuGhostPreferences;
 import com.radolyn.ayugram.utils.AyuGhostUtils;
 import com.radolyn.ayugram.utils.AyuState;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import com.radolyn.ayugram.utils.LastSeenHelper;
 import com.radolyn.ayugram.utils.ReadReceiptHelper;
 
@@ -34194,7 +34194,7 @@ public class ChatActivity extends BaseFragment implements
                 if (!NekoConfig.sendReadMessagePackets.Bool()
                         && message.messageOwner.from_id != null
                         && message.messageOwner.from_id.user_id != getAccountInstance().getUserConfig().getClientUserId()
-                        && !AyuGhostPreferences.getGhostModeReadExclusion(getDialogId())
+                        && !GhostModePreferences.isReadExcluded(currentAccount, getDialogId())
                 ) {
                     int idx = options.isEmpty() ? 0 : options.size() - 1;
                     items.add(idx, getString(R.string.GhostReadMessage));

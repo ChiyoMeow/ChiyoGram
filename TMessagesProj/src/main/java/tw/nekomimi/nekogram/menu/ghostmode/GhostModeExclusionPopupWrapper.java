@@ -2,8 +2,6 @@ package tw.nekomimi.nekogram.menu.ghostmode;
 
 import static org.telegram.messenger.LocaleController.getString;
 
-import com.radolyn.ayugram.utils.AyuGhostPreferences;
-
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
@@ -12,19 +10,23 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
 
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+
 public class GhostModeExclusionPopupWrapper {
 
-    private final long chatId;
+    private final int currentAccount;
+    private final long dialogId;
     private final ActionBarMenuSubItem defaultItem;
     private final ActionBarMenuSubItem readExclusionItem;
     private final ActionBarMenuSubItem typingExclusionItem;
     public ActionBarPopupWindow.ActionBarPopupWindowLayout windowLayout;
 
-    public GhostModeExclusionPopupWrapper(BaseFragment fragment, PopupSwipeBackLayout swipeBackLayout, long chatId, Theme.ResourcesProvider resourcesProvider) {
+    public GhostModeExclusionPopupWrapper(BaseFragment fragment, PopupSwipeBackLayout swipeBackLayout, long dialogId, Theme.ResourcesProvider resourcesProvider) {
         var context = fragment.getParentActivity();
         windowLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, 0, resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK);
         windowLayout.setFitItems(true);
-        this.chatId = chatId;
+        this.currentAccount = fragment.getCurrentAccount();
+        this.dialogId = dialogId;
 
         if (swipeBackLayout != null) {
             var backItem = ActionBarMenuItem.addItem(windowLayout, R.drawable.msg_arrow_back, getString(R.string.Back), false, resourcesProvider);
@@ -33,31 +35,31 @@ public class GhostModeExclusionPopupWrapper {
         }
 
         defaultItem = ActionBarMenuItem.addItem(windowLayout, 0, getString(R.string.Default), true, resourcesProvider);
-        defaultItem.setChecked(!AyuGhostPreferences.getGhostModeTypingExclusion(chatId) && !AyuGhostPreferences.getGhostModeReadExclusion(chatId));
+        defaultItem.setChecked(!GhostModePreferences.isTypingExcluded(currentAccount, dialogId) && !GhostModePreferences.isReadExcluded(currentAccount, dialogId));
         defaultItem.setOnClickListener(view -> {
-            AyuGhostPreferences.setGhostModeTypingExclusion(chatId, false);
-            AyuGhostPreferences.setGhostModeReadExclusion(chatId, false);
+            GhostModePreferences.setTypingExcluded(currentAccount, dialogId, false);
+            GhostModePreferences.setReadExcluded(currentAccount, dialogId, false);
             updateItems();
         });
 
         readExclusionItem = ActionBarMenuItem.addItem(windowLayout, 0, getString(R.string.GhostModeExcludeRead), true, resourcesProvider);
-        readExclusionItem.setChecked(AyuGhostPreferences.getGhostModeReadExclusion(chatId));
+        readExclusionItem.setChecked(GhostModePreferences.isReadExcluded(currentAccount, dialogId));
         readExclusionItem.setOnClickListener(view -> {
-            AyuGhostPreferences.setGhostModeReadExclusion(chatId, !AyuGhostPreferences.getGhostModeReadExclusion(chatId));
+            GhostModePreferences.setReadExcluded(currentAccount, dialogId, !GhostModePreferences.isReadExcluded(currentAccount, dialogId));
             updateItems();
         });
 
         typingExclusionItem = ActionBarMenuItem.addItem(windowLayout, 0, getString(R.string.GhostModeExcludeTyping), true, resourcesProvider);
-        typingExclusionItem.setChecked(AyuGhostPreferences.getGhostModeTypingExclusion(chatId));
+        typingExclusionItem.setChecked(GhostModePreferences.isTypingExcluded(currentAccount, dialogId));
         typingExclusionItem.setOnClickListener(view -> {
-            AyuGhostPreferences.setGhostModeTypingExclusion(chatId, !AyuGhostPreferences.getGhostModeTypingExclusion(chatId));
+            GhostModePreferences.setTypingExcluded(currentAccount, dialogId, !GhostModePreferences.isTypingExcluded(currentAccount, dialogId));
             updateItems();
         });
     }
 
     public void updateItems() {
-        boolean readExcluded = AyuGhostPreferences.getGhostModeReadExclusion(chatId);
-        boolean typingExcluded = AyuGhostPreferences.getGhostModeTypingExclusion(chatId);
+        boolean readExcluded = GhostModePreferences.isReadExcluded(currentAccount, dialogId);
+        boolean typingExcluded = GhostModePreferences.isTypingExcluded(currentAccount, dialogId);
 
         defaultItem.setChecked(!typingExcluded && !readExcluded);
         readExclusionItem.setChecked(readExcluded);

@@ -2,8 +2,6 @@ package tw.nekomimi.nekogram.menu.saveDeleted;
 
 import static org.telegram.messenger.LocaleController.getString;
 
-import com.radolyn.ayugram.messages.AyuSavePreferences;
-
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
@@ -12,18 +10,22 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
 
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
+
 public class SaveExclusionPopupWrapper {
 
-    private final long chatId;
+    private final int currentAccount;
+    private final long dialogId;
     private final ActionBarMenuSubItem defaultItem;
     private final ActionBarMenuSubItem exclusionItem;
     public ActionBarPopupWindow.ActionBarPopupWindowLayout windowLayout;
 
-    public SaveExclusionPopupWrapper(BaseFragment fragment, PopupSwipeBackLayout swipeBackLayout, long chatId, Theme.ResourcesProvider resourcesProvider) {
+    public SaveExclusionPopupWrapper(BaseFragment fragment, PopupSwipeBackLayout swipeBackLayout, long dialogId, Theme.ResourcesProvider resourcesProvider) {
         var context = fragment.getParentActivity();
         windowLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, 0, resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK);
         windowLayout.setFitItems(true);
-        this.chatId = chatId;
+        this.currentAccount = fragment.getCurrentAccount();
+        this.dialogId = dialogId;
 
         if (swipeBackLayout != null) {
             var backItem = ActionBarMenuItem.addItem(windowLayout, R.drawable.msg_arrow_back, getString(R.string.Back), false, resourcesProvider);
@@ -32,22 +34,22 @@ public class SaveExclusionPopupWrapper {
         }
 
         defaultItem = ActionBarMenuItem.addItem(windowLayout, 0, getString(R.string.Default), true, resourcesProvider);
-        defaultItem.setChecked(!AyuSavePreferences.getSaveDeletedExclusion(chatId));
+        defaultItem.setChecked(!SaveDeletedPreferences.isExcluded(currentAccount, dialogId));
         defaultItem.setOnClickListener(view -> {
-            AyuSavePreferences.setSaveDeletedExclusion(chatId, false);
+            SaveDeletedPreferences.setExcluded(currentAccount, dialogId, false);
             updateItems();
         });
 
         exclusionItem = ActionBarMenuItem.addItem(windowLayout, 0, getString(R.string.SaveDeletedExcluded), true, resourcesProvider);
-        exclusionItem.setChecked(AyuSavePreferences.getSaveDeletedExclusion(chatId));
+        exclusionItem.setChecked(SaveDeletedPreferences.isExcluded(currentAccount, dialogId));
         exclusionItem.setOnClickListener(view -> {
-            AyuSavePreferences.setSaveDeletedExclusion(chatId, true);
+            SaveDeletedPreferences.setExcluded(currentAccount, dialogId, true);
             updateItems();
         });
     }
 
     public void updateItems() {
-        defaultItem.setChecked(!AyuSavePreferences.getSaveDeletedExclusion(chatId));
-        exclusionItem.setChecked(AyuSavePreferences.getSaveDeletedExclusion(chatId));
+        defaultItem.setChecked(!SaveDeletedPreferences.isExcluded(currentAccount, dialogId));
+        exclusionItem.setChecked(SaveDeletedPreferences.isExcluded(currentAccount, dialogId));
     }
 }

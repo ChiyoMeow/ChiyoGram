@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
 
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -227,8 +228,8 @@ public class AyuMessagesController {
 
     private void onMessageEditedInner(AyuSavePreferences prefs, TLRPC.Message newMessage, boolean force) {
         if (!force) {
-            if (AyuSavePreferences.getSaveDeletedExclusion(prefs.getDialogId())
-                    || (prefs.getFromUserId() != 0 && AyuSavePreferences.getSaveDeletedExclusion(prefs.getFromUserId()))) {
+            if (SaveDeletedPreferences.isExcludedForUser(prefs.getUserId(), prefs.getDialogId())
+                    || (prefs.getFromUserId() != 0 && SaveDeletedPreferences.isExcludedForUser(prefs.getUserId(), prefs.getFromUserId()))) {
                 return;
             }
         }

@@ -16,6 +16,9 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
 import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 
 /**
  * Registers explicit {@link BackupPolicy} declarations and typed
@@ -85,30 +88,6 @@ public final class LegacyConfigPolicies {
         LEGACY_DYNAMIC_RULES = Collections.unmodifiableList(Arrays.asList(
                 new ConfigRegistry.DynamicKeyRule(
                         ConfigStores.STORE_MAIN,
-                        "ghostReadExclusion",
-                        k -> matchesNonNegativeLongSuffix(k, PREFIX_GHOST_READ_EXCLUSION),
-                        ConfigValueType.BOOLEAN,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_DIALOG
-                ),
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
-                        "ghostTypingExclusion",
-                        k -> matchesNonNegativeLongSuffix(k, PREFIX_GHOST_TYPING_EXCLUSION),
-                        ConfigValueType.BOOLEAN,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_DIALOG
-                ),
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
-                        "saveDeletedExclusion",
-                        k -> matchesNonNegativeLongSuffix(k, PREFIX_SAVE_DELETED_EXCLUSION),
-                        ConfigValueType.BOOLEAN,
-                        BackupPolicy.NORMAL,
-                        ConfigScope.USER_DIALOG
-                ),
-                new ConfigRegistry.DynamicKeyRule(
-                        ConfigStores.STORE_MAIN,
                         "chatNameOverride",
                         k -> matchesSignedLongSuffix(k, PREFIX_CHAT_NAME_OVERRIDE),
                         ConfigValueType.STRING,
@@ -161,6 +140,9 @@ public final class LegacyConfigPolicies {
         NetworkConfig.registerAll();
         DialogConfig.registerAll();
         LocalPeerAppearanceConfig.registerAll();
+        SaveDeletedConfig.registerAll();
+        GhostModePreferences.registerDynamicRules();
+        SaveDeletedPreferences.registerDynamicRules();
         for (ConfigKey<?> key : LEGACY_POLICY_KEYS) {
             ConfigRegistry.register(key);
         }

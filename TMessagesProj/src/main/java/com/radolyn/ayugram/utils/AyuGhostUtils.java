@@ -25,6 +25,7 @@ import org.telegram.ui.ActionBar.AlertDialog;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -47,7 +48,7 @@ public class AyuGhostUtils {
         if (peer == UserConfig.getInstance(account).getClientUserId()) {
             return 0;
         }
-        if (AyuGhostPreferences.getGhostModeTypingExclusion(peer)) {
+        if (GhostModePreferences.isTypingExcluded(account, peer)) {
             return 0;
         }
         if (DialogObject.isUserDialog(peer)) {
@@ -76,7 +77,7 @@ public class AyuGhostUtils {
         if (targetDialogId == 0 || targetDialogId == UserConfig.getInstance(account).getClientUserId()) {
             return false;
         }
-        return !AyuGhostPreferences.getGhostModeReadExclusion(targetDialogId);
+        return !GhostModePreferences.isReadExcluded(account, targetDialogId);
     }
 
     public static void showStoryGhostPrompt(Context context, int account, Runnable onProceed, Runnable onCancel) {
@@ -250,8 +251,9 @@ public class AyuGhostUtils {
 
     public static InterceptResult interceptRequest(TLObject object, RequestDelegate onCompleteOrig) {
         Long dialogId = extractDialogId(object);
-        boolean readExcluded = dialogId != null && AyuGhostPreferences.getGhostModeReadExclusion(dialogId);
-        boolean typingExcluded = dialogId != null && AyuGhostPreferences.getGhostModeTypingExclusion(dialogId);
+        int account = UserConfig.selectedAccount;
+        boolean readExcluded = dialogId != null && GhostModePreferences.isReadExcluded(account, dialogId);
+        boolean typingExcluded = dialogId != null && GhostModePreferences.isTypingExcluded(account, dialogId);
 
         // Block typing if disabled
         if (!NekoConfig.sendUploadProgress.Bool() && (object instanceof TLRPC.TL_messages_setTyping || object instanceof TLRPC.TL_messages_setEncryptedTyping)) {
@@ -297,7 +299,7 @@ public class AyuGhostUtils {
 
             if (peer != null) {
                 var dialogId = AyuGhostUtils.getDialogId(peer);
-                if (AyuGhostPreferences.getGhostModeReadExclusion(dialogId)) {
+                if (GhostModePreferences.isReadExcluded(UserConfig.selectedAccount, dialogId)) {
                     return;
                 }
                 getMessagesStorage().getStorageQueue().postRunnable(() ->
@@ -312,7 +314,7 @@ public class AyuGhostUtils {
     private static RequestDelegate handleOfflineAfterSend(TLObject object, RequestDelegate onCompleteOrig) {
         if (NekoConfig.sendOfflinePacketAfterOnline.Bool() && isMessageSendRequest(object)) {
             TLRPC.InputPeer peer = extractPeerFromSendObject(object);
-            if (peer != null && AyuGhostPreferences.getGhostModeTypingExclusion(getDialogId(peer))) {
+            if (peer != null && GhostModePreferences.isTypingExcluded(UserConfig.selectedAccount, getDialogId(peer))) {
                 return onCompleteOrig;
             }
             FileLog.d("GhostMode: Wrapping callback for offline-after-send.");

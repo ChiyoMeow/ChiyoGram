@@ -540,7 +540,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
                 settingsCell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
                 boolean divider = cellGroup.needSetDivider(row);
                 if (row == saveExclusionsRow) {
-                    int excludedCount = AyuSavePreferences.getExcludedCount();
+                    int excludedCount = AyuSavePreferences.getExcludedCount(currentAccount);
                     String val = excludedCount == 0
                             ? getString(R.string.SaveExclusionsAll)
                             : LocaleController.formatString(R.string.SaveExclusionsCount, excludedCount);
