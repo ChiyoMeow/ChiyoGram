@@ -65,6 +65,13 @@ public final class RichMessageTranslationCoordinator {
         return cache.getActiveProvider(messageObject.messageOwner.rich_message);
     }
 
+    public int getTranslatedProvider(TLRPC.Message message) {
+        if (!isTranslated(message)) {
+            return TranslationProviderId.AUTO;
+        }
+        return cache.getActiveProvider(message.rich_message);
+    }
+
     public String getTranslatedCacheToken(MessageObject messageObject) {
         if (!isTranslated(messageObject)) {
             return null;
