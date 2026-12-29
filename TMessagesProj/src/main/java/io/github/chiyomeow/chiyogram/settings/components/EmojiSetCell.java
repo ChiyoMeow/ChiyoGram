@@ -288,4 +288,48 @@ public class EmojiSetCell extends FrameLayout {
             return item;
         }
     }
+
+    /**
+     * Clickable summary-row factory ({@code selection == false}) for embedding the active emoji
+     * pack entry directly inside modern {@link UniversalRecyclerView} screens such as
+     * {@code ChatSettingsActivity}.
+     */
+    public static final class SummaryFactory extends UItem.UItemFactory<EmojiSetCell> {
+        static {
+            setup(new SummaryFactory());
+        }
+
+        @Override
+        public EmojiSetCell createView(
+                Context context,
+                RecyclerListView listView,
+                int currentAccount,
+                int classGuid,
+                Theme.ResourcesProvider resourcesProvider
+        ) {
+            return new EmojiSetCell(context, false);
+        }
+
+        @Override
+        public void bindView(
+                View view,
+                UItem item,
+                boolean divider,
+                UniversalAdapter adapter,
+                UniversalRecyclerView listView
+        ) {
+            EmojiSetCell cell = (EmojiSetCell) view;
+            EmojiPackManager.EmojiPackBase pack = (EmojiPackManager.EmojiPackBase) item.object;
+            if (pack != null) {
+                cell.setData(pack, false, divider);
+            }
+        }
+
+        public static UItem of(int id, EmojiPackManager.EmojiPackBase pack) {
+            UItem item = UItem.ofFactory(SummaryFactory.class);
+            item.id = id;
+            item.object = pack;
+            return item;
+        }
+    }
 }
