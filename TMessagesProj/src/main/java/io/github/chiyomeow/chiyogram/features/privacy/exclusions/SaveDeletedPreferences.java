@@ -123,19 +123,8 @@ public final class SaveDeletedPreferences {
                 CACHE.put(cacheKey, value);
                 return value;
             }
-            // If an explicit false override was saved on the legacy positive absId entry
-            // from the exclusion list UI for a group/channel, respect it as well.
-            long absId = safeAbs(dialogId);
-            if (dialogId < 0L && absId > 0L) {
-                String legacyOverrideKey = v2Key(accountUserId, absId);
-                if (store.contains(legacyOverrideKey) && !store.getBoolean(legacyOverrideKey, false)
-                        && readLegacyExclusion(store, dialogId)) {
-                    CACHE.put(cacheKey, false);
-                    return false;
-                }
-            }
         }
-        boolean legacy = readLegacyExclusion(store, dialogId);
+        boolean legacy = readEffectiveLegacyExclusion(store, accountUserId, dialogId);
         if (accountUserId > 0L) {
             CACHE.put(cacheKey, legacy);
         }
@@ -150,20 +139,16 @@ public final class SaveDeletedPreferences {
         String v2 = v2Key(accountUserId, dialogId);
         if (excluded) {
             store.putBoolean(v2, true);
-            CACHE.put(accountUserId + ":" + dialogId, true);
         } else {
-            if (readLegacyExclusion(store, dialogId)) {
+            if (readRawLegacyExclusion(store, dialogId)) {
                 // Keep explicit false in v2 so legacy v1 true does not resurface for this account.
                 store.putBoolean(v2, false);
             } else {
                 store.remove(v2);
             }
-            CACHE.put(accountUserId + ":" + dialogId, false);
-            // If removing a legacy-only positive ID while a negative v2 entry might exist, clear cache.
-            if (dialogId > 0L) {
-                CACHE.remove(accountUserId + ":" + (-dialogId));
-            }
         }
+        evictSiblingCacheEntries(accountUserId, dialogId);
+        CACHE.put(accountUserId + ":" + dialogId, excluded);
     }
 
     /**
@@ -177,7 +162,7 @@ public final class SaveDeletedPreferences {
         }
         String accountV2Prefix = accountUserId > 0L ? (EXCLUSION_V2_PREFIX + accountUserId + "_") : null;
         Map<Long, Boolean> v2Entries = new HashMap<>();
-        Set<Long> v2CoveredAbsIds = new HashSet<>();
+        Set<Long> v2CoveredLegacyIds = new HashSet<>();
         Set<Long> legacyTrueIds = new LinkedHashSet<>();
 
         for (Map.Entry<String, ?> entry : all.entrySet()) {
@@ -192,9 +177,15 @@ public final class SaveDeletedPreferences {
                     long dialogId = Long.parseLong(key.substring(accountV2Prefix.length()));
                     if (dialogId != 0L) {
                         v2Entries.put(dialogId, boolVal);
-                        long absId = legacyLookupId(dialogId);
+                        long absId = safeAbs(dialogId);
                         if (absId > 0L) {
-                            v2CoveredAbsIds.add(absId);
+                            v2CoveredLegacyIds.add(absId);
+                        }
+                        if (isEncryptedDialog(dialogId)) {
+                            int encId = (int) (dialogId & ENCRYPTED_CHAT_ID_MASK);
+                            if (encId > 0) {
+                                v2CoveredLegacyIds.add((long) encId);
+                            }
                         }
                     }
                 } catch (NumberFormatException ignored) {
@@ -219,7 +210,7 @@ public final class SaveDeletedPreferences {
             }
         }
         for (Long absId : legacyTrueIds) {
-            if (!v2CoveredAbsIds.contains(absId)) {
+            if (!v2CoveredLegacyIds.contains(absId)) {
                 result.add(absId);
             }
         }
@@ -309,20 +300,73 @@ public final class SaveDeletedPreferences {
         }
     }
 
-    private static boolean readLegacyExclusion(ConfigStore store, long dialogId) {
+    private static boolean readRawLegacyExclusion(ConfigStore store, long dialogId) {
         if (isEncryptedDialog(dialogId)) {
             int encId = (int) (dialogId & ENCRYPTED_CHAT_ID_MASK);
-            if (encId >= 0 && store.getBoolean(LEGACY_EXCLUSION_PREFIX + encId, false)) {
+            if (encId > 0 && store.getBoolean(LEGACY_EXCLUSION_PREFIX + encId, false)) {
                 return true;
             }
         }
         long absId = safeAbs(dialogId);
-        return absId >= 0L && store.getBoolean(LEGACY_EXCLUSION_PREFIX + absId, false);
+        return absId > 0L && store.getBoolean(LEGACY_EXCLUSION_PREFIX + absId, false);
+    }
+
+    /**
+     * Evaluates legacy v1 exclusion fallback for {@code (accountUserId, dialogId)} using the
+     * exact same superseding invariant as {@link #getExcludedDialogIdsForUser(long)}: once an
+     * account has written any v2 entry covering a legacy plain absolute ID (user, group/channel,
+     * or encrypted chat with that ID), the ambiguous v1 entry no longer silently applies to
+     * sibling dialog types on that account.
+     */
+    private static boolean readEffectiveLegacyExclusion(ConfigStore store, long accountUserId, long dialogId) {
+        if (isEncryptedDialog(dialogId)) {
+            long exactLegacy = safeAbs(dialogId);
+            if (exactLegacy > 0L && store.getBoolean(LEGACY_EXCLUSION_PREFIX + exactLegacy, false)) {
+                return true;
+            }
+            int encId = (int) (dialogId & ENCRYPTED_CHAT_ID_MASK);
+            if (encId > 0 && store.getBoolean(LEGACY_EXCLUSION_PREFIX + encId, false)) {
+                return !hasAnyV2ForPlainLegacyId(store, accountUserId, encId);
+            }
+            return false;
+        }
+        long absId = safeAbs(dialogId);
+        if (absId > 0L && store.getBoolean(LEGACY_EXCLUSION_PREFIX + absId, false)) {
+            return !hasAnyV2ForPlainLegacyId(store, accountUserId, absId);
+        }
+        return false;
+    }
+
+    private static boolean hasAnyV2ForPlainLegacyId(ConfigStore store, long accountUserId, long plainAbsId) {
+        if (accountUserId <= 0L || plainAbsId <= 0L) {
+            return false;
+        }
+        if (store.contains(v2Key(accountUserId, plainAbsId))
+                || store.contains(v2Key(accountUserId, -plainAbsId))) {
+            return true;
+        }
+        if (plainAbsId <= Integer.MAX_VALUE) {
+            return store.contains(v2Key(accountUserId, ENCRYPTED_DIALOG_FLAG | plainAbsId));
+        }
+        return false;
+    }
+
+    private static void evictSiblingCacheEntries(long accountUserId, long dialogId) {
+        CACHE.remove(accountUserId + ":" + dialogId);
+        long absId = legacyLookupId(dialogId);
+        if (absId > 0L) {
+            CACHE.remove(accountUserId + ":" + absId);
+            CACHE.remove(accountUserId + ":" + (-absId));
+            if (absId <= Integer.MAX_VALUE) {
+                CACHE.remove(accountUserId + ":" + (ENCRYPTED_DIALOG_FLAG | absId));
+            }
+        }
     }
 
     private static long legacyLookupId(long dialogId) {
         if (isEncryptedDialog(dialogId)) {
-            return dialogId & ENCRYPTED_CHAT_ID_MASK;
+            int encId = (int) (dialogId & ENCRYPTED_CHAT_ID_MASK);
+            return encId > 0 ? encId : safeAbs(dialogId);
         }
         return safeAbs(dialogId);
     }

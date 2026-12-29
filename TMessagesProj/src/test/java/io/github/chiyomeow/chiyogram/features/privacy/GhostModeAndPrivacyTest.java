@@ -545,4 +545,86 @@ public class GhostModeAndPrivacyTest {
         assertNotNull(dialogId);
         assertEquals(0x4000000000000000L | 12345L, dialogId.longValue());
     }
+
+    @Test
+    public void saveDeletedLegacyExclusionsStayConsistentAcrossUserGroupSupergroupAndEncryptedDialogs() {
+        long accountA = 10001L;
+        long accountB = 20002L;
+        long userId = 123L;
+        long groupId = -123L;
+        long secretId = 0x4000000000000000L | 123L;
+
+        // Case 1: Legacy v1 exclusion exists; removing group -123 makes list empty AND clears sibling
+        // fallback for positive user +123 and secret chat 123 on accountA, while accountB stays unaffected.
+        mainStore.putBoolean(SaveDeletedPreferences.LEGACY_EXCLUSION_PREFIX + "123", true);
+        SaveDeletedPreferences.invalidateCache();
+        assertEquals(Collections.singletonList(123L), SaveDeletedPreferences.getExcludedDialogIdsForUser(accountA));
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, userId));
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, groupId));
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, secretId));
+
+        SaveDeletedPreferences.setExcludedForUser(accountA, groupId, false);
+        assertTrue("List must be empty after removing legacy group exclusion",
+                SaveDeletedPreferences.getExcludedDialogIdsForUser(accountA).isEmpty());
+        assertFalse("Group -123 must be cleared", SaveDeletedPreferences.isExcludedForUser(accountA, groupId));
+        assertFalse("Positive user +123 must not silently remain excluded when list is empty",
+                SaveDeletedPreferences.isExcludedForUser(accountA, userId));
+        assertFalse("Secret chat 123 must not silently remain excluded when list is empty",
+                SaveDeletedPreferences.isExcludedForUser(accountA, secretId));
+        assertTrue("Account B legacy fallback must remain intact",
+                SaveDeletedPreferences.isExcludedForUser(accountB, groupId));
+        assertTrue("Account B legacy fallback must remain intact",
+                SaveDeletedPreferences.isExcludedForUser(accountB, secretId));
+
+        // Case 2: Legacy v1 exclusion exists; removing positive legacy entry 123 from list UI clears
+        // positive, negative, AND secret chat fallback on accountB without leaving secret excluded.
+        SaveDeletedPreferences.setExcludedForUser(accountB, userId, false);
+        assertTrue(SaveDeletedPreferences.getExcludedDialogIdsForUser(accountB).isEmpty());
+        assertFalse(SaveDeletedPreferences.isExcludedForUser(accountB, userId));
+        assertFalse(SaveDeletedPreferences.isExcludedForUser(accountB, groupId));
+        assertFalse("Secret chat 123 must not remain excluded after removing legacy 123",
+                SaveDeletedPreferences.isExcludedForUser(accountB, secretId));
+
+        // Case 3: Re-adding ONLY group -123 excludes ONLY -123 (list=[-123]), leaving +123 & secret false.
+        SaveDeletedPreferences.setExcludedForUser(accountA, groupId, true);
+        assertEquals(Collections.singletonList(groupId), SaveDeletedPreferences.getExcludedDialogIdsForUser(accountA));
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, groupId));
+        assertFalse(SaveDeletedPreferences.isExcludedForUser(accountA, userId));
+        assertFalse(SaveDeletedPreferences.isExcludedForUser(accountA, secretId));
+
+        // Case 4: Legacy exact encrypted dialogId key is covered cleanly when removed.
+        long secret456 = 0x4000000000000000L | 456L;
+        mainStore.putBoolean(SaveDeletedPreferences.LEGACY_EXCLUSION_PREFIX + secret456, true);
+        SaveDeletedPreferences.invalidateCache();
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, secret456));
+        SaveDeletedPreferences.setExcludedForUser(accountA, secret456, false);
+        assertFalse(SaveDeletedPreferences.isExcludedForUser(accountA, secret456));
+        assertFalse(SaveDeletedPreferences.getExcludedDialogIdsForUser(accountA).contains(secret456));
+    }
+
+    @Test
+    public void mergedSupergroupDeletePermitsResolveAndMatchMergeDialogIdConsistently() {
+        long supergroupId = -1001234567890L;
+        long mergeGroupId = -7654321L;
+
+        // Pre-migration basic group message has peer_id.chat_id == -mergeGroupId.
+        long preMigrationTarget = GhostState.resolveDeleteDialogId(supergroupId, mergeGroupId, 7654321L);
+        assertEquals(mergeGroupId, preMigrationTarget);
+        // Post-migration supergroup message keeps supergroupId.
+        long postMigrationTarget = GhostState.resolveDeleteDialogId(supergroupId, mergeGroupId, 0L);
+        assertEquals(supergroupId, postMigrationTarget);
+        // Multi-select / ChatActivity loadIndex==1 bucket resolves to mergeGroupId, loadIndex==0 to supergroupId.
+        assertEquals(mergeGroupId, GhostState.resolveMergedBucketDialogId(supergroupId, mergeGroupId, true));
+        assertEquals(supergroupId, GhostState.resolveMergedBucketDialogId(supergroupId, mergeGroupId, false));
+
+        // Permit issued via AlertsCreator for pre-migration message matches ChatActivity & MessagesController check.
+        GhostState.permitDeleteMessage(0, preMigrationTarget, 88);
+        assertFalse("Primary supergroup ID must not accidentally match pre-migration permit",
+                GhostState.isDeletePermitted(0, supergroupId, 88));
+        long chatCheckDialogId = GhostState.resolveMergedBucketDialogId(supergroupId, mergeGroupId, true);
+        assertTrue("ChatActivity loadIndex=1 check MUST match mergeGroupId permit",
+                GhostState.isDeletePermitted(0, chatCheckDialogId, 88));
+        GhostState.messageDeleted(0, chatCheckDialogId, 88);
+        assertFalse(GhostState.isDeletePermitted(0, mergeGroupId, 88));
+    }
 }

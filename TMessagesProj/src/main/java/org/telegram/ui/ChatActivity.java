@@ -29184,12 +29184,20 @@ public class ChatActivity extends BaseFragment implements
         }
 
         int commentsDeleted = 0;
+        long bucketDialogId = GhostState.resolveMergedBucketDialogId(getDialogId(), mergeDialogId, loadIndex == 1);
         for (int a = 0; a < size; a++) {
             Integer mid = markAsDeletedMessages.get(a);
-            MessageObject obj = chatAdapter != null && chatAdapter.isFiltered ? filteredMessagesDict.get(mid) :  messagesDict[loadIndex].get(mid);
+            MessageObject obj = chatAdapter != null && chatAdapter.isFiltered ? filteredMessagesDict.get(mid) : messagesDict[loadIndex].get(mid);
+            long targetDialogId = (obj != null && obj.messageOwner != null && obj.messageOwner.peer_id != null)
+                    ? GhostState.resolveDeleteDialogId(bucketDialogId, mergeDialogId, obj.messageOwner.peer_id.chat_id)
+                    : bucketDialogId;
 
-            if (!AyuSavePreferences.saveDeletedMessageFor(currentAccount, getDialogId(), obj) || GhostState.isDeletePermitted(currentAccount, getDialogId(), mid)) {
-                GhostState.messageDeleted(currentAccount, getDialogId(), mid);
+            boolean saveDeleted = AyuSavePreferences.saveDeletedMessageFor(currentAccount, targetDialogId, obj);
+            if (saveDeleted && targetDialogId != getDialogId()) {
+                saveDeleted = AyuSavePreferences.saveDeletedMessageFor(currentAccount, getDialogId(), obj);
+            }
+            if (!saveDeleted || GhostState.isDeletePermitted(currentAccount, targetDialogId, mid)) {
+                GhostState.messageDeleted(currentAccount, targetDialogId, mid);
             } else {
                 continue;
             }

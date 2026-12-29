@@ -243,6 +243,25 @@ public final class GhostState {
     }
 
     /**
+     * Resolves the canonical dialog ID for a message deletion permit or verification when an
+     * upgraded supergroup contains pre-migration basic-group messages under {@code mergeDialogId}.
+     */
+    public static long resolveDeleteDialogId(long primaryDialogId, long mergeDialogId, long messagePeerChatId) {
+        if (mergeDialogId != 0L && messagePeerChatId != 0L && messagePeerChatId == -mergeDialogId) {
+            return mergeDialogId;
+        }
+        return primaryDialogId;
+    }
+
+    /**
+     * Resolves the canonical dialog ID for multi-select / {@code ChatActivity} {@code loadIndex}
+     * buckets where the merged bucket holds pre-migration {@code mergeDialogId} messages.
+     */
+    public static long resolveMergedBucketDialogId(long primaryDialogId, long mergeDialogId, boolean isMergedBucket) {
+        return (isMergedBucket && mergeDialogId != 0L) ? mergeDialogId : primaryDialogId;
+    }
+
+    /**
      * Purges all ephemeral read, delete, and selection permissions belonging to {@code accountId}.
      * Called on account logout.
      */
