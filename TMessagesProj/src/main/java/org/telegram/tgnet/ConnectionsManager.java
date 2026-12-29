@@ -25,7 +25,7 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 // import com.google.android.play.core.integrity.IntegrityTokenRequest;
 // import com.google.android.play.core.integrity.IntegrityTokenResponse;
 
-import com.radolyn.ayugram.utils.AyuGhostUtils;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -459,7 +459,7 @@ public class ConnectionsManager extends BaseController {
         }
 
         // --- Ghost Mode ---
-        AyuGhostUtils.InterceptResult interceptResult = AyuGhostUtils.interceptRequest(object, onCompleteOrig);
+        GhostModeController.InterceptResult interceptResult = GhostModeController.interceptRequest(currentAccount, object, onCompleteOrig);
         if (interceptResult.blockRequest()) {
             FileLog.d("GhostMode: Request " + object.getClass().getSimpleName() + " blocked by handler.");
             return;

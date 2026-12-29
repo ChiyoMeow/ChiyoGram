@@ -51,7 +51,7 @@ import androidx.annotation.UiThread;
 import androidx.collection.LongSparseArray;
 import androidx.core.view.inputmethod.InputContentInfoCompat;
 
-import com.radolyn.ayugram.utils.AyuGhostUtils;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
@@ -135,8 +135,6 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
-
-import com.radolyn.ayugram.utils.AyuGhostUtils;
 
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
@@ -2277,7 +2275,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return sendMessagesWithAyuDeleted(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
         }
         if (scheduleDate == 0 && payStars <= 0 && suggestionParams == null) {
-            int stealthScheduleDate = AyuGhostUtils.getStealthScheduleDate(currentAccount, peer, false);
+            int stealthScheduleDate = GhostModeController.getStealthScheduleDate(currentAccount, peer, false);
             if (stealthScheduleDate != 0) {
                 return sendMessage(messages, peer, forwardFromMyName, hideCaption, notify, stealthScheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
             }
@@ -4268,8 +4266,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         // --- Ghost Mode ---
         if (!isBot && req.msg_id != 0 && NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()) {
-            if (!GhostModePreferences.isReadExcluded(currentAccount, AyuGhostUtils.getDialogId(req.peer))) {
-                AyuGhostUtils.markReadOnServer(req.msg_id, req.peer, false);
+            Long reactionDialogId = GhostModeController.getDialogId(req.peer);
+            if (reactionDialogId != null && !GhostModePreferences.isReadExcluded(currentAccount, reactionDialogId)) {
+                GhostModeController.markReadOnServer(currentAccount, req.msg_id, req.peer, false);
             }
         }
         // --- Ghost Mode ---
@@ -4811,7 +4810,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         final boolean isWelcomeMessageTemplate = sendMessageChatArguments.welcomeMessageChatId != 0;
         if (scheduleDate == 0 && retryMessageObject == null && !isWelcomeMessageTemplate && quick_reply_shortcut == null && sendMessageParams.suggestionParams == null && _payStars <= 0) {
             boolean hasMedia = photo != null || videoEditedInfo != null || document != null || !TextUtils.isEmpty(path);
-            scheduleDate = AyuGhostUtils.getStealthScheduleDate(currentAccount, peer, hasMedia);
+            scheduleDate = GhostModeController.getStealthScheduleDate(currentAccount, peer, hasMedia);
         }
         final long ephemeralReceiverBotId;
         if (isWelcomeMessageTemplate) {
@@ -11266,7 +11265,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return;
         }
         if (scheduleDate == 0 && editingMessageObject == null && pollToAddOptionMessageObject == null && mode == 0 && payStars <= 0 && suggestionParams == null && (sendMessageChatArguments == null || (sendMessageChatArguments.welcomeMessageChatId == 0 && sendMessageChatArguments.quickReplyShortcut == null))) {
-            int stealthScheduleDate = AyuGhostUtils.getStealthScheduleDate(accountInstance.getCurrentAccount(), dialogId, true);
+            int stealthScheduleDate = GhostModeController.getStealthScheduleDate(accountInstance.getCurrentAccount(), dialogId, true);
             if (stealthScheduleDate != 0) {
                 prepareSendingMedia(accountInstance, media, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, forceDocument, groupMedia, editingMessageObject, pollToAddOptionMessageObject, notify, stealthScheduleDate, scheduleRepeatPeriod, mode, updateStikcersOrder, inputContent, sendMessageChatArguments, effectId, invertMedia, payStars, monoForumPeerId, suggestionParams, pollSendParams, forcedPollDoNotSendFinal);
                 return;

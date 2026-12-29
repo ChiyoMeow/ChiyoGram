@@ -89,7 +89,7 @@ import org.telegram.ui.Stories.recorder.LivePlayerView;
 
 import java.util.ArrayList;
 
-import com.radolyn.ayugram.utils.AyuGhostUtils;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 
 import tw.nekomimi.nekogram.NekoConfig;
 
@@ -392,8 +392,8 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         } else if (userStories != null && userStories.peer != null) {
             promptDialogId = DialogObject.getPeerDialogId(userStories.peer);
         }
-        if (AyuGhostUtils.shouldPromptBeforeStory(account, promptDialogId, storyItem)) {
-            AyuGhostUtils.showStoryGhostPrompt(
+        if (GhostModeController.shouldPromptBeforeStory(account, promptDialogId, storyItem)) {
+            GhostModeController.showStoryGhostPrompt(
                     context,
                     account,
                     () -> openInternal(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed),

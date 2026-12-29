@@ -15,11 +15,20 @@ import org.junit.Test;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.Vector;
+import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tgnet.tl.TL_stories;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
@@ -303,5 +312,140 @@ public class GhostModeAndPrivacyTest {
         assertTrue(GhostState.isDeletePermitted(1, 10L, 1));
         assertTrue(GhostState.consumeHideSelection(1, 10L));
         assertNotNull(permit);
+    }
+
+    @Test
+    public void interceptedBlockedRpcsSynthesizeSchemaCompatibleResponsesWithoutLeaks() {
+        GhostConfig.setGhostMode(true);
+        long userId = 10001L;
+
+        // 1. Blocked TL_messages_getMessagesViews (increment=true) MUST return TL_messages_messageViews,
+        // NOT TL_messages_affectedMessages (which caused ClassCastException in MessagesController).
+        TLRPC.TL_messages_getMessagesViews viewsReq = new TLRPC.TL_messages_getMessagesViews();
+        TLRPC.TL_inputPeerChannel channelPeer = new TLRPC.TL_inputPeerChannel();
+        channelPeer.channel_id = 987654L;
+        viewsReq.peer = channelPeer;
+        viewsReq.increment = true;
+        AtomicReference<TLObject> viewsResp = new AtomicReference<>();
+        GhostModeController.InterceptResult viewsRes = GhostModeController.evaluateInterception(
+                0, userId, viewsReq, (r, e) -> viewsResp.set(r), Runnable::run, null, null);
+        assertTrue(viewsRes.blockRequest());
+        assertTrue("getMessagesViews callback MUST receive TL_messages_messageViews",
+                viewsResp.get() instanceof TLRPC.TL_messages_messageViews);
+
+        // Non-incrementing getMessagesViews must NOT be blocked.
+        viewsReq.increment = false;
+        GhostModeController.InterceptResult nonIncRes = GhostModeController.evaluateInterception(
+                0, userId, viewsReq, null, Runnable::run, null, null);
+        assertFalse(nonIncRes.blockRequest());
+
+        // 2. Blocked typing requests MUST invoke callback with TL_boolTrue so sendingTypings never leaks.
+        TLRPC.TL_messages_setTyping typingReq = new TLRPC.TL_messages_setTyping();
+        TLRPC.TL_inputPeerUser userPeer = new TLRPC.TL_inputPeerUser();
+        userPeer.user_id = 42L;
+        typingReq.peer = userPeer;
+        AtomicReference<TLObject> typingResp = new AtomicReference<>();
+        GhostModeController.InterceptResult typingRes = GhostModeController.evaluateInterception(
+                0, userId, typingReq, (r, e) -> typingResp.set(r), Runnable::run, null, null);
+        assertTrue(typingRes.blockRequest());
+        assertTrue("Blocked typing request must complete callback with TL_boolTrue",
+                typingResp.get() instanceof TLRPC.TL_boolTrue);
+
+        // 3. Blocked encrypted typing uses canonical encrypted dialogId and completes callback.
+        TLRPC.TL_messages_setEncryptedTyping encTypingReq = new TLRPC.TL_messages_setEncryptedTyping();
+        encTypingReq.peer = new TLRPC.TL_inputEncryptedChat();
+        encTypingReq.peer.chat_id = 55;
+        AtomicReference<TLObject> encTypingResp = new AtomicReference<>();
+        GhostModeController.InterceptResult encTypingRes = GhostModeController.evaluateInterception(
+                0, userId, encTypingReq, (r, e) -> encTypingResp.set(r), Runnable::run, null, null);
+        assertTrue(encTypingRes.blockRequest());
+        assertTrue(encTypingResp.get() instanceof TLRPC.TL_boolTrue);
+
+        // 4. Blocked readHistory returns TL_messages_affectedMessages; blocked story read returns Vector.
+        TLRPC.TL_messages_readHistory readReq = new TLRPC.TL_messages_readHistory();
+        readReq.peer = userPeer;
+        AtomicReference<TLObject> readResp = new AtomicReference<>();
+        GhostModeController.InterceptResult readRes = GhostModeController.evaluateInterception(
+                0, userId, readReq, (r, e) -> readResp.set(r), Runnable::run, null, null);
+        assertTrue(readRes.blockRequest());
+        assertTrue(readResp.get() instanceof TLRPC.TL_messages_affectedMessages);
+
+        TL_stories.TL_stories_readStories storyReq = new TL_stories.TL_stories_readStories();
+        storyReq.peer = userPeer;
+        AtomicReference<TLObject> storyResp = new AtomicReference<>();
+        GhostModeController.InterceptResult storyRes = GhostModeController.evaluateInterception(
+                0, userId, storyReq, (r, e) -> storyResp.set(r), Runnable::run, null, null);
+        assertTrue(storyRes.blockRequest());
+        assertTrue(storyResp.get() instanceof Vector);
+    }
+
+    @Test
+    public void interceptionRespectsRequestBoundPermitsPerAccountExclusionsAndOfflineHooks() {
+        GhostConfig.setGhostMode(true);
+        long accountA = 10001L;
+        long accountB = 20002L;
+
+        TLRPC.TL_inputPeerUser peer42 = new TLRPC.TL_inputPeerUser();
+        peer42.user_id = 42L;
+
+        // Request-bound permit allows ONLY the exact permitted request on account 0.
+        TLRPC.TL_messages_readHistory permittedRead = new TLRPC.TL_messages_readHistory();
+        permittedRead.peer = peer42;
+        TLRPC.TL_messages_readHistory otherRead = new TLRPC.TL_messages_readHistory();
+        otherRead.peer = peer42;
+        GhostState.allowReadRequest(0, 42L, permittedRead);
+
+        assertTrue("Unpermitted interleaved read MUST still be blocked",
+                GhostModeController.evaluateInterception(0, accountA, otherRead, null, Runnable::run, null, null)
+                        .blockRequest());
+        assertFalse("Exact permitted read MUST proceed",
+                GhostModeController.evaluateInterception(0, accountA, permittedRead, null, Runnable::run, null, null)
+                        .blockRequest());
+
+        // Per-account exclusion: Account A excludes peer 42 from read blocking, Account B does NOT.
+        GhostModePreferences.setReadExcludedForUser(accountA, 42L, true);
+        assertFalse(GhostModeController.evaluateInterception(0, accountA, otherRead, null, Runnable::run, null, null)
+                .blockRequest());
+        assertTrue("Account B must remain blocked for peer 42",
+                GhostModeController.evaluateInterception(1, accountB, otherRead, null, Runnable::run, null, null)
+                        .blockRequest());
+
+        // updateStatus forces offline=true when SEND_ONLINE_PACKETS is false.
+        TL_account.updateStatus status = new TL_account.updateStatus();
+        status.offline = false;
+        GhostModeController.evaluateInterception(0, accountA, status, null, Runnable::run, null, null);
+        assertTrue(status.offline);
+
+        // Sending a message invokes read-after-send (when not read-excluded) and offline-after-send hook.
+        TLRPC.TL_messages_sendMessage sendMsg = new TLRPC.TL_messages_sendMessage();
+        TLRPC.TL_inputPeerUser peer99 = new TLRPC.TL_inputPeerUser();
+        peer99.user_id = 99L;
+        sendMsg.peer = peer99;
+        AtomicBoolean readAfterSendTriggered = new AtomicBoolean(false);
+        AtomicBoolean offlineTriggered = new AtomicBoolean(false);
+        AtomicBoolean origCallbackTriggered = new AtomicBoolean(false);
+        GhostModeController.InterceptResult sendRes = GhostModeController.evaluateInterception(
+                0,
+                accountA,
+                sendMsg,
+                (r, e) -> origCallbackTriggered.set(true),
+                Runnable::run,
+                peer -> readAfterSendTriggered.set(true),
+                () -> offlineTriggered.set(true)
+        );
+        assertFalse(sendRes.blockRequest());
+        assertTrue(readAfterSendTriggered.get());
+        sendRes.effectiveOnComplete().run(new TLRPC.TL_boolTrue(), null);
+        assertTrue(origCallbackTriggered.get());
+        assertTrue(offlineTriggered.get());
+    }
+
+    @Test
+    public void encryptedDialogIdMappingProducesCanonicalEncryptedDialogBit() {
+        TLRPC.TL_inputEncryptedChat encPeer = new TLRPC.TL_inputEncryptedChat();
+        encPeer.chat_id = 12345;
+        Long dialogId = GhostModeController.getDialogId(encPeer);
+        assertNotNull(dialogId);
+        assertEquals(0x4000000000000000L | 12345L, dialogId.longValue());
     }
 }

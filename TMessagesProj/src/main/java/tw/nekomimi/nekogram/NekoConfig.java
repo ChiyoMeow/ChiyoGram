@@ -14,10 +14,11 @@ import android.content.SharedPreferences;
 import android.util.Base64;
 import android.util.Pair;
 
-import com.radolyn.ayugram.utils.AyuGhostUtils;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.UserConfig;
 
 import java.io.ByteArrayInputStream;
 import java.io.ObjectInputStream;
@@ -311,8 +312,7 @@ public class NekoConfig {
     }
 
     public static void toggleGhostMode() {
-        boolean newState = GhostConfig.toggleGhostModeState();
-        AyuGhostUtils.performStatusRequest(GhostConfig.shouldSendOfflineAfterToggle(newState));
+        GhostModeController.toggleGhostMode(UserConfig.selectedAccount);
     }
     // --- Ghost Mode ---
 

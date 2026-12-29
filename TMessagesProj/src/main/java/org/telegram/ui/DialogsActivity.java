@@ -298,6 +298,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelp
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.fonts.TypefaceHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import tw.nekomimi.nekogram.ui.BookmarkManagerActivity;
 import xyz.nextalone.nagram.NaConfig;
@@ -13960,7 +13961,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 final String toggleMsg = NekoConfig.isGhostModeActive()
                         ? getString(R.string.GhostModeDisabled)
                         : getString(R.string.GhostModeEnabled);
-                NekoConfig.toggleGhostMode();
+                GhostModeController.toggleGhostMode(currentAccount);
                 BulletinFactory.of(this).createSuccessBulletin(toggleMsg).show();
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
             });
