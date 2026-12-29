@@ -560,6 +560,64 @@ public class SettingsFrameworkTest {
         assertFalse(ExperimentalConfig.isValidAudioBitrate(99));
     }
 
+    @Test
+    public void allSettingsScreensRequireStableRowKeysForImportAcrossCollapsedExpandedHiddenAndLockedStates() {
+        GhostConfig.registerAll();
+        AppearanceConfig.registerAll();
+        ChiyoSettingsRegistry.registerAll();
+
+        SettingsSearchIndex.ScreenDescriptor ghost = SettingsSearchIndex.findByAlias("ghost");
+        assertNotNull(ghost);
+
+        // 1. Numeric indices ("3", "+3", fullwidth '３', Arabic-Indic '３') NEVER resolve for value import
+        //    on GhostMode (whether collapsed or expanded) — eliminating row-index drift across layouts.
+        for (String numericInput : new String[]{"0", "3", "+3", "\uFF13", "\u0663"}) {
+            assertNull("Numeric index must not import on GhostMode: " + numericInput,
+                    BaseChiyoSettingsActivity.resolveImportRowKey(
+                            numericInput, false, idx -> null, ghost::hasRowKey));
+            // Even if legacy numeric import were opted in, without a static unique mapping it MUST still return null
+            // (never falling back to raw adapter indices).
+            assertNull("Unmapped numeric index must never fall back to adapter position: " + numericInput,
+                    BaseChiyoSettingsActivity.resolveImportRowKey(
+                            numericInput, true, idx -> null, ghost::hasRowKey));
+        }
+
+        // 2. Stable GhostMode rowKeys resolve cleanly, while locked privacy switches remain blocked by pre-write validator.
+        assertEquals(GhostConfig.KEY_MARK_READ_AFTER_SEND,
+                BaseChiyoSettingsActivity.resolveImportRowKey(
+                        GhostConfig.KEY_MARK_READ_AFTER_SEND, false, idx -> null, ghost::hasRowKey));
+        assertEquals(GhostConfig.KEY_SEND_READ_STORIES_PACKETS,
+                BaseChiyoSettingsActivity.resolveImportRowKey(
+                        GhostConfig.KEY_SEND_READ_STORIES_PACKETS, false, idx -> null, ghost::hasRowKey));
+        assertTrue(GhostConfig.trySetLocked(GhostConfig.CoreSwitch.READ_STORIES_PACKETS, true));
+        assertFalse("Locked expanded Ghost switch must reject import even via stable key",
+                BaseChiyoSettingsActivity.applyValidatedImport(
+                        GhostConfig.KEY_SEND_READ_STORIES_PACKETS,
+                        GhostConfig.SEND_READ_STORIES_PACKETS,
+                        Boolean.TRUE,
+                        (rowKey, key, val) -> GhostConfig.canModifyKey(key.getKey(), val)
+                ));
+
+        // 3. Hidden conditional rows are absent from rendered rowIdByKey so import returns null, while
+        //    numeric links on Appearance/BottomBar remain navigation-only by default.
+        assertNull("Appearance default import rejects numeric index 5",
+                BaseChiyoSettingsActivity.resolveImportRowKey(
+                        "5", false, AppearanceSettingsActivity::mapLegacyRowIndex,
+                        AppearanceSettingsActivity.SEARCH_DESCRIPTOR::hasRowKey));
+        assertEquals("Stable visible rowKey imports on Appearance",
+                DialogAppearanceConfig.KEY_ACTION_BAR_DECORATION,
+                BaseChiyoSettingsActivity.resolveImportRowKey(
+                        DialogAppearanceConfig.KEY_ACTION_BAR_DECORATION, false,
+                        AppearanceSettingsActivity::mapLegacyRowIndex,
+                        AppearanceSettingsActivity.SEARCH_DESCRIPTOR::hasRowKey));
+        // When CustomTitle is hidden (absent from rendered rowIdByKey predicate), import resolves to null.
+        assertNull("Hidden row absent from rendered row map must not import",
+                BaseChiyoSettingsActivity.resolveImportRowKey(
+                        DialogAppearanceConfig.KEY_CUSTOM_TITLE, false,
+                        AppearanceSettingsActivity::mapLegacyRowIndex,
+                        key -> !DialogAppearanceConfig.KEY_CUSTOM_TITLE.equals(key)));
+    }
+
     private static boolean containsGuid(ArrayList<SettingsSearchResult> results, int guid) {
         for (SettingsSearchResult r : results) {
             if (r.guid == guid) {

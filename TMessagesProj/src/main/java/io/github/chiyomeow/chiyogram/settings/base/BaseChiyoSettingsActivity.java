@@ -335,15 +335,15 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
     }
 
     /**
-     * Whether {@link #importToRow(String, String, Runnable)} accepts legacy numeric row indices
-     * in addition to explicitly registered stable string {@code rowKey}s.
+     * Whether {@link #importToRow(String, String, Runnable)} accepts statically mapped legacy
+     * numeric row indices in addition to explicitly registered stable string {@code rowKey}s.
      *
-     * <p>Subclasses with conditional or expandable layouts override this to return {@code false}
-     * so numeric links navigate only and only an exact registered stable {@code rowKey} may enter
-     * the config import confirmation flow.
+     * <p>Defaults to {@code false} across all ChiyoGram settings screens: numeric deep links
+     * navigate only ({@link #scrollToRow}), while value imports strictly require an explicitly
+     * registered stable string {@code rowKey} and NEVER fall back to current adapter positions.
      */
     protected boolean allowLegacyNumericImport() {
-        return true;
+        return false;
     }
 
     @Override
@@ -391,41 +391,17 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
 
     @Nullable
     private RowMeta resolveRowMetaForImport(@Nullable String rawKey) {
-        if (rawKey == null || rawKey.isEmpty()) {
+        String importKey = resolveImportRowKey(
+                rawKey,
+                allowLegacyNumericImport(),
+                this::resolveLegacyRowIndex,
+                rowIdByKey::containsKey
+        );
+        if (importKey == null) {
             return null;
         }
-        if (!allowLegacyNumericImport()) {
-            // Strictly require an exact explicitly registered stable string rowKey; never map
-            // legacy numeric indices or fall back to raw adapter positions during value import.
-            if (parseNonNegativeInt(rawKey) != null) {
-                return null;
-            }
-            Integer itemId = rowIdByKey.get(rawKey);
-            return itemId != null ? rowMetaById.get(itemId) : null;
-        }
-        return resolveRowMeta(rawKey);
-    }
-
-    @Nullable
-    private RowMeta resolveRowMeta(@Nullable String rawKey) {
-        if (rawKey == null || rawKey.isEmpty()) {
-            return null;
-        }
-        String effectiveKey = resolveRowKey(rawKey, this::resolveLegacyRowIndex);
-        Integer itemId = effectiveKey != null ? rowIdByKey.get(effectiveKey) : null;
-        if (itemId != null) {
-            return rowMetaById.get(itemId);
-        }
-        if (listView != null && listView.adapter != null) {
-            Integer numericPos = parseNonNegativeInt(rawKey);
-            if (numericPos != null && numericPos < listView.adapter.getItemCount()) {
-                UItem item = listView.adapter.getItem(numericPos);
-                if (item != null) {
-                    return rowMetaById.get(item.id);
-                }
-            }
-        }
-        return null;
+        Integer itemId = rowIdByKey.get(importKey);
+        return itemId != null ? rowMetaById.get(itemId) : null;
     }
 
     private int resolveAdapterPosition(String key) {
@@ -488,9 +464,9 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
     }
 
     /**
-     * Resolves a deep-link {@code r=} parameter for value import. When
-     * {@code allowLegacyNumericImport} is {@code false}, only an explicitly registered non-numeric
-     * stable string {@code rowKey} resolves; all numeric or unknown inputs return {@code null}.
+     * Resolves a deep-link {@code r=} parameter for value import. Numeric indices never fall back
+     * to dynamic adapter positions; by default ({@code allowLegacyNumericImport == false}), only
+     * an explicitly registered non-numeric stable string {@code rowKey} resolves.
      */
     @Nullable
     public static String resolveImportRowKey(
@@ -502,16 +478,24 @@ public abstract class BaseChiyoSettingsActivity extends UniversalFragment implem
         if (rawKey == null || rawKey.isEmpty()) {
             return null;
         }
-        if (!allowLegacyNumericImport) {
-            if (parseNonNegativeInt(rawKey) != null) {
+        Integer numeric = parseNonNegativeInt(rawKey);
+        if (numeric != null) {
+            if (!allowLegacyNumericImport || legacyIndexResolver == null) {
                 return null;
             }
-            if (registeredRowKeyCheck != null && !registeredRowKeyCheck.test(rawKey)) {
+            String mapped = legacyIndexResolver.apply(numeric);
+            if (mapped == null || mapped.isEmpty() || parseNonNegativeInt(mapped) != null) {
                 return null;
             }
-            return rawKey;
+            if (registeredRowKeyCheck != null && !registeredRowKeyCheck.test(mapped)) {
+                return null;
+            }
+            return mapped;
         }
-        return resolveRowKey(rawKey, legacyIndexResolver);
+        if (registeredRowKeyCheck != null && !registeredRowKeyCheck.test(rawKey)) {
+            return null;
+        }
+        return rawKey;
     }
 
     /**
