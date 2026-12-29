@@ -17,11 +17,13 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClient;
 import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer;
 import io.github.chiyomeow.chiyogram.features.llm.LlmMessage;
+import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
@@ -120,16 +122,30 @@ public final class LlmTransport {
     }
 
     static LlmResponse<String> execute(RequestFactory requestFactory, OkHttpClient client) {
+        return execute(requestFactory, client, null);
+    }
+
+    static LlmResponse<String> execute(
+            RequestFactory requestFactory,
+            OkHttpClient client,
+            Consumer<Runnable> cancelRegistrar
+    ) {
         long start = System.currentTimeMillis();
-        try (Response response = client.newCall(requestFactory.create()).execute()) {
-            ResponseBody responseBody = response.body();
-            String body = responseBody != null ? responseBody.string() : "";
-            long duration = System.currentTimeMillis() - start;
-            int code = response.code();
-            if (!response.isSuccessful()) {
-                return new LlmResponse<>(null, formatHttpError(code, body), duration, code);
+        try {
+            Call call = client.newCall(requestFactory.create());
+            if (cancelRegistrar != null) {
+                cancelRegistrar.accept(call::cancel);
             }
-            return new LlmResponse<>(body, null, duration, code);
+            try (Response response = call.execute()) {
+                ResponseBody responseBody = response.body();
+                String body = responseBody != null ? responseBody.string() : "";
+                long duration = System.currentTimeMillis() - start;
+                int code = response.code();
+                if (!response.isSuccessful()) {
+                    return new LlmResponse<>(null, formatHttpError(code, body), duration, code);
+                }
+                return new LlmResponse<>(body, null, duration, code);
+            }
         } catch (Exception e) {
             return new LlmResponse<>(
                     null,

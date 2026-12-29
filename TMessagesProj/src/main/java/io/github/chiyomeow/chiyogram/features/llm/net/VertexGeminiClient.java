@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import io.github.chiyomeow.chiyogram.features.llm.LlmLogSanitizer;
 import io.github.chiyomeow.chiyogram.features.llm.LlmMessage;
@@ -42,8 +43,25 @@ public final class VertexGeminiClient {
     }
 
     public static LlmResponse<String> testGenerateContent(String baseUrl, String apiKey, String model) {
+        return testGenerateContent(baseUrl, apiKey, model, null);
+    }
+
+    public static LlmResponse<String> testGenerateContent(
+            String baseUrl,
+            String apiKey,
+            String model,
+            Consumer<Runnable> cancelRegistrar
+    ) {
         return LlmTransport.test(model, (modelName, messages) ->
-                generateContent(baseUrl, apiKey, modelName, messages, LlmTransport.TEST_HTTP_CLIENT));
+                generateContent(
+                        baseUrl,
+                        apiKey,
+                        modelName,
+                        messages,
+                        LlmTransport.TEST_HTTP_CLIENT,
+                        null,
+                        cancelRegistrar
+                ));
     }
 
     public static LlmResponse<String> generateContent(
@@ -83,6 +101,18 @@ public final class VertexGeminiClient {
             OkHttpClient client,
             BooleanSupplier preRequestValidator
     ) {
+        return generateContent(baseUrl, apiKey, model, messages, client, preRequestValidator, null);
+    }
+
+    public static LlmResponse<String> generateContent(
+            String baseUrl,
+            String apiKey,
+            String model,
+            List<LlmMessage> messages,
+            OkHttpClient client,
+            BooleanSupplier preRequestValidator,
+            Consumer<Runnable> cancelRegistrar
+    ) {
         LlmTransport.Credentials credentials = LlmTransport.prepareCredentials(baseUrl, apiKey);
         if (credentials.isInvalid()) {
             return LlmTransport.error(credentials.error());
@@ -91,7 +121,13 @@ public final class VertexGeminiClient {
             return LlmTransport.error(LlmTransport.STALE_CREDENTIALS_ERROR);
         }
         try {
-            return generateContent(credentials, model, buildRequestJson(credentials.baseUrl(), model, messages), client);
+            return generateContent(
+                    credentials,
+                    model,
+                    buildRequestJson(credentials.baseUrl(), model, messages),
+                    client,
+                    cancelRegistrar
+            );
         } catch (Exception e) {
             return LlmTransport.error(LlmLogSanitizer.sanitizeErrorForLog(e.toString()));
         }
@@ -101,7 +137,8 @@ public final class VertexGeminiClient {
             LlmTransport.Credentials credentials,
             String model,
             String requestJson,
-            OkHttpClient client
+            OkHttpClient client,
+            Consumer<Runnable> cancelRegistrar
     ) {
         String modelPath = normalizeModelPath(model);
         String endpoint = credentials.baseUrl() + "/" + modelPath + ":generateContent";
@@ -110,7 +147,7 @@ public final class VertexGeminiClient {
                 .url(endpoint)
                 .header("x-goog-api-key", credentials.apiKey())
                 .post(LlmTransport.jsonBody(requestJson))
-                .build(), client);
+                .build(), client, cancelRegistrar);
         return LlmTransport.parseResponse(
                 response,
                 body -> {

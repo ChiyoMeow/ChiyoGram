@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmMessage;
@@ -30,10 +31,27 @@ public final class OpenAICompatClient {
     }
 
     public static LlmResponse<List<String>> fetchModels(String baseUrl, String apiKey) {
-        return fetchModels(baseUrl, apiKey, LlmTransport.HTTP_CLIENT);
+        return fetchModels(baseUrl, apiKey, LlmTransport.HTTP_CLIENT, null);
+    }
+
+    public static LlmResponse<List<String>> fetchModels(
+            String baseUrl,
+            String apiKey,
+            Consumer<Runnable> cancelRegistrar
+    ) {
+        return fetchModels(baseUrl, apiKey, LlmTransport.HTTP_CLIENT, cancelRegistrar);
     }
 
     public static LlmResponse<List<String>> fetchModels(String baseUrl, String apiKey, OkHttpClient client) {
+        return fetchModels(baseUrl, apiKey, client, null);
+    }
+
+    public static LlmResponse<List<String>> fetchModels(
+            String baseUrl,
+            String apiKey,
+            OkHttpClient client,
+            Consumer<Runnable> cancelRegistrar
+    ) {
         LlmTransport.Credentials credentials = LlmTransport.prepareCredentials(baseUrl, apiKey);
         if (credentials.isInvalid()) {
             return LlmTransport.error(credentials.error());
@@ -42,7 +60,7 @@ public final class OpenAICompatClient {
                 .url(credentials.baseUrl() + "/models")
                 .header("Authorization", "Bearer " + credentials.apiKey())
                 .get()
-                .build(), client);
+                .build(), client, cancelRegistrar);
         return LlmTransport.parseResponse(
                 response,
                 body -> {
@@ -57,8 +75,26 @@ public final class OpenAICompatClient {
     }
 
     public static LlmResponse<String> testChatCompletions(String baseUrl, String apiKey, String model) {
+        return testChatCompletions(baseUrl, apiKey, model, null);
+    }
+
+    public static LlmResponse<String> testChatCompletions(
+            String baseUrl,
+            String apiKey,
+            String model,
+            Consumer<Runnable> cancelRegistrar
+    ) {
         return LlmTransport.test(model, (modelName, messages) ->
-                chatCompletions(baseUrl, apiKey, modelName, messages, LlmConfig.LLM_TEMPERATURE.get(), LlmTransport.TEST_HTTP_CLIENT));
+                chatCompletions(
+                        baseUrl,
+                        apiKey,
+                        modelName,
+                        messages,
+                        LlmConfig.LLM_TEMPERATURE.get(),
+                        LlmTransport.TEST_HTTP_CLIENT,
+                        null,
+                        cancelRegistrar
+                ));
     }
 
     public static LlmResponse<String> chatCompletions(String baseUrl, String apiKey, String model, List<LlmMessage> messages) {
@@ -106,6 +142,19 @@ public final class OpenAICompatClient {
             OkHttpClient client,
             BooleanSupplier preRetryValidator
     ) {
+        return chatCompletions(baseUrl, apiKey, model, messages, temperature, client, preRetryValidator, null);
+    }
+
+    public static LlmResponse<String> chatCompletions(
+            String baseUrl,
+            String apiKey,
+            String model,
+            List<LlmMessage> messages,
+            Float temperature,
+            OkHttpClient client,
+            BooleanSupplier preRetryValidator,
+            Consumer<Runnable> cancelRegistrar
+    ) {
         LlmTransport.Credentials credentials = LlmTransport.prepareCredentials(baseUrl, apiKey);
         if (credentials.isInvalid()) {
             return LlmTransport.error(credentials.error());
@@ -117,7 +166,8 @@ public final class OpenAICompatClient {
                 withOptionalParameters -> chatCompletions(
                         credentials,
                         buildRequestJson(credentials.baseUrl(), model, messages, temperature, withOptionalParameters),
-                        client
+                        client,
+                        cancelRegistrar
                 )
         );
     }
@@ -125,13 +175,14 @@ public final class OpenAICompatClient {
     private static LlmResponse<String> chatCompletions(
             LlmTransport.Credentials credentials,
             String requestJson,
-            OkHttpClient client
+            OkHttpClient client,
+            Consumer<Runnable> cancelRegistrar
     ) {
         LlmResponse<String> response = LlmTransport.execute(() -> new Request.Builder()
                 .url(credentials.baseUrl() + "/chat/completions")
                 .header("Authorization", "Bearer " + credentials.apiKey())
                 .post(LlmTransport.jsonBody(requestJson))
-                .build(), client);
+                .build(), client, cancelRegistrar);
         return LlmTransport.parseResponse(
                 response,
                 body -> {

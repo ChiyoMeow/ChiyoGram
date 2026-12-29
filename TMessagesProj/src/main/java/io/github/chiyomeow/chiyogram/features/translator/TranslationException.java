@@ -9,6 +9,7 @@ public final class TranslationException extends Exception {
         RATE_LIMITED,
         SERVICE_UNAVAILABLE,
         INVALID_API_KEY,
+        CLIENT_ERROR,
         UNSUPPORTED_LANGUAGE,
         NETWORK_ERROR,
         CANCELLED,
@@ -47,6 +48,10 @@ public final class TranslationException extends Exception {
         return new TranslationException(ErrorCode.INVALID_API_KEY, message, httpCode, true, null);
     }
 
+    public static TranslationException clientError(String message, int httpCode) {
+        return new TranslationException(ErrorCode.CLIENT_ERROR, message, httpCode, false, null);
+    }
+
     public static TranslationException unsupportedLanguage(String language) {
         return new TranslationException(ErrorCode.UNSUPPORTED_LANGUAGE, "Unsupported language: " + language, 0, false, null);
     }
@@ -78,6 +83,7 @@ public final class TranslationException extends Exception {
     public boolean isTerminal() {
         return errorCode == ErrorCode.CANCELLED
                 || errorCode == ErrorCode.UNSUPPORTED_LANGUAGE
-                || errorCode == ErrorCode.INVALID_API_KEY;
+                || errorCode == ErrorCode.INVALID_API_KEY
+                || errorCode == ErrorCode.CLIENT_ERROR;
     }
 }
