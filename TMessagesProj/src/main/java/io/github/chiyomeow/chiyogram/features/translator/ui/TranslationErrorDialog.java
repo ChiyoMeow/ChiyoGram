@@ -9,12 +9,12 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
-import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderCatalog;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilder;
 
@@ -28,17 +28,16 @@ public final class TranslationErrorDialog {
     public record ProviderOption(int providerId, int nameResId) {
     }
 
-    private static final List<ProviderOption> SELECTABLE_PROVIDERS = Collections.unmodifiableList(Arrays.asList(
-            new ProviderOption(TranslationProviderId.GOOGLE, R.string.ProviderGoogleTranslate),
-            new ProviderOption(TranslationProviderId.YANDEX, R.string.ProviderYandexTranslate),
-            new ProviderOption(TranslationProviderId.LINGO, R.string.ProviderLingocloud),
-            new ProviderOption(TranslationProviderId.MICROSOFT, R.string.ProviderMicrosoftTranslator),
-            new ProviderOption(TranslationProviderId.REAL_MICROSOFT, R.string.ProviderRealMicrosoftTranslator),
-            new ProviderOption(TranslationProviderId.DEEPL, R.string.ProviderDeepLTranslate),
-            new ProviderOption(TranslationProviderId.TELEGRAM, R.string.ProviderTelegramAPI),
-            new ProviderOption(TranslationProviderId.TRANSMART, R.string.ProviderTranSmartTranslate),
-            new ProviderOption(TranslationProviderId.LLM, R.string.ProviderLLMTranslator)
-    ));
+    private static final List<ProviderOption> SELECTABLE_PROVIDERS;
+
+    static {
+        List<TranslationProviderCatalog.ProviderEntry> catalog = TranslationProviderCatalog.ALL_PROVIDERS;
+        List<ProviderOption> options = new ArrayList<>(catalog.size());
+        for (TranslationProviderCatalog.ProviderEntry entry : catalog) {
+            options.add(new ProviderOption(entry.providerId(), entry.nameResId()));
+        }
+        SELECTABLE_PROVIDERS = Collections.unmodifiableList(options);
+    }
 
     private TranslationErrorDialog() {
     }

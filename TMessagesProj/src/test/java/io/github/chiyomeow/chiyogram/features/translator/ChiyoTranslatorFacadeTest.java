@@ -1,0 +1,487 @@
+package io.github.chiyomeow.chiyogram.features.translator;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.telegram.messenger.TranslateController;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_iv;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.translator.formatting.EntityTranslationCodec;
+import io.github.chiyomeow.chiyogram.features.translator.ui.ArticleTranslationController;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslateItemIds;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+/**
+ * Pure-JVM unit tests for Step 10: {@link ChiyoTranslator} facade (plain, entities, context, poll,
+ * article), {@link PollTranslationUpdater}, {@link ArticleTranslationController}, and
+ * {@link TranslateItemIds}.
+ */
+public class ChiyoTranslatorFacadeTest {
+
+    private Map<String, ConfigStores.InMemoryConfigStore> stores;
+
+    @Before
+    public void setUp() {
+        stores = new HashMap<>();
+        ConfigRegistry.clearForTesting();
+        ConfigStores.setFactoryForTesting(name ->
+                stores.computeIfAbsent(name, ConfigStores.InMemoryConfigStore::new));
+        TranslatorConfig.registerAll();
+    }
+
+    @After
+    public void tearDown() {
+        ConfigRegistry.clearForTesting();
+        ConfigStores.resetForTesting();
+    }
+
+    private static EntityTranslationCodec fakeCodec() {
+        return new EntityTranslationCodec(new EntityTranslationCodec.HtmlBackend() {
+            @Override
+            public String entitiesToHtml(String text, ArrayList<TLRPC.MessageEntity> entities) {
+                return "<i>" + text + "</i>";
+            }
+
+            @Override
+            public TLRPC.TL_textWithEntities htmlToEntities(String translatedHtml, TLRPC.TL_textWithEntities originalText) {
+                TLRPC.TL_textWithEntities out = new TLRPC.TL_textWithEntities();
+                out.text = translatedHtml.replace("<i>", "").replace("</i>", "");
+                out.entities = new ArrayList<>(originalText.entities);
+                return out;
+            }
+        });
+    }
+
+    @Test
+    public void pollTranslationPreservesQuestionAnswerOrderOptionBytesSolutionAndStopsOnCancel() throws Exception {
+        List<String> translatedInputs = new ArrayList<>();
+        TranslationEngine fakeEngine = new TranslationEngine() {
+            @Override
+            public int getProviderId() {
+                return TranslationProviderId.MICROSOFT;
+            }
+
+            @Override
+            public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                return true;
+            }
+
+            @Override
+            public TranslationResult translate(TranslationRequest request) throws TranslationException {
+                request.getCancellationToken().throwIfCancelled();
+                translatedInputs.add(request.getText());
+                return new TranslationResult("TR:" + request.getText(), "en", getProviderId());
+            }
+
+            @Override
+            public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                try {
+                    callback.onSuccess(translate(request));
+                } catch (TranslationException e) {
+                    callback.onError(e);
+                }
+            }
+        };
+
+        TranslationDispatcher dispatcher = new TranslationDispatcher(
+                Runnable::run, Runnable::run, (ms, r) -> () -> {}, slot -> 100L);
+        ChiyoTranslator translator = new ChiyoTranslator(id -> fakeEngine, fakeCodec(), dispatcher);
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.MICROSOFT);
+
+        TranslateController.PollText poll = new TranslateController.PollText();
+        poll.question = new TLRPC.TL_textWithEntities();
+        poll.question.text = "Best dessert?";
+
+        TLRPC.TL_pollAnswer a1 = new TLRPC.TL_pollAnswer();
+        a1.text = new TLRPC.TL_textWithEntities();
+        a1.text.text = "Fraisier";
+        a1.option = new byte[]{0x01, 0x0A};
+
+        TLRPC.TL_pollAnswer a2 = new TLRPC.TL_pollAnswer();
+        a2.text = new TLRPC.TL_textWithEntities();
+        a2.text.text = "Macaron";
+        a2.option = new byte[]{0x02, 0x0B};
+
+        poll.answers.add(a1);
+        poll.answers.add(a2);
+
+        poll.solution = new TLRPC.TL_textWithEntities();
+        poll.solution.text = "Both are delicious!";
+
+        TranslateController.PollText translated = translator.translatePollSync(
+                Locale.SIMPLIFIED_CHINESE, poll, TranslationProviderId.AUTO,
+                TranslationTaskContext.EMPTY, new TranslationCancellationToken()
+        );
+
+        assertEquals("TR:Best dessert?", translated.question.text);
+        assertEquals(2, translated.answers.size());
+        assertEquals("TR:Fraisier", translated.answers.get(0).text.text);
+        assertArrayEquals(new byte[]{0x01, 0x0A}, translated.answers.get(0).option);
+        assertEquals("TR:Macaron", translated.answers.get(1).text.text);
+        assertArrayEquals(new byte[]{0x02, 0x0B}, translated.answers.get(1).option);
+        assertEquals("TR:Both are delicious!", translated.solution.text);
+        assertEquals(Arrays.asList("Best dessert?", "Fraisier", "Macaron", "Both are delicious!"), translatedInputs);
+
+        // Mid-poll cancellation aborts immediately before remaining answers/solution are sent.
+        TranslationCancellationToken midCancel = new TranslationCancellationToken();
+        AtomicInteger callsBeforeCancel = new AtomicInteger(0);
+        ChiyoTranslator cancelTranslator = new ChiyoTranslator(id -> new TranslationEngine() {
+            @Override
+            public int getProviderId() {
+                return TranslationProviderId.MICROSOFT;
+            }
+
+            @Override
+            public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                return true;
+            }
+
+            @Override
+            public TranslationResult translate(TranslationRequest request) throws TranslationException {
+                request.getCancellationToken().throwIfCancelled();
+                if (callsBeforeCancel.incrementAndGet() == 2) {
+                    midCancel.cancel();
+                }
+                return new TranslationResult("TR:" + request.getText(), "en", getProviderId());
+            }
+
+            @Override
+            public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+            }
+        }, fakeCodec(), dispatcher);
+
+        try {
+            cancelTranslator.translatePollSync(Locale.SIMPLIFIED_CHINESE, poll, TranslationProviderId.AUTO,
+                    TranslationTaskContext.EMPTY, midCancel);
+            fail("Expected mid-poll cancellation");
+        } catch (TranslationException e) {
+            assertTrue(e.isCancelled());
+        }
+        assertEquals("Cancellation after answer 1 must stop before answer 2 and solution", 2, callsBeforeCancel.get());
+    }
+
+    @Test
+    public void pollTranslationUpdaterMatchesByOptionBytesFirstThenTextFallback() {
+        TLRPC.TL_messageMediaPoll sourceMedia = new TLRPC.TL_messageMediaPoll();
+        sourceMedia.poll = new TLRPC.TL_poll();
+        sourceMedia.poll.translatedQuestion = "问题译文";
+
+        TLRPC.TL_pollAnswer s1 = new TLRPC.TL_pollAnswer();
+        s1.option = new byte[]{1};
+        s1.text = new TLRPC.TL_textWithEntities();
+        s1.text.text = "Yes";
+        s1.translatedText = "是-1";
+
+        TLRPC.TL_pollAnswer s2 = new TLRPC.TL_pollAnswer();
+        s2.option = new byte[]{2};
+        s2.text = new TLRPC.TL_textWithEntities();
+        s2.text.text = "Yes";
+        s2.translatedText = "是-2";
+
+        sourceMedia.poll.answers.add(s1);
+        sourceMedia.poll.answers.add(s2);
+
+        TLRPC.TL_poll target = new TLRPC.TL_poll();
+        TLRPC.TL_pollAnswer t1 = new TLRPC.TL_pollAnswer();
+        t1.option = new byte[]{2};
+        t1.text = new TLRPC.TL_textWithEntities();
+        t1.text.text = "Yes";
+        TLRPC.TL_pollAnswer t2 = new TLRPC.TL_pollAnswer();
+        t2.option = new byte[]{1};
+        t2.text = new TLRPC.TL_textWithEntities();
+        t2.text.text = "Yes";
+        target.answers.add(t1);
+        target.answers.add(t2);
+
+        PollTranslationUpdater.applyPollTranslations(sourceMedia, target);
+
+        assertEquals("问题译文", target.translatedQuestion);
+        assertEquals("是-2", target.answers.get(0).translatedText);
+        assertEquals("是-1", target.answers.get(1).translatedText);
+    }
+
+    @Test
+    public void articleTranslationUsesSeparateProviderExtractsLeavesAndHandlesCancelAndErrors() throws Exception {
+        // 1) Leaf extraction handles nested RichText + plain Strings and skips blank text
+        TL_iv.textPlain p1 = new TL_iv.textPlain();
+        p1.text = "Title";
+        TL_iv.textPlain blank = new TL_iv.textPlain();
+        blank.text = "   ";
+        TL_iv.textBold bold = new TL_iv.textBold();
+        bold.text = p1;
+        TL_iv.textPlain p2 = new TL_iv.textPlain();
+        p2.text = "Link";
+        TL_iv.textUrl url = new TL_iv.textUrl();
+        url.text = p2;
+        TL_iv.textConcat concat = new TL_iv.textConcat();
+        concat.texts.add(bold);
+        concat.texts.add(blank);
+        concat.texts.add(url);
+
+        LinkedHashSet<String> extracted = ArticleTranslationController.collectArticlePlainTexts(
+                Arrays.asList(concat, "Raw block", "   ", "Title")
+        );
+        assertEquals(Arrays.asList("Title", "Link", "Raw block"), new ArrayList<>(extracted));
+
+        // 2) ChiyoTranslator.translateArticleSync honors separate article provider
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.LLM);
+        TranslatorConfig.setSeparateArticleTranslatorEnabled(true);
+        TranslatorConfig.setArticleTranslationProvider(TranslationProviderId.YANDEX);
+
+        AtomicInteger usedProvider = new AtomicInteger(-1);
+        TranslationDispatcher dispatcher = new TranslationDispatcher(
+                Runnable::run, Runnable::run, (ms, r) -> () -> {}, slot -> 100L);
+        ChiyoTranslator translator = new ChiyoTranslator(id -> {
+            usedProvider.set(id);
+            return new TranslationEngine() {
+                @Override
+                public int getProviderId() {
+                    return id;
+                }
+
+                @Override
+                public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                    return true;
+                }
+
+                @Override
+                public TranslationResult translate(TranslationRequest request) {
+                    return new TranslationResult("Y:" + request.getText(), "en", id);
+                }
+
+                @Override
+                public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                }
+            };
+        }, fakeCodec(), dispatcher);
+
+        TranslationResult artRes = translator.translateArticleSync(
+                Locale.ENGLISH, "Bonjour", TranslationTaskContext.EMPTY, new TranslationCancellationToken());
+        assertEquals(TranslationProviderId.YANDEX, usedProvider.get());
+        assertEquals("Y:Bonjour", artRes.translatedText());
+
+        // 3) Article batch coordinator skips cached entries, tracks progress, and aborts after >3 errors
+        Map<String, String> delivered = new LinkedHashMap<>();
+        List<String> progress = new ArrayList<>();
+        CountDownLatch completedLatch = new CountDownLatch(1);
+        ArticleTranslationController.translateArticleSegments(
+                Arrays.asList("A", "B", "C"),
+                Collections.singleton("A"),
+                (seg, tok) -> "T:" + seg,
+                Runnable::run,
+                Runnable::run,
+                5,
+                3,
+                new ArticleTranslationController.ArticleProgressListener() {
+                    @Override
+                    public void onProgress(int completed, int total) {
+                        progress.add(completed + "/" + total);
+                    }
+
+                    @Override
+                    public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
+                        delivered.put(original, translated);
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                        completedLatch.countDown();
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String errorMessage) {
+                        fail("Unexpected failure: " + errorMessage);
+                    }
+                }
+        );
+        assertTrue(completedLatch.await(2, TimeUnit.SECONDS));
+        assertEquals(2, delivered.size());
+        assertEquals("T:B", delivered.get("B"));
+        assertEquals("T:C", delivered.get("C"));
+        assertTrue(progress.contains("0/3"));
+        assertTrue(progress.contains("3/3"));
+
+        // 4) > 3 errors triggers onFailed once and cancels remaining tasks
+        AtomicInteger failCount = new AtomicInteger(0);
+        AtomicReference<String> failMsg = new AtomicReference<>();
+        ArticleTranslationController.translateArticleSegments(
+                Arrays.asList("1", "2", "3", "4", "5", "6"),
+                Collections.emptySet(),
+                (seg, tok) -> {
+                    throw TranslationException.serviceUnavailable("boom-" + seg, 503, false);
+                },
+                Runnable::run,
+                Runnable::run,
+                5,
+                3,
+                new ArticleTranslationController.ArticleProgressListener() {
+                    @Override
+                    public void onProgress(int completed, int total) {
+                    }
+
+                    @Override
+                    public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                        fail("Must not complete after exceeding error limit");
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String errorMessage) {
+                        failCount.incrementAndGet();
+                        failMsg.set(errorMessage);
+                    }
+                }
+        );
+        assertEquals(1, failCount.get());
+        assertNotNull(failMsg.get());
+
+        // 5) Cancellation mid-batch stops subsequent segments and invokes onCancelled once
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch started = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            CountDownLatch cancelledLatch = new CountDownLatch(1);
+            AtomicInteger deliveredAfterCancel = new AtomicInteger(0);
+            TranslationCancellationToken batchToken = ArticleTranslationController.translateArticleSegments(
+                    Arrays.asList("S1", "S2", "S3"),
+                    Collections.emptySet(),
+                    (seg, tok) -> {
+                        started.countDown();
+                        try {
+                            release.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException ignored) {
+                        }
+                        tok.throwIfCancelled();
+                        return "OK:" + seg;
+                    },
+                    pool,
+                    Runnable::run,
+                    1,
+                    3,
+                    new ArticleTranslationController.ArticleProgressListener() {
+                        @Override
+                        public void onProgress(int completed, int total) {
+                        }
+
+                        @Override
+                        public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
+                            deliveredAfterCancel.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onCompleted() {
+                            deliveredAfterCancel.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onFailed(boolean unsupported, String errorMessage) {
+                            deliveredAfterCancel.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onCancelled() {
+                            cancelledLatch.countDown();
+                        }
+                    }
+            );
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            batchToken.cancel();
+            release.countDown();
+            assertTrue(cancelledLatch.await(5, TimeUnit.SECONDS));
+            assertEquals(0, deliveredAfterCancel.get());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    public void translateMenuIdsRemain2034And2035AndContextFlowsThroughFacade() {
+        assertEquals(2034, TranslateItemIds.ID_TRANSLATE_LLM);
+        assertEquals(2035, TranslateItemIds.ID_CHANGE_PROVIDER);
+        assertArrayEquals(new int[]{2034, 2035}, TranslateItemIds.getOrderedIds());
+
+        AtomicReference<String> observedContext = new AtomicReference<>();
+        TranslationDispatcher dispatcher = new TranslationDispatcher(
+                Runnable::run, Runnable::run, (ms, r) -> () -> {}, slot -> 100L);
+        ChiyoTranslator translator = new ChiyoTranslator(id -> new TranslationEngine() {
+            @Override
+            public int getProviderId() {
+                return id;
+            }
+
+            @Override
+            public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                return true;
+            }
+
+            @Override
+            public TranslationResult translate(TranslationRequest request) {
+                observedContext.set(request.getTaskContext().getChatContext());
+                return new TranslationResult("<i>你好</i>", "en", id);
+            }
+
+            @Override
+            public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+            }
+        }, fakeCodec(), dispatcher);
+
+        ArrayList<TLRPC.MessageEntity> entities = new ArrayList<>();
+        entities.add(new TLRPC.TL_messageEntityItalic());
+        AtomicReference<TLRPC.TL_textWithEntities> out = new AtomicReference<>();
+
+        translator.translateWithContext(
+                Locale.SIMPLIFIED_CHINESE,
+                "Hello",
+                entities,
+                "Prior message context",
+                TranslationProviderId.LLM,
+                TranslationTaskContext.builder().account(0, 100L).build(),
+                new ChiyoTranslator.EntitiesCallback() {
+                    @Override
+                    public void onSuccess(TLRPC.TL_textWithEntities finalText) {
+                        out.set(finalText);
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        fail("Unexpected failure: " + message);
+                    }
+                }
+        );
+
+        assertEquals("Prior message context", observedContext.get());
+        assertNotNull(out.get());
+        assertEquals("你好", out.get().text);
+        assertEquals(1, out.get().entities.size());
+    }
+}
