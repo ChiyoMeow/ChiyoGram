@@ -120,7 +120,8 @@ public class Phase5BBehaviorBaselineTest {
         );
         Map<String, Object> restored = decoded.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertNotNull(restored);
-        assertEquals("10,20,30", restored.get("nax_bookmarks_v1_0_-100123456"));
+        assertFalse("Ambiguous slot-indexed v1 bookmark keys must not round-trip through backups",
+                restored.containsKey("nax_bookmarks_v1_0_-100123456"));
         assertEquals("40,50", restored.get("nax_bookmarks_v2_987654321_-100123456"));
         assertFalse(restored.containsKey("nax_bookmarks_v2_bad_key"));
     }

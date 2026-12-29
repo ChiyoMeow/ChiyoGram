@@ -841,7 +841,7 @@ public class SettingsBackupRegressionTest {
                 validAndInvalid, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
 
-        assertEquals(11, restored.size());
+        assertEquals(10, restored.size());
         assertEquals(Boolean.TRUE, restored.get("ghostModeReadExclusion_43"));
         assertEquals(Boolean.FALSE, restored.get("ghostModeTypingExclusion_43"));
         assertEquals(Boolean.TRUE, restored.get("saveDeletedExclusion_43"));
@@ -850,7 +850,8 @@ public class SettingsBackupRegressionTest {
         assertEquals("Alice", restored.get("userNameOverride_999"));
         assertEquals("{\"colorId\":1}", restored.get("useLocalQuoteColorData_999"));
         assertEquals("{\"documentId\":5}", restored.get("useLocalEmojiStatusData_999"));
-        assertEquals("1,2", restored.get("nax_bookmarks_v1_0_-100123"));
+        assertFalse("Ambiguous slot-indexed v1 bookmark keys must be skipped on import",
+                restored.containsKey("nax_bookmarks_v1_0_-100123"));
         assertEquals("3,4", restored.get("nax_bookmarks_v2_999_-100123"));
         assertEquals("ja", restored.get("translateInputLang_-100123"));
 

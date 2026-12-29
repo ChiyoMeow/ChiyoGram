@@ -143,6 +143,9 @@ public final class SettingsBackupHelper {
             if (plan.unpairedTranscribeOpenAiKeySkipped) {
                 message.append("\n\n").append(getString(R.string.TranscribeOpenAiBackupSkippedUnpairedKeyNotice));
             }
+            if (plan.ambiguousLegacyBookmarksSkipped) {
+                message.append("\n\n").append(getString(R.string.BookmarksBackupSkippedLegacyV1Notice));
+            }
             restart.setMessage(message.toString());
             restart.setPositiveButton(getString(R.string.OK), (__, ___) -> AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class)));
             restart.show();

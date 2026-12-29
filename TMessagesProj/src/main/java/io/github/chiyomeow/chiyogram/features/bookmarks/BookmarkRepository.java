@@ -45,12 +45,28 @@ public final class BookmarkRepository {
 
     /**
      * Clears all in-memory bookmark caches AND v1→v2 migration markers so restored backups
-     * (containing either v1 or v2 keys) are immediately visible on next read.
+     * are immediately visible on next read.
      */
     public static void invalidateCache() {
         synchronized (MIGRATION_LOCK) {
             CACHE.clear();
             MIGRATED_OWNERS.clear();
+        }
+    }
+
+    /**
+     * Called right before {@code accountId} logs out and clears its {@link UserConfig}.
+     *
+     * <p>If {@code ownerUserId > 0}, migrates any remaining local slot-indexed v1 bookmarks into
+     * {@code nax_bookmarks_v2_<ownerUserId>_*} while slot ownership is still known so a future
+     * account reusing {@code accountId} can never inherit the previous owner's v1 bookmarks.
+     */
+    public static void onAccountLogout(int accountId, long ownerUserId) {
+        synchronized (MIGRATION_LOCK) {
+            if (ownerUserId > 0L) {
+                ensureMigrated(accountId, ownerUserId);
+            }
+            MIGRATED_OWNERS.remove(accountId);
         }
     }
 

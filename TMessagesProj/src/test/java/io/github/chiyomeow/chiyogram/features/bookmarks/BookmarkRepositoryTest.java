@@ -125,15 +125,101 @@ public class BookmarkRepositoryTest {
         assertArrayEquals(new int[0],
                 BookmarkRepository.getBookmarkedMessageIdsForUser(0, userId, dialog));
 
-        // Simulate backup restore writing a legacy v1 key directly into ConfigStore.
-        String v1Key = BookmarkRepository.LEGACY_KEY_PREFIX + "0_" + dialog;
-        mainStore.putString(v1Key, "101,102");
+        // Simulate backup restore writing a v2 key directly into ConfigStore.
+        String v2Key = BookmarkRepository.CURRENT_KEY_PREFIX + userId + "_" + dialog;
+        mainStore.putString(v2Key, "101,102");
 
-        // Invalidate cache (as SettingsBackupHelper does after restore) -> must re-run migration!
+        // Invalidate cache (as SettingsBackupHelper does after restore) -> immediately surfaces restored v2 bookmarks!
         BookmarkRepository.invalidateCache();
         int[] restored = BookmarkRepository.getBookmarkedMessageIdsForUser(0, userId, dialog);
         assertArrayEquals(new int[]{101, 102}, restored);
-        assertNull("Restored v1 key migrated to v2", mainStore.getString(v1Key, null));
+    }
+
+    @Test
+    public void backupRestoreSkipsAmbiguousLegacyV1BookmarksAndPreventsCrossAccountMisattribution() {
+        long newAccountInSlot0 = 777L;
+        long dialog = 123L;
+        String legacyV1Key = BookmarkRepository.LEGACY_KEY_PREFIX + "0_" + dialog;
+
+        // 1. Export from a store that still has unmigrated v1 bookmarks must NOT export v1 keys.
+        mainStore.putString(legacyV1Key, "27,31");
+        String exported = SettingsBackupCodec.exportSettingsToJson(
+                s -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(s) ? mainStore.getAll() : Collections.emptyMap(),
+                Collections.emptySet(),
+                false,
+                0,
+                false
+        );
+        JsonObject exportedNeko = JsonParser.parseString(exported)
+                .getAsJsonObject()
+                .getAsJsonObject(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertFalse("Ambiguous slot-indexed v1 bookmark keys must not be exported",
+                exportedNeko.has(legacyV1Key));
+
+        // 2. Old backup JSON containing v1 bookmarks imported onto a fresh device where slot 0
+        // is now occupied by user=777 must skip v1 keys, flag the warning, and NEVER assign [27,31] to user 777.
+        ConfigStores.InMemoryConfigStore targetStore =
+                new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAIN);
+        // Existing local unmigrated v1 bookmark on another slot must ALSO remain untouched (never deleted).
+        String existingLocalV1 = BookmarkRepository.LEGACY_KEY_PREFIX + "2_999";
+        targetStore.putString(existingLocalV1, "55");
+
+        JsonObject legacyBackup = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"ShowAddToBookmark\":true,\"" + legacyV1Key + "\":\"27,31\"}}"
+        ).getAsJsonObject();
+        SettingsBackupCodec.ImportPlan plan = SettingsBackupCodec.planImport(
+                legacyBackup,
+                Collections.emptyMap(),
+                Collections.emptySet(),
+                null,
+                s -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(s) ? targetStore.getAll() : Collections.emptyMap()
+        );
+        assertTrue("Plan must report skipped ambiguous legacy v1 bookmarks", plan.ambiguousLegacyBookmarksSkipped);
+        assertEquals(1, plan.skippedLegacyBookmarkCount);
+        Map<String, Object> restoredNeko = plan.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertNotNull(restoredNeko);
+        assertFalse("Ambiguous v1 bookmark key must NOT be written to target store",
+                restoredNeko.containsKey(legacyV1Key));
+        assertTrue("Non-ambiguous bookmark settings still restore cleanly",
+                Boolean.TRUE.equals(restoredNeko.get(BookmarkConfig.KEY_SHOW_ADD_TO_BOOKMARK)));
+
+        for (Map.Entry<String, Object> entry : restoredNeko.entrySet()) {
+            if (entry.getValue() instanceof String s) {
+                targetStore.putString(entry.getKey(), s);
+            } else if (entry.getValue() instanceof Boolean b) {
+                targetStore.putBoolean(entry.getKey(), b);
+            }
+        }
+
+        mainStore = targetStore;
+        ConfigStores.resetForTesting();
+        ConfigStores.setFactoryForTesting(name -> ConfigStores.STORE_MAIN.equals(name)
+                ? targetStore
+                : new ConfigStores.InMemoryConfigStore(name));
+        BookmarkRepository.invalidateCache();
+
+        assertArrayEquals("Slot-reusing account 777 MUST NOT inherit unknown v1 bookmarks",
+                new int[0],
+                BookmarkRepository.getBookmarkedMessageIdsForUser(0, newAccountInSlot0, dialog));
+        assertEquals("Existing local v1 key on target device must remain untouched",
+                "55", targetStore.getString(existingLocalV1, null));
+    }
+
+    @Test
+    public void accountLogoutMigratesOwnedLocalV1BookmarksBeforeSlotReuse() {
+        long accountA = 100001L;
+        long accountB = 777L;
+        long dialog = 123L;
+        String legacyV1Key = BookmarkRepository.LEGACY_KEY_PREFIX + "0_" + dialog;
+        mainStore.putString(legacyV1Key, "27,31");
+
+        // Account A logs out of slot 0 -> local v1 keys migrate into v2_<accountA> immediately.
+        BookmarkRepository.onAccountLogout(0, accountA);
+        assertNull("Owned v1 key migrated on logout", mainStore.getString(legacyV1Key, null));
+
+        // Account B later logs into slot 0 -> sees ZERO of Account A's bookmarks, while Account A retains them!
+        assertArrayEquals(new int[0], BookmarkRepository.getBookmarkedMessageIdsForUser(0, accountB, dialog));
+        assertArrayEquals(new int[]{27, 31}, BookmarkRepository.getBookmarkedMessageIdsForUser(1, accountA, dialog));
     }
 
     @Test

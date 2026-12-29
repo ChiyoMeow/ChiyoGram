@@ -25,12 +25,18 @@ public final class BookmarkConfig {
             ConfigScope.GLOBAL
     );
 
+    /**
+     * Slot-indexed v1 bookmark keys ({@code nax_bookmarks_v1_<slot>_<dialogId>}) carry no
+     * verifiable Telegram {@code userId} across devices or reinstalls; mark them
+     * {@link BackupPolicy#DEVICE_ONLY} so backups only transfer account-bound v2 keys and never
+     * misattribute one account's bookmarks to another account reusing the same slot.
+     */
     private static final ConfigRegistry.DynamicKeyRule RULE_BOOKMARKS_V1 = new ConfigRegistry.DynamicKeyRule(
             ConfigStores.STORE_MAIN,
             "bookmarksV1",
             key -> matchesBookmarkKey(key, LEGACY_KEY_PREFIX, true),
             ConfigValueType.STRING,
-            BackupPolicy.NORMAL,
+            BackupPolicy.DEVICE_ONLY,
             ConfigScope.USER_DIALOG
     );
 

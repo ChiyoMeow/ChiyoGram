@@ -22,6 +22,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
 import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
@@ -138,6 +139,11 @@ public final class SettingsBackupCodec {
                 if (STORE_NEKO_CONFIG.equals(storeName)
                         && deviceSpecificPushKeys != null
                         && deviceSpecificPushKeys.contains(key)) {
+                    continue;
+                }
+                if (STORE_NEKO_CONFIG.equals(storeName)
+                        && BookmarkConfig.matchesBookmarkKey(key, BookmarkConfig.LEGACY_KEY_PREFIX, true)) {
+                    // Slot-indexed v1 bookmark keys lack verifiable account ownership across devices/reinstalls.
                     continue;
                 }
                 BackupPolicy declaredPolicy = ConfigRegistry.findBackupPolicy(storeName, key);
@@ -262,6 +268,12 @@ public final class SettingsBackupCodec {
                         && (deviceSpecificPushKeys.contains(key) || deviceSpecificPushKeys.contains(actualKey))) {
                     continue;
                 }
+                if (STORE_NEKO_CONFIG.equals(spName)
+                        && BookmarkConfig.matchesBookmarkKey(actualKey, BookmarkConfig.LEGACY_KEY_PREFIX, true)) {
+                    // Never import slot-indexed v1 bookmarks blindly into active storage: doing so
+                    // would auto-migrate them to whichever account happens to occupy that slot.
+                    continue;
+                }
                 ConfigKey<?> registeredKey = ConfigRegistry.findKey(spName, actualKey);
                 ConfigRegistry.DynamicKeyRule dynamicRule = registeredKey == null
                         ? ConfigRegistry.findDynamicRule(spName, actualKey)
@@ -328,6 +340,8 @@ public final class SettingsBackupCodec {
         public final boolean unpairedCustomLlmKeySkipped;
         public final boolean transcribeOpenAiKeyCleared;
         public final boolean unpairedTranscribeOpenAiKeySkipped;
+        public final boolean ambiguousLegacyBookmarksSkipped;
+        public final int skippedLegacyBookmarkCount;
 
         public ImportPlan(
                 Map<String, Map<String, Object>> decodedByStore,
@@ -335,7 +349,7 @@ public final class SettingsBackupCodec {
                 boolean customLlmKeyCleared,
                 boolean unpairedCustomLlmKeySkipped
         ) {
-            this(decodedByStore, keysToRemoveByStore, customLlmKeyCleared, unpairedCustomLlmKeySkipped, false, false);
+            this(decodedByStore, keysToRemoveByStore, customLlmKeyCleared, unpairedCustomLlmKeySkipped, false, false, 0);
         }
 
         public ImportPlan(
@@ -346,12 +360,27 @@ public final class SettingsBackupCodec {
                 boolean transcribeOpenAiKeyCleared,
                 boolean unpairedTranscribeOpenAiKeySkipped
         ) {
+            this(decodedByStore, keysToRemoveByStore, customLlmKeyCleared, unpairedCustomLlmKeySkipped,
+                    transcribeOpenAiKeyCleared, unpairedTranscribeOpenAiKeySkipped, 0);
+        }
+
+        public ImportPlan(
+                Map<String, Map<String, Object>> decodedByStore,
+                Map<String, Set<String>> keysToRemoveByStore,
+                boolean customLlmKeyCleared,
+                boolean unpairedCustomLlmKeySkipped,
+                boolean transcribeOpenAiKeyCleared,
+                boolean unpairedTranscribeOpenAiKeySkipped,
+                int skippedLegacyBookmarkCount
+        ) {
             this.decodedByStore = decodedByStore;
             this.keysToRemoveByStore = keysToRemoveByStore;
             this.customLlmKeyCleared = customLlmKeyCleared;
             this.unpairedCustomLlmKeySkipped = unpairedCustomLlmKeySkipped;
             this.transcribeOpenAiKeyCleared = transcribeOpenAiKeyCleared;
             this.unpairedTranscribeOpenAiKeySkipped = unpairedTranscribeOpenAiKeySkipped;
+            this.skippedLegacyBookmarkCount = Math.max(0, skippedLegacyBookmarkCount);
+            this.ambiguousLegacyBookmarksSkipped = this.skippedLegacyBookmarkCount > 0;
         }
     }
 
@@ -387,12 +416,24 @@ public final class SettingsBackupCodec {
 
         boolean rawBackupDeclaredUrl = false;
         boolean rawBackupDeclaredTranscribeUrl = false;
+        int skippedLegacyBookmarkCount = 0;
         if (configJson != null
                 && configJson.has(STORE_NEKO_CONFIG)
                 && configJson.get(STORE_NEKO_CONFIG).isJsonObject()) {
             JsonObject rawNekoObj = configJson.getAsJsonObject(STORE_NEKO_CONFIG);
             rawBackupDeclaredUrl = rawNekoObj.has(LlmConfig.KEY_LLM_API_URL);
             rawBackupDeclaredTranscribeUrl = rawNekoObj.has(TranscribeConfig.KEY_OPENAI_API_BASE);
+            for (Map.Entry<String, JsonElement> entry : rawNekoObj.entrySet()) {
+                String rawKey = entry.getKey();
+                JsonElement rawVal = entry.getValue();
+                if (BookmarkConfig.matchesBookmarkKey(rawKey, BookmarkConfig.LEGACY_KEY_PREFIX, true)
+                        && rawVal != null
+                        && rawVal.isJsonPrimitive()
+                        && rawVal.getAsJsonPrimitive().isString()
+                        && !rawVal.getAsString().trim().isEmpty()) {
+                    skippedLegacyBookmarkCount++;
+                }
+            }
         }
 
         boolean unpairedCustomLlmKeySkipped = false;
@@ -445,7 +486,8 @@ public final class SettingsBackupCodec {
                 customLlmKeyCleared,
                 unpairedCustomLlmKeySkipped,
                 transcribeOpenAiKeyCleared,
-                unpairedTranscribeOpenAiKeySkipped
+                unpairedTranscribeOpenAiKeySkipped,
+                skippedLegacyBookmarkCount
         );
     }
 
