@@ -256,6 +256,9 @@ public final class SettingsBackupCodec {
                 continue;
             }
             Map<String, Object> storeValues = new LinkedHashMap<>();
+            Map<String, Object> retiredNekoValues = STORE_NEKO_CONFIG.equals(spName)
+                    ? new LinkedHashMap<>()
+                    : null;
             for (Map.Entry<String, JsonElement> config : element.getValue().getAsJsonObject().entrySet()) {
                 String key = config.getKey();
                 if (config.getValue() == null || !config.getValue().isJsonPrimitive()) {
@@ -273,6 +276,16 @@ public final class SettingsBackupCodec {
                     // Never import slot-indexed v1 bookmarks blindly into active storage: doing so
                     // would auto-migrate them to whichever account happens to occupy that slot.
                     continue;
+                }
+                if (STORE_NEKO_CONFIG.equals(spName) && retiredNekoValues != null) {
+                    ConfigValueType retiredType = RetiredBackupKeyMigrations.findRetiredNekoKeyType(actualKey);
+                    if (retiredType != null) {
+                        Object decodedRetired = decodeTypedValue(key, value, retiredType);
+                        if (decodedRetired != null) {
+                            retiredNekoValues.put(actualKey, decodedRetired);
+                        }
+                        continue;
+                    }
                 }
                 ConfigKey<?> registeredKey = ConfigRegistry.findKey(spName, actualKey);
                 ConfigRegistry.DynamicKeyRule dynamicRule = registeredKey == null
@@ -326,6 +339,9 @@ public final class SettingsBackupCodec {
                     }
                     storeValues.put(actualKey, decodedValue);
                 }
+            }
+            if (STORE_NEKO_CONFIG.equals(spName) && retiredNekoValues != null && !retiredNekoValues.isEmpty()) {
+                RetiredBackupKeyMigrations.applyToDecodedNeko(storeValues, retiredNekoValues);
             }
             decodedByStore.put(spName, storeValues);
         }

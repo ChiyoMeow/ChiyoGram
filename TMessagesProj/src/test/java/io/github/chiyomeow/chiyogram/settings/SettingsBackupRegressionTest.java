@@ -25,6 +25,9 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
@@ -975,5 +978,90 @@ public class SettingsBackupRegressionTest {
                 restoredOptIn.get(NetworkConfig.KEY_DNS_TYPE));
         assertEquals("https://dns.nextdns.io/private-profile-marker",
                 restoredOptIn.get(NetworkConfig.KEY_CUSTOM_DOH));
+    }
+
+    @Test
+    public void retiredPreferenceKeysMigrateIntoModernTargetsDuringBackupDecodeAndPlan() {
+        ExperimentalConfig.registerAll();
+        GeneralConfig.registerAll();
+        DialogAppearanceConfig.registerAll();
+
+        // 1. Legacy SpringAnimation=true migrates to BackAnimationStyle=1 even with empty legacy configTypes,
+        // and never leaves raw SpringAnimation behind.
+        JsonObject legacySpring = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"SpringAnimation\":true,\"ArbitraryUnknownLegacyKey\":true}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedSpring = SettingsBackupCodec.decodeImport(
+                legacySpring, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(ExperimentalConfig.BACK_ANIMATION_SPRING),
+                decodedSpring.get(ExperimentalConfig.KEY_BACK_ANIMATION_STYLE));
+        assertFalse("Retired SpringAnimation must not be written raw",
+                decodedSpring.containsKey(ExperimentalConfig.KEY_LEGACY_SPRING_ANIMATION));
+        assertFalse("Arbitrary unknown keys must still be rejected",
+                decodedSpring.containsKey("ArbitraryUnknownLegacyKey"));
+
+        // Wrong-typed retired keys are strictly rejected.
+        JsonObject wrongTypedSpring = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"SpringAnimation\":\"true\",\"ShowIdAndDc\":0,\"IgnoreFolderCount\":1}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedWrong = SettingsBackupCodec.decodeImport(
+                wrongTypedSpring, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertTrue("Wrong-typed retired keys must decode to empty map", decodedWrong.isEmpty());
+
+        // Explicit modern key takes precedence over retired key in the same backup.
+        JsonObject springConflict = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"SpringAnimation\":true,\"BackAnimationStyle\":2}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedConflict = SettingsBackupCodec.decodeImport(
+                springConflict, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(ExperimentalConfig.BACK_ANIMATION_PREDICTIVE),
+                decodedConflict.get(ExperimentalConfig.KEY_BACK_ANIMATION_STYLE));
+        assertFalse(decodedConflict.containsKey(ExperimentalConfig.KEY_LEGACY_SPRING_ANIMATION));
+
+        // 2. Legacy ShowIdAndDc=false migrates to IdDcType=0 even without NekoConfig configTypes.
+        JsonObject legacyShowId = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"ShowIdAndDc\":false}}"
+        ).getAsJsonObject();
+        SettingsBackupCodec.ImportPlan showIdPlan = SettingsBackupCodec.planImport(
+                legacyShowId, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY,
+                sp -> Collections.emptyMap());
+        Map<String, Object> restoredShowId = showIdPlan.decodedByStore.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(GeneralConfig.ID_TYPE_HIDDEN),
+                restoredShowId.get(GeneralConfig.KEY_ID_DC_TYPE));
+        assertFalse(restoredShowId.containsKey(GeneralConfig.KEY_LEGACY_SHOW_ID_AND_DC));
+
+        // 3. Legacy IgnoreFolderCount / IgnoreMutedCount migrate to IgnoreUnreadCount with exact precedence.
+        JsonObject legacyUnreadAll = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"IgnoreFolderCount\":true,\"IgnoreMutedCount\":false}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedAll = SettingsBackupCodec.decodeImport(
+                legacyUnreadAll, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(DialogAppearanceConfig.UNREAD_EXCLUDE_ALL),
+                decodedAll.get(DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT));
+        assertFalse(decodedAll.containsKey(DialogAppearanceConfig.LEGACY_KEY_IGNORE_FOLDER_COUNT));
+        assertFalse(decodedAll.containsKey(DialogAppearanceConfig.LEGACY_KEY_IGNORE_MUTED_COUNT));
+
+        JsonObject legacyUnreadNone = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"IgnoreFolderCount\":false,\"IgnoreMutedCount\":false}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedNone = SettingsBackupCodec.decodeImport(
+                legacyUnreadNone, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(DialogAppearanceConfig.UNREAD_EXCLUDE_NONE),
+                decodedNone.get(DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT));
+
+        // Explicit modern IgnoreUnreadCount wins over retired IgnoreFolderCount.
+        JsonObject modernUnreadWins = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"IgnoreFolderCount\":true,\"IgnoreUnreadCount\":0}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedModernWins = SettingsBackupCodec.decodeImport(
+                modernUnreadWins, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(DialogAppearanceConfig.UNREAD_EXCLUDE_NONE),
+                decodedModernWins.get(DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT));
     }
 }
