@@ -55,6 +55,7 @@ import io.github.chiyomeow.chiyogram.features.messages.LocalNameConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.messages.PinnedReactionsConfig;
+import io.github.chiyomeow.chiyogram.features.messages.menus.ChatMenuConfig;
 import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
@@ -114,6 +115,7 @@ public final class SettingsBackupHelper {
         ChatBehaviorConfig.registerAll();
         ChatInteractionConfig.registerAll();
         PinnedReactionsConfig.registerAll();
+        ChatMenuConfig.registerAll();
         DeleteMenuDefaults.registerAll();
         GeneralConfig.registerAll();
         ExperimentalConfig.registerAll();
@@ -209,6 +211,7 @@ public final class SettingsBackupHelper {
         ChatBehaviorConfig.registerAll();
         ChatInteractionConfig.registerAll();
         PinnedReactionsConfig.registerAll();
+        ChatMenuConfig.registerAll();
         DeleteMenuDefaults.registerAll();
         GeneralConfig.registerAll();
         ExperimentalConfig.registerAll();

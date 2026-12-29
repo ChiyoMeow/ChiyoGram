@@ -23,6 +23,7 @@ import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig
 import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig
 import io.github.chiyomeow.chiyogram.features.messages.PinnedReactionsConfig
+import io.github.chiyomeow.chiyogram.features.messages.menus.ChatMenuConfig
 import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyConfig
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
@@ -164,33 +165,17 @@ object NaConfig {
     val noiseSuppressAndVoiceEnhance =
         addConfig(LegacyConfigItemAdapter.forBoolean(MediaConfig.NOISE_SUPPRESS_AND_VOICE_ENHANCE))
     val showNoQuoteForward =
-        addConfig(
-            "NoQuoteForward",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_NO_QUOTE_FORWARD))
     val showRepeatAsCopy =
-        addConfig(
-            "RepeatAsCopy",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_REPEAT_AS_COPY))
     val doubleTapAction =
         addConfig(LegacyConfigItemAdapter.forInt(GestureConfig.DOUBLE_TAP_ACTION))
     val doubleTapActionOut =
         addConfig(LegacyConfigItemAdapter.forInt(GestureConfig.DOUBLE_TAP_ACTION_OUT))
     val showCopyPhoto =
-        addConfig(
-            "CopyPhoto",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_COPY_PHOTO))
     val showReactions =
-        addConfig(
-            "Reactions",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_REACTIONS))
     val customTitle = addConfig(LegacyConfigItemAdapter.forString(DialogAppearanceConfig.CUSTOM_TITLE))
     val dateOfForwardedMsg =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.DATE_OF_FORWARDED_MSG))
@@ -205,11 +190,7 @@ object NaConfig {
         addConfig(LegacyConfigItemAdapter.forBoolean(ProxyConfig.DISABLE_PROXY_WHEN_VPN_ENABLED))
     val notificationIcon = addConfig(LegacyConfigItemAdapter.forInt(IconConfig.NOTIFICATION_ICON))
     val showSetReminder =
-        addConfig(
-            "SetReminder",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_SET_REMINDER))
     val showOnlineStatus = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.SHOW_ONLINE_STATUS))
     val showFullAbout =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.SHOW_FULL_ABOUT))
@@ -320,35 +301,15 @@ object NaConfig {
     val customTitleUserName = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME))
     val enhancedVideoBitrate = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.ENHANCED_VIDEO_BITRATE))
     val ActionBarButtonReply =
-        addConfig(
-            "Reply",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.ACTION_BAR_REPLY))
     val ActionBarButtonEdit =
-        addConfig(
-            "Edit",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.ACTION_BAR_EDIT))
     val ActionBarButtonSelectBetween =
-        addConfig(
-            "SelectBetween",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.ACTION_BAR_SELECT_BETWEEN))
     val ActionBarButtonCopy =
-        addConfig(
-            "Copy",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.ACTION_BAR_COPY))
     val ActionBarButtonForward =
-        addConfig(
-            "Forward",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.ACTION_BAR_FORWARD))
     val playerDecoder = addConfig(LegacyConfigItemAdapter.forInt(ExperimentalConfig.VIDEO_PLAYER_DECODER))
 
     // NagramX
@@ -524,89 +485,33 @@ object NaConfig {
     val messageColoredBackground =
         addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.MESSAGE_COLORED_BACKGROUND))
     val chatMenuItemBoostGroup =
-        addConfig(
-            "ChatMenuItemBoostGroup",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.CHAT_MENU_BOOST_GROUP))
     val chatMenuItemLinkedChat =
-        addConfig(
-            "ChatMenuItemLinkedChat",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.CHAT_MENU_LINKED_CHAT))
     val chatMenuItemToBeginning =
-        addConfig(
-            "ChatMenuItemToBeginning",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.CHAT_MENU_TO_BEGINNING))
     val chatMenuItemGoToMessage =
-        addConfig(
-            "ChatMenuItemGoToMessage",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.CHAT_MENU_GO_TO_MESSAGE))
     val chatMenuItemHideTitle =
-        addConfig(
-            "ChatMenuItemHideTitle",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.CHAT_MENU_HIDE_TITLE))
     val chatMenuItemViewDeleted =
-        addConfig(
-            "ChatMenuItemViewDeleted",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.CHAT_MENU_VIEW_DELETED))
     val chatMenuItemClearDeleted =
-        addConfig(
-            "ChatMenuItemClearDeleted",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.CHAT_MENU_CLEAR_DELETED))
     val chatMenuItemDeleteOwnMessages =
-        addConfig(
-            "ChatMenuItemDeleteOwnMessages",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.CHAT_MENU_DELETE_OWN_MESSAGES))
     val mediaViewerMenuItemForward =
-        addConfig(
-            "MediaViewerMenuItemForward",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.MEDIA_VIEWER_FORWARD))
     val mediaViewerMenuItemNoQuoteForward =
-        addConfig(
-            "MediaViewerMenuItemNoQuoteForward",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.MEDIA_VIEWER_NO_QUOTE_FORWARD))
     val mediaViewerMenuItemCopyFrame =
-        addConfig(
-            "MediaViewerMenuItemCopyFrame",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.MEDIA_VIEWER_COPY_FRAME))
     val mediaViewerMenuItemCopyPhoto =
-        addConfig(
-            "MediaViewerMenuItemCopyPhoto",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.MEDIA_VIEWER_COPY_PHOTO))
     val mediaViewerMenuItemSetProfilePhoto =
-        addConfig(
-            "MediaViewerMenuItemSetProfilePhoto",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.MEDIA_VIEWER_SET_PROFILE_PHOTO))
     val mediaViewerMenuItemScanQRCode =
-        addConfig(
-            "MediaViewerMenuItemScanQRCode",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.MEDIA_VIEWER_SCAN_QR_CODE))
     val hideReactions =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.HIDE_REACTIONS))
     val performanceClass = addConfig(LegacyConfigItemAdapter.forInt(ExperimentalConfig.PERFORMANCE_CLASS))
@@ -619,68 +524,28 @@ object NaConfig {
     val transcribeProviderOpenAiApiKey = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.OPENAI_API_KEY))
     val transcribeProviderOpenAiPrompt = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.OPENAI_PROMPT))
     val showReplyInPrivate =
-        addConfig(
-            "ReplyInPrivate",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_REPLY_IN_PRIVATE))
     val transcribeProviderGeminiPrompt = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.GEMINI_PROMPT))
     val hideDividers = addConfig(LegacyConfigItemAdapter.forBoolean(ThemeConfig.HIDE_DIVIDERS))
     val iconReplacements = addConfig(LegacyConfigItemAdapter.forInt(IconConfig.ICON_REPLACEMENTS))
     val showCopyAsSticker =
-        addConfig(
-            "CopyPhotoAsSticker",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_COPY_AS_STICKER))
     val showAddToStickers =
-        addConfig(
-            "AddToStickers",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_ADD_TO_STICKERS))
     val showAddToFavorites =
-        addConfig(
-            "AddToFavorites",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_ADD_TO_FAVORITES))
     val showTranslateMessageLLM =
-        addConfig(
-            "TranslateMessageLLM",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_TRANSLATE_MESSAGE_LLM))
     val shortcutsAdministrators =
-        addConfig(
-            "ChannelAdministrators",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHORTCUTS_ADMINISTRATORS))
     val shortcutsRecentActions =
-        addConfig(
-            "EventLog",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHORTCUTS_RECENT_ACTIONS))
     val shortcutsStatistics =
-        addConfig(
-            "Statistics",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHORTCUTS_STATISTICS))
     val shortcutsPermissions =
-        addConfig(
-            "ChannelPermissions",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHORTCUTS_PERMISSIONS))
     val shortcutsMembers =
-        addConfig(
-            "GroupMembers",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHORTCUTS_MEMBERS))
     val leftBottomButton = addConfig(LegacyConfigItemAdapter.forInt(MessageBehaviorConfig.LEFT_BOTTOM_BUTTON_ACTION))
     val showTextMonoCode =
         addConfig(
@@ -689,11 +554,7 @@ object NaConfig {
             true
         )
     val showCopyLink =
-        addConfig(
-            "CopyLink",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_COPY_LINK))
     val preferCommonGroupsTab = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.PREFER_COMMON_GROUPS_TAB))
     val groupedMessageMenu = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.GROUPED_MESSAGE_MENU))
     val premiumItemEmojiStatus =
@@ -745,11 +606,7 @@ object NaConfig {
     val cameraInVideoMessages =
         addConfig(LegacyConfigItemAdapter.forInt(MediaConfig.CAMERA_IN_VIDEO_MESSAGES))
     val showCopyFrame =
-        addConfig(
-            "MessageMenuCopyFrame",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_COPY_FRAME))
     val deleteChatForBothSides =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.DELETE_CHAT_FOR_BOTH_SIDES))
     val backAnimationStyle = addConfig(LegacyConfigItemAdapter.forInt(ExperimentalConfig.BACK_ANIMATION_STYLE))

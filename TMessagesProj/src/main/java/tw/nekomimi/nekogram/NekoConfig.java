@@ -45,6 +45,7 @@ import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolic
 import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.messages.menus.ChatMenuConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.features.stickers.StickerDisplayConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
@@ -111,17 +112,17 @@ public class NekoConfig {
     public static ConfigItem forceFontWeightFallback = addConfig(LegacyConfigItemAdapter.forBoolean(FontConfig.FORCE_FONT_WEIGHT_FALLBACK));
     public static ConfigItem nameOrder = addConfig(LegacyConfigItemAdapter.forInt(GeneralConfig.NAME_ORDER));
     public static ConfigItem mapPreviewProvider = addConfig(LegacyConfigItemAdapter.forInt(GeneralConfig.MAP_PREVIEW_PROVIDER));
-    public static ConfigItem showAddToSavedMessages = addConfig("showAddToSavedMessages", configTypeBool, true);
-    public static ConfigItem showReport = addConfig("showReport", configTypeBool, false);
-    public static ConfigItem showViewHistory = addConfig("showViewHistory", configTypeBool, true);
-    public static ConfigItem showAdminActions = addConfig("showAdminActions", configTypeBool, true);
-    public static ConfigItem showChangePermissions = addConfig("showChangePermissions", configTypeBool, true);
-    public static ConfigItem showDeleteDownloadedFile = addConfig("showDeleteDownloadedFile", configTypeBool, true);
-    public static ConfigItem showMessageDetails = addConfig("showMessageDetails", configTypeBool, true);
-    public static ConfigItem showTranslate = addConfig("showTranslate", configTypeBool, true);
-    public static ConfigItem showRepeat = addConfig("showRepeat", configTypeBool, true);
-    public static ConfigItem showShareMessages = addConfig("showShareMessages", configTypeBool, false);
-    public static ConfigItem showMessageHide = addConfig("showMessageHide", configTypeBool, false);
+    public static ConfigItem showAddToSavedMessages = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_ADD_TO_SAVED_MESSAGES));
+    public static ConfigItem showReport = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_REPORT));
+    public static ConfigItem showViewHistory = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_VIEW_HISTORY));
+    public static ConfigItem showAdminActions = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_ADMIN_ACTIONS));
+    public static ConfigItem showChangePermissions = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_CHANGE_PERMISSIONS));
+    public static ConfigItem showDeleteDownloadedFile = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_DELETE_DOWNLOADED_FILE));
+    public static ConfigItem showMessageDetails = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_MESSAGE_DETAILS));
+    public static ConfigItem showTranslate = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_TRANSLATE));
+    public static ConfigItem showRepeat = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_REPEAT));
+    public static ConfigItem showShareMessages = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_SHARE_MESSAGES));
+    public static ConfigItem showMessageHide = addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_MESSAGE_HIDE));
 
     public static ConfigItem actionBarDecoration = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.ACTION_BAR_DECORATION));
     public static ConfigItem stickerSize = addConfig(LegacyConfigItemAdapter.forFloat(StickerDisplayConfig.STICKER_SIZE));
