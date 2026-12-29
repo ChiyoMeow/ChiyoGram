@@ -20,6 +20,7 @@ import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
@@ -31,6 +32,7 @@ import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+import io.github.chiyomeow.chiyogram.features.stickers.StickerDisplayConfig;
 
 /**
  * Registers explicit {@link BackupPolicy} declarations and typed
@@ -119,6 +121,8 @@ public final class LegacyConfigPolicies {
         SaveDeletedConfig.registerAll();
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();
+        MediaConfig.registerAll();
+        StickerDisplayConfig.registerAll();
         DownloadFilterPolicy.registerAll();
         LocalNameConfig.registerAll();
         MessageBehaviorConfig.registerAll();

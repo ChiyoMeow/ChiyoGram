@@ -255,11 +255,7 @@ object NaConfig {
     val disableMarkdown =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.DISABLE_MARKDOWN))
     val showSmallGIF =
-        addConfig(
-            "ShowSmallGIF",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(MediaConfig.SHOW_SMALL_GIF))
     val disableClickCommandToSend =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.DISABLE_CLICK_COMMAND_TO_SEND))
     val disableDialogsFloatingButton = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.DISABLE_DIALOGS_FLOATING_BUTTON))
@@ -297,11 +293,7 @@ object NaConfig {
     val disableChannelMuteButton =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.DISABLE_CHANNEL_MUTE_BUTTON))
     val disablePreviewVideoSoundShortcut =
-        addConfig(
-            "DisablePreviewVideoSoundShortcut",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(MediaConfig.DISABLE_PREVIEW_VIDEO_SOUND_SHORTCUT))
     val regexFiltersEnabled =
         addConfig(LegacyConfigItemAdapter.forBoolean(FilterConfig.REGEX_FILTERS_ENABLED))
     val regexFiltersData =
@@ -528,11 +520,7 @@ object NaConfig {
         )
     val springAnimationCrossfade = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.SPRING_ANIMATION_CROSSFADE))
     val dontAutoPlayNextVoice =
-        addConfig(
-            "DontAutoPlayNextVoice",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(MediaConfig.DONT_AUTO_PLAY_NEXT_VOICE))
     val messageColoredBackground =
         addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.MESSAGE_COLORED_BACKGROUND))
     val chatMenuItemBoostGroup =
@@ -755,11 +743,7 @@ object NaConfig {
         addConfig(LegacyConfigItemAdapter.forBoolean(BookmarkConfig.SHOW_ADD_TO_BOOKMARK))
     val sortByUnread = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.SORT_BY_UNREAD))
     val cameraInVideoMessages =
-        addConfig(
-            "CameraInVideoMessages",
-            ConfigItem.configTypeInt,
-            1 // 0: front; 1: rear; 2: ask
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(MediaConfig.CAMERA_IN_VIDEO_MESSAGES))
     val showCopyFrame =
         addConfig(
             "MessageMenuCopyFrame",
@@ -883,10 +867,8 @@ object NaConfig {
         }
         GeneralConfig.registerAll()
         GeneralConfig.migrateLegacy()
-        if (!getPreferences().contains(cameraInVideoMessages.key)) {
-            val legacyRear = getPreferences().getBoolean("RearVideoMessages", false)
-            cameraInVideoMessages.setConfigInt(if (legacyRear) 1 else 0)
-        }
+        MediaConfig.registerAll()
+        MediaConfig.migrateLegacy()
         ExperimentalConfig.registerAll()
         ExperimentalConfig.migrateLegacy()
         GhostConfig.registerAll()

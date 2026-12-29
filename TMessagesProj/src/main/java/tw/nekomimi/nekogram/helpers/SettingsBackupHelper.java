@@ -61,6 +61,7 @@ import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPref
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyConfig;
+import io.github.chiyomeow.chiyogram.features.stickers.StickerDisplayConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
@@ -96,6 +97,7 @@ public final class SettingsBackupHelper {
         TranslatorConfig.registerAll();
         LlmConfig.registerAll();
         MediaConfig.registerAll();
+        StickerDisplayConfig.registerAll();
         GestureConfig.registerAll();
         LocalPeerAppearanceConfig.registerAll();
         EmojiConfig.registerAll();
@@ -190,6 +192,7 @@ public final class SettingsBackupHelper {
         TranslatorConfig.registerAll();
         LlmConfig.registerAll();
         MediaConfig.registerAll();
+        StickerDisplayConfig.registerAll();
         GestureConfig.registerAll();
         LocalPeerAppearanceConfig.registerAll();
         EmojiConfig.registerAll();
