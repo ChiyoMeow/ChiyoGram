@@ -13,27 +13,17 @@ import java.io.InterruptedIOException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.chiyomeow.chiyogram.features.translator.providers.DeepLFreeProvider;
 import io.github.chiyomeow.chiyogram.features.translator.providers.GoogleFallbackProvider;
 import io.github.chiyomeow.chiyogram.features.translator.providers.MicrosoftCognitiveProvider;
-import kotlin.Unit;
-import kotlin.coroutines.Continuation;
-import kotlin.coroutines.CoroutineContext;
-import kotlin.coroutines.EmptyCoroutineContext;
-import kotlinx.coroutines.BuildersKt;
-import kotlinx.coroutines.CompletableJob;
-import kotlinx.coroutines.CoroutineScope;
-import kotlinx.coroutines.CoroutineScopeKt;
-import kotlinx.coroutines.CoroutineStart;
-import kotlinx.coroutines.Dispatchers;
-import kotlinx.coroutines.Job;
-import kotlinx.coroutines.JobKt;
 import okhttp3.Call;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -45,7 +35,6 @@ import okio.BufferedSource;
 import okio.Okio;
 import okio.Source;
 import okio.Timeout;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
 
 public class TranslationCancellationTest {
 
@@ -159,6 +148,16 @@ public class TranslationCancellationTest {
         );
     }
 
+    private static TranslationDispatcher createTestDispatcher(ExecutorService pool) {
+        return new TranslationDispatcher(
+                pool,
+                Runnable::run,
+                (delay, action) -> () -> {
+                },
+                slot -> TranslationTaskContext.UNBOUND_USER_ID
+        );
+    }
+
     @Test
     public void asyncProvidersCancelInFlightOkHttpCallImmediatelyAndSuppressCallbacks() throws Exception {
         for (int i = 0; i < 3; i++) {
@@ -213,13 +212,11 @@ public class TranslationCancellationTest {
                 assertNotNull(inFlightCall.get());
                 assertFalse("Call should not be canceled before token.cancel()", inFlightCall.get().isCanceled());
 
-                // Cancel while the HTTP interceptor is still actively blocked.
                 token.cancel();
 
                 assertTrue("OkHttp Call must be canceled immediately while in-flight",
                         inFlightCall.get().isCanceled());
 
-                // Release blocked interceptor and verify zero callbacks fire after cancellation.
                 releaseHttp.countDown();
                 assertTrue(httpFinished.await(5, TimeUnit.SECONDS));
                 blockingClient.dispatcher().executorService().shutdown();
@@ -235,14 +232,14 @@ public class TranslationCancellationTest {
     }
 
     @Test
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    public void coroutineCancelImmediatelyCancelsInFlightHttpCallViaTranslateSuspend() throws Exception {
+    public void dispatcherHandleCancelImmediatelyCancelsInFlightHttpCallAcrossProviders() throws Exception {
         for (int i = 0; i < 3; i++) {
             CountDownLatch requestEntered = new CountDownLatch(1);
             CountDownLatch releaseHttp = new CountDownLatch(1);
-            CountDownLatch jobCompleted = new CountDownLatch(1);
+            CountDownLatch cancelledDelivered = new CountDownLatch(1);
             AtomicReference<Call> inFlightCall = new AtomicReference<>();
-            AtomicReference<Throwable> completionCause = new AtomicReference<>();
+            AtomicInteger successes = new AtomicInteger();
+            AtomicInteger errors = new AtomicInteger();
 
             int providerIndex = i;
             OkHttpClient blockingClient = new OkHttpClient.Builder()
@@ -269,48 +266,56 @@ public class TranslationCancellationTest {
                     })
                     .build();
 
-            CoroutineScope scope = CoroutineScopeKt.CoroutineScope(Dispatchers.getIO());
+            ExecutorService pool = Executors.newSingleThreadExecutor();
             try {
+                TranslationDispatcher dispatcher = createTestDispatcher(pool);
                 TranslationEngine provider = createAllJavaProviders(blockingClient).get(i);
-                Job job = BuildersKt.launch(
-                        scope,
-                        EmptyCoroutineContext.INSTANCE,
-                        CoroutineStart.DEFAULT,
-                        (cs, cont) -> TranslatorKt.translateSuspend(
-                                provider, "Hello", "auto", "fr", false, (Continuation) cont
-                        )
-                );
-                job.invokeOnCompletion(cause -> {
-                    completionCause.set(cause);
-                    jobCompleted.countDown();
-                    return Unit.INSTANCE;
-                });
+                TranslationTaskHandle handle = dispatcher.submitEngine(
+                        provider,
+                        TranslationRequest.of("Hello", "auto", "fr"),
+                        new TranslationTaskCallback<TranslationResult>() {
+                            @Override
+                            public void onSuccess(TranslationResult result) {
+                                successes.incrementAndGet();
+                            }
 
-                assertTrue("HTTP call must start inside coroutine", requestEntered.await(5, TimeUnit.SECONDS));
+                            @Override
+                            public void onError(TranslationException error) {
+                                errors.incrementAndGet();
+                            }
+
+                            @Override
+                            public void onCancelled() {
+                                cancelledDelivered.countDown();
+                            }
+                        }
+                );
+
+                assertTrue("HTTP call must start inside dispatcher", requestEntered.await(5, TimeUnit.SECONDS));
                 assertNotNull(inFlightCall.get());
                 assertFalse(inFlightCall.get().isCanceled());
 
-                // Cancel the Kotlin coroutine job while the HTTP request is still blocked.
-                job.cancel(new CancellationException("user cancelled"));
+                handle.cancel();
 
-                assertTrue("Coroutine job must complete promptly without waiting for blocked HTTP",
-                        jobCompleted.await(5, TimeUnit.SECONDS));
-                assertTrue("Job must be cancelled", job.isCancelled());
-                assertTrue("Job must be completed", job.isCompleted());
-                assertTrue("Completion cause must be CancellationException",
-                        completionCause.get() instanceof CancellationException);
-                assertTrue("In-flight OkHttp Call must be cancelled immediately when coroutine cancels",
+                assertTrue("Dispatcher handle cancellation must deliver onCancelled promptly",
+                        cancelledDelivered.await(5, TimeUnit.SECONDS));
+                assertTrue("Handle must be cancelled", handle.isCancelled());
+                assertTrue("In-flight OkHttp Call must be cancelled immediately when handle cancels",
                         inFlightCall.get().isCanceled());
+
+                releaseHttp.countDown();
+                assertEquals(0, successes.get());
+                assertEquals(0, errors.get());
             } finally {
                 releaseHttp.countDown();
-                CoroutineScopeKt.cancel(scope, null);
+                pool.shutdownNow();
                 blockingClient.dispatcher().executorService().shutdownNow();
             }
         }
     }
 
     @Test
-    public void translateSuspendCompletesNormallyWhenActiveAndSkipsHttpWhenAlreadyCancelled() throws Exception {
+    public void dispatcherCompletesNormallyWhenActiveAndSkipsHttpWhenPreCancelled() throws Exception {
         AtomicInteger networkCalls = new AtomicInteger(0);
         OkHttpClient client = new OkHttpClient.Builder()
                 .addInterceptor(chain -> {
@@ -328,58 +333,67 @@ public class TranslationCancellationTest {
                 })
                 .build();
 
+        ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
+            TranslationDispatcher dispatcher = createTestDispatcher(pool);
             DeepLFreeProvider provider = new DeepLFreeProvider(client, DeepLFreeProvider.DEFAULT_ENDPOINT);
 
-            // 1. Pre-cancelled coroutine job -> throws CancellationException and makes zero HTTP calls.
-            CompletableJob cancelledJob = JobKt.Job(null);
-            cancelledJob.cancel(new CancellationException("pre-cancelled"));
-            assertThrows(CancellationException.class, () -> TranslatorKt.translateSuspend(
-                    provider, "Hello", "auto", "de", false,
-                    new Continuation<TranslationResult>() {
+            // 1. Pre-cancelled token -> delivers onCancelled immediately and makes zero HTTP calls.
+            TranslationCancellationToken preCancelled = new TranslationCancellationToken();
+            preCancelled.cancel();
+            AtomicBoolean cancelledCalled = new AtomicBoolean(false);
+            dispatcher.submitEngine(
+                    provider,
+                    new TranslationRequest("Hello", "auto", "de", false, preCancelled),
+                    new TranslationTaskCallback<TranslationResult>() {
                         @Override
-                        public CoroutineContext getContext() {
-                            return cancelledJob;
+                        public void onSuccess(TranslationResult result) {
                         }
 
                         @Override
-                        public void resumeWith(Object result) {
+                        public void onError(TranslationException error) {
+                        }
+
+                        @Override
+                        public void onCancelled() {
+                            cancelledCalled.set(true);
                         }
                     }
-            ));
-            assertEquals("Pre-cancelled coroutine must make zero HTTP calls", 0, networkCalls.get());
+            );
+            assertTrue(cancelledCalled.get());
+            assertEquals("Pre-cancelled request must make zero HTTP calls", 0, networkCalls.get());
 
-            // 2. Active coroutine -> translates asynchronously and delivers result cleanly.
-            CompletableJob activeJob = JobKt.Job(null);
-            AtomicReference<Object> activeOutcome = new AtomicReference<>();
+            // 2. Active request -> translates asynchronously and delivers result cleanly.
+            AtomicReference<TranslationResult> activeOutcome = new AtomicReference<>();
             CountDownLatch activeDone = new CountDownLatch(1);
-            TranslatorKt.translateSuspend(
-                    provider, "Hello", "auto", "de", false,
-                    new Continuation<TranslationResult>() {
+            dispatcher.submitEngine(
+                    provider,
+                    TranslationRequest.of("Hello", "auto", "de"),
+                    new TranslationTaskCallback<TranslationResult>() {
                         @Override
-                        public CoroutineContext getContext() {
-                            return activeJob;
+                        public void onSuccess(TranslationResult result) {
+                            activeOutcome.set(result);
+                            activeDone.countDown();
                         }
 
                         @Override
-                        public void resumeWith(Object result) {
-                            activeOutcome.set(result);
+                        public void onError(TranslationException error) {
                             activeDone.countDown();
                         }
                     }
             );
-            assertTrue("Async translateSuspend should complete", activeDone.await(5, TimeUnit.SECONDS));
+            assertTrue("Async dispatcher request should complete", activeDone.await(5, TimeUnit.SECONDS));
             assertEquals(1, networkCalls.get());
-            assertTrue(activeOutcome.get() instanceof TranslationResult);
-            assertEquals("Hallo", ((TranslationResult) activeOutcome.get()).translatedText());
+            assertNotNull(activeOutcome.get());
+            assertEquals("Hallo", activeOutcome.get().translatedText());
         } finally {
+            pool.shutdownNow();
             client.dispatcher().executorService().shutdownNow();
         }
     }
 
     @Test
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    public void httpCallTimeoutCompletesSuspendedCoroutineAndSyncCallWithNetworkError() throws Exception {
+    public void httpCallTimeoutCompletesDispatchedAndSyncCallsWithNetworkError() throws Exception {
         for (int i = 0; i < 3; i++) {
             AtomicReference<Call> timedOutCall = new AtomicReference<>();
             OkHttpClient timeoutClient = new OkHttpClient.Builder()
@@ -400,39 +414,49 @@ public class TranslationCancellationTest {
                     })
                     .build();
 
-            CoroutineScope scope = CoroutineScopeKt.CoroutineScope(Dispatchers.getIO());
+            ExecutorService pool = Executors.newSingleThreadExecutor();
             try {
+                TranslationDispatcher dispatcher = createTestDispatcher(pool);
                 TranslationEngine provider = createAllJavaProviders(timeoutClient).get(i);
 
-                // 1. Real Kotlin suspend bridge must complete with NETWORK_ERROR, never hang forever.
-                CountDownLatch jobCompleted = new CountDownLatch(1);
-                AtomicReference<Throwable> completionCause = new AtomicReference<>();
-                Job job = BuildersKt.launch(
-                        scope,
-                        EmptyCoroutineContext.INSTANCE,
-                        CoroutineStart.DEFAULT,
-                        (cs, cont) -> TranslatorKt.translateSuspend(
-                                provider, "Hello", "auto", "fr", false, (Continuation) cont
-                        )
-                );
-                job.invokeOnCompletion(cause -> {
-                    completionCause.set(cause);
-                    jobCompleted.countDown();
-                    return Unit.INSTANCE;
-                });
+                // 1. Dispatched async request must complete with NETWORK_ERROR, never hang or cancel.
+                CountDownLatch done = new CountDownLatch(1);
+                AtomicReference<TranslationException> errRef = new AtomicReference<>();
+                AtomicBoolean cancelled = new AtomicBoolean(false);
+                dispatcher.submitEngine(
+                        provider,
+                        TranslationRequest.of("Hello", "auto", "fr"),
+                        new TranslationTaskCallback<TranslationResult>() {
+                            @Override
+                            public void onSuccess(TranslationResult result) {
+                                done.countDown();
+                            }
 
-                assertTrue("Suspended coroutine must not hang when OkHttp callTimeout fires",
-                        jobCompleted.await(5, TimeUnit.SECONDS));
+                            @Override
+                            public void onError(TranslationException error) {
+                                errRef.set(error);
+                                done.countDown();
+                            }
+
+                            @Override
+                            public void onCancelled() {
+                                cancelled.set(true);
+                                done.countDown();
+                            }
+                        }
+                );
+
+                assertTrue("Dispatched task must not hang when OkHttp callTimeout fires",
+                        done.await(5, TimeUnit.SECONDS));
+                assertFalse("Timeout must not be misclassified as user cancellation", cancelled.get());
                 assertNotNull(timedOutCall.get());
                 assertTrue("OkHttp callTimeout should have marked the Call canceled",
                         timedOutCall.get().isCanceled());
-                assertTrue("Timeout must complete with TranslationException, got: " + completionCause.get(),
-                        completionCause.get() instanceof TranslationException);
-                TranslationException asyncErr = (TranslationException) completionCause.get();
-                assertEquals(TranslationException.ErrorCode.NETWORK_ERROR, asyncErr.getErrorCode());
-                assertFalse(asyncErr.isCancelled());
+                assertNotNull(errRef.get());
+                assertEquals(TranslationException.ErrorCode.NETWORK_ERROR, errRef.get().getErrorCode());
+                assertFalse(errRef.get().isCancelled());
 
-                // 2. Synchronous translate() must also classify OkHttp callTimeout as NETWORK_ERROR, not CANCELLED.
+                // 2. Synchronous translate() must also classify OkHttp callTimeout as NETWORK_ERROR.
                 TranslationException syncErr = assertThrows(
                         TranslationException.class,
                         () -> provider.translate(TranslationRequest.of("Hello", "auto", "fr"))
@@ -440,15 +464,14 @@ public class TranslationCancellationTest {
                 assertEquals(TranslationException.ErrorCode.NETWORK_ERROR, syncErr.getErrorCode());
                 assertFalse(syncErr.isCancelled());
             } finally {
-                CoroutineScopeKt.cancel(scope, null);
+                pool.shutdownNow();
                 timeoutClient.dispatcher().executorService().shutdownNow();
             }
         }
     }
 
     @Test
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    public void httpTimeoutDuringResponseBodyReadCompletesSuspendedCoroutineWithNetworkError() throws Exception {
+    public void httpTimeoutDuringResponseBodyReadCompletesDispatchedTaskWithNetworkError() throws Exception {
         AtomicReference<Call> timedOutCall = new AtomicReference<>();
         OkHttpClient bodyTimeoutClient = new OkHttpClient.Builder()
                 .callTimeout(80, TimeUnit.MILLISECONDS)
@@ -471,8 +494,6 @@ public class TranslationCancellationTest {
                             return Okio.buffer(new Source() {
                                 @Override
                                 public long read(Buffer sink, long byteCount) throws IOException {
-                                    // Simulate OkHttp callTimeout cancelling the Call mid-body read
-                                    // while the user's cancellation token remains active.
                                     call.cancel();
                                     throw new InterruptedIOException("timeout");
                                 }
@@ -498,36 +519,46 @@ public class TranslationCancellationTest {
                 })
                 .build();
 
-        CoroutineScope scope = CoroutineScopeKt.CoroutineScope(Dispatchers.getIO());
+        ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
+            TranslationDispatcher dispatcher = createTestDispatcher(pool);
             DeepLFreeProvider provider = new DeepLFreeProvider(bodyTimeoutClient, DeepLFreeProvider.DEFAULT_ENDPOINT);
-            CountDownLatch jobCompleted = new CountDownLatch(1);
-            AtomicReference<Throwable> completionCause = new AtomicReference<>();
-            Job job = BuildersKt.launch(
-                    scope,
-                    EmptyCoroutineContext.INSTANCE,
-                    CoroutineStart.DEFAULT,
-                    (cs, cont) -> TranslatorKt.translateSuspend(
-                            provider, "Hello", "auto", "fr", false, (Continuation) cont
-                    )
-            );
-            job.invokeOnCompletion(cause -> {
-                completionCause.set(cause);
-                jobCompleted.countDown();
-                return Unit.INSTANCE;
-            });
+            CountDownLatch done = new CountDownLatch(1);
+            AtomicReference<TranslationException> errRef = new AtomicReference<>();
+            AtomicBoolean cancelled = new AtomicBoolean(false);
+            dispatcher.submitEngine(
+                    provider,
+                    TranslationRequest.of("Hello", "auto", "fr"),
+                    new TranslationTaskCallback<TranslationResult>() {
+                        @Override
+                        public void onSuccess(TranslationResult result) {
+                            done.countDown();
+                        }
 
-            assertTrue("Suspended coroutine must not hang on response body timeout",
-                    jobCompleted.await(5, TimeUnit.SECONDS));
+                        @Override
+                        public void onError(TranslationException error) {
+                            errRef.set(error);
+                            done.countDown();
+                        }
+
+                        @Override
+                        public void onCancelled() {
+                            cancelled.set(true);
+                            done.countDown();
+                        }
+                    }
+            );
+
+            assertTrue("Dispatched task must not hang on response body timeout",
+                    done.await(5, TimeUnit.SECONDS));
+            assertFalse("Body timeout must not be misclassified as cancellation", cancelled.get());
             assertNotNull(timedOutCall.get());
             assertTrue(timedOutCall.get().isCanceled());
-            assertTrue("Body timeout must complete with TranslationException, got: " + completionCause.get(),
-                    completionCause.get() instanceof TranslationException);
-            TranslationException err = (TranslationException) completionCause.get();
-            assertEquals(TranslationException.ErrorCode.NETWORK_ERROR, err.getErrorCode());
-            assertFalse(err.isCancelled());
+            assertNotNull(errRef.get());
+            assertEquals(TranslationException.ErrorCode.NETWORK_ERROR, errRef.get().getErrorCode());
+            assertFalse(errRef.get().isCancelled());
         } finally {
-            CoroutineScopeKt.cancel(scope, null);
+            pool.shutdownNow();
             bodyTimeoutClient.dispatcher().executorService().shutdownNow();
         }
     }

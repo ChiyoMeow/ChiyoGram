@@ -25,7 +25,6 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
-import tw.nekomimi.nekogram.translate.Translator;
 
 /**
  * Phase 3.0 offline JVM behavior baseline capturing legacy provider IDs,
@@ -43,16 +42,16 @@ public class TranslatorPhase3BaselineTest {
 
     @Test
     public void legacyTranslationProviderIdsRemainStable() {
-        assertEquals(1, Translator.providerGoogle);
-        assertEquals(2, Translator.providerGoogleCN); // deprecated, must never be reused
-        assertEquals(3, Translator.providerYandex);
-        assertEquals(4, Translator.providerLingo);
-        assertEquals(5, Translator.providerMicrosoft);
-        assertEquals(6, Translator.providerRealMicrosoft);
-        assertEquals(7, Translator.providerDeepL);
-        assertEquals(8, Translator.providerTelegram);
-        assertEquals(9, Translator.providerTranSmart);
-        assertEquals(10, Translator.providerLLMTranslator);
+        assertEquals(1, TranslationProviderId.GOOGLE);
+        assertEquals(2, TranslationProviderId.DEPRECATED_GOOGLE_CN); // deprecated, must never be reused
+        assertEquals(3, TranslationProviderId.YANDEX);
+        assertEquals(4, TranslationProviderId.LINGO);
+        assertEquals(5, TranslationProviderId.MICROSOFT);
+        assertEquals(6, TranslationProviderId.REAL_MICROSOFT);
+        assertEquals(7, TranslationProviderId.DEEPL);
+        assertEquals(8, TranslationProviderId.TELEGRAM);
+        assertEquals(9, TranslationProviderId.TRANSMART);
+        assertEquals(10, TranslationProviderId.LLM);
     }
 
     @Test

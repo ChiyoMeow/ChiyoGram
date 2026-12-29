@@ -22,12 +22,10 @@ import java.util.Map;
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.parts.MessageTransKt;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.Translator.Companion.ProviderInfo;
 
 /**
  * Phase 5C.2 Step 01 offline JVM behavior baseline freezing translator provider catalog,
@@ -67,11 +65,11 @@ public class Phase5C2BehaviorBaselineTest {
                 TranslationProviderId.TRANSMART,
                 TranslationProviderId.LLM
         };
-        ProviderInfo[] legacyProviders = ProviderInfo.Companion.getPROVIDERS();
-        assertEquals(expectedIds.length, legacyProviders.length);
-        int[] actualIds = new int[legacyProviders.length];
-        for (int i = 0; i < legacyProviders.length; i++) {
-            actualIds[i] = legacyProviders[i].getProviderConstant();
+        java.util.List<TranslationProviderCatalog.ProviderEntry> catalogProviders = TranslationProviderCatalog.ALL_PROVIDERS;
+        assertEquals(expectedIds.length, catalogProviders.size());
+        int[] actualIds = new int[catalogProviders.size()];
+        for (int i = 0; i < catalogProviders.size(); i++) {
+            actualIds[i] = catalogProviders.get(i).providerId();
             assertTrue(TranslationProviderId.isSupportedProvider(actualIds[i]));
         }
         assertArrayEquals(expectedIds, actualIds);
@@ -86,9 +84,9 @@ public class Phase5C2BehaviorBaselineTest {
 
     @Test
     public void translationDisplayModeAndSeparatorContractsAreFrozen() {
-        assertEquals(1, MessageTransKt.TRANSLATE_MODE_WITH_ORIGINAL_MANUAL_ONLY);
-        assertEquals(2, MessageTransKt.TRANSLATE_MODE_WITH_ORIGINAL_ALL);
-        assertEquals("\n\n--------\n\n", MessageTransKt.TRANSLATION_SEPARATOR);
+        assertEquals(1, TranslationDisplayPolicy.MODE_WITH_ORIGINAL_MANUAL_ONLY);
+        assertEquals(2, TranslationDisplayPolicy.MODE_WITH_ORIGINAL_ALL);
+        assertEquals("\n\n--------\n\n", TranslationDisplayPolicy.TRANSLATION_SEPARATOR);
 
         // Mode 0 (off): never keep original.
         assertFalse(MessageHelper.shouldKeepOriginalForManualTranslation(0));

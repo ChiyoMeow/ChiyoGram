@@ -9,7 +9,6 @@ import org.junit.Test;
 import java.nio.charset.StandardCharsets;
 
 import okhttp3.OkHttpClient;
-import tw.nekomimi.nekogram.utils.HttpClient;
 
 public class ChiyoHttpClientTest {
 
@@ -47,15 +46,14 @@ public class ChiyoHttpClientTest {
     }
 
     @Test
-    public void legacyHttpClientDelegatesToChiyoHttpClient() {
-        assertSame(ChiyoHttpClient.MEDIA_TYPE_JSON, HttpClient.MEDIA_TYPE_JSON);
+    public void mediaTypeJsonContractIsUtf8ApplicationJson() {
+        assertNotNull(ChiyoHttpClient.MEDIA_TYPE_JSON);
         assertEquals("application", ChiyoHttpClient.MEDIA_TYPE_JSON.type());
         assertEquals("json", ChiyoHttpClient.MEDIA_TYPE_JSON.subtype());
         assertNotNull(ChiyoHttpClient.MEDIA_TYPE_JSON.charset());
         assertEquals(StandardCharsets.UTF_8, ChiyoHttpClient.MEDIA_TYPE_JSON.charset());
-
-        assertSame(ChiyoHttpClient.defaultClient(), HttpClient.INSTANCE.getInstance());
-        assertSame(ChiyoHttpClient.llmClient(), HttpClient.INSTANCE.getLlmInstance());
-        assertSame(ChiyoHttpClient.transcribeClient(), HttpClient.INSTANCE.getTranscribeInstance());
+        assertSame(ChiyoHttpClient.defaultClient(), ChiyoHttpClient.defaultClient());
+        assertSame(ChiyoHttpClient.llmClient(), ChiyoHttpClient.llmClient());
+        assertSame(ChiyoHttpClient.transcribeClient(), ChiyoHttpClient.transcribeClient());
     }
 }

@@ -32,7 +32,6 @@ import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
-import tw.nekomimi.nekogram.translate.Translator;
 
 public class TranslationRoutingTest {
 
@@ -55,16 +54,16 @@ public class TranslationRoutingTest {
 
     @Test
     public void providerIdsMatchLegacyTranslatorConstantsAndRejectDeprecatedSlot2() {
-        assertEquals(Translator.providerGoogle, TranslationProviderId.GOOGLE);
-        assertEquals(Translator.providerGoogleCN, TranslationProviderId.DEPRECATED_GOOGLE_CN);
-        assertEquals(Translator.providerYandex, TranslationProviderId.YANDEX);
-        assertEquals(Translator.providerLingo, TranslationProviderId.LINGO);
-        assertEquals(Translator.providerMicrosoft, TranslationProviderId.MICROSOFT);
-        assertEquals(Translator.providerRealMicrosoft, TranslationProviderId.REAL_MICROSOFT);
-        assertEquals(Translator.providerDeepL, TranslationProviderId.DEEPL);
-        assertEquals(Translator.providerTelegram, TranslationProviderId.TELEGRAM);
-        assertEquals(Translator.providerTranSmart, TranslationProviderId.TRANSMART);
-        assertEquals(Translator.providerLLMTranslator, TranslationProviderId.LLM);
+        assertEquals(1, TranslationProviderId.GOOGLE);
+        assertEquals(2, TranslationProviderId.DEPRECATED_GOOGLE_CN);
+        assertEquals(3, TranslationProviderId.YANDEX);
+        assertEquals(4, TranslationProviderId.LINGO);
+        assertEquals(5, TranslationProviderId.MICROSOFT);
+        assertEquals(6, TranslationProviderId.REAL_MICROSOFT);
+        assertEquals(7, TranslationProviderId.DEEPL);
+        assertEquals(8, TranslationProviderId.TELEGRAM);
+        assertEquals(9, TranslationProviderId.TRANSMART);
+        assertEquals(10, TranslationProviderId.LLM);
 
         assertFalse(TranslationProviderId.isSupportedProvider(TranslationProviderId.AUTO));
         assertFalse(TranslationProviderId.isSupportedProvider(TranslationProviderId.DEPRECATED_GOOGLE_CN));
