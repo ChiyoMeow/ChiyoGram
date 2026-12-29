@@ -13,7 +13,7 @@ import android.os.Environment;
 import android.text.TextUtils;
 
 import com.radolyn.ayugram.AyuConstants;
-import com.radolyn.ayugram.AyuUtils;
+import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
 import com.radolyn.ayugram.database.AyuData;
 import com.radolyn.ayugram.database.dao.DeletedMessageDao;
 import com.radolyn.ayugram.database.dao.EditedMessageDao;
@@ -181,7 +181,7 @@ public class AyuMessagesController {
                 AndroidUtilities.createEmptyFile(nomediaFile);
             }
             if (!nomediaFile.exists()) {
-                File randomFile = new File(attachmentsPath, AyuUtils.generateRandomString(4));
+                File randomFile = new File(attachmentsPath, HistoryMediaUtils.generateRandomString(4));
                 AndroidUtilities.createEmptyFile(randomFile);
                 if (!randomFile.renameTo(nomediaFile)) {
                     if (!randomFile.delete()) {

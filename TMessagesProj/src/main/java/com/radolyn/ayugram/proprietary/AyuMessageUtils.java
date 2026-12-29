@@ -5,11 +5,11 @@ import android.text.TextUtils;
 import androidx.core.util.Pair;
 
 import com.radolyn.ayugram.AyuConstants;
-import com.radolyn.ayugram.AyuUtils;
+import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
 import com.radolyn.ayugram.database.entities.AyuMessageBase;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.messages.AyuSavePreferences;
-import com.radolyn.ayugram.utils.AyuFileLocation;
+import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
 
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
@@ -372,9 +372,9 @@ public abstract class AyuMessageUtils {
                 target.attachPath = mediaPath;
                 File file = new File(mediaPath);
                 if (documentType == AyuConstants.DOCUMENT_TYPE_PHOTO) {
-                    Pair<Integer, Integer> sizePair = AyuUtils.extractImageSizeFromName(file.getName());
+                    Pair<Integer, Integer> sizePair = HistoryMediaUtils.extractImageSizeFromName(file.getName());
                     if (sizePair == null) {
-                        sizePair = AyuUtils.extractImageSizeFromFile(file.getAbsolutePath());
+                        sizePair = HistoryMediaUtils.extractImageSizeFromFile(file.getAbsolutePath());
                     }
                     if (sizePair == null) {
                         sizePair = new Pair<>(500, 500);
@@ -391,7 +391,7 @@ public abstract class AyuMessageUtils {
                     photoSize.w = sizePair.first;
                     photoSize.h = sizePair.second;
                     photoSize.type = "y";
-                    photoSize.location = new AyuFileLocation(mediaPath);
+                    photoSize.location = new LocalFileLocation(mediaPath);
                     target.media.photo.sizes.add(photoSize);
                 } else if (documentType == AyuConstants.DOCUMENT_TYPE_FILE) {
                     TLRPC.TL_messageMediaDocument mediaDocument = new TLRPC.TL_messageMediaDocument();
@@ -401,8 +401,8 @@ public abstract class AyuMessageUtils {
                     TLRPC.Document doc = target.media.document;
                     doc.date = messageDate;
                     doc.localPath = mediaPath;
-                    doc.file_name = AyuUtils.getReadableFilename(file.getName());
-                    doc.file_name_fixed = AyuUtils.getReadableFilename(file.getName());
+                    doc.file_name = HistoryMediaUtils.getReadableFilename(file.getName());
+                    doc.file_name_fixed = HistoryMediaUtils.getReadableFilename(file.getName());
                     doc.size = file.length();
                     doc.mime_type = base.mimeType;
                     doc.attributes = deserializeMultiple(
@@ -428,7 +428,7 @@ public abstract class AyuMessageUtils {
                     )) {
                         if (photoSize != null) {
                             if ((photoSize instanceof TLRPC.TL_photoSize) && !TextUtils.isEmpty(base.hqThumbPath) && ((bytes = photoSize.bytes) == null || bytes.length == 0)) {
-                                photoSize.location = new AyuFileLocation(base.hqThumbPath);
+                                photoSize.location = new LocalFileLocation(base.hqThumbPath);
                             }
                             byte[] thumbBytes = photoSize.bytes;
                             if ((thumbBytes != null && thumbBytes.length != 0) || photoSize.location != null) {
@@ -565,7 +565,7 @@ public abstract class AyuMessageUtils {
                 pathToAttach = pathToAttach2;
             }
         }
-        return processAttachment(pathToAttach, new File(AyuMessagesController.getAttachmentsPath(), AyuUtils.getFilename(object, pathToAttach)));
+        return processAttachment(pathToAttach, new File(AyuMessagesController.getAttachmentsPath(), HistoryMediaUtils.getFilename(object, pathToAttach)));
     }
 
     private static File processAttachment(AyuSavePreferences prefs) {
@@ -585,7 +585,7 @@ public abstract class AyuMessageUtils {
         }
         if (pathToMessage.exists() || message.media.document == null) {
             if (pathToMessage.exists() || message.media.photo == null) {
-                return processAttachment(pathToMessage, new File(AyuMessagesController.getAttachmentsPath(), AyuUtils.getFilename(message, pathToMessage)));
+                return processAttachment(pathToMessage, new File(AyuMessagesController.getAttachmentsPath(), HistoryMediaUtils.getFilename(message, pathToMessage)));
             }
             return processAttachment(prefs.getAccountId(), message.media.photo);
         }
@@ -604,7 +604,7 @@ public abstract class AyuMessageUtils {
             if (parent != null && !parent.exists()) {
                 AyuMessagesController.initializeAttachmentsFolder();
             }
-            boolean success = AyuUtils.moveOrCopyFile(source, target);
+            boolean success = HistoryMediaUtils.moveOrCopyFile(source, target);
             if (!success) {
                 FileLog.e("Failed to move/copy media file from " + source.getAbsolutePath() + " to " + target.getAbsolutePath());
             } else {
@@ -850,11 +850,11 @@ public abstract class AyuMessageUtils {
             final long userId = base.userId;
             final long dialogId = base.dialogId;
             final int messageId = base.messageId;
-            String baseName = AyuUtils.getBaseFilename(message);
+            String baseName = HistoryMediaUtils.getBaseFilename(message);
             if (TextUtils.isEmpty(baseName)) {
                 return null;
             }
-            String filePath = AyuUtils.getPathToMessage(accountId, message);
+            String filePath = HistoryMediaUtils.getPathToMessage(accountId, message);
             // check if the file exists in the telegram cache folder (successfully downloaded after deserialization and saved by DELETED_MEDIA_LOADED_NOTIFICATION)
             if (!TextUtils.isEmpty(filePath)) {
                 File from = new File(filePath);

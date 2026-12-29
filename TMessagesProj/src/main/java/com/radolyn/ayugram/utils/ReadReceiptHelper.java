@@ -10,6 +10,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 
+import io.github.chiyomeow.chiyogram.core.ChiyoQueues;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -38,7 +39,7 @@ public class ReadReceiptHelper {
         }
 
         int minMsgId = prevMaxId > 0 ? (prevMaxId + 1) : newMaxId;
-        AyuQueues.lastSeenQueue.postRunnable(() -> {
+        ChiyoQueues.lastSeenQueue.postRunnable(() -> {
             try {
                 ReadReceiptDao dao = AyuData.getReadReceiptDao();
                 if (dao == null) {
@@ -71,7 +72,7 @@ public class ReadReceiptHelper {
         if (SaveDeletedPreferences.isExcludedForUser(selfUserId, dialogId)) {
             return;
         }
-        AyuQueues.lastSeenQueue.postRunnable(() -> {
+        ChiyoQueues.lastSeenQueue.postRunnable(() -> {
             try {
                 ReadReceiptDao dao = AyuData.getReadReceiptDao();
                 if (dao == null) {

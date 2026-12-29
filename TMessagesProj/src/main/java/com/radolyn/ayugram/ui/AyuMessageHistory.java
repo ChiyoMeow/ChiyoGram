@@ -28,11 +28,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.radolyn.ayugram.AyuConstants;
-import com.radolyn.ayugram.AyuUtils;
+import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
 import com.radolyn.ayugram.database.entities.EditedMessage;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
-import com.radolyn.ayugram.utils.AyuFileLocation;
+import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
@@ -790,8 +790,8 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         if (exactMatch.exists()) {
             return exactMatch;
         }
-        String nameWithoutExtension = AyuUtils.removeExtension(baseName);
-        String extension = AyuUtils.getExtension(baseName);
+        String nameWithoutExtension = HistoryMediaUtils.removeExtension(baseName);
+        String extension = HistoryMediaUtils.getExtension(baseName);
         // find matching files from cache
         ArrayList<File> matchingFiles = new ArrayList<>();
         for (String name : fileNames) {
@@ -821,7 +821,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     }
 
     private void updatePhotoMediaWithLocalFile(TLRPC.Message msg, File localFile) {
-        Pair<Integer, Integer> size = AyuUtils.extractImageSizeFromFile(localFile.getAbsolutePath());
+        Pair<Integer, Integer> size = HistoryMediaUtils.extractImageSizeFromFile(localFile.getAbsolutePath());
         if (size == null) {
             size = new Pair<>(500, 500); // fallback
         }
@@ -830,7 +830,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         photoSize.w = size.first;
         photoSize.h = size.second;
         photoSize.type = "y";
-        photoSize.location = new AyuFileLocation(localFile.getAbsolutePath());
+        photoSize.location = new LocalFileLocation(localFile.getAbsolutePath());
         if (msg.media instanceof TLRPC.TL_messageMediaPhoto mediaPhoto && msg.media.photo != null) {
             mediaPhoto.photo.sizes.clear();
             mediaPhoto.photo.sizes.add(photoSize);
@@ -859,7 +859,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
             return;
         }
         if (storyMedia.photo != null) {
-            Pair<Integer, Integer> size = AyuUtils.extractImageSizeFromFile(filePath);
+            Pair<Integer, Integer> size = HistoryMediaUtils.extractImageSizeFromFile(filePath);
             if (size == null) {
                 size = new Pair<>(500, 500);
             }
@@ -868,7 +868,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
             photoSize.w = size.first;
             photoSize.h = size.second;
             photoSize.type = "y";
-            photoSize.location = new AyuFileLocation(filePath);
+            photoSize.location = new LocalFileLocation(filePath);
             if (storyMedia.photo.sizes != null) {
                 storyMedia.photo.sizes.clear();
                 storyMedia.photo.sizes.add(photoSize);
@@ -890,8 +890,8 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         mediaDocument.document = new TLRPC.TL_document();
         mediaDocument.document.date = msg.date;
         mediaDocument.document.localPath = filePath;
-        mediaDocument.document.file_name = AyuUtils.getReadableFilename(localFile.getName());
-        mediaDocument.document.file_name_fixed = AyuUtils.getReadableFilename(localFile.getName());
+        mediaDocument.document.file_name = HistoryMediaUtils.getReadableFilename(localFile.getName());
+        mediaDocument.document.file_name_fixed = HistoryMediaUtils.getReadableFilename(localFile.getName());
         mediaDocument.document.size = localFile.length();
         mediaDocument.document.mime_type = editedMessage.mimeType != null ? editedMessage.mimeType : "video/mp4";
         // restore document attributes from serialized data

@@ -30,7 +30,7 @@ import androidx.annotation.NonNull;
 import androidx.core.content.FileProvider;
 
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
-import com.radolyn.ayugram.utils.AyuFileLocation;
+import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
 import org.telegram.SQLite.SQLiteCursor;
@@ -168,8 +168,8 @@ public class MessageHelper extends BaseController {
             TLRPC.MessageMedia media = MessageObject.getMedia(messageObject.messageOwner);
             if (media instanceof TLRPC.TL_messageMediaPhoto && media.photo != null && media.photo.sizes != null && !media.photo.sizes.isEmpty()) {
                 TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
-                if (sizeFull != null && sizeFull.location instanceof AyuFileLocation) {
-                    String ayuPath = ((AyuFileLocation) sizeFull.location).path;
+                if (sizeFull != null && sizeFull.location instanceof LocalFileLocation) {
+                    String ayuPath = ((LocalFileLocation) sizeFull.location).path;
                     if (!TextUtils.isEmpty(ayuPath)) {
                         File ayuFile = new File(ayuPath);
                         if (ayuFile.isFile() && ayuFile.length() > 0) {
@@ -219,8 +219,8 @@ public class MessageHelper extends BaseController {
                 continue;
             }
             File f = null;
-            if (size.location instanceof AyuFileLocation) {
-                String ayuPath = ((AyuFileLocation) size.location).path;
+            if (size.location instanceof LocalFileLocation) {
+                String ayuPath = ((LocalFileLocation) size.location).path;
                 if (!TextUtils.isEmpty(ayuPath)) {
                     f = new File(ayuPath);
                 }

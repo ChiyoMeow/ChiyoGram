@@ -15,6 +15,7 @@ import org.telegram.ui.ChatActivity;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.chiyomeow.chiyogram.core.ChiyoQueues;
 import xyz.nextalone.nagram.NaConfig;
 
 public class LastSeenHelper {
@@ -29,7 +30,7 @@ public class LastSeenHelper {
         if (!NaConfig.INSTANCE.getSaveLocalLastSeen().Bool()) {
             return;
         }
-        AyuQueues.lastSeenQueue.postRunnable(() -> {
+        ChiyoQueues.lastSeenQueue.postRunnable(() -> {
             int cutoff = (int) (System.currentTimeMillis() / 1000) - CLEANUP_DAYS * 24 * 60 * 60;
             LastSeenDao dao = AyuData.getLastSeenDao();
             if (dao == null) {
@@ -75,7 +76,7 @@ public class LastSeenHelper {
             }
             flushScheduled = true;
         }
-        AyuQueues.lastSeenQueue.postRunnable(LastSeenHelper::flushPending, FLUSH_DELAY_MS);
+        ChiyoQueues.lastSeenQueue.postRunnable(LastSeenHelper::flushPending, FLUSH_DELAY_MS);
     }
 
     private static void flushPending() {
@@ -119,7 +120,7 @@ public class LastSeenHelper {
 
         synchronized (pending) {
             if (pending.size() > 0) {
-                AyuQueues.lastSeenQueue.postRunnable(LastSeenHelper::flushPending, FLUSH_DELAY_MS);
+                ChiyoQueues.lastSeenQueue.postRunnable(LastSeenHelper::flushPending, FLUSH_DELAY_MS);
             } else {
                 flushScheduled = false;
             }

@@ -1,13 +1,4 @@
-/*
- * This is the source code of AyuGram for Android.
- *
- * We do not and cannot prevent the use of our code,
- * but be respectful and credit the original author.
- *
- * Copyright @Radolyn, 2023
- */
-
-package com.radolyn.ayugram.ui;
+package io.github.chiyomeow.chiyogram.ui.components;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -15,16 +6,16 @@ import android.view.View;
 
 import org.telegram.messenger.MessageObject;
 
+/**
+ * 1px placeholder view representing a filtered/hidden message inside chat recycler lists
+ * (migrated from legacy {@code com.radolyn.ayugram.ui.DummyView}).
+ */
 @SuppressLint("ViewConstructor")
 public class DummyView extends View {
     private MessageObject messageObject;
 
     public DummyView(Context context) {
         super(context);
-
-        // hacky way to make view visible
-        // for `chatLayoutManager.findFirstVisibleItemPosition()`
-        // ...and yes, it eats 1px, so what?
         setMinimumHeight(1);
     }
 

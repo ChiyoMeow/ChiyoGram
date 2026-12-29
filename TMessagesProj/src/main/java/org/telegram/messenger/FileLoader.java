@@ -30,7 +30,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.radolyn.ayugram.utils.AyuFileLocation;
+import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
 
 public class FileLoader extends BaseController {
 
@@ -1436,14 +1436,14 @@ public class FileLoader extends BaseController {
 
         // --- AyuGram hook
         if (attach instanceof TLRPC.PhotoSize photoSize) {
-            if (photoSize.location instanceof AyuFileLocation) {
-                return new File(((AyuFileLocation) photoSize.location).path);
+            if (photoSize.location instanceof LocalFileLocation) {
+                return new File(((LocalFileLocation) photoSize.location).path);
             }
         } else if (attach instanceof TLRPC.TL_videoSize videoSize) {
-            if (videoSize.location instanceof AyuFileLocation) {
-                return new File(((AyuFileLocation) videoSize.location).path);
+            if (videoSize.location instanceof LocalFileLocation) {
+                return new File(((LocalFileLocation) videoSize.location).path);
             }
-        } else if (attach instanceof AyuFileLocation ayuFileLocation) {
+        } else if (attach instanceof LocalFileLocation ayuFileLocation) {
             return new File(ayuFileLocation.path);
         }
         // --- AyuGram hook

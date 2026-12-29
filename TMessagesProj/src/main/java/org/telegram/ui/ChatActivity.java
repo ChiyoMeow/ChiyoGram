@@ -146,7 +146,7 @@ import androidx.viewpager.widget.ViewPager;
 import com.google.zxing.common.detector.MathUtils;
 
 import com.radolyn.ayugram.AyuConstants;
-import com.radolyn.ayugram.AyuUtils;
+import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
 import com.radolyn.ayugram.database.AyuData;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.messages.AyuSavePreferences;
@@ -154,7 +154,7 @@ import com.radolyn.ayugram.proprietary.AyuHistoryHook;
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 import com.radolyn.ayugram.ui.AyuMessageHistory;
 import com.radolyn.ayugram.ui.AyuViewDeleted;
-import com.radolyn.ayugram.ui.DummyView;
+import io.github.chiyomeow.chiyogram.ui.components.DummyView;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
@@ -23547,7 +23547,7 @@ public class ChatActivity extends BaseFragment implements
                             endId = maxVal; // startId is the smallest in the current batch
                         } else if (messArr.size() == 1 && messArr.get(0).messageOwner instanceof TLRPC.TL_messageService) { // TL_messageService
                             startId = minVal;
-                            endId = AyuUtils.getMinRealId(messages);
+                            endId = HistoryMediaUtils.getMinRealId(messages);
                         } else if (messArr.size() < count && !isCache && (load_type == 2 || load_type == 1) && !messArr.isEmpty()) { // allows loading messages that are uppermore than the dialog
                             startId = minVal;
                             endId = Math.min(msg1, msg2);
@@ -23555,7 +23555,7 @@ public class ChatActivity extends BaseFragment implements
                     } else {
                         if (!messages.isEmpty() && load_type != 1) { // for loading uppermore
                             startId = minVal;
-                            endId = AyuUtils.getMinRealId(messages);
+                            endId = HistoryMediaUtils.getMinRealId(messages);
                         } else if (DialogObject.isUserDialog(dialogId)) { // empty(new) user dialog, so load as much as we can
                             startId = minVal;
                             endId = maxVal;
