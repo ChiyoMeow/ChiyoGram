@@ -10,8 +10,14 @@ import com.google.gson.JsonParser;
 
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Collections;
 import java.util.Map;
 
@@ -24,6 +30,9 @@ import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 
 public class TranscribePrivacyAndClientTest {
+
+    @Rule
+    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     private ConfigStores.InMemoryConfigStore mainStore;
 
@@ -243,5 +252,72 @@ public class TranscribePrivacyAndClientTest {
                 "https://same.example/v1/", "https://same.example/v1/chat/completions", "sk-saved"));
         assertFalse(TranscribeConfig.shouldPromptClearOpenAiKeyOnUrlChange(
                 "https://old.example/v1", "https://new.example/v1", ""));
+    }
+
+    @Test
+    public void audioExtractorDeletesTempFileOnSuccessAndWritesIsolatedFromSourceDir() throws Exception {
+        File sourceDir = temporaryFolder.newFolder("media");
+        File cacheDir = temporaryFolder.newFolder("cache");
+        File videoFile = new File(sourceDir, "round_video.mp4");
+        Files.write(videoFile.toPath(), "fake-video-bytes".getBytes(StandardCharsets.UTF_8));
+
+        final File[] capturedTempFile = new File[1];
+        byte[] extracted = AudioTrackExtractor.readAudioBytes(videoFile, true, cacheDir, (in, out) -> {
+            capturedTempFile[0] = out;
+            assertTrue("Temp file must reside under cache dir",
+                    out.getAbsolutePath().startsWith(cacheDir.getAbsolutePath()));
+            Files.write(out.toPath(), "extracted-audio".getBytes(StandardCharsets.UTF_8));
+        });
+
+        assertEquals("extracted-audio", new String(extracted, StandardCharsets.UTF_8));
+        assertNotNull(capturedTempFile[0]);
+        assertFalse("Temp audio file must be deleted after reading", capturedTempFile[0].exists());
+        assertFalse("No sibling .m4a file may be left beside source video",
+                new File(videoFile.getAbsolutePath() + ".m4a").exists());
+    }
+
+    @Test
+    public void audioExtractorFailureCleansUpTempFileAndNeverReturnsRawVideoBytes() throws Exception {
+        File sourceDir = temporaryFolder.newFolder("media_fail");
+        File cacheDir = temporaryFolder.newFolder("cache_fail");
+        File videoFile = new File(sourceDir, "round_video_fail.mp4");
+        Files.write(videoFile.toPath(), "raw-video-must-not-leak".getBytes(StandardCharsets.UTF_8));
+
+        final File[] capturedTempFile = new File[1];
+        boolean threw = false;
+        try {
+            AudioTrackExtractor.readAudioBytes(videoFile, true, cacheDir, (in, out) -> {
+                capturedTempFile[0] = out;
+                Files.write(out.toPath(), "partial".getBytes(StandardCharsets.UTF_8));
+                throw new IOException("Simulated codec failure");
+            });
+        } catch (IOException expected) {
+            threw = true;
+        }
+        assertTrue("Extraction failure must throw IOException", threw);
+        assertNotNull(capturedTempFile[0]);
+        assertFalse("Partial temp file must be deleted on failure", capturedTempFile[0].exists());
+    }
+
+    @Test
+    public void audioExtractorRejectsEmptyExtractionOutputAndDeletesTempFile() throws Exception {
+        File sourceDir = temporaryFolder.newFolder("media_empty");
+        File cacheDir = temporaryFolder.newFolder("cache_empty");
+        File videoFile = new File(sourceDir, "round_video_empty.mp4");
+        Files.write(videoFile.toPath(), "raw-video".getBytes(StandardCharsets.UTF_8));
+
+        final File[] capturedTempFile = new File[1];
+        boolean threw = false;
+        try {
+            AudioTrackExtractor.readAudioBytes(videoFile, true, cacheDir, (in, out) -> {
+                capturedTempFile[0] = out;
+                // Write 0 bytes
+            });
+        } catch (IOException expected) {
+            threw = true;
+        }
+        assertTrue("Empty extracted audio must throw IOException", threw);
+        assertNotNull(capturedTempFile[0]);
+        assertFalse("Empty temp file must be cleaned up", capturedTempFile[0].exists());
     }
 }
