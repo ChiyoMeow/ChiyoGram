@@ -18,9 +18,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -46,6 +49,7 @@ import okhttp3.Protocol;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import org.telegram.ui.Components.TranscribeButton;
 
 public class TranscribePrivacyAndClientTest {
 
@@ -761,6 +765,190 @@ public class TranscribePrivacyAndClientTest {
         } finally {
             holdTiny.countDown();
             tinyBounded.shutdownNow();
+        }
+    }
+
+    @Test
+    public void switchingToTelegramProviderBlocksQueuedThirdPartyRequestsAndFailClosedAccountCheck() throws Exception {
+        File voice = temporaryFolder.newFile("switch_to_telegram.ogg");
+        Files.write(voice.toPath(), "OggS\0\2voice".getBytes(StandardCharsets.ISO_8859_1));
+
+        // 1. Configure Gemini and capture request snapshot.
+        TranscribeConfig.PROVIDER.set(TranscribeConfig.TRANSCRIBE_GEMINI);
+        TranscribeConfig.GEMINI_API_KEY.set("AIzaSwitchToTelegramKey01234567890123456");
+        TranscribeRequestConfig geminiSnapshot = TranscribeConfig.captureRequestConfig("gemini-2.5-flash", "prompt");
+        assertEquals(TranscribeConfig.TRANSCRIBE_GEMINI, geminiSnapshot.getConfiguredProvider());
+        assertEquals(TranscribeConfig.TRANSCRIBE_GEMINI, geminiSnapshot.getEffectiveProvider());
+        assertTrue(geminiSnapshot.isThirdPartyAllowed());
+
+        // 2. Block worker, enqueue Gemini request, then switch directly to TRANSCRIBE_PREMIUM (Telegram)
+        //    EVEN WITHOUT calling setProvider() (direct PROVIDER.set() must ALSO invalidate the queued task!).
+        AtomicInteger httpCalls = new AtomicInteger(0);
+        OkHttpClient client = new OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    httpCalls.incrementAndGet();
+                    return new Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(ResponseBody.create(
+                                    "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"should not happen\"}]}}]}",
+                                    MediaType.get("application/json")))
+                            .build();
+                })
+                .build();
+
+        ExecutorService singleExec = Executors.newSingleThreadExecutor();
+        CountDownLatch blocker = new CountDownLatch(1);
+        CountDownLatch busy = new CountDownLatch(1);
+        try {
+            singleExec.execute(() -> {
+                busy.countDown();
+                try {
+                    blocker.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ignore) {
+                }
+            });
+            assertTrue(busy.await(5, TimeUnit.SECONDS));
+
+            CountDownLatch done = new CountDownLatch(1);
+            AtomicReference<Exception> errRef = new AtomicReference<>();
+            TranscribeClient.submitRequest(
+                    0, 1001L, () -> true, () -> true, voice, false, geminiSnapshot, "gemini-2.5-flash", "prompt",
+                    client, null, null, null, singleExec, Runnable::run,
+                    (text, err) -> {
+                        errRef.set(err);
+                        done.countDown();
+                    }
+            );
+
+            // Switch to Telegram (TRANSCRIBE_PREMIUM) while queued!
+            TranscribeConfig.PROVIDER.set(TranscribeConfig.TRANSCRIBE_PREMIUM);
+            assertFalse(TranscribeConfig.useTranscribeAiForPremiumState(false));
+            assertFalse("Snapshot must immediately be invalidated after switching to TRANSCRIBE_PREMIUM",
+                    TranscribeConfig.isRequestConfigStillValid(geminiSnapshot, "gemini-2.5-flash", "prompt"));
+            TranscribeRequestConfig premiumSnapshot = TranscribeConfig.captureRequestConfig("gemini-2.5-flash", "prompt");
+            assertEquals(TranscribeConfig.TRANSCRIBE_PREMIUM, premiumSnapshot.getConfiguredProvider());
+            assertEquals(TranscribeConfig.TRANSCRIBE_PREMIUM, premiumSnapshot.getEffectiveProvider());
+            assertFalse("TRANSCRIBE_PREMIUM snapshot must forbid third-party dispatch",
+                    premiumSnapshot.isThirdPartyAllowed());
+
+            blocker.countDown();
+            assertTrue(done.await(5, TimeUnit.SECONDS));
+            assertEquals("Queued Gemini request MUST make 0 HTTP calls after switching to Telegram",
+                    0, httpCalls.get());
+            assertNotNull("Aborted task should fail cleanly instead of hanging", errRef.get());
+
+            // 3. setProvider() also bumps epoch and cancels active queued handles immediately.
+            TranscribeConfig.setProvider(TranscribeConfig.TRANSCRIBE_GEMINI);
+            TranscribeRequestConfig snap2 = TranscribeConfig.captureRequestConfig("gemini-2.5-flash", "prompt");
+            CountDownLatch blocker2 = new CountDownLatch(1);
+            CountDownLatch busy2 = new CountDownLatch(1);
+            singleExec.execute(() -> {
+                busy2.countDown();
+                try {
+                    blocker2.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ignore) {
+                }
+            });
+            assertTrue(busy2.await(5, TimeUnit.SECONDS));
+            TranscribeClient.RequestHandle handle2 = TranscribeClient.submitRequest(
+                    0, 1001L, () -> true, () -> true, voice, false, snap2, "gemini-2.5-flash", "prompt",
+                    client, null, null, null, singleExec, Runnable::run, (t, e) -> {}
+            );
+            TranscribeConfig.setProvider(TranscribeConfig.TRANSCRIBE_PREMIUM);
+            assertTrue("setProvider must cancel queued third-party handle", handle2.isCancelled());
+            blocker2.countDown();
+        } finally {
+            blocker.countDown();
+            singleExec.shutdownNow();
+        }
+
+        // 4. Production account ownership check is strictly fail-closed when accountId < 0 or userId <= 0.
+        assertFalse(TranscribeClient.isAccountStillActiveOwner(-1, 1001L));
+        assertFalse(TranscribeClient.isAccountStillActiveOwner(0, 0L));
+        assertFalse(TranscribeClient.isAccountStillActiveOwner(0, -5L));
+    }
+
+    @Test
+    public void delayedDispatcherDeliversValidationAndQueueErrorsWithoutSwallowingAndKeysNeverCollide() throws Exception {
+        // 1. TranscriptionKey avoids the integer Objects.hash collision between (0,100,1000) and (1,100,39).
+        assertEquals(Objects.hash(0, 100L, 1000), Objects.hash(1, 100L, 39));
+        TranscribeButton.TranscriptionKey keyA = new TranscribeButton.TranscriptionKey(0, 100L, 1000);
+        TranscribeButton.TranscriptionKey keyB = new TranscribeButton.TranscriptionKey(1, 100L, 39);
+        assertFalse("Distinct (account, dialog, message) triples must NOT collide", keyA.equals(keyB));
+
+        // 2. Missing API key error with a DELAYED dispatcher (simulating AndroidUtilities.runOnUIThread):
+        //    handle.isCancelled() MUST remain false so the UI callback does NOT swallow the error!
+        File wav = temporaryFolder.newFile("delayed_err.wav");
+        Files.write(wav.toPath(), AudioTrackExtractor.wrapPcm16AsWav(new byte[]{1, 2, 3, 4}, 16000, 1));
+        TranscribeConfig.PROVIDER.set(TranscribeConfig.TRANSCRIBE_GEMINI);
+        TranscribeConfig.GEMINI_API_KEY.set("");
+        TranscribeRequestConfig missingKeyConfig = TranscribeConfig.captureRequestConfig("gemini-2.5-flash", "prompt");
+
+        List<Runnable> deferredUiQueue = new ArrayList<>();
+        AtomicInteger errorCallbacks = new AtomicInteger(0);
+        AtomicReference<Exception> capturedErr = new AtomicReference<>();
+        ExecutorService dummyExec = Executors.newSingleThreadExecutor();
+        try {
+            TranscribeClient.RequestHandle missingKeyHandle = TranscribeClient.submitRequest(
+                    0, 1001L, () -> true, () -> true, wav, false, missingKeyConfig, "gemini-2.5-flash", "prompt",
+                    new OkHttpClient(), null, null, null, dummyExec, deferredUiQueue::add,
+                    (text, err) -> {
+                        errorCallbacks.incrementAndGet();
+                        capturedErr.set(err);
+                    }
+            );
+            assertFalse("Validation error must NOT set handle.isCancelled()=true",
+                    missingKeyHandle.isCancelled());
+            assertTrue("Validation error handle should be finished", missingKeyHandle.isFinished());
+            assertEquals(1, deferredUiQueue.size());
+            // Run deferred UI frame -> callback sees !isCancelled() and delivers the error once!
+            deferredUiQueue.remove(0).run();
+            assertEquals(1, errorCallbacks.get());
+            assertNotNull(capturedErr.get());
+
+            // 3. Queue-full rejection with delayed dispatcher ALSO keeps isCancelled() == false.
+            TranscribeConfig.GEMINI_API_KEY.set("AIzaQueueFullKey012345678901234567890123");
+            TranscribeRequestConfig validConfig = TranscribeConfig.captureRequestConfig("gemini-2.5-flash", "prompt");
+            ThreadPoolExecutor tinyBounded = new ThreadPoolExecutor(
+                    1, 1, 1L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1), new ThreadPoolExecutor.AbortPolicy());
+            CountDownLatch hold = new CountDownLatch(1);
+            CountDownLatch started = new CountDownLatch(1);
+            try {
+                tinyBounded.execute(() -> {
+                    started.countDown();
+                    try {
+                        hold.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignore) {
+                    }
+                });
+                assertTrue(started.await(5, TimeUnit.SECONDS));
+                tinyBounded.execute(() -> {}); // fill the 1 queue slot
+
+                AtomicInteger queueErrCount = new AtomicInteger(0);
+                TranscribeClient.RequestHandle overflowHandle = TranscribeClient.submitRequest(
+                        0, 1001L, () -> true, () -> true, wav, false, validConfig, "gemini-2.5-flash", "prompt",
+                        new OkHttpClient(), null, null, null, tinyBounded, deferredUiQueue::add,
+                        (text, err) -> {
+                            if (err != null) {
+                                queueErrCount.incrementAndGet();
+                            }
+                        }
+                );
+                assertFalse("Queue-full error must NOT mark handle cancelled", overflowHandle.isCancelled());
+                assertTrue(overflowHandle.isFinished());
+                assertEquals(1, deferredUiQueue.size());
+                deferredUiQueue.remove(0).run();
+                assertEquals("Queue-full error must fire exactly once on deferred dispatcher",
+                        1, queueErrCount.get());
+            } finally {
+                hold.countDown();
+                tinyBounded.shutdownNow();
+            }
+        } finally {
+            dummyExec.shutdownNow();
         }
     }
 }

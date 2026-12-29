@@ -95,6 +95,7 @@ public final class TranscribeClient {
         private final int accountId;
         private final long expectedUserId;
         private final AtomicBoolean cancelled = new AtomicBoolean(false);
+        private final AtomicBoolean finished = new AtomicBoolean(false);
         private final AtomicReference<Call> activeCall = new AtomicReference<>();
 
         RequestHandle(int accountId, long expectedUserId) {
@@ -110,18 +111,33 @@ public final class TranscribeClient {
             return expectedUserId;
         }
 
+        /**
+         * Returns {@code true} strictly when explicitly cancelled by the caller, account logout,
+         * or provider switch — NEVER for synchronous validation or queue-overflow failures.
+         */
         public boolean isCancelled() {
             return cancelled.get();
         }
 
+        public boolean isFinished() {
+            return finished.get() || cancelled.get();
+        }
+
         public void cancel() {
             if (cancelled.compareAndSet(false, true)) {
+                finished.set(true);
                 ACTIVE_HANDLES.remove(this);
                 Call call = activeCall.getAndSet(null);
                 if (call != null) {
                     call.cancel();
                 }
             }
+        }
+
+        void markFinished() {
+            finished.set(true);
+            ACTIVE_HANDLES.remove(this);
+            activeCall.set(null);
         }
 
         void attachCall(Call call) {
@@ -181,8 +197,14 @@ public final class TranscribeClient {
         }
     }
 
-    public static RequestHandle sendRequest(String path, boolean video, BiConsumer<String, Exception> callback) {
-        return sendRequest(-1, 0L, path, video, callback);
+    /**
+     * Cancels all queued and in-flight third-party transcription requests across all accounts
+     * (e.g., when switching provider to Telegram, toggling local transcription, or restoring settings).
+     */
+    public static void cancelAll() {
+        for (RequestHandle handle : ACTIVE_HANDLES) {
+            handle.cancel();
+        }
     }
 
     public static RequestHandle sendRequest(
@@ -192,13 +214,28 @@ public final class TranscribeClient {
             boolean video,
             BiConsumer<String, Exception> callback
     ) {
+        return sendRequest(accountId, expectedUserId, null, path, video, callback);
+    }
+
+    public static RequestHandle sendRequest(
+            int accountId,
+            long expectedUserId,
+            BooleanSupplier routeStillAllowedCheck,
+            String path,
+            boolean video,
+            BiConsumer<String, Exception> callback
+    ) {
         String defaultGeminiModel = resolveDefaultGeminiModel();
         TranscribeRequestConfig config = TranscribeConfig.captureRequestConfig(defaultGeminiModel, DEFAULT_PROMPT);
         BooleanSupplier accountCheck = () -> isAccountStillActiveOwner(accountId, expectedUserId);
+        BooleanSupplier effectiveRouteCheck = routeStillAllowedCheck != null
+                ? routeStillAllowedCheck
+                : () -> TranscribeConfig.useTranscribeAi(accountId);
         return submitRequest(
                 accountId,
                 expectedUserId,
                 accountCheck,
+                effectiveRouteCheck,
                 path == null || path.trim().isEmpty() ? null : new File(path),
                 video,
                 config,
@@ -231,27 +268,75 @@ public final class TranscribeClient {
             Consumer<Runnable> resultDispatcher,
             BiConsumer<String, Exception> callback
     ) {
+        return submitRequest(
+                accountId,
+                expectedUserId,
+                accountOwnershipCheck,
+                null,
+                sourceFile,
+                video,
+                config,
+                defaultGeminiModel,
+                defaultPrompt,
+                client,
+                extractorEngine,
+                wavTranscoder,
+                tempCacheDir,
+                executor,
+                resultDispatcher,
+                callback
+        );
+    }
+
+    public static RequestHandle submitRequest(
+            int accountId,
+            long expectedUserId,
+            BooleanSupplier accountOwnershipCheck,
+            BooleanSupplier routeStillAllowedCheck,
+            File sourceFile,
+            boolean video,
+            TranscribeRequestConfig config,
+            String defaultGeminiModel,
+            String defaultPrompt,
+            OkHttpClient client,
+            AudioTrackExtractor.ExtractorEngine extractorEngine,
+            AudioTrackExtractor.WavTranscoder wavTranscoder,
+            File tempCacheDir,
+            ExecutorService executor,
+            Consumer<Runnable> resultDispatcher,
+            BiConsumer<String, Exception> callback
+    ) {
         RequestHandle handle = new RequestHandle(accountId, expectedUserId);
         if (callback == null) {
             handle.cancel();
             return handle;
         }
         Consumer<Runnable> dispatcher = resultDispatcher != null ? resultDispatcher : Runnable::run;
-        BooleanSupplier ownerCheck = accountOwnershipCheck != null ? accountOwnershipCheck : () -> true;
+        BooleanSupplier ownerCheck = accountOwnershipCheck != null
+                ? accountOwnershipCheck
+                : () -> isAccountStillActiveOwner(accountId, expectedUserId);
+        BooleanSupplier routeCheck = routeStillAllowedCheck != null ? routeStillAllowedCheck : () -> true;
 
+        if (!ownerCheck.getAsBoolean()) {
+            handle.markFinished();
+            dispatchCallbackSafely(dispatcher, callback, null, new IOException("Account session is no longer active"));
+            return handle;
+        }
+        if (!routeCheck.getAsBoolean()) {
+            handle.markFinished();
+            dispatchCallbackSafely(dispatcher, callback, null, new IOException("Third-party transcription is disabled"));
+            return handle;
+        }
         String validationError = validateConfigBeforeDispatch(config);
         if (validationError != null) {
+            // Mark finished (NOT cancelled) so the UI callback runs and shows the error dialog + unlocks UI.
+            handle.markFinished();
             dispatchCallbackSafely(dispatcher, callback, null, new IOException(validationError));
-            handle.cancel();
             return handle;
         }
         if (sourceFile == null) {
+            handle.markFinished();
             dispatchCallbackSafely(dispatcher, callback, null, new IOException("Audio file not found"));
-            handle.cancel();
-            return handle;
-        }
-        if (!ownerCheck.getAsBoolean()) {
-            handle.cancel();
             return handle;
         }
 
@@ -264,7 +349,8 @@ public final class TranscribeClient {
                     if (handle.isCancelled() || !ownerCheck.getAsBoolean()) {
                         return;
                     }
-                    if (!TranscribeConfig.isRequestConfigStillValid(config, defaultGeminiModel, defaultPrompt)) {
+                    if (!routeCheck.getAsBoolean()
+                            || !TranscribeConfig.isRequestConfigStillValid(config, defaultGeminiModel, defaultPrompt)) {
                         failure = new IOException("Transcription configuration changed");
                     } else {
                         transcript = executeRequest(
@@ -278,6 +364,7 @@ public final class TranscribeClient {
                                 handle,
                                 () -> !handle.isCancelled()
                                         && ownerCheck.getAsBoolean()
+                                        && routeCheck.getAsBoolean()
                                         && TranscribeConfig.isRequestConfigStillValid(
                                                 config, defaultGeminiModel, defaultPrompt)
                         );
@@ -285,8 +372,7 @@ public final class TranscribeClient {
                 } catch (Exception e) {
                     failure = e;
                 } finally {
-                    handle.clearCall();
-                    ACTIVE_HANDLES.remove(handle);
+                    handle.markFinished();
                 }
 
                 if (handle.isCancelled() || !ownerCheck.getAsBoolean()) {
@@ -300,23 +386,25 @@ public final class TranscribeClient {
                 }
             });
         } catch (RejectedExecutionException rejected) {
-            ACTIVE_HANDLES.remove(handle);
-            handle.cancel();
+            // Mark finished (NOT cancelled) so caller UI receives the queue-full failure and clears loading state.
+            handle.markFinished();
             dispatchCallbackSafely(dispatcher, callback, null,
                     new IOException("Too many transcription requests queued; please retry shortly"));
         }
         return handle;
     }
 
-    private static boolean isAccountStillActiveOwner(int accountId, long expectedUserId) {
-        if (accountId < 0 || expectedUserId == 0L) {
-            return true;
+    public static boolean isAccountStillActiveOwner(int accountId, long expectedUserId) {
+        if (accountId < 0 || expectedUserId <= 0L) {
+            return false;
         }
         try {
             UserConfig userConfig = UserConfig.getInstance(accountId);
-            return userConfig.isClientActivated() && userConfig.getClientUserId() == expectedUserId;
+            return userConfig != null
+                    && userConfig.isClientActivated()
+                    && userConfig.getClientUserId() == expectedUserId;
         } catch (Throwable ignore) {
-            return true;
+            return false;
         }
     }
 
@@ -440,7 +528,12 @@ public final class TranscribeClient {
     }
 
     private static String validateConfigBeforeDispatch(TranscribeRequestConfig config) {
+        if (config == null || !config.isThirdPartyAllowed()) {
+            return "Third-party transcription is disabled";
+        }
         switch (config.getEffectiveProvider()) {
+            case TranscribeConfig.TRANSCRIBE_PREMIUM:
+                return "Third-party transcription is disabled";
             case TranscribeConfig.TRANSCRIBE_GEMINI:
                 if (config.getGeminiApiKey().isEmpty()) {
                     return safeString(R.string.GeminiApiKeyNotSet, "Gemini API key is not configured");

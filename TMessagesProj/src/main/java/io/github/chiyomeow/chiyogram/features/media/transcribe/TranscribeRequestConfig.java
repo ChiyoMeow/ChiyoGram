@@ -6,6 +6,7 @@ package io.github.chiyomeow.chiyogram.features.media.transcribe;
  */
 public final class TranscribeRequestConfig {
 
+    private final int configuredProvider;
     private final int effectiveProvider;
     private final String cfAccountId;
     private final String cfApiToken;
@@ -34,6 +35,7 @@ public final class TranscribeRequestConfig {
     ) {
         this(
                 effectiveProvider,
+                effectiveProvider,
                 cfAccountId,
                 cfApiToken,
                 geminiApiKey,
@@ -49,6 +51,7 @@ public final class TranscribeRequestConfig {
     }
 
     public TranscribeRequestConfig(
+            int configuredProvider,
             int effectiveProvider,
             String cfAccountId,
             String cfApiToken,
@@ -62,6 +65,7 @@ public final class TranscribeRequestConfig {
             boolean invalidCustomBaseUrl,
             long configEpoch
     ) {
+        this.configuredProvider = configuredProvider;
         this.effectiveProvider = effectiveProvider;
         this.cfAccountId = nonNull(cfAccountId);
         this.cfApiToken = nonNull(cfApiToken);
@@ -76,8 +80,17 @@ public final class TranscribeRequestConfig {
         this.configEpoch = configEpoch;
     }
 
+    public int getConfiguredProvider() {
+        return configuredProvider;
+    }
+
     public int getEffectiveProvider() {
         return effectiveProvider;
+    }
+
+    public boolean isThirdPartyAllowed() {
+        return configuredProvider != TranscribeConfig.TRANSCRIBE_PREMIUM
+                && effectiveProvider != TranscribeConfig.TRANSCRIBE_PREMIUM;
     }
 
     public String getCfAccountId() {

@@ -647,36 +647,45 @@ public class TranscribeButton {
 
     // requests logic
 
-    private static int reqInfoHash(MessageObject messageObject) {
-        if (messageObject == null) {
-            return 0;
+    public record TranscriptionKey(int account, long dialogId, int messageId) {
+        public static TranscriptionKey of(MessageObject messageObject) {
+            if (messageObject == null) {
+                return new TranscriptionKey(-1, 0L, 0);
+            }
+            return new TranscriptionKey(messageObject.currentAccount, messageObject.getDialogId(), messageObject.getId());
         }
-        return Objects.hash(messageObject.currentAccount, messageObject.getDialogId(), messageObject.getId());
+    }
+
+    private static TranscriptionKey reqKey(MessageObject messageObject) {
+        return TranscriptionKey.of(messageObject);
     }
 
     private static HashMap<Long, MessageObject> transcribeOperationsById;
-    private static HashMap<Integer, MessageObject> transcribeOperationsByDialogPosition;
-    private static HashMap<Integer, TranscribeClient.RequestHandle> activeThirdPartyRequests;
-    private static ArrayList<Integer> videoTranscriptionsOpen;
+    private static HashMap<TranscriptionKey, MessageObject> transcribeOperationsByDialogPosition;
+    private static HashMap<TranscriptionKey, TranscribeClient.RequestHandle> activeThirdPartyRequests;
+    private static ArrayList<TranscriptionKey> videoTranscriptionsOpen;
 
     public static void onAccountLogout(int accountId) {
         TranscribeClient.onAccountLogout(accountId);
         AndroidUtilities.runOnUIThread(() -> {
             if (activeThirdPartyRequests != null) {
-                java.util.Iterator<java.util.Map.Entry<Integer, TranscribeClient.RequestHandle>> it =
+                java.util.Iterator<java.util.Map.Entry<TranscriptionKey, TranscribeClient.RequestHandle>> it =
                         activeThirdPartyRequests.entrySet().iterator();
                 while (it.hasNext()) {
-                    java.util.Map.Entry<Integer, TranscribeClient.RequestHandle> entry = it.next();
+                    java.util.Map.Entry<TranscriptionKey, TranscribeClient.RequestHandle> entry = it.next();
                     TranscribeClient.RequestHandle handle = entry.getValue();
-                    if (handle != null && handle.getAccountId() == accountId) {
-                        handle.cancel();
+                    if (entry.getKey().account() == accountId || (handle != null && handle.getAccountId() == accountId)) {
+                        if (handle != null) {
+                            handle.cancel();
+                        }
                         it.remove();
                     }
                 }
             }
             if (transcribeOperationsByDialogPosition != null) {
-                transcribeOperationsByDialogPosition.values().removeIf(
-                        msg -> msg != null && msg.currentAccount == accountId);
+                transcribeOperationsByDialogPosition.entrySet().removeIf(
+                        e -> e.getKey().account() == accountId
+                                || (e.getValue() != null && e.getValue().currentAccount == accountId));
             }
             if (transcribeOperationsById != null) {
                 transcribeOperationsById.values().removeIf(
@@ -685,9 +694,9 @@ public class TranscribeButton {
         });
     }
 
-    private static void cancelActiveThirdPartyRequest(int reqKey) {
-        if (activeThirdPartyRequests != null) {
-            TranscribeClient.RequestHandle existing = activeThirdPartyRequests.remove(reqKey);
+    private static void cancelActiveThirdPartyRequest(TranscriptionKey key) {
+        if (activeThirdPartyRequests != null && key != null) {
+            TranscribeClient.RequestHandle existing = activeThirdPartyRequests.remove(key);
             if (existing != null) {
                 existing.cancel();
             }
@@ -695,11 +704,7 @@ public class TranscribeButton {
     }
 
     private static boolean isAccountStillOwner(int account, long expectedUserId) {
-        if (expectedUserId == 0L) {
-            return true;
-        }
-        UserConfig userConfig = UserConfig.getInstance(account);
-        return userConfig.isClientActivated() && userConfig.getClientUserId() == expectedUserId;
+        return TranscribeClient.isAccountStillActiveOwner(account, expectedUserId);
     }
 
     private static void dispatchThirdPartyTranscription(
@@ -712,13 +717,13 @@ public class TranscribeButton {
             long minDuration
     ) {
         final long id = Utilities.random.nextLong();
-        final int reqKey = reqInfoHash(messageObject);
+        final TranscriptionKey key = reqKey(messageObject);
         final long expectedUserId = UserConfig.getInstance(account).getClientUserId();
-        cancelActiveThirdPartyRequest(reqKey);
+        cancelActiveThirdPartyRequest(key);
         if (transcribeOperationsByDialogPosition == null) {
             transcribeOperationsByDialogPosition = new HashMap<>();
         }
-        transcribeOperationsByDialogPosition.put(reqKey, messageObject);
+        transcribeOperationsByDialogPosition.put(key, messageObject);
         if (activeThirdPartyRequests == null) {
             activeThirdPartyRequests = new HashMap<>();
         }
@@ -726,24 +731,39 @@ public class TranscribeButton {
         TranscribeClient.RequestHandle handle = TranscribeClient.sendRequest(
                 account,
                 expectedUserId,
+                () -> TranscribeRoutingPolicy.resolveRoute(
+                        isSecret(messageObject),
+                        useLocal(messageObject),
+                        false,
+                        TranscribeConfig.useTranscribeAi(account)
+                ) == TranscribeRoutingPolicy.Route.THIRD_PARTY_AI,
                 path,
                 messageObject.isRoundVideo(),
                 (text, exception) -> {
                     // Always dispatched on the UI thread by TranscribeClient.
                     TranscribeClient.RequestHandle expectedHandle = handleRef[0];
                     if (activeThirdPartyRequests != null) {
-                        TranscribeClient.RequestHandle current = activeThirdPartyRequests.get(reqKey);
+                        TranscribeClient.RequestHandle current = activeThirdPartyRequests.get(key);
                         if (expectedHandle != null && current != null && current != expectedHandle) {
                             return;
                         }
                         if (expectedHandle == null || current == expectedHandle) {
-                            activeThirdPartyRequests.remove(reqKey);
+                            activeThirdPartyRequests.remove(key);
                         }
                     }
-                    if ((expectedHandle != null && expectedHandle.isCancelled())
-                            || !isAccountStillOwner(account, expectedUserId)) {
+                    if (expectedHandle != null && expectedHandle.isCancelled()) {
                         if (transcribeOperationsByDialogPosition != null) {
-                            transcribeOperationsByDialogPosition.remove(reqKey);
+                            transcribeOperationsByDialogPosition.remove(key);
+                        }
+                        return;
+                    }
+                    if (!isAccountStillOwner(account, expectedUserId)) {
+                        if (transcribeOperationsByDialogPosition != null) {
+                            transcribeOperationsByDialogPosition.remove(key);
+                        }
+                        if (text == null && exception != null) {
+                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
                         }
                         return;
                     }
@@ -768,7 +788,7 @@ public class TranscribeButton {
                         }, Math.max(0, minDuration - duration));
                     } else {
                         if (transcribeOperationsByDialogPosition != null) {
-                            transcribeOperationsByDialogPosition.remove(reqKey);
+                            transcribeOperationsByDialogPosition.remove(key);
                         }
                         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
                         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
@@ -777,8 +797,8 @@ public class TranscribeButton {
                 }
         );
         handleRef[0] = handle;
-        if (handle != null && !handle.isCancelled()) {
-            activeThirdPartyRequests.put(reqKey, handle);
+        if (handle != null && !handle.isFinished()) {
+            activeThirdPartyRequests.put(key, handle);
         }
     }
 
@@ -789,11 +809,11 @@ public class TranscribeButton {
         if (videoTranscriptionsOpen == null) {
             videoTranscriptionsOpen = new ArrayList<>(1);
         }
-        videoTranscriptionsOpen.add(reqInfoHash(messageObject));
+        videoTranscriptionsOpen.add(reqKey(messageObject));
     }
 
     public static boolean isVideoTranscriptionOpen(MessageObject messageObject) {
-        return videoTranscriptionsOpen != null && (!messageObject.isRoundVideo() || videoTranscriptionsOpen.contains(reqInfoHash(messageObject)));
+        return videoTranscriptionsOpen != null && (!messageObject.isRoundVideo() || videoTranscriptionsOpen.contains(reqKey(messageObject)));
     }
 
     public static void resetVideoTranscriptionsOpen() {
@@ -804,7 +824,7 @@ public class TranscribeButton {
 
     public static boolean isTranscribing(MessageObject messageObject) {
         return (
-            (transcribeOperationsByDialogPosition != null && (transcribeOperationsByDialogPosition.containsValue(messageObject) || transcribeOperationsByDialogPosition.containsKey((Integer) reqInfoHash(messageObject)))) ||
+            (transcribeOperationsByDialogPosition != null && (transcribeOperationsByDialogPosition.containsValue(messageObject) || transcribeOperationsByDialogPosition.containsKey(reqKey(messageObject)))) ||
             (transcribeOperationsById != null && messageObject != null && messageObject.messageOwner != null && transcribeOperationsById.containsKey(messageObject.messageOwner.voiceTranscriptionId))
         );
     }
@@ -870,7 +890,7 @@ public class TranscribeButton {
                 if (transcribeOperationsByDialogPosition == null) {
                     transcribeOperationsByDialogPosition = new HashMap<>();
                 }
-                final Integer cloudKey = reqInfoHash(messageObject);
+                final TranscriptionKey cloudKey = reqKey(messageObject);
                 transcribeOperationsByDialogPosition.put(cloudKey, messageObject);
                 cloudAbandoned.remove(cloudKey);
                 int flags = 0;
@@ -916,7 +936,7 @@ public class TranscribeButton {
                                 MessagesController.getInstance(account).updateTranscribeAudioTrialCooldownUntil(ConnectionsManager.getInstance(account).getCurrentTime() + Utilities.parseInt(err.text));
                                 AndroidUtilities.runOnUIThread(() -> {
                                     if (transcribeOperationsByDialogPosition != null) {
-                                        transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
+                                        transcribeOperationsByDialogPosition.remove(reqKey(messageObject));
                                     }
                                     if (delegate != null) {
                                         delegate.needShowPremiumBulletin(3);
@@ -952,9 +972,9 @@ public class TranscribeButton {
             }
         } else {
             stopLocal(messageObject); // [DICTATION] closing it stops an on-device transcription in progress
-            cancelActiveThirdPartyRequest(reqInfoHash(messageObject));
+            cancelActiveThirdPartyRequest(reqKey(messageObject));
             if (transcribeOperationsByDialogPosition != null) {
-                transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
+                transcribeOperationsByDialogPosition.remove(reqKey(messageObject));
             }
             messageObject.messageOwner.voiceTranscriptionOpen = false;
             MessagesStorage.getInstance(account).updateMessageVoiceTranscriptionOpen(dialogId, messageId, messageObject.messageOwner);
@@ -975,8 +995,9 @@ public class TranscribeButton {
         int messageId = messageObject.messageOwner.id;
 
         if (messageObject.isVoiceTranscriptionOpen()) {
+            cancelActiveThirdPartyRequest(reqKey(messageObject));
             if (transcribeOperationsByDialogPosition != null) {
-                transcribeOperationsByDialogPosition.remove(reqInfoHash(messageObject));
+                transcribeOperationsByDialogPosition.remove(reqKey(messageObject));
             }
             messageObject.messageOwner.voiceTranscriptionOpen = false;
             MessagesStorage.getInstance(account).updateMessageVoiceTranscriptionOpen(dialogId, messageId, messageObject.messageOwner);
@@ -1035,7 +1056,7 @@ public class TranscribeButton {
         if (transcribeOperationsByDialogPosition == null) {
             transcribeOperationsByDialogPosition = new HashMap<>();
         }
-        transcribeOperationsByDialogPosition.put(reqInfoHash(messageObject), messageObject);
+        transcribeOperationsByDialogPosition.put(reqKey(messageObject), messageObject);
 
         String textToTranslate = MessageHelper.getMessagePlainText(messageObject, null);
         locale = locale != null ? locale : TranslatorKt.getCode2Locale(NekoConfig.translateToLang.String());
@@ -1061,7 +1082,7 @@ public class TranscribeButton {
             public void onFailed(boolean unsupported, @NotNull String message) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (transcribeOperationsByDialogPosition != null) {
-                        transcribeOperationsByDialogPosition.remove(reqInfoHash(messageObject));
+                        transcribeOperationsByDialogPosition.remove(reqKey(messageObject));
                     }
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
@@ -1094,7 +1115,7 @@ public class TranscribeButton {
             }
             final MessageObject finalMessageObject = messageObject;
             if (transcribeOperationsByDialogPosition != null) {
-                transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
+                transcribeOperationsByDialogPosition.remove(reqKey(messageObject));
             }
             messageObject.messageOwner.voiceTranscriptionFinal = true;
             messageObject.messageOwner.voiceTranscriptionLocal = false;
@@ -1169,7 +1190,7 @@ public class TranscribeButton {
     private static boolean isCloudPending(MessageObject messageObject) {
         if (messageObject == null || messageObject.messageOwner == null || !useLocal(messageObject) || isSecret(messageObject)) return false;
         final TLRPC.Message owner = messageObject.messageOwner;
-        if (owner.voiceTranscriptionLocal || owner.voiceTranscriptionFinal || localTranscriptions.containsKey(reqInfoHash(messageObject))) return false;
+        if (owner.voiceTranscriptionLocal || owner.voiceTranscriptionFinal || localTranscriptions.containsKey(reqKey(messageObject))) return false;
         return owner.voiceTranscriptionOpen || isTranscribing(messageObject); // a reply with "pending", or the request still on its way
     }
 
@@ -1185,13 +1206,14 @@ public class TranscribeButton {
     }
 
     // [DICTATION] server transcriptions given up on while their request was on its way: its reply is dropped
-    private static final java.util.Set<Integer> cloudAbandoned = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private static final java.util.Set<TranscriptionKey> cloudAbandoned = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     /** [DICTATION] {@link #isCloudPending}: the server's transcription is forgotten, the device makes it now (or, when its
      *  model can't be had without the speech settings, it closes: opening it again goes there). */
     private static void switchToLocal(MessageObject messageObject) {
         final int account = messageObject.currentAccount;
-        final Integer key = reqInfoHash(messageObject);
+        final TranscriptionKey key = reqKey(messageObject);
+        cancelActiveThirdPartyRequest(key);
         final TLRPC.Message owner = messageObject.messageOwner;
         if (transcribeOperationsByDialogPosition != null && transcribeOperationsByDialogPosition.remove(key) != null) {
             cloudAbandoned.add(key); // its reply, if it's still on its way (else this stays until the next request)
@@ -1225,7 +1247,7 @@ public class TranscribeButton {
         if (transcribeOperationsByDialogPosition == null) {
             transcribeOperationsByDialogPosition = new HashMap<>();
         }
-        final Integer key = reqInfoHash(messageObject);
+        final TranscriptionKey key = reqKey(messageObject);
         transcribeOperationsByDialogPosition.put(key, messageObject);
         localTranscriptions.put(key, messageObject);
         final java.io.File file = org.telegram.messenger.FileLoader.getInstance(account).getPathToMessage(messageObject.messageOwner);
@@ -1266,7 +1288,7 @@ public class TranscribeButton {
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("local transcription of msg_id=" + messageObject.getId() + " with " + route);
         }
-        final Integer key = reqInfoHash(messageObject);
+        final TranscriptionKey key = reqKey(messageObject);
         localCancels.put(key, org.telegram.ui.Dictation.DictationAsr.transcribeFile(path, route, new org.telegram.ui.Dictation.DictationAsr.FileListener() {
             @Override
             public void onModelMissing(String language) {
@@ -1310,7 +1332,7 @@ public class TranscribeButton {
                 }
                 AndroidUtilities.runOnUIThread(() -> {
                     if (transcribeOperationsByDialogPosition != null) {
-                        transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
+                        transcribeOperationsByDialogPosition.remove(reqKey(messageObject));
                     }
                     owner.voiceTranscription = text;
                     owner.voiceTranscriptionWords = words.length > 0 ? words : null;
@@ -1327,11 +1349,11 @@ public class TranscribeButton {
     }
 
     // on-device transcriptions in progress (downloading the voice, or recognizing it) and how to stop each
-    private static final HashMap<Integer, MessageObject> localTranscriptions = new HashMap<>();
-    private static final HashMap<Integer, Runnable> localCancels = new HashMap<>();
+    private static final HashMap<TranscriptionKey, MessageObject> localTranscriptions = new HashMap<>();
+    private static final HashMap<TranscriptionKey, Runnable> localCancels = new HashMap<>();
 
     // [DICTATION] the transcriptions waiting for their model to download, and the toast showing it (one for all of them)
-    private static final HashMap<Integer, MessageObject> localDownloads = new HashMap<>();
+    private static final HashMap<TranscriptionKey, MessageObject> localDownloads = new HashMap<>();
     private static org.telegram.ui.Stories.recorder.CaptionsDownloadToast localDownloadToast;
 
     /**
@@ -1340,7 +1362,7 @@ public class TranscribeButton {
      * goes on downloading: it's kept for the next time).
      */
     private static void localDownload(MessageObject messageObject, String language, boolean downloading, long read, long total) {
-        final Integer key = reqInfoHash(messageObject);
+        final TranscriptionKey key = reqKey(messageObject);
         if (!downloading) {
             localDownloadEnd(key);
             return;
@@ -1360,7 +1382,7 @@ public class TranscribeButton {
     }
 
     /** [DICTATION] {@code key}'s transcription no longer waits for a model download: the toast goes with the last one. */
-    private static void localDownloadEnd(Integer key) {
+    private static void localDownloadEnd(TranscriptionKey key) {
         localDownloads.remove(key);
         if (localDownloads.isEmpty() && localDownloadToast != null) {
             localDownloadToast.hide();
@@ -1377,7 +1399,7 @@ public class TranscribeButton {
 
     /** Stops the message's on-device transcription, if one runs; the text found so far is dropped (it was never final). */
     private static void stopLocal(MessageObject messageObject) {
-        final Integer key = reqInfoHash(messageObject);
+        final TranscriptionKey key = reqKey(messageObject);
         final MessageObject running = localTranscriptions.remove(key);
         final Runnable cancel = localCancels.remove(key);
         localDownloadEnd(key);
@@ -1418,7 +1440,7 @@ public class TranscribeButton {
      * Not stored: opened again later (a newer tinylid, another language pack), it's tried again.
      */
     private static void localUnknownLanguage(MessageObject messageObject) {
-        final Integer key = reqInfoHash(messageObject);
+        final TranscriptionKey key = reqKey(messageObject);
         final int account = messageObject.currentAccount;
         localDownloadEnd(key);
         localTranscriptions.remove(key);
@@ -1441,11 +1463,12 @@ public class TranscribeButton {
     }
 
     private static void localFailed(MessageObject messageObject) {
-        localDownloadEnd(reqInfoHash(messageObject));
-        localTranscriptions.remove(reqInfoHash(messageObject));
-        localCancels.remove(reqInfoHash(messageObject));
+        final TranscriptionKey key = reqKey(messageObject);
+        localDownloadEnd(key);
+        localTranscriptions.remove(key);
+        localCancels.remove(key);
         if (transcribeOperationsByDialogPosition != null) {
-            transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
+            transcribeOperationsByDialogPosition.remove(reqKey(messageObject));
         }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("local transcription of msg_id=" + messageObject.getId() + " failed");

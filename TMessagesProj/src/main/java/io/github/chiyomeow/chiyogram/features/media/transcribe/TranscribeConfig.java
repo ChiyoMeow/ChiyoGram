@@ -171,6 +171,22 @@ public final class TranscribeConfig {
                 || (!isPremium && provider == TRANSCRIBE_AUTO);
     }
 
+    /**
+     * Updates the selected transcription provider atomically, bumps {@code configEpoch},
+     * and cancels any queued or in-flight third-party requests so switching to Telegram
+     * ({@link #TRANSCRIBE_PREMIUM}) or another provider never dispatches stale queued audio.
+     */
+    public static void setProvider(int provider) {
+        int clamped = (provider >= TRANSCRIBE_AUTO && provider <= TRANSCRIBE_OPENAI)
+                ? provider
+                : TRANSCRIBE_AUTO;
+        synchronized (CONFIG_LOCK) {
+            PROVIDER.set(clamped);
+            CONFIG_EPOCH.incrementAndGet();
+        }
+        TranscribeClient.cancelAll();
+    }
+
     public static void updateOpenAiCredentials(
             String rawBaseUrl,
             String model,
@@ -250,6 +266,9 @@ public final class TranscribeConfig {
 
         int effectiveProvider;
         switch (configuredProvider) {
+            case TRANSCRIBE_PREMIUM:
+                effectiveProvider = TRANSCRIBE_PREMIUM;
+                break;
             case TRANSCRIBE_GEMINI:
                 effectiveProvider = TRANSCRIBE_GEMINI;
                 break;
@@ -275,6 +294,7 @@ public final class TranscribeConfig {
         }
 
         return new TranscribeRequestConfig(
+                configuredProvider,
                 effectiveProvider,
                 cfAccountId,
                 cfApiToken,
@@ -292,22 +312,27 @@ public final class TranscribeConfig {
 
     /**
      * Verifies that a previously captured transcription request snapshot is still valid against
-     * both the current {@code configEpoch} and the live credentials/endpoint for its provider so
-     * queued tasks never send stale credentials or hit an outdated endpoint after config changes.
+     * both the current {@code configEpoch}, user-selected provider (strictly forbidding
+     * {@link #TRANSCRIBE_PREMIUM}), and live credentials/endpoint for its provider so queued tasks
+     * never send stale credentials or upload audio to third parties after switching to Telegram.
      */
     public static boolean isRequestConfigStillValid(
             TranscribeRequestConfig captured,
             String defaultGeminiModel,
             String defaultPrompt
     ) {
-        if (captured == null) {
+        if (captured == null || !captured.isThirdPartyAllowed()) {
             return false;
         }
         TranscribeRequestConfig live = captureRequestConfig(defaultGeminiModel, defaultPrompt);
+        if (!live.isThirdPartyAllowed()) {
+            return false;
+        }
         if (captured.getConfigEpoch() != live.getConfigEpoch()) {
             return false;
         }
-        if (captured.getEffectiveProvider() != live.getEffectiveProvider()) {
+        if (captured.getConfiguredProvider() != live.getConfiguredProvider()
+                || captured.getEffectiveProvider() != live.getEffectiveProvider()) {
             return false;
         }
         switch (captured.getEffectiveProvider()) {

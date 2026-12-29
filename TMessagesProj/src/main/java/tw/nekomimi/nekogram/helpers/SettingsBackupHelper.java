@@ -46,6 +46,7 @@ import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeClient;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
@@ -229,6 +230,7 @@ public final class SettingsBackupHelper {
         }
         LlmConfig.bumpConfigEpoch();
         TranscribeConfig.bumpConfigEpoch();
+        TranscribeClient.cancelAll();
         FilterEngine.rebuildCache();
         GhostModePreferences.invalidateCache();
         SaveDeletedPreferences.invalidateCache();

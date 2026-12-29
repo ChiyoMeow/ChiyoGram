@@ -60,6 +60,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck2;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheckIcon;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeClient;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.settings.components.TranscribeDialogs;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
@@ -558,6 +559,8 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             } else if (key.equals(NaConfig.INSTANCE.getPremiumItemCustomColorInReplies().getKey())) {
                 stickerSizeCell.invalidate();
             } else if (key.equals(NaConfig.INSTANCE.getTranscribeProvider().getKey())) {
+                TranscribeConfig.bumpConfigEpoch();
+                TranscribeClient.cancelAll();
                 if ((int) newValue == TranscribeConfig.TRANSCRIBE_OPENAI) {
                     if (!cellGroup.rows.contains(transcribeProviderOpenAiRow)) {
                         final int index = cellGroup.rows.indexOf(transcribeProviderGeminiApiKeyRow) + 1;
