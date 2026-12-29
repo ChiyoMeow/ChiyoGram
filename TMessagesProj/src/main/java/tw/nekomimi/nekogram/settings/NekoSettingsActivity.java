@@ -65,6 +65,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
+import io.github.chiyomeow.chiyogram.settings.screens.TranslatorSettingsActivity;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
@@ -367,7 +368,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         } else if (position == ayuRow) {
             presentFragment(new NekoAyuSettingsActivity());
         } else if (position == translatorRow) {
-            presentFragment(new NekoTranslatorSettingsActivity());
+            presentFragment(new TranslatorSettingsActivity());
         } else if (position == chatRow) {
             presentFragment(new ChatSettingsActivity());
         } else if (position == passcodeRow) {

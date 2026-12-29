@@ -9,8 +9,8 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 /**
  * Stateless legacy {@link ConfigItem} adapter backed directly by a ChiyoGram {@link ConfigKey}.
  *
- * <p>Preserves stable singleton reference identity ({@code ==}) for legacy settings screens
- * such as {@code NekoTranslatorSettingsActivity} while keeping {@link ConfigKey} / {@code ConfigStore}
+ * <p>Preserves stable singleton reference identity ({@code ==}) for remaining legacy callers
+ * while keeping {@link ConfigKey} / {@code ConfigStore}
  * as the single authoritative source of truth (no dual cached state).
  *
  * <p>Exit condition: remove once legacy settings screens migrate off {@link ConfigItem} in Phase 4.

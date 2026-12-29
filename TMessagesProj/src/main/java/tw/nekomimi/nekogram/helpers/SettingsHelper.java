@@ -27,7 +27,6 @@ import tw.nekomimi.nekogram.settings.NekoAyuSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoPasscodeSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSpySettingsActivity;
-import tw.nekomimi.nekogram.settings.NekoTranslatorSettingsActivity;
 
 public class SettingsHelper {
 
@@ -99,11 +98,6 @@ public class SettingsHelper {
                 case "spy":
                     fragment = nekox_fragment = new NekoSpySettingsActivity();
                     break;
-                case "translator":
-                case "translate":
-                case "t":
-                    fragment = nekox_fragment = new NekoTranslatorSettingsActivity();
-                    break;
                 case "send_logs":
                     sendLogs(activity, false);
                     return;
@@ -148,7 +142,6 @@ public class SettingsHelper {
         ArrayList<BaseNekoXSettingsActivity> fragments = new ArrayList<>();
         fragments.add(new NekoAyuSettingsActivity());
         fragments.add(new NekoSpySettingsActivity());
-        fragments.add(new NekoTranslatorSettingsActivity());
 
         String n_title = getString(R.string.NekoSettings);
         items.addAll(SettingsSearchIndex.buildSearchResults(

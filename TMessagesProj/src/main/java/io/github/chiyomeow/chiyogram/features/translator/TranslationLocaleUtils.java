@@ -193,6 +193,20 @@ public final class TranslationLocaleUtils {
         }
     }
 
+    /**
+     * Formats a saved language tag (e.g. {@code "zh-CN"}, {@code "en_US"}, {@code "ja"}) into a
+     * localized human-readable display name, returning {@code null} when the tag is blank.
+     * Replaces legacy {@code NekoXConfig.formatLang(String)}.
+     */
+    public static String formatLanguageDisplayName(String code, Locale displayLocale) {
+        if (code == null || code.trim().isEmpty()) {
+            return null;
+        }
+        Locale locale = Locale.forLanguageTag(code.trim().replace('_', '-'));
+        Locale effectiveDisplay = displayLocale != null ? displayLocale : resolveCurrentAppLocale();
+        return locale.getDisplayName(effectiveDisplay != null ? effectiveDisplay : Locale.getDefault());
+    }
+
     public static Locale resolveCurrentAppLocale() {
         try {
             LocaleController controller = LocaleController.getInstance();
