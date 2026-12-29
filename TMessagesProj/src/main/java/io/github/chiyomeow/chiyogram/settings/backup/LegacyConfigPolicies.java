@@ -22,6 +22,8 @@ import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameConfig;
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.messages.PinnedReactionsConfig;
@@ -120,6 +122,8 @@ public final class LegacyConfigPolicies {
         DownloadFilterPolicy.registerAll();
         LocalNameConfig.registerAll();
         MessageBehaviorConfig.registerAll();
+        ChatBehaviorConfig.registerAll();
+        ChatInteractionConfig.registerAll();
         PinnedReactionsConfig.registerAll();
         DeleteMenuDefaults.registerAll();
         GeneralConfig.registerAll();

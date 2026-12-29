@@ -49,6 +49,8 @@ import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeClient;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
@@ -107,6 +109,8 @@ public final class SettingsBackupHelper {
         DownloadFilterPolicy.registerAll();
         LocalNameConfig.registerAll();
         MessageBehaviorConfig.registerAll();
+        ChatBehaviorConfig.registerAll();
+        ChatInteractionConfig.registerAll();
         PinnedReactionsConfig.registerAll();
         DeleteMenuDefaults.registerAll();
         GeneralConfig.registerAll();
@@ -199,6 +203,8 @@ public final class SettingsBackupHelper {
         DownloadFilterPolicy.registerAll();
         LocalNameConfig.registerAll();
         MessageBehaviorConfig.registerAll();
+        ChatBehaviorConfig.registerAll();
+        ChatInteractionConfig.registerAll();
         PinnedReactionsConfig.registerAll();
         DeleteMenuDefaults.registerAll();
         GeneralConfig.registerAll();

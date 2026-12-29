@@ -41,6 +41,8 @@ import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
@@ -91,11 +93,11 @@ public class NekoConfig {
     private static final ArrayList<ConfigItem> configs = new ArrayList<>();
 
     // Configs
-    public static ConfigItem unreadBadgeOnBackButton = addConfig("unreadBadgeOnBackButton", configTypeBool, false);
+    public static ConfigItem unreadBadgeOnBackButton = addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.UNREAD_BADGE_ON_BACK_BUTTON));
     public static ConfigItem useCustomEmoji = addConfig("useCustomEmoji", configTypeBool, false);
-    public static ConfigItem repeatConfirm = addConfig("repeatConfirm", configTypeBool, true);
+    public static ConfigItem repeatConfirm = addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.REPEAT_CONFIRM));
     public static ConfigItem disableInstantCamera = addConfig("DisableInstantCamera", configTypeBool, true);
-    public static ConfigItem showSeconds = addConfig("showSeconds", configTypeBool, false);
+    public static ConfigItem showSeconds = addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.SHOW_SECONDS));
 
     // From NekoConfig
     public static ConfigItem useIPv6 = addConfig(LegacyConfigItemAdapter.forBoolean(NetworkConfig.USE_IPV6));
@@ -124,7 +126,7 @@ public class NekoConfig {
     public static ConfigItem unlimitedFavedStickers = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.UNLIMITED_FAVORED_STICKERS));
     public static ConfigItem unlimitedPinnedDialogs = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.UNLIMITED_PINNED_DIALOGS));
     public static ConfigItem openArchiveOnPull = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.OPEN_ARCHIVE_ON_PULL));
-    public static ConfigItem hideKeyboardOnChatScroll = addConfig("HideKeyboardOnChatScroll", configTypeBool, false);
+    public static ConfigItem hideKeyboardOnChatScroll = addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.HIDE_KEYBOARD_ON_CHAT_SCROLL));
     public static ConfigItem useSystemEmoji = addConfig(LegacyConfigItemAdapter.forBoolean(EmojiConfig.USE_SYSTEM_EMOJI));
     public static ConfigItem rearVideoMessages = addConfig("RearVideoMessages", configTypeBool, false);
     public static ConfigItem hideAllTab = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.HIDE_ALL_TAB));
@@ -135,7 +137,7 @@ public class NekoConfig {
     public static ConfigItem sortByContacts = addConfig("sort_by_contacts", configTypeBool, true);
 
     public static ConfigItem disableSystemAccount = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.DISABLE_SYSTEM_ACCOUNT));
-    public static ConfigItem skipOpenLinkConfirm = addConfig("SkipOpenLinkConfirm", configTypeBool, false);
+    public static ConfigItem skipOpenLinkConfirm = addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.SKIP_OPEN_LINK_CONFIRM));
 
     public static ConfigItem showIdAndDc = addConfig("ShowIdAndDc", configTypeBool, true);
 
@@ -150,8 +152,8 @@ public class NekoConfig {
     public static ConfigItem disableNotificationBubbles = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.DISABLE_NOTIFICATION_BUBBLES));
 
     public static ConfigItem tabsTitleType = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.TAB_TITLE_TYPE));
-    public static ConfigItem confirmAVMessage = addConfig("ConfirmAVMessage", configTypeBool, false);
-    public static ConfigItem askBeforeCall = addConfig("AskBeforeCalling", configTypeBool, true);
+    public static ConfigItem confirmAVMessage = addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.CONFIRM_AV_MESSAGE));
+    public static ConfigItem askBeforeCall = addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.ASK_BEFORE_CALLING));
     public static ConfigItem disableNumberRounding = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.DISABLE_NUMBER_ROUNDING));
 
     public static ConfigItem dnsType = addConfig(LegacyConfigItemAdapter.forInt(NetworkConfig.DNS_TYPE));
@@ -159,15 +161,15 @@ public class NekoConfig {
 
     public static ConfigItem mediaPreview = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.MEDIA_PREVIEW));
 
-    public static ConfigItem disableVibration = addConfig("DisableVibration", configTypeBool, false);
+    public static ConfigItem disableVibration = addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.DISABLE_VIBRATION));
     public static ConfigItem autoPauseVideo = addConfig("AutoPauseVideo", configTypeBool, false);
-    public static ConfigItem disableProximityEvents = addConfig("DisableProximityEvents", configTypeBool, false);
+    public static ConfigItem disableProximityEvents = addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.DISABLE_PROXIMITY_EVENTS));
 
     public static ConfigItem ignoreContentRestrictions = addConfig("ignoreContentRestrictions", configTypeBool, true);
-    public static ConfigItem useChatAttachMediaMenu = addConfig("UseChatAttachEnterMenu", configTypeBool, true);
-    public static ConfigItem disableLinkPreviewByDefault = addConfig("DisableLinkPreviewByDefault", configTypeBool, false);
-    public static ConfigItem sendCommentAfterForward = addConfig("SendCommentAfterForward", configTypeBool, true);
-    public static ConfigItem disableTrending = addConfig("DisableTrending", configTypeBool, true);
+    public static ConfigItem useChatAttachMediaMenu = addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.USE_CHAT_ATTACH_ENTER_MENU));
+    public static ConfigItem disableLinkPreviewByDefault = addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.DISABLE_LINK_PREVIEW_BY_DEFAULT));
+    public static ConfigItem sendCommentAfterForward = addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.SEND_COMMENT_AFTER_FORWARD));
+    public static ConfigItem disableTrending = addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.DISABLE_TRENDING));
     public static ConfigItem dontSendGreetingSticker = addConfig("DontSendGreetingSticker", configTypeBool, true);
     public static ConfigItem hideTimeForSticker = addConfig("HideTimeForSticker", configTypeBool, false);
     public static ConfigItem takeGIFasVideo = addConfig("TakeGIFasVideo", configTypeBool, false);
@@ -176,8 +178,8 @@ public class NekoConfig {
     public static ConfigItem disableSwipeToNextTopic = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.DISABLE_SWIPE_TO_NEXT_TOPIC));
     public static ConfigItem disableChoosingSticker = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.DISABLE_CHOOSING_STICKER));
     public static ConfigItem hideGroupSticker = addConfig("hideGroupSticker", configTypeBool, false);
-    public static ConfigItem rememberAllBackMessages = addConfig("rememberAllBackMessages", configTypeBool, false);
-    public static ConfigItem hideSendAsChannel = addConfig("hideSendAsChannel", configTypeBool, false);
+    public static ConfigItem rememberAllBackMessages = addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.REMEMBER_ALL_BACK_MESSAGES));
+    public static ConfigItem hideSendAsChannel = addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.HIDE_SEND_AS_CHANNEL));
     public static ConfigItem showSpoilersDirectly = addConfig("showSpoilersDirectly", configTypeBool, false);
 
     public static ConfigItem disableAutoDownloadingWin32Executable = addConfig(LegacyConfigItemAdapter.forBoolean(DownloadFilterPolicy.DISABLE_AUTO_DOWNLOAD_WIN32_EXECUTABLE));

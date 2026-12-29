@@ -19,6 +19,8 @@ import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig
 import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig
 import io.github.chiyomeow.chiyogram.features.messages.PinnedReactionsConfig
 import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults
@@ -191,24 +193,12 @@ object NaConfig {
         )
     val customTitle = addConfig(LegacyConfigItemAdapter.forString(DialogAppearanceConfig.CUSTOM_TITLE))
     val dateOfForwardedMsg =
-        addConfig(
-            "DateOfForwardedMsg",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.DATE_OF_FORWARDED_MSG))
     val showMessageID =
-        addConfig(
-            "ShowMessageID",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.SHOW_MESSAGE_ID))
     val showRPCError = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.SHOW_RPC_ERROR))
     val zalgoFilter =
-        addConfig(
-            "ZalgoFilter",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.ZALGO_FILTER))
     val alwaysShowDownloadIcon = addConfig(LegacyConfigItemAdapter.forBoolean(ThemeConfig.ALWAYS_SHOW_DOWNLOAD_ICON))
     val customEditedMessage = addConfig(LegacyConfigItemAdapter.forString(MessageBehaviorConfig.CUSTOM_EDITED_MESSAGE))
     val disableProxyWhenVpnEnabled =
@@ -222,29 +212,13 @@ object NaConfig {
         )
     val showOnlineStatus = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.SHOW_ONLINE_STATUS))
     val showFullAbout =
-        addConfig(
-            "ShowFullAbout",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.SHOW_FULL_ABOUT))
     val typeMessageHintUseGroupName =
-        addConfig(
-            "TypeMessageHintUseGroupName",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.TYPE_MESSAGE_HINT_USE_GROUP_NAME))
     val showSendAsUnderMessageHint =
-        addConfig(
-            "ShowSendAsUnderMessageHint",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.SHOW_SEND_AS_UNDER_MESSAGE_HINT))
     val hideBotButtonInInputField =
-        addConfig(
-            "HideBotButtonInInputField",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.HIDE_BOT_BUTTON_IN_INPUT_FIELD))
     val chatDecoration = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.CHAT_DECORATION))
     val doNotUnarchiveBySwipe = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.DO_NOT_UNARCHIVE_BY_SWIPE))
     val defaultDeleteMenu =
@@ -279,11 +253,7 @@ object NaConfig {
     val useLocalEmojiStatusData =
         addConfig(LegacyConfigItemAdapter.forString(LocalPeerAppearanceConfig.LEGACY_LOCAL_EMOJI_STATUS_DATA))
     val disableMarkdown =
-        addConfig(
-            "DisableMarkdown",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.DISABLE_MARKDOWN))
     val showSmallGIF =
         addConfig(
             "ShowSmallGIF",
@@ -291,19 +261,11 @@ object NaConfig {
             false
         )
     val disableClickCommandToSend =
-        addConfig(
-            "DisableClickCommandToSend",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.DISABLE_CLICK_COMMAND_TO_SEND))
     val disableDialogsFloatingButton = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.DISABLE_DIALOGS_FLOATING_BUTTON))
     val centerActionBarTitle = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE))
     val showQuickReplyInBotCommands =
-        addConfig(
-            "ShowQuickReplyInBotCommands",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.SHOW_QUICK_REPLY_IN_BOT_COMMANDS))
     val pushServiceType = addConfig(LegacyConfigItemAdapter.forInt(PushServiceCoordinator.PUSH_SERVICE_TYPE))
     val pushServiceTypeInAppDialog = addConfig(LegacyConfigItemAdapter.forBoolean(PushServiceCoordinator.PUSH_SERVICE_TYPE_IN_APP_DIALOG))
     val pushServiceTypeUnifiedGateway = addConfig(LegacyConfigItemAdapter.forString(PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_GATEWAY))
@@ -333,11 +295,7 @@ object NaConfig {
         )
     val sendMp4DocumentAsVideo = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.SEND_MP4_DOCUMENT_AS_VIDEO))
     val disableChannelMuteButton =
-        addConfig(
-            "DisableChannelMuteButton",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.DISABLE_CHANNEL_MUTE_BUTTON))
     val disablePreviewVideoSoundShortcut =
         addConfig(
             "DisablePreviewVideoSoundShortcut",
@@ -359,23 +317,11 @@ object NaConfig {
     val customFilteredUsersData =
         addConfig(LegacyConfigItemAdapter.forString(FilterConfig.CUSTOM_FILTERED_USERS_DATA))
     val showTimeHint =
-        addConfig(
-            "ShowTimeHint",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.SHOW_TIME_HINT))
     val searchHashtagDefaultPageChannel =
-        addConfig(
-            "SearchHashtagDefaultPageChannel",
-            ConfigItem.configTypeInt,
-            0
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(ChatBehaviorConfig.SEARCH_HASHTAG_DEFAULT_PAGE_CHANNEL))
     val searchHashtagDefaultPageChat =
-        addConfig(
-            "SearchHashtagDefaultPageChat",
-            ConfigItem.configTypeInt,
-            0
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(ChatBehaviorConfig.SEARCH_HASHTAG_DEFAULT_PAGE_CHAT))
     val enablePanguOnSending = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.ENABLE_PANGU_ON_SENDING))
     val defaultHlsVideoQuality = addConfig(LegacyConfigItemAdapter.forInt(GeneralConfig.DEFAULT_HLS_VIDEO_QUALITY))
     val disableBotOpenButton = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.DISABLE_BOT_OPEN_BUTTON))
@@ -515,11 +461,7 @@ object NaConfig {
         addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.ALLOW_CROSS_PROVIDER_FALLBACK))
     val showStickersRowToplevel = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.SHOW_STICKERS_ROW_TOPLEVEL))
     val hideShareButtonInChannel =
-        addConfig(
-            "HideShareButtonInChannel",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.HIDE_SHARE_BUTTON_IN_CHANNEL))
     val preferredTranslateTargetLang =
         addConfig(
             "PreferredTranslateTargetLang",
@@ -547,11 +489,7 @@ object NaConfig {
     val centerActionBarTitleType = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE))
     val hideArchive = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.HIDE_ARCHIVE))
     val confirmAllLinks =
-        addConfig(
-            "ConfirmAllLinks",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.CONFIRM_ALL_LINKS))
     val useDeletedIcon = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.USE_DELETED_ICON))
     val useEditedIcon = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.USE_EDITED_ICON))
     val saveToChatSubfolder = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.SAVE_TO_CHAT_SUBFOLDER))
@@ -596,11 +534,7 @@ object NaConfig {
             false
         )
     val messageColoredBackground =
-        addConfig(
-            "MessageColoredBackground",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.MESSAGE_COLORED_BACKGROUND))
     val chatMenuItemBoostGroup =
         addConfig(
             "ChatMenuItemBoostGroup",
@@ -686,11 +620,7 @@ object NaConfig {
             true
         )
     val hideReactions =
-        addConfig(
-            "HideReactions",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.HIDE_REACTIONS))
     val performanceClass = addConfig(LegacyConfigItemAdapter.forInt(ExperimentalConfig.PERFORMANCE_CLASS))
     val transcribeProvider = addConfig(LegacyConfigItemAdapter.forInt(TranscribeConfig.PROVIDER))
     val transcribeProviderCfAccountID = addConfig(LegacyConfigItemAdapter.forString(TranscribeConfig.CF_ACCOUNT_ID))
@@ -779,62 +709,26 @@ object NaConfig {
     val preferCommonGroupsTab = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.PREFER_COMMON_GROUPS_TAB))
     val groupedMessageMenu = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.GROUPED_MESSAGE_MENU))
     val premiumItemEmojiStatus =
-        addConfig(
-            "PremiumItemEmojiStatus",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.PREMIUM_ITEM_EMOJI_STATUS))
     val premiumItemEmojiInReplies =
-        addConfig(
-            "PremiumItemEmojiInReplies",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.PREMIUM_ITEM_EMOJI_IN_REPLIES))
     val premiumItemCustomColorInReplies =
-        addConfig(
-            "PremiumItemCustomColorInReplies",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.PREMIUM_ITEM_CUSTOM_COLOR_IN_REPLIES))
     val premiumItemCustomWallpaper =
-        addConfig(
-            "PremiumItemCustomWallpaper",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.PREMIUM_ITEM_CUSTOM_WALLPAPER))
     val premiumItemVideoAvatar =
-        addConfig(
-            "PremiumItemVideoAvatar",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.PREMIUM_ITEM_VIDEO_AVATAR))
     val premiumItemStarInReactions =
-        addConfig(
-            "PremiumItemStarInReactions",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.PREMIUM_ITEM_STAR_IN_REACTIONS))
     val premiumItemStickerEffects =
-        addConfig(
-            "PremiumItemStickerEffects",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.PREMIUM_ITEM_STICKER_EFFECTS))
     val premiumItemBoosts =
-        addConfig(
-            "PremiumItemBoosts",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.PREMIUM_ITEM_BOOSTS))
     val switchStyle = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.SWITCH_STYLE))
     val sliderStyle = addConfig(LegacyConfigItemAdapter.forInt(ThemeConfig.SLIDER_STYLE))
     val ignoreUnreadCount = addConfig(LegacyConfigItemAdapter.forInt(DialogAppearanceConfig.IGNORE_UNREAD_COUNT))
     val markdownParser =
-        addConfig(
-            "MarkdownParser",
-            ConfigItem.configTypeInt,
-            NekoConfig.MARKDOWN_PARSER_NEKO
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(ChatBehaviorConfig.MARKDOWN_PARSER))
     val defaultScheduledTime = addConfig(LegacyConfigItemAdapter.forInt(MessageBehaviorConfig.DEFAULT_SCHEDULED_TIME))
     val keepTranslatorPreferences =
         addConfig(
@@ -856,11 +750,7 @@ object NaConfig {
         )
     val idDcType = addConfig(LegacyConfigItemAdapter.forInt(GeneralConfig.ID_DC_TYPE))
     val fixLinkPreview =
-        addConfig(
-            "FixLinkPreview",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.FIX_LINK_PREVIEW))
     val showAddToBookmark =
         addConfig(LegacyConfigItemAdapter.forBoolean(BookmarkConfig.SHOW_ADD_TO_BOOKMARK))
     val sortByUnread = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.SORT_BY_UNREAD))
@@ -877,11 +767,7 @@ object NaConfig {
             false
         )
     val deleteChatForBothSides =
-        addConfig(
-            "DeleteChatForBothSides",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.DELETE_CHAT_FOR_BOTH_SIDES))
     val backAnimationStyle = addConfig(LegacyConfigItemAdapter.forInt(ExperimentalConfig.BACK_ANIMATION_STYLE))
     val mainTabsHideTitles = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.MAIN_TABS_HIDE_TITLES))
     val mainTabsHideContacts = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.MAIN_TABS_HIDE_CONTACTS))

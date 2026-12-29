@@ -26,6 +26,8 @@ public final class MessageBehaviorConfig {
     public static final String KEY_DISABLE_SWIPE_TO_NEXT_CHANNEL = "disableSwipeToNextChannel";
     public static final String KEY_DISABLE_SWIPE_TO_NEXT_TOPIC = "disableSwipeToNextTopic";
     public static final String KEY_SHOW_ONLINE_STATUS = "ShowOnlineStatus";
+    public static final String KEY_SHOW_TIME_HINT = "ShowTimeHint";
+    public static final String KEY_MESSAGE_COLORED_BACKGROUND = "MessageColoredBackground";
 
     public static final ConfigKey.StringKey CUSTOM_EDITED_MESSAGE = ConfigKey.stringKey(
             ConfigStores.STORE_MAIN,
@@ -112,6 +114,28 @@ public final class MessageBehaviorConfig {
             ConfigScope.GLOBAL
     );
 
+    public static final ConfigKey.BooleanKey SHOW_TIME_HINT = ConfigKey.booleanKey(
+            ConfigStores.STORE_MAIN,
+            KEY_SHOW_TIME_HINT,
+            false,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL
+    );
+
+    public static final ConfigKey.BooleanKey MESSAGE_COLORED_BACKGROUND = ConfigKey.booleanKey(
+            ConfigStores.STORE_MAIN,
+            KEY_MESSAGE_COLORED_BACKGROUND,
+            true,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL
+    );
+
+    public static final List<ConfigKey.BooleanKey> DISABLE_SWIPE_TO_NEXT_KEYS =
+            Collections.unmodifiableList(Arrays.asList(
+                    DISABLE_SWIPE_TO_NEXT_CHANNEL,
+                    DISABLE_SWIPE_TO_NEXT_TOPIC
+            ));
+
     public static final List<ConfigKey<?>> ALL_KEYS = Collections.unmodifiableList(Arrays.asList(
             CUSTOM_EDITED_MESSAGE,
             CUSTOM_DELETED_MARK,
@@ -122,8 +146,14 @@ public final class MessageBehaviorConfig {
             LEFT_BOTTOM_BUTTON_ACTION,
             DISABLE_SWIPE_TO_NEXT_CHANNEL,
             DISABLE_SWIPE_TO_NEXT_TOPIC,
-            SHOW_ONLINE_STATUS
+            SHOW_ONLINE_STATUS,
+            SHOW_TIME_HINT,
+            MESSAGE_COLORED_BACKGROUND
     ));
+
+    static {
+        registerAll();
+    }
 
     private MessageBehaviorConfig() {
     }
@@ -132,5 +162,23 @@ public final class MessageBehaviorConfig {
         for (ConfigKey<?> key : ALL_KEYS) {
             ConfigRegistry.register(key);
         }
+    }
+
+    public static int countEnabledDisableSwipeToNext() {
+        int count = 0;
+        for (ConfigKey.BooleanKey key : DISABLE_SWIPE_TO_NEXT_KEYS) {
+            if (Boolean.TRUE.equals(key.get())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public static void setAllDisableSwipeToNext(boolean enabled) {
+        ConfigStores.main().edit(editor -> {
+            for (ConfigKey.BooleanKey key : DISABLE_SWIPE_TO_NEXT_KEYS) {
+                editor.putBoolean(key.getKey(), enabled);
+            }
+        });
     }
 }
