@@ -3,9 +3,7 @@ package tw.nekomimi.nekogram.config.cell;
 import androidx.recyclerview.widget.RecyclerView;
 
 public class ConfigCellCustom extends AbstractConfigCell implements WithKey {
-    public static final int CUSTOM_ITEM_StickerSize = 998;
     public static final int CUSTOM_ITEM_CharBlurAlpha = 997;
-    public static final int CUSTOM_ITEM_EmojiSet = 996;
     public static final int CUSTOM_ITEM_Temperature = 995;
 
     public final int type;

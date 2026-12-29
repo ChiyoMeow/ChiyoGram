@@ -475,15 +475,35 @@ public class ChatSettingsCompatibilityTest {
     }
 
     @Test
-    public void reused11KeysAreRegisteredInConfigRegistryWithMatchingLegacyDefaults() {
+    public void all130KeysAreRegisteredInConfigRegistryAndDecodeWithoutLegacyTypeMap() {
+        Map<String, Object> nonDefaultStore = new LinkedHashMap<>();
         for (KeyFixture f : ALL_130_CHAT_KEYS) {
-            if (!f.alreadyMigrated) {
-                continue;
-            }
             ConfigKey<?> registered = ConfigRegistry.findKey(ConfigStores.STORE_MAIN, f.physicalKey);
-            assertNotNull("Reused key must already be registered in ConfigRegistry: " + f.physicalKey, registered);
+            assertNotNull("All 130 chat keys must be registered in ConfigRegistry: " + f.physicalKey, registered);
             assertEquals("Registered default mismatch for " + f.physicalKey,
                     f.defaultValue, registered.getDefaultValue());
+            nonDefaultStore.put(f.physicalKey, f.nonDefaultValue);
+        }
+
+        String exported = SettingsBackupCodec.exportSettingsToJson(
+                store -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(store) ? nonDefaultStore : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0,
+                false
+        );
+        JsonObject root = JsonParser.parseString(exported).getAsJsonObject();
+        Map<String, Object> decoded = SettingsBackupCodec.decodeImport(
+                root,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType"
+        ).get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertNotNull(decoded);
+        assertEquals("All 130 keys must decode from ConfigRegistry alone", 130, decoded.size());
+        for (KeyFixture f : ALL_130_CHAT_KEYS) {
+            assertEquals("Registry-only restore mismatch for " + f.physicalKey,
+                    f.nonDefaultValue, decoded.get(f.physicalKey));
         }
 
         // Verify LeftBottomButtonAction visible menu order IDs contract [1, 2, 3, 4, 5, 0].

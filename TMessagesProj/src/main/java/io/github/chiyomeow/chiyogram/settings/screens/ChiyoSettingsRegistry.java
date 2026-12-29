@@ -19,6 +19,7 @@ public final class ChiyoSettingsRegistry {
         SettingsSearchIndex.register(ExperimentalSettingsActivity.SEARCH_DESCRIPTOR);
         SettingsSearchIndex.register(AppearanceSettingsActivity.SEARCH_DESCRIPTOR);
         SettingsSearchIndex.register(BottomBarSettingsActivity.SEARCH_DESCRIPTOR);
+        SettingsSearchIndex.register(ChatSettingsActivity.SEARCH_DESCRIPTOR);
         SettingsSearchIndex.register(AboutSettingsActivity.SEARCH_DESCRIPTOR);
         SettingsSearchIndex.register(EmojiSettingsActivity.SEARCH_DESCRIPTOR);
         SettingsSearchIndex.register(RegexFiltersSettingsActivity.SEARCH_DESCRIPTOR);

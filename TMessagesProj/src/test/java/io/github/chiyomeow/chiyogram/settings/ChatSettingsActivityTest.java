@@ -39,7 +39,6 @@ public class ChatSettingsActivityTest {
                 stores.computeIfAbsent(name, ConfigStores.InMemoryConfigStore::new));
         SettingsSearchIndex.clearForTesting();
         ChiyoSettingsRegistry.registerAll();
-        SettingsSearchIndex.register(ChatSettingsActivity.SEARCH_DESCRIPTOR);
     }
 
     @After

@@ -24,7 +24,6 @@ import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoAyuSettingsActivity;
-import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoPasscodeSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSpySettingsActivity;
@@ -100,11 +99,6 @@ public class SettingsHelper {
                 case "spy":
                     fragment = nekox_fragment = new NekoSpySettingsActivity();
                     break;
-                case "chat":
-                case "chats":
-                case "c":
-                    fragment = nekox_fragment = new NekoChatSettingsActivity();
-                    break;
                 case "translator":
                 case "translate":
                 case "t":
@@ -154,7 +148,6 @@ public class SettingsHelper {
         ArrayList<BaseNekoXSettingsActivity> fragments = new ArrayList<>();
         fragments.add(new NekoAyuSettingsActivity());
         fragments.add(new NekoSpySettingsActivity());
-        fragments.add(new NekoChatSettingsActivity());
         fragments.add(new NekoTranslatorSettingsActivity());
 
         String n_title = getString(R.string.NekoSettings);
