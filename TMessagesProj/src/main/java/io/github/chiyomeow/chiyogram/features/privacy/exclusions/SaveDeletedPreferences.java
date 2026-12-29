@@ -91,11 +91,82 @@ public final class SaveDeletedPreferences {
     }
 
     public static boolean isExcluded(int accountId, long dialogId) {
-        return isExcludedForUser(resolveUserId(accountId), dialogId);
+        return isExcludedForDialog(accountId, resolveUserId(accountId), dialogId);
     }
 
     public static void setExcluded(int accountId, long dialogId, boolean excluded) {
-        setExcludedForUser(resolveUserId(accountId), dialogId, excluded);
+        setExcludedWithLinkedDialog(
+                resolveUserId(accountId),
+                dialogId,
+                resolveLinkedDialogId(accountId, dialogId),
+                excluded
+        );
+    }
+
+    /**
+     * Checks whether {@code dialogId} or its migrated counterpart ({@code linkedDialogId}, e.g.
+     * pre-migration basic group ↔ upgraded supergroup) is excluded for {@code accountUserId}.
+     */
+    public static boolean isExcludedWithLinkedDialog(long accountUserId, long dialogId, long linkedDialogId) {
+        if (isExcludedForUser(accountUserId, dialogId)) {
+            return true;
+        }
+        return linkedDialogId != 0L && linkedDialogId != dialogId
+                && isExcludedForUser(accountUserId, linkedDialogId);
+    }
+
+    /**
+     * Sets exclusion state for {@code dialogId}, and when clearing ({@code excluded == false})
+     * also clears any excluded linked migrated dialog so UI toggle state and persistence stay
+     * consistent across pre-migration basic groups and upgraded supergroups.
+     */
+    public static void setExcludedWithLinkedDialog(
+            long accountUserId,
+            long dialogId,
+            long linkedDialogId,
+            boolean excluded
+    ) {
+        setExcludedForUser(accountUserId, dialogId, excluded);
+        if (!excluded && linkedDialogId != 0L && linkedDialogId != dialogId
+                && isExcludedForUser(accountUserId, linkedDialogId)) {
+            setExcludedForUser(accountUserId, linkedDialogId, false);
+        }
+    }
+
+    public static boolean isExcludedForDialog(int accountId, long dialogId) {
+        return isExcludedForDialog(accountId, resolveUserId(accountId), dialogId);
+    }
+
+    public static boolean isExcludedForDialog(int accountId, long accountUserId, long dialogId) {
+        return isExcludedWithLinkedDialog(accountUserId, dialogId, resolveLinkedDialogId(accountId, dialogId));
+    }
+
+    /**
+     * Resolves the paired migrated dialog ID for a basic group or supergroup when known to
+     * {@link MessagesController}: basic group → {@code -chat.migrated_to.channel_id},
+     * supergroup → {@code -chatFull.migrated_from_chat_id}. Returns {@code 0} if none.
+     */
+    public static long resolveLinkedDialogId(int accountId, long dialogId) {
+        if (dialogId >= 0L || dialogId == Long.MIN_VALUE) {
+            return 0L;
+        }
+        long chatId = -dialogId;
+        try {
+            MessagesController mc = MessagesController.getInstance(accountId);
+            if (mc == null) {
+                return 0L;
+            }
+            TLRPC.Chat chat = mc.getChat(chatId);
+            if (chat != null && chat.migrated_to != null && chat.migrated_to.channel_id != 0L) {
+                return -chat.migrated_to.channel_id;
+            }
+            TLRPC.ChatFull full = mc.getChatFull(chatId);
+            if (full != null && full.migrated_from_chat_id != 0L) {
+                return -full.migrated_from_chat_id;
+            }
+        } catch (Throwable ignore) {
+        }
+        return 0L;
     }
 
     public static List<Long> getExcludedDialogIds(int accountId) {
@@ -231,7 +302,7 @@ public final class SaveDeletedPreferences {
             return false;
         }
         long accountUserId = resolveUserId(accountId);
-        if (isExcludedForUser(accountUserId, dialogId)) {
+        if (isExcludedForDialog(accountId, accountUserId, dialogId)) {
             return false;
         }
 

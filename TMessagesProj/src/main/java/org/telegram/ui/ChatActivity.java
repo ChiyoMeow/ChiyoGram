@@ -155,6 +155,7 @@ import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 import com.radolyn.ayugram.ui.AyuMessageHistory;
 import com.radolyn.ayugram.ui.AyuViewDeleted;
 import io.github.chiyomeow.chiyogram.ui.components.DummyView;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
@@ -27258,23 +27259,40 @@ public class ChatActivity extends BaseFragment implements
         // --- AyuGram hook (ayuDeleted)
         else if (id == AyuConstants.MESSAGES_DELETED_NOTIFICATION) {
             long dialogId = (Long) args[0];
-            if (getDialogId() != dialogId && (ChatObject.isChannel(currentChat) || dialogId != 0)) {
+            boolean isMergedDialog = mergeDialogId != 0 && dialogId == mergeDialogId;
+            if (getDialogId() != dialogId && !isMergedDialog && (ChatObject.isChannel(currentChat) || dialogId != 0)) {
                 return;
             }
             if (chatAdapter == null) {
                 return;
             }
+            long accountUserId = getUserConfig().getClientUserId();
+            if (SaveDeletedPreferences.isExcludedWithLinkedDialog(accountUserId, getDialogId(), mergeDialogId)) {
+                return;
+            }
             ArrayList<Integer> messageIds = (ArrayList<Integer>) args[1];
+            int primaryDictIndex = isMergedDialog ? 1 : 0;
+            long effectiveDialogId = isMergedDialog ? mergeDialogId : getDialogId();
             for (int a = 0, N = messageIds.size(); a < N; a++) {
                 int mid = messageIds.get(a);
-                MessageObject currentMessage = messagesDict[0].get(mid);
+                MessageObject currentMessage = messagesDict[primaryDictIndex].get(mid);
+                if (currentMessage == null && isMergedDialog) {
+                    currentMessage = messagesDict[0].get(mid);
+                } else if (currentMessage == null && dialogId == 0 && mergeDialogId != 0) {
+                    currentMessage = messagesDict[1].get(mid);
+                }
                 if (currentMessage != null) {
+                    if (!AyuSavePreferences.saveDeletedMessageFor(currentAccount, effectiveDialogId, currentMessage)) {
+                        continue;
+                    }
                     currentMessage.messageOwner.ayuDeleted = true;
                     chatAdapter.updateRowWithMessageObject(currentMessage, false, false);
                 }
             }
 
-            if (GhostState.consumeHideSelection(currentAccount, dialog_id)) {
+            long selectionDialogId = isMergedDialog ? mergeDialogId : dialog_id;
+            if (GhostState.consumeHideSelection(currentAccount, selectionDialogId)
+                    || (selectionDialogId != dialog_id && GhostState.consumeHideSelection(currentAccount, dialog_id))) {
                 // thanks to the som fucking tg bug & poor design,
                 // I can't deselect messages rn
                 // neither they can deselect themselves
@@ -29195,6 +29213,9 @@ public class ChatActivity extends BaseFragment implements
             boolean saveDeleted = AyuSavePreferences.saveDeletedMessageFor(currentAccount, targetDialogId, obj);
             if (saveDeleted && targetDialogId != getDialogId()) {
                 saveDeleted = AyuSavePreferences.saveDeletedMessageFor(currentAccount, getDialogId(), obj);
+            }
+            if (saveDeleted && mergeDialogId != 0 && mergeDialogId != targetDialogId && mergeDialogId != getDialogId()) {
+                saveDeleted = AyuSavePreferences.saveDeletedMessageFor(currentAccount, mergeDialogId, obj);
             }
             if (!saveDeleted || GhostState.isDeletePermitted(currentAccount, targetDialogId, mid)) {
                 GhostState.messageDeleted(currentAccount, targetDialogId, mid);

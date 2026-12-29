@@ -280,7 +280,7 @@ public class AyuMessagesController {
 
     private void onMessageEditedInner(AyuSavePreferences prefs, TLRPC.Message newMessage, boolean force) {
         if (!force) {
-            if (SaveDeletedPreferences.isExcludedForUser(prefs.getUserId(), prefs.getDialogId())
+            if (SaveDeletedPreferences.isExcludedForDialog(prefs.getAccountId(), prefs.getUserId(), prefs.getDialogId())
                     || (prefs.getFromUserId() != 0 && SaveDeletedPreferences.isExcludedForUser(prefs.getUserId(), prefs.getFromUserId()))) {
                 return;
             }

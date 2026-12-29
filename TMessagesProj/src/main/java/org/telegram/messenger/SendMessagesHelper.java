@@ -4264,6 +4264,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             req.flags |= 2;
             req.big = true;
         }
+        final long reactionOwnerUserId = getUserConfig().getClientUserId();
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (response != null) {
                 // --- Ghost Mode ---
@@ -4271,6 +4272,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         isBot,
                         req.msg_id,
                         req.peer,
+                        reactionOwnerUserId,
                         getUserConfig().getClientUserId(),
                         response,
                         error

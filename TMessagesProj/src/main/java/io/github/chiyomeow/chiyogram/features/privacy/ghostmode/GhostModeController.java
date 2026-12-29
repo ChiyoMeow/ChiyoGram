@@ -24,8 +24,12 @@ import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.ui.ActionBar.AlertDialog;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 /**
  * Account-aware Ghost Mode controller replacing legacy {@code AyuGhostUtils}.
@@ -287,35 +291,58 @@ public final class GhostModeController {
     }
 
     public static InterceptResult interceptRequest(int account, TLObject object, RequestDelegate onCompleteOrig) {
-        long accountUserId = 0L;
-        try {
-            accountUserId = UserConfig.getInstance(account).getClientUserId();
-        } catch (Throwable ignore) {
-        }
+        long accountUserId = resolveAccountUserId(account);
         return evaluateInterception(
                 account,
                 accountUserId,
                 object,
                 onCompleteOrig,
                 Utilities.stageQueue::postRunnable,
-                peer -> {
-                    Long targetDialogId = getDialogId(peer);
-                    if (targetDialogId == null) {
-                        return;
-                    }
-                    MessagesStorage storage = MessagesStorage.getInstance(account);
-                    storage.getStorageQueue().postRunnable(() ->
-                            storage.getDialogMaxMessageId(targetDialogId, maxId ->
-                                    markReadOnServer(account, maxId, peer, true)
-                            )
-                    );
-                },
+                () -> resolveAccountUserId(account),
+                peer -> captureFrozenReadUpperBound(account, peer),
+                (peer, frozenMaxMessageId) -> markReadOnServer(account, frozenMaxMessageId, peer, true),
                 () -> Utilities.globalQueue.postRunnable(() -> performStatusRequest(account, true), OFFLINE_DELAY_MS)
         );
     }
 
+    private static long resolveAccountUserId(int account) {
+        try {
+            return UserConfig.getInstance(account).getClientUserId();
+        } catch (Throwable ignore) {
+            return 0L;
+        }
+    }
+
     /**
-     * Pure, JVM-testable Ghost Mode RPC interception engine.
+     * Captures the dialog's visible server message-ID upper bound at send-interception time so
+     * incoming messages arriving while the send RPC is in flight are never marked read.
+     */
+    private static CompletableFuture<Integer> captureFrozenReadUpperBound(int account, TLRPC.InputPeer peer) {
+        Long targetDialogId = getDialogId(peer);
+        if (targetDialogId == null || targetDialogId == 0L) {
+            return CompletableFuture.completedFuture(0);
+        }
+        try {
+            TLRPC.Dialog dialog = MessagesController.getInstance(account).getDialog(targetDialogId);
+            if (dialog != null && dialog.top_message > 0) {
+                return CompletableFuture.completedFuture(dialog.top_message);
+            }
+        } catch (Throwable ignore) {
+        }
+        CompletableFuture<Integer> future = new CompletableFuture<>();
+        try {
+            MessagesStorage.getInstance(account).getDialogMaxMessageId(
+                    targetDialogId,
+                    maxId -> future.complete(Math.max(0, maxId))
+            );
+        } catch (Throwable ignore) {
+            future.complete(0);
+        }
+        return future;
+    }
+
+    /**
+     * Pure, JVM-testable Ghost Mode RPC interception engine (legacy convenience overload).
      */
     public static InterceptResult evaluateInterception(
             int account,
@@ -326,10 +353,41 @@ public final class GhostModeController {
             Consumer<TLRPC.InputPeer> readAfterSendHandler,
             Runnable offlineAfterSendScheduler
     ) {
+        return evaluateInterception(
+                account,
+                accountUserId,
+                object,
+                onCompleteOrig,
+                callbackPoster,
+                () -> accountUserId,
+                peer -> CompletableFuture.completedFuture(1),
+                readAfterSendHandler != null ? (peer, maxId) -> readAfterSendHandler.accept(peer) : null,
+                offlineAfterSendScheduler
+        );
+    }
+
+    /**
+     * Pure, JVM-testable Ghost Mode RPC interception engine with frozen read-after-send upper
+     * bound capture and post-send account-owner verification.
+     */
+    public static InterceptResult evaluateInterception(
+            int account,
+            long accountUserId,
+            TLObject object,
+            RequestDelegate onCompleteOrig,
+            Consumer<Runnable> callbackPoster,
+            LongSupplier currentAccountOwnerLookup,
+            Function<TLRPC.InputPeer, CompletableFuture<Integer>> readUpperBoundCapturer,
+            BiConsumer<TLRPC.InputPeer, Integer> readAfterSendHandler,
+            Runnable offlineAfterSendScheduler
+    ) {
         if (object == null) {
             return InterceptResult.proceed(onCompleteOrig);
         }
         Consumer<Runnable> poster = callbackPoster != null ? callbackPoster : Runnable::run;
+        LongSupplier ownerLookup = currentAccountOwnerLookup != null
+                ? currentAccountOwnerLookup
+                : () -> accountUserId;
         Long dialogId = extractDialogId(object);
         boolean readExcluded = dialogId != null
                 && GhostModePreferences.isReadExcludedForUser(accountUserId, dialogId);
@@ -365,9 +423,13 @@ public final class GhostModeController {
             updateStatus.offline = true;
         }
 
-        // 5. Mark read after sending ONLY after the send request succeeds (for non-excluded peers).
+        // 5. Mark read after sending ONLY after the send request succeeds, strictly bounded to the
+        //    max message ID frozen at send-interception time (never messages arriving mid-flight).
         TLRPC.InputPeer readAfterSendPeer = null;
-        if (GhostConfig.MARK_READ_AFTER_SEND.get() && !GhostConfig.SEND_READ_MESSAGE_PACKETS.get()) {
+        CompletableFuture<Integer> frozenReadUpperBound = null;
+        if (accountUserId > 0L
+                && GhostConfig.MARK_READ_AFTER_SEND.get()
+                && !GhostConfig.SEND_READ_MESSAGE_PACKETS.get()) {
             TLRPC.InputPeer peer = extractPeerFromSendObject(object);
             if (peer != null) {
                 Long sendDialogId = getDialogId(peer);
@@ -375,6 +437,10 @@ public final class GhostModeController {
                         && !GhostModePreferences.isReadExcludedForUser(accountUserId, sendDialogId)
                         && readAfterSendHandler != null) {
                     readAfterSendPeer = peer;
+                    CompletableFuture<Integer> captured = readUpperBoundCapturer != null
+                            ? readUpperBoundCapturer.apply(peer)
+                            : CompletableFuture.completedFuture(0);
+                    frozenReadUpperBound = captured != null ? captured : CompletableFuture.completedFuture(0);
                 }
             }
         }
@@ -393,20 +459,32 @@ public final class GhostModeController {
         RequestDelegate effectiveOnComplete = onCompleteOrig;
         if (readAfterSendPeer != null || scheduleOfflineAfterSend) {
             final TLRPC.InputPeer finalReadAfterSendPeer = readAfterSendPeer;
+            final CompletableFuture<Integer> finalFrozenReadUpperBound = frozenReadUpperBound;
             final boolean finalScheduleOffline = scheduleOfflineAfterSend;
             effectiveOnComplete = (response, error) -> {
                 if (onCompleteOrig != null) {
                     poster.accept(() -> onCompleteOrig.run(response, error));
                 }
-                if (error == null && response != null && finalReadAfterSendPeer != null) {
-                    Long sendDialogId = getDialogId(finalReadAfterSendPeer);
-                    if (GhostConfig.MARK_READ_AFTER_SEND.get()
-                            && !GhostConfig.SEND_READ_MESSAGE_PACKETS.get()
-                            && (sendDialogId == null || !GhostModePreferences.isReadExcludedForUser(accountUserId, sendDialogId))) {
-                        readAfterSendHandler.accept(finalReadAfterSendPeer);
-                    }
+                if (error == null && response != null
+                        && finalReadAfterSendPeer != null
+                        && finalFrozenReadUpperBound != null) {
+                    finalFrozenReadUpperBound.thenAccept(frozenMaxId -> {
+                        if (frozenMaxId == null || frozenMaxId <= 0) {
+                            return;
+                        }
+                        if (ownerLookup.getAsLong() != accountUserId) {
+                            return;
+                        }
+                        Long sendDialogId = getDialogId(finalReadAfterSendPeer);
+                        if (GhostConfig.MARK_READ_AFTER_SEND.get()
+                                && !GhostConfig.SEND_READ_MESSAGE_PACKETS.get()
+                                && (sendDialogId == null
+                                || !GhostModePreferences.isReadExcludedForUser(accountUserId, sendDialogId))) {
+                            readAfterSendHandler.accept(finalReadAfterSendPeer, frozenMaxId);
+                        }
+                    });
                 }
-                if (finalScheduleOffline) {
+                if (finalScheduleOffline && (accountUserId <= 0L || ownerLookup.getAsLong() == accountUserId)) {
                     offlineAfterSendScheduler.run();
                 }
             };
@@ -428,7 +506,24 @@ public final class GhostModeController {
             TLObject response,
             TLRPC.TL_error error
     ) {
-        if (isBot || msgId == 0 || peer == null || response == null || error != null) {
+        return shouldMarkReadAfterReactionSuccess(
+                isBot, msgId, peer, accountUserId, accountUserId, response, error
+        );
+    }
+
+    public static boolean shouldMarkReadAfterReactionSuccess(
+            boolean isBot,
+            int msgId,
+            TLRPC.InputPeer peer,
+            long expectedOwnerUserId,
+            long currentOwnerUserId,
+            TLObject response,
+            TLRPC.TL_error error
+    ) {
+        if (isBot || msgId <= 0 || peer == null || response == null || error != null) {
+            return false;
+        }
+        if (expectedOwnerUserId <= 0L || currentOwnerUserId != expectedOwnerUserId) {
             return false;
         }
         if (!GhostConfig.MARK_READ_AFTER_SEND.get() || GhostConfig.SEND_READ_MESSAGE_PACKETS.get()) {
@@ -436,7 +531,7 @@ public final class GhostModeController {
         }
         Long reactionDialogId = getDialogId(peer);
         return reactionDialogId != null
-                && !GhostModePreferences.isReadExcludedForUser(accountUserId, reactionDialogId);
+                && !GhostModePreferences.isReadExcludedForUser(expectedOwnerUserId, reactionDialogId);
     }
 
     /**

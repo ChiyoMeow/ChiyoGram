@@ -158,6 +158,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPremiumStatus
 import com.radolyn.ayugram.AyuConstants;
 import com.radolyn.ayugram.messages.AyuSavePreferences;
 import com.radolyn.ayugram.messages.AyuMessagesController;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 import com.radolyn.ayugram.utils.LastSeenHelper;
 import com.radolyn.ayugram.utils.ReadReceiptHelper;
@@ -18324,6 +18325,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         dialogIds.add(possibleDialogId);
                     }
                     for (var dialogId : dialogIds) {
+                        if (SaveDeletedPreferences.isExcludedForDialog(currentAccount, dialogId)) {
+                            continue;
+                        }
                         var messagesToSave = MessageHelper.getInstance(currentAccount).getMessagesStorageMessages(dialogId, messageIds);
                         if (messagesToSave != null && !messagesToSave.isEmpty()) {
                             for (var msg : messagesToSave) {

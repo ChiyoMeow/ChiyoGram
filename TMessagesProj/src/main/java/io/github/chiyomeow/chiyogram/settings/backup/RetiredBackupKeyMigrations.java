@@ -57,17 +57,26 @@ public final class RetiredBackupKeyMigrations {
             return;
         }
 
-        // 1. Experimental: SpringAnimation=true -> BackAnimationStyle=1 (spring)
+        // 1. Experimental: SpringAnimation -> BackAnimationStyle (true -> 1 spring, false -> 0 classic)
         if (!decodedNeko.containsKey(ExperimentalConfig.KEY_BACK_ANIMATION_STYLE)
-                && Boolean.TRUE.equals(retiredValues.get(ExperimentalConfig.KEY_LEGACY_SPRING_ANIMATION))) {
-            putIfValid(decodedNeko, ExperimentalConfig.BACK_ANIMATION_STYLE,
-                    ExperimentalConfig.BACK_ANIMATION_SPRING);
+                && retiredValues.containsKey(ExperimentalConfig.KEY_LEGACY_SPRING_ANIMATION)) {
+            Object rawSpring = retiredValues.get(ExperimentalConfig.KEY_LEGACY_SPRING_ANIMATION);
+            if (rawSpring instanceof Boolean springEnabled) {
+                putIfValid(decodedNeko, ExperimentalConfig.BACK_ANIMATION_STYLE,
+                        springEnabled
+                                ? ExperimentalConfig.BACK_ANIMATION_SPRING
+                                : ExperimentalConfig.BACK_ANIMATION_CLASSIC);
+            }
         }
 
-        // 2. General: ShowIdAndDc=false -> IdDcType=0 (hidden)
+        // 2. General: ShowIdAndDc -> IdDcType (false -> 0 hidden, true -> 1 API)
         if (!decodedNeko.containsKey(GeneralConfig.KEY_ID_DC_TYPE)
-                && Boolean.FALSE.equals(retiredValues.get(GeneralConfig.KEY_LEGACY_SHOW_ID_AND_DC))) {
-            putIfValid(decodedNeko, GeneralConfig.ID_DC_TYPE, GeneralConfig.ID_TYPE_HIDDEN);
+                && retiredValues.containsKey(GeneralConfig.KEY_LEGACY_SHOW_ID_AND_DC)) {
+            Object rawShowId = retiredValues.get(GeneralConfig.KEY_LEGACY_SHOW_ID_AND_DC);
+            if (rawShowId instanceof Boolean showIdAndDc) {
+                putIfValid(decodedNeko, GeneralConfig.ID_DC_TYPE,
+                        showIdAndDc ? GeneralConfig.ID_TYPE_API : GeneralConfig.ID_TYPE_HIDDEN);
+            }
         }
 
         // 3. Appearance: IgnoreFolderCount / IgnoreMutedCount -> IgnoreUnreadCount

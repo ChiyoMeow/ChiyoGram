@@ -15,7 +15,10 @@ import org.junit.Test;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.telegram.tgnet.TLObject;
@@ -626,5 +629,124 @@ public class GhostModeAndPrivacyTest {
                 GhostState.isDeletePermitted(0, chatCheckDialogId, 88));
         GhostState.messageDeleted(0, chatCheckDialogId, 88);
         assertFalse(GhostState.isDeletePermitted(0, mergeGroupId, 88));
+    }
+
+    @Test
+    public void readAfterSendFreezesUpperBoundAtInterceptTimeAndVerifiesAccountOwnerOnCompletion() {
+        GhostConfig.setGhostMode(true);
+        long accountA = 10001L;
+        long accountB = 20002L;
+
+        TLRPC.TL_messages_sendMessage sendMsg = new TLRPC.TL_messages_sendMessage();
+        TLRPC.TL_inputPeerUser peer99 = new TLRPC.TL_inputPeerUser();
+        peer99.user_id = 99L;
+        sendMsg.peer = peer99;
+
+        // 1. Incoming message 101 arrives while send is in flight -> read-after-send MUST stay
+        //    strictly bounded at 100 (frozen at intercept time), NEVER marking 101 read.
+        AtomicInteger liveDialogMaxId = new AtomicInteger(100);
+        AtomicInteger markedReadMaxId = new AtomicInteger(-1);
+        AtomicLong currentOwner = new AtomicLong(accountA);
+        GhostModeController.InterceptResult res = GhostModeController.evaluateInterception(
+                0,
+                accountA,
+                sendMsg,
+                null,
+                Runnable::run,
+                currentOwner::get,
+                peer -> CompletableFuture.completedFuture(liveDialogMaxId.get()),
+                (peer, maxId) -> markedReadMaxId.set(maxId),
+                null
+        );
+        assertFalse(res.blockRequest());
+        // Simulate new incoming message arriving before send completes!
+        liveDialogMaxId.set(101);
+        res.effectiveOnComplete().run(new TLRPC.TL_boolTrue(), null);
+        assertEquals("Read-after-send MUST use upper bound frozen before send completed",
+                100, markedReadMaxId.get());
+
+        // 2. Async upper-bound capture resolving after send completes still respects frozen value.
+        CompletableFuture<Integer> asyncBound = new CompletableFuture<>();
+        markedReadMaxId.set(-1);
+        GhostModeController.InterceptResult asyncRes = GhostModeController.evaluateInterception(
+                0,
+                accountA,
+                sendMsg,
+                null,
+                Runnable::run,
+                currentOwner::get,
+                peer -> asyncBound,
+                (peer, maxId) -> markedReadMaxId.set(maxId),
+                null
+        );
+        asyncRes.effectiveOnComplete().run(new TLRPC.TL_boolTrue(), null);
+        assertEquals("Should wait for frozen bound future", -1, markedReadMaxId.get());
+        asyncBound.complete(100);
+        assertEquals(100, markedReadMaxId.get());
+
+        // 3. Frozen upper bound <= 0 must NOT dispatch readHistory(max_id=0) (which reads everything).
+        markedReadMaxId.set(-1);
+        GhostModeController.InterceptResult zeroBoundRes = GhostModeController.evaluateInterception(
+                0,
+                accountA,
+                sendMsg,
+                null,
+                Runnable::run,
+                currentOwner::get,
+                peer -> CompletableFuture.completedFuture(0),
+                (peer, maxId) -> markedReadMaxId.set(maxId),
+                null
+        );
+        zeroBoundRes.effectiveOnComplete().run(new TLRPC.TL_boolTrue(), null);
+        assertEquals("Non-positive frozen bound MUST NOT dispatch readHistory", -1, markedReadMaxId.get());
+
+        // 4. Account logout or owner switch mid-flight MUST block read-after-send AND reaction read.
+        markedReadMaxId.set(-1);
+        GhostModeController.InterceptResult logoutRes = GhostModeController.evaluateInterception(
+                0,
+                accountA,
+                sendMsg,
+                null,
+                Runnable::run,
+                currentOwner::get,
+                peer -> CompletableFuture.completedFuture(100),
+                (peer, maxId) -> markedReadMaxId.set(maxId),
+                null
+        );
+        currentOwner.set(accountB);
+        logoutRes.effectiveOnComplete().run(new TLRPC.TL_boolTrue(), null);
+        assertEquals("Switched account owner MUST block read-after-send", -1, markedReadMaxId.get());
+
+        assertFalse("Switched owner must block reaction read-after-send",
+                GhostModeController.shouldMarkReadAfterReactionSuccess(
+                        false, 50, peer99, accountA, accountB, new TLRPC.TL_boolTrue(), null));
+        assertFalse("Logged-out owner (0) must block reaction read-after-send",
+                GhostModeController.shouldMarkReadAfterReactionSuccess(
+                        false, 50, peer99, accountA, 0L, new TLRPC.TL_boolTrue(), null));
+    }
+
+    @Test
+    public void mergedSupergroupSaveExclusionsApplyBidirectionallyAndClearTogether() {
+        long accountA = 10001L;
+        long accountB = 20002L;
+        long supergroupId = -1001234567890L;
+        long basicGroupId = -7654321L;
+
+        // Excluding pre-migration basic group excludes upgraded supergroup (and vice versa) for accountA only.
+        SaveDeletedPreferences.setExcludedForUser(accountA, basicGroupId, true);
+        assertTrue(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, supergroupId, basicGroupId));
+        assertTrue(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, basicGroupId, supergroupId));
+        assertFalse("Account B must remain isolated",
+                SaveDeletedPreferences.isExcludedWithLinkedDialog(accountB, supergroupId, basicGroupId));
+
+        // Clearing exclusion on the upgraded supergroup clears the linked basic group too so UI & DB agree.
+        SaveDeletedPreferences.setExcludedWithLinkedDialog(accountA, supergroupId, basicGroupId, false);
+        assertFalse(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, supergroupId, basicGroupId));
+        assertFalse(SaveDeletedPreferences.isExcludedForUser(accountA, basicGroupId));
+
+        // Reverse direction: excluding upgraded supergroup also excludes pre-migration basic group.
+        SaveDeletedPreferences.setExcludedForUser(accountA, supergroupId, true);
+        assertTrue(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, basicGroupId, supergroupId));
+        assertTrue(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, supergroupId, basicGroupId));
     }
 }

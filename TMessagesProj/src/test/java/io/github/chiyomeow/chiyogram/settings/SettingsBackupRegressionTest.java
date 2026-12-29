@@ -1063,5 +1063,42 @@ public class SettingsBackupRegressionTest {
                 .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertEquals(Integer.valueOf(DialogAppearanceConfig.UNREAD_EXCLUDE_NONE),
                 decodedModernWins.get(DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT));
+
+        // 4. Explicit opposite-value retired keys (SpringAnimation=false -> Classic 0, ShowIdAndDc=true -> API 1)
+        // MUST map explicitly so restoring onto a device with non-default modern values overrides them,
+        // while omitting those retired keys preserves existing target-device settings.
+        JsonObject legacyOpposites = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"SpringAnimation\":false,\"ShowIdAndDc\":true}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedOpposites = SettingsBackupCodec.decodeImport(
+                legacyOpposites, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(ExperimentalConfig.BACK_ANIMATION_CLASSIC),
+                decodedOpposites.get(ExperimentalConfig.KEY_BACK_ANIMATION_STYLE));
+        assertEquals(Integer.valueOf(GeneralConfig.ID_TYPE_API),
+                decodedOpposites.get(GeneralConfig.KEY_ID_DC_TYPE));
+        assertFalse(decodedOpposites.containsKey(ExperimentalConfig.KEY_LEGACY_SPRING_ANIMATION));
+        assertFalse(decodedOpposites.containsKey(GeneralConfig.KEY_LEGACY_SHOW_ID_AND_DC));
+
+        // Modern IdDcType=2 (Bot API) takes precedence over retired ShowIdAndDc=true.
+        JsonObject idDcConflict = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"ShowIdAndDc\":true,\"IdDcType\":2}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedIdDcConflict = SettingsBackupCodec.decodeImport(
+                idDcConflict, Collections.emptyMap(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertEquals(Integer.valueOf(GeneralConfig.ID_TYPE_BOT_API),
+                decodedIdDcConflict.get(GeneralConfig.KEY_ID_DC_TYPE));
+
+        // Absent retired keys do NOT inject default modern entries (preserving target device settings).
+        JsonObject unrelatedBackup = JsonParser.parseString(
+                "{\"nkmrcfg\":{\"showSeconds\":true}}"
+        ).getAsJsonObject();
+        Map<String, Object> decodedUnrelated = SettingsBackupCodec.decodeImport(
+                unrelatedBackup, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertFalse(decodedUnrelated.containsKey(ExperimentalConfig.KEY_BACK_ANIMATION_STYLE));
+        assertFalse(decodedUnrelated.containsKey(GeneralConfig.KEY_ID_DC_TYPE));
+        assertFalse(decodedUnrelated.containsKey(DialogAppearanceConfig.KEY_IGNORE_UNREAD_COUNT));
     }
 }
