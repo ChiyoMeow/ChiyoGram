@@ -1,0 +1,589 @@
+package io.github.chiyomeow.chiyogram.features.translator.messages;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_iv;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
+import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslator;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationCallback;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationDispatcher;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationEngine;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationException;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationResult;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskHandle;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.formatting.EntityTranslationCodec;
+import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Pure-JVM unit tests for Step 11c {@link MessageTranslationController}, covering:
+ * <ul>
+ *     <li>Mixed plain + rich message batch translation</li>
+ *     <li>Partial batch failure (sibling succeeds while failed item rolls back and exposes retry)</li>
+ *     <li>Target language switching (invalidates prior language cache and translates anew)</li>
+ *     <li>Post-edit staleness (message edited while request is in flight drops stale result)</li>
+ *     <li>Toggle-to-hide / revert to original</li>
+ *     <li>Duplicate-click deduplication while batch is in flight</li>
+ *     <li>Scope cancellation, detached host drop, and account logout/slot-reuse drop</li>
+ *     <li>Honest LLM -> Google fallback attribution on rich message cache</li>
+ * </ul>
+ */
+public class MessageTranslationControllerTest {
+
+    private Map<String, ConfigStores.InMemoryConfigStore> stores;
+    private ManualExecutor workerQueue;
+    private ManualExecutor uiQueue;
+    private AtomicLong activeAccountUserId;
+    private TranslationDispatcher dispatcher;
+    private RichMessageTranslationCoordinator richCoordinator;
+
+    @Before
+    public void setUp() {
+        stores = new HashMap<>();
+        ConfigRegistry.clearForTesting();
+        ConfigStores.setFactoryForTesting(name ->
+                stores.computeIfAbsent(name, ConfigStores.InMemoryConfigStore::new));
+        TranslatorConfig.registerAll();
+        LlmConfig.registerAll();
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.GOOGLE);
+        TranslatorConfig.TRANSLATOR_MODE.set(TranslationDisplayPolicy.MODE_WITH_ORIGINAL_OFF);
+
+        workerQueue = new ManualExecutor();
+        uiQueue = new ManualExecutor();
+        activeAccountUserId = new AtomicLong(1001L);
+        dispatcher = new TranslationDispatcher(
+                workerQueue,
+                uiQueue,
+                (delay, action) -> () -> {
+                },
+                slot -> slot == 0 ? activeAccountUserId.get() : 0L
+        );
+        richCoordinator = new RichMessageTranslationCoordinator();
+    }
+
+    @After
+    public void tearDown() {
+        ConfigRegistry.clearForTesting();
+        ConfigStores.resetForTesting();
+    }
+
+    @Test
+    public void mixedPlainAndRichBatchTranslatesBothAndTogglesBackToOriginal() {
+        AtomicInteger engineCalls = new AtomicInteger();
+        MessageTranslationController controller = createController(req -> {
+            engineCalls.incrementAndGet();
+            return new TranslationResult("[" + req.getTargetLanguage() + "] " + req.getText(), null, TranslationProviderId.GOOGLE);
+        });
+
+        FakeMessage plain = FakeMessage.plain(-100L, 1, "Hello plain");
+        FakeMessage rich = FakeMessage.rich(-100L, 2, "Heading", "Paragraph");
+        FakeHost host = new FakeHost(0, 1001L, -100L, "chat:0:1");
+
+        List<TranslationTaskHandle> handles = controller.translateMessages(
+                host, Locale.SIMPLIFIED_CHINESE, TranslationProviderId.AUTO, Arrays.asList(plain, rich)
+        );
+        assertEquals(2, handles.size());
+        assertTrue(host.isTranslating(plain));
+        assertTrue(host.isTranslating(rich));
+
+        drainAll();
+
+        assertFalse(host.isTranslating(plain));
+        assertFalse(host.isTranslating(rich));
+        assertTrue(plain.owner.translated);
+        assertEquals("[zh-CN] Hello plain", plain.owner.translatedText.text);
+        assertEquals("zh-cn", plain.owner.translatedToLanguage);
+
+        assertTrue(rich.owner.translated);
+        assertTrue(richCoordinator.hasActiveTranslation(rich.owner));
+        assertEquals("[zh-CN] Heading", richCoordinator.getCachedTranslation(
+                rich.owner.rich_message, 1001L, TranslationProviderId.GOOGLE, "", true, "zh-cn", "Heading"));
+        assertEquals("[zh-CN] Paragraph", richCoordinator.getCachedTranslation(
+                rich.owner.rich_message, 1001L, TranslationProviderId.GOOGLE, "", true, "zh-cn", "Paragraph"));
+        assertEquals(3, engineCalls.get());
+
+        // Clicking Translate again when all items are translated hides translations cleanly.
+        List<TranslationTaskHandle> hideHandles = controller.translateMessages(
+                host, Locale.SIMPLIFIED_CHINESE, TranslationProviderId.AUTO, Arrays.asList(plain, rich)
+        );
+        assertTrue(hideHandles.isEmpty());
+        assertFalse(plain.owner.translated);
+        assertNull(plain.owner.translatedMessage);
+        assertFalse(rich.owner.translated);
+        assertFalse(richCoordinator.hasActiveTranslation(rich.owner));
+        assertEquals(3, engineCalls.get());
+
+        // Clicking Translate again with AUTO re-applies cached translations without any new network calls!
+        List<TranslationTaskHandle> cachedHandles = controller.translateMessages(
+                host, Locale.SIMPLIFIED_CHINESE, TranslationProviderId.AUTO, Arrays.asList(plain, rich)
+        );
+        assertTrue(cachedHandles.isEmpty());
+        assertTrue(plain.owner.translated);
+        assertTrue(rich.owner.translated);
+        assertEquals(3, engineCalls.get());
+    }
+
+    @Test
+    public void partialBatchFailureCommitsSuccessRollsBackFailedAndRetriesOnlyFailed() {
+        AtomicInteger failCount = new AtomicInteger(1);
+        MessageTranslationController controller = createController(req -> {
+            if ("Boom".equals(req.getText()) && failCount.getAndDecrement() > 0) {
+                throw TranslationException.networkError("Temporary failure", null);
+            }
+            return new TranslationResult("OK:" + req.getText(), null, TranslationProviderId.GOOGLE);
+        });
+
+        FakeMessage okMsg = FakeMessage.plain(-100L, 10, "Good");
+        FakeMessage failMsg = FakeMessage.plain(-100L, 11, "Boom");
+        FakeHost host = new FakeHost(0, 1001L, -100L, "chat:0:2");
+
+        controller.translateMessages(host, Locale.ENGLISH, TranslationProviderId.AUTO, Arrays.asList(okMsg, failMsg));
+        drainAll();
+
+        assertTrue(okMsg.owner.translated);
+        assertEquals("OK:Good", okMsg.owner.translatedText.text);
+        assertFalse(failMsg.owner.translated);
+        assertFalse(host.isTranslating(failMsg));
+        assertEquals(1, host.failures.size());
+        assertEquals(failMsg, host.failures.get(0).message);
+
+        // Retry only the failed message.
+        host.failures.get(0).retryAction.run();
+        drainAll();
+
+        assertTrue(failMsg.owner.translated);
+        assertEquals("OK:Boom", failMsg.owner.translatedText.text);
+    }
+
+    @Test
+    public void switchingTargetLanguageInvalidatesPreviousLanguageAndTranslatesAnew() {
+        MessageTranslationController controller = createController(req ->
+                new TranslationResult(req.getTargetLanguage() + ":" + req.getText(), null, TranslationProviderId.GOOGLE));
+
+        FakeMessage msg = FakeMessage.plain(-100L, 20, "Bonjour");
+        FakeHost host = new FakeHost(0, 1001L, -100L, "chat:0:3");
+
+        controller.translateMessages(host, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(msg));
+        drainAll();
+        assertEquals("en:Bonjour", msg.owner.translatedText.text);
+        assertEquals("en", msg.owner.translatedToLanguage);
+
+        // Hide first (simulating switching language after viewing original or explicit language select while untranslated).
+        msg.owner.translated = false;
+        controller.translateMessages(host, Locale.JAPANESE, TranslationProviderId.AUTO, Collections.singletonList(msg));
+        drainAll();
+        assertTrue(msg.owner.translated);
+        assertEquals("ja:Bonjour", msg.owner.translatedText.text);
+        assertEquals("ja", msg.owner.translatedToLanguage);
+    }
+
+    @Test
+    public void postEditStalenessDropsInFlightResultWithoutOverwritingEditedMessage() {
+        MessageTranslationController controller = createController(req ->
+                new TranslationResult("STALE_TRANSLATION", null, TranslationProviderId.GOOGLE));
+
+        FakeMessage msg = FakeMessage.plain(-100L, 30, "Original v1");
+        msg.owner.edit_date = 100;
+        FakeHost host = new FakeHost(0, 1001L, -100L, "chat:0:4");
+
+        controller.translateMessages(host, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(msg));
+        workerQueue.runAll();
+
+        // User/peer edits the message before UI delivery runs!
+        msg.owner.message = "Edited v2";
+        msg.owner.edit_date = 200;
+
+        uiQueue.runAll();
+
+        assertFalse("Stale translation must not mark edited message as translated", msg.owner.translated);
+        assertNull("Stale translation must not overwrite translatedText", msg.owner.translatedText);
+        assertFalse(host.isTranslating(msg));
+        assertTrue("Host should refresh cell after dropping stale result", host.resetCount.get() >= 1);
+    }
+
+    @Test
+    public void duplicateClickWhileTranslatingDoesNotSubmitDuplicateWork() {
+        AtomicInteger calls = new AtomicInteger();
+        MessageTranslationController controller = createController(req -> {
+            calls.incrementAndGet();
+            return new TranslationResult("T:" + req.getText(), null, TranslationProviderId.GOOGLE);
+        });
+
+        FakeMessage msg = FakeMessage.plain(-100L, 40, "Hello");
+        FakeHost host = new FakeHost(0, 1001L, -100L, "chat:0:5");
+
+        List<TranslationTaskHandle> first = controller.translateMessages(
+                host, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(msg)
+        );
+        List<TranslationTaskHandle> second = controller.translateMessages(
+                host, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(msg)
+        );
+
+        assertEquals(1, first.size());
+        assertTrue("Second click while translating must be ignored", second.isEmpty());
+
+        drainAll();
+        assertEquals(1, calls.get());
+        assertTrue(msg.owner.translated);
+    }
+
+    @Test
+    public void scopeCancellationDetachedHostAndLogoutDropInFlightResults() {
+        MessageTranslationController controller = createController(req ->
+                new TranslationResult("SHOULD_NOT_COMMIT", null, TranslationProviderId.GOOGLE));
+
+        // 1) Scope cancellation (ChatActivity.onFragmentDestroy)
+        FakeMessage msg1 = FakeMessage.plain(-100L, 50, "Scope test");
+        FakeHost host1 = new FakeHost(0, 1001L, -100L, "chat:0:scope-a");
+        controller.translateMessages(host1, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(msg1));
+        assertEquals(1, dispatcher.cancelScope("chat:0:scope-a"));
+        drainAll();
+        assertFalse(msg1.owner.translated);
+        assertFalse(host1.isTranslating(msg1));
+
+        // 2) Detached host when UI callback arrives
+        FakeMessage msg2 = FakeMessage.plain(-100L, 51, "Detach test");
+        FakeHost host2 = new FakeHost(0, 1001L, -100L, "chat:0:scope-b");
+        controller.translateMessages(host2, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(msg2));
+        workerQueue.runAll();
+        host2.attached = false;
+        uiQueue.runAll();
+        assertFalse(msg2.owner.translated);
+        assertFalse(host2.isTranslating(msg2));
+
+        // 3) Account logout / slot reuse before UI delivery
+        FakeMessage msg3 = FakeMessage.plain(-100L, 52, "Logout test");
+        FakeHost host3 = new FakeHost(0, 1001L, -100L, "chat:0:scope-c");
+        controller.translateMessages(host3, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(msg3));
+        workerQueue.runAll();
+        activeAccountUserId.set(2002L); // Slot 0 now belongs to a different account!
+        uiQueue.runAll();
+        assertFalse("Result from logged-out account must never commit to new account", msg3.owner.translated);
+        assertFalse(host3.isTranslating(msg3));
+    }
+
+    @Test
+    public void richMessageLlmFallbackAttributesCacheHonestlyToGoogle() {
+        LlmProviderConfig fakeSession = new LlmProviderConfig(
+                LlmPresetRegistry.OPENAI,
+                "https://api.openai.com/v1",
+                "sk-test",
+                "gpt-4o-mini",
+                0.3f,
+                "",
+                "",
+                false,
+                0
+        );
+        // Simulate LLM engine returning a GOOGLE-attributed fallback result.
+        MessageTranslationController controller = new MessageTranslationController(
+                new ChiyoTranslator(
+                        providerId -> new SimpleEngine(providerId, req ->
+                                new TranslationResult("FB:" + req.getText(), null, TranslationProviderId.GOOGLE)),
+                        EntityTranslationCodec.getDefault(),
+                        dispatcher
+                ),
+                richCoordinator,
+                () -> fakeSession,
+                Runnable::run,
+                5
+        );
+
+        FakeMessage rich = FakeMessage.rich(-100L, 60, "Alpha", "Beta");
+        FakeHost host = new FakeHost(0, 1001L, -100L, "chat:0:llm-fb");
+        controller.translateMessages(host, Locale.ENGLISH, TranslationProviderId.LLM, Collections.singletonList(rich));
+        drainAll();
+
+        assertTrue(rich.owner.translated);
+        assertEquals("Fallback cache must be attributed to GOOGLE, not LLM",
+                TranslationProviderId.GOOGLE, richCoordinator.getTranslatedProvider(rich.owner));
+        assertEquals("FB:Alpha", richCoordinator.getCachedTranslation(
+                rich.owner.rich_message, 1001L, TranslationProviderId.GOOGLE, "", false, "en", "Alpha"));
+    }
+
+    private MessageTranslationController createController(EngineFunction fn) {
+        ChiyoTranslator chiyoTranslator = new ChiyoTranslator(
+                providerId -> new SimpleEngine(providerId, fn),
+                EntityTranslationCodec.getDefault(),
+                dispatcher
+        );
+        return new MessageTranslationController(
+                chiyoTranslator,
+                richCoordinator,
+                () -> null,
+                Runnable::run,
+                5
+        );
+    }
+
+    private void drainAll() {
+        for (int i = 0; i < 10 && (!workerQueue.isEmpty() || !uiQueue.isEmpty()); i++) {
+            workerQueue.runAll();
+            uiQueue.runAll();
+        }
+    }
+
+    @FunctionalInterface
+    private interface EngineFunction {
+        TranslationResult apply(TranslationRequest request) throws TranslationException;
+    }
+
+    private static final class SimpleEngine implements TranslationEngine {
+        private final int providerId;
+        private final EngineFunction fn;
+
+        SimpleEngine(int providerId, EngineFunction fn) {
+            this.providerId = providerId;
+            this.fn = fn;
+        }
+
+        @Override
+        public int getProviderId() {
+            return providerId;
+        }
+
+        @Override
+        public boolean supportsTargetLanguage(String canonicalTargetLang) {
+            return true;
+        }
+
+        @Override
+        public TranslationResult translate(TranslationRequest request) throws TranslationException {
+            return fn.apply(request);
+        }
+
+        @Override
+        public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+            try {
+                callback.onSuccess(translate(request));
+            } catch (TranslationException e) {
+                callback.onError(e);
+            }
+        }
+    }
+
+    private static final class ManualExecutor implements java.util.concurrent.Executor {
+        private final Queue<Runnable> queue = new ArrayDeque<>();
+
+        @Override
+        public synchronized void execute(Runnable command) {
+            queue.add(command);
+        }
+
+        synchronized boolean isEmpty() {
+            return queue.isEmpty();
+        }
+
+        void runAll() {
+            while (true) {
+                Runnable next;
+                synchronized (this) {
+                    next = queue.poll();
+                }
+                if (next == null) {
+                    return;
+                }
+                next.run();
+            }
+        }
+    }
+
+    private static final class FakeMessage {
+        final long dialogId;
+        final int id;
+        final TLRPC.TL_message owner;
+        final boolean poll;
+
+        FakeMessage(long dialogId, int id, TLRPC.TL_message owner, boolean poll) {
+            this.dialogId = dialogId;
+            this.id = id;
+            this.owner = owner;
+            this.poll = poll;
+        }
+
+        static FakeMessage plain(long dialogId, int id, String text) {
+            TLRPC.TL_message m = new TLRPC.TL_message();
+            m.id = id;
+            m.message = text;
+            return new FakeMessage(dialogId, id, m, false);
+        }
+
+        static FakeMessage rich(long dialogId, int id, String... paragraphs) {
+            TLRPC.TL_message m = new TLRPC.TL_message();
+            m.id = id;
+            TL_iv.RichMessage rich = new TL_iv.RichMessage();
+            for (String p : paragraphs) {
+                TL_iv.pageBlockParagraph block = new TL_iv.pageBlockParagraph();
+                TL_iv.textPlain plain = new TL_iv.textPlain();
+                plain.text = p;
+                block.text = plain;
+                rich.blocks.add(block);
+            }
+            m.rich_message = rich;
+            return new FakeMessage(dialogId, id, m, false);
+        }
+    }
+
+    private record FailureEvent(FakeMessage message, boolean unsupported, String error, Runnable retryAction) {
+    }
+
+    private static final class FakeHost implements MessageTranslationHost<FakeMessage> {
+        private final int accountSlot;
+        private final long accountUserId;
+        private final long dialogId;
+        private final String scopeId;
+        boolean attached = true;
+        final Set<FakeMessage> translating = new HashSet<>();
+        final Set<FakeMessage> manual = new HashSet<>();
+        final AtomicInteger resetCount = new AtomicInteger();
+        final List<FailureEvent> failures = new ArrayList<>();
+
+        FakeHost(int accountSlot, long accountUserId, long dialogId, String scopeId) {
+            this.accountSlot = accountSlot;
+            this.accountUserId = accountUserId;
+            this.dialogId = dialogId;
+            this.scopeId = scopeId;
+        }
+
+        @Override
+        public int getAccountSlot() {
+            return accountSlot;
+        }
+
+        @Override
+        public long getAccountUserId() {
+            return accountUserId;
+        }
+
+        @Override
+        public long getDialogId() {
+            return dialogId;
+        }
+
+        @Override
+        public String getScopeId() {
+            return scopeId;
+        }
+
+        @Override
+        public boolean isAttached() {
+            return attached;
+        }
+
+        @Override
+        public TLRPC.Message getMessageOwner(FakeMessage message) {
+            return message.owner;
+        }
+
+        @Override
+        public long getMessageDialogId(FakeMessage message) {
+            return message.dialogId;
+        }
+
+        @Override
+        public int getMessageId(FakeMessage message) {
+            return message.id;
+        }
+
+        @Override
+        public boolean isPoll(FakeMessage message) {
+            return message.poll;
+        }
+
+        @Override
+        public boolean isTranslatedFlag(FakeMessage message) {
+            return message.owner.translated;
+        }
+
+        @Override
+        public boolean isTranslating(FakeMessage message) {
+            return translating.contains(message);
+        }
+
+        @Override
+        public void markTranslating(FakeMessage message) {
+            translating.add(message);
+            manual.add(message);
+        }
+
+        @Override
+        public void markManualTranslate(FakeMessage message) {
+            translating.remove(message);
+            manual.add(message);
+        }
+
+        @Override
+        public void unmarkTranslating(FakeMessage message, boolean removeManual) {
+            translating.remove(message);
+            if (removeManual) {
+                manual.remove(message);
+            }
+        }
+
+        @Override
+        public String buildLlmContext(FakeMessage message) {
+            return null;
+        }
+
+        @Override
+        public boolean shouldPersistCustomParams() {
+            return false;
+        }
+
+        @Override
+        public void persistMessageCustomParams(FakeMessage message) {
+        }
+
+        @Override
+        public void notifyMessageTranslating(FakeMessage message) {
+        }
+
+        @Override
+        public void notifyMessageTranslated(FakeMessage message, boolean summarizedOpen) {
+        }
+
+        @Override
+        public void notifyUpdateInterfaces() {
+        }
+
+        @Override
+        public void resetMessageContent(FakeMessage message) {
+            resetCount.incrementAndGet();
+        }
+
+        @Override
+        public void onTranslationFailed(FakeMessage message, boolean unsupported, String errorMessage, Runnable retryAction) {
+            failures.add(new FailureEvent(message, unsupported, errorMessage, retryAction));
+        }
+    }
+}
