@@ -179,7 +179,7 @@ import java.util.stream.Collectors;
 
 import static tw.nekomimi.nekogram.settings.NekoChatSettingsActivity.getDeleteMenuChecks;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
-import tw.nekomimi.nekogram.helpers.ScheduleTimeHelper;
+import io.github.chiyomeow.chiyogram.features.messages.ScheduleTimeHelper;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 

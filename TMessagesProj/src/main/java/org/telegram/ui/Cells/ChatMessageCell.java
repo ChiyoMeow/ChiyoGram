@@ -276,7 +276,9 @@ import me.vkryl.core.BitwiseUtils;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.helpers.TimeStringHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.icons.IconConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
+import io.github.chiyomeow.chiyogram.features.messages.TimeStringHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
@@ -15884,20 +15886,24 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         } else if (currentMessageObject.isRepostPreview) {
             timeString = LocaleController.formatSmallDateChat(messageObject.messageOwner.date) + ", " + LocaleController.getInstance().getFormatterDay().format((long) (messageObject.messageOwner.date) * 1000);
         } else if (edited && !showAyuDeletedMark) {
+            TimeStringHelper.setUseSolarTranslateIcon(IconConfig.ICON_REPLACEMENTS.get() == IconsResources.ICON_REPLACE_SOLAR);
             int resolvedEditDate = editedDate;
             if (resolvedEditDate == 0 && currentMessageObject.isEditing()) {
                 resolvedEditDate = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
             }
             timeString = TimeStringHelper.createEditedString(currentMessageObject, translated, showBookmarkInTime, senderNameColor, resolvedEditDate);
         } else if (!edited && showAyuDeletedMark) {
+            TimeStringHelper.setUseSolarTranslateIcon(IconConfig.ICON_REPLACEMENTS.get() == IconsResources.ICON_REPLACE_SOLAR);
             timeString = TimeStringHelper.createDeletedString(currentMessageObject, edited, translated, showBookmarkInTime, senderNameColor);
         } else if (edited && showAyuDeletedMark) {
+            TimeStringHelper.setUseSolarTranslateIcon(IconConfig.ICON_REPLACEMENTS.get() == IconsResources.ICON_REPLACE_SOLAR);
             int resolvedEditDate = editedDate;
             if (resolvedEditDate == 0 && currentMessageObject.isEditing()) {
                 resolvedEditDate = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
             }
             timeString = TimeStringHelper.createDeletedString(currentMessageObject, edited, translated, showBookmarkInTime, senderNameColor, resolvedEditDate);
         } else if (translated) {
+            TimeStringHelper.setUseSolarTranslateIcon(IconConfig.ICON_REPLACEMENTS.get() == IconsResources.ICON_REPLACE_SOLAR);
             timeString = TimeStringHelper.createTranslatedString(currentMessageObject, false, showBookmarkInTime, senderNameColor);
         } else if (showBookmarkInTime) {
             timeString = TimeStringHelper.createBookmarkedString(currentMessageObject, senderNameColor);

@@ -238,7 +238,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import kotlin.Unit;
-import tw.nekomimi.nekogram.helpers.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.utils.AndroidUtil;

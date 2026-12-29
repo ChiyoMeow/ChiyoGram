@@ -147,7 +147,7 @@ import me.vkryl.core.BitwiseUtils;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
-import tw.nekomimi.nekogram.helpers.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;

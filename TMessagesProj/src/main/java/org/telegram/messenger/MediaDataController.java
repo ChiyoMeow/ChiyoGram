@@ -115,7 +115,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.EntitiesHelper;
+import io.github.chiyomeow.chiyogram.features.messages.EntitiesHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressWarnings("unchecked")

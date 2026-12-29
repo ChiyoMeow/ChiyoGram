@@ -103,7 +103,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;

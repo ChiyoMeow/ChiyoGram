@@ -66,7 +66,7 @@ import org.telegram.ui.LaunchActivity;
 import java.util.List;
 import java.util.Locale;
 
-import tw.nekomimi.nekogram.helpers.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import tw.nekomimi.nekogram.translate.Translator;
 import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;

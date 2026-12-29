@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.features.messages;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -9,29 +9,30 @@ import org.telegram.messenger.R;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 
-public class ProfileDateHelper {
+public final class ProfileDateHelper {
     private static final String JSON_FILE = "id_date.json";
     private static final ArrayList<ProfileDateData> profileDateDataList = new ArrayList<>();
 
+    private ProfileDateHelper() {
+    }
+
     private static void loadData() {
-        try {
-            InputStream in = ApplicationLoader.applicationContext.getAssets().open(JSON_FILE);
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (InputStream in = ApplicationLoader.applicationContext.getAssets().open(JSON_FILE);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[10240];
             int c;
             while ((c = in.read(buffer)) != -1) {
                 bos.write(buffer, 0, c);
             }
-            bos.close();
-            in.close();
-            String json = bos.toString("UTF-8");
+            String json = bos.toString(StandardCharsets.UTF_8.name());
             JSONObject object = new JSONObject(json);
             JSONArray data = object.getJSONArray("data");
             profileDateDataList.clear();
-            for (int i = 0; i<data.length(); i++){
+            for (int i = 0; i < data.length(); i++) {
                 JSONObject o = data.getJSONObject(i);
                 profileDateDataList.add(new ProfileDateData(o.getLong("id"), o.getLong("date")));
             }
@@ -41,7 +42,11 @@ public class ProfileDateHelper {
     }
 
     public static String getUserTime(String prefix, long date) {
-        String st = LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterYear().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date)));
+        String st = LocaleController.formatString(
+                R.string.formatDateAtTime,
+                LocaleController.getInstance().getFormatterYear().format(new Date(date)),
+                LocaleController.getInstance().getFormatterDay().format(new Date(date))
+        );
         return prefix + " " + st;
     }
 
@@ -52,7 +57,7 @@ public class ProfileDateHelper {
         if (profileDateDataList.isEmpty()) {
             return "unknown";
         }
-        for (int i = 1; i < profileDateDataList.size(); i++){
+        for (int i = 1; i < profileDateDataList.size(); i++) {
             ProfileDateData data1 = profileDateDataList.get(i - 1);
             ProfileDateData data2 = profileDateDataList.get(i);
             if (userId >= data1.id() && userId <= data2.id()) {

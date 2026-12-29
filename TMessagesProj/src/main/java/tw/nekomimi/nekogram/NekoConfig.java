@@ -39,6 +39,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanc
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
+import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 
@@ -169,8 +170,8 @@ public class NekoConfig {
     public static ConfigItem hideTimeForSticker = addConfig("HideTimeForSticker", configTypeBool, false);
     public static ConfigItem takeGIFasVideo = addConfig("TakeGIFasVideo", configTypeBool, false);
     public static ConfigItem maxRecentStickerCount = addConfig("maxRecentStickerCount", configTypeInt, 20);
-    public static ConfigItem disableSwipeToNext = addConfig("disableSwipeToNextChannel", configTypeBool, false);
-    public static ConfigItem disableSwipeToNextTopic = addConfig("disableSwipeToNextTopic", configTypeBool, false);
+    public static ConfigItem disableSwipeToNext = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.DISABLE_SWIPE_TO_NEXT_CHANNEL));
+    public static ConfigItem disableSwipeToNextTopic = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.DISABLE_SWIPE_TO_NEXT_TOPIC));
     public static ConfigItem disableChoosingSticker = addConfig("disableChoosingSticker", configTypeBool, false);
     public static ConfigItem hideGroupSticker = addConfig("hideGroupSticker", configTypeBool, false);
     public static ConfigItem rememberAllBackMessages = addConfig("rememberAllBackMessages", configTypeBool, false);

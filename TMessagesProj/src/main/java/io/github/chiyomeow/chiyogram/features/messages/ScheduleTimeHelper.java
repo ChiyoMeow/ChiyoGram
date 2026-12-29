@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.features.messages;
 
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -20,8 +20,6 @@ import org.telegram.ui.Components.SeekBarView;
 
 import java.util.Calendar;
 
-import xyz.nextalone.nagram.NaConfig;
-
 public final class ScheduleTimeHelper {
 
     private static final int DEFAULT_SCHEDULE_STEP_COUNT = 30;
@@ -38,7 +36,7 @@ public final class ScheduleTimeHelper {
 
     public static long getInitialTargetTime(long currentDate) {
         if (shouldUseDefaultSchedule(currentDate)) {
-            int step = getDefaultScheduleStep(NaConfig.INSTANCE.getDefaultScheduledTime().Int());
+            int step = getDefaultScheduleStep(MessageBehaviorConfig.DEFAULT_SCHEDULED_TIME.get());
             int minutes = getDefaultScheduleMinutes(step);
             return getTargetTimeFromNow(minutes);
         }
@@ -92,7 +90,7 @@ public final class ScheduleTimeHelper {
         quickScheduleHeader.addView(quickScheduleTitle, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f));
 
         final TextView quickScheduleValue = new TextView(context);
-        int step = getDefaultScheduleStep(NaConfig.INSTANCE.getDefaultScheduledTime().Int());
+        int step = getDefaultScheduleStep(MessageBehaviorConfig.DEFAULT_SCHEDULED_TIME.get());
         int minutes = getDefaultScheduleMinutes(step);
         quickScheduleValue.setText(formatDefaultScheduleMinutes(minutes));
         quickScheduleValue.setTextColor(accentColor);
@@ -111,8 +109,8 @@ public final class ScheduleTimeHelper {
                 int step = Math.round(progress * (DEFAULT_SCHEDULE_STEP_COUNT - 1));
                 int minutes = getDefaultScheduleMinutes(step);
                 quickScheduleValue.setText(formatDefaultScheduleMinutes(minutes));
-                if (NaConfig.INSTANCE.getDefaultScheduledTime().Int() != minutes) {
-                    NaConfig.INSTANCE.getDefaultScheduledTime().setConfigInt(minutes);
+                if (MessageBehaviorConfig.DEFAULT_SCHEDULED_TIME.get() != minutes) {
+                    MessageBehaviorConfig.DEFAULT_SCHEDULED_TIME.set(minutes);
                 }
                 setPickersFromTargetTime(getTargetTimeFromNow(minutes), calendar, dayPicker, hourPicker, minutePicker);
                 onPickersChanged.run();

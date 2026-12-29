@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram;
+package io.github.chiyomeow.chiyogram.features.messages;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -45,12 +45,16 @@ import org.telegram.ui.TopicsFragment;
 import java.util.LinkedList;
 import java.util.concurrent.atomic.AtomicReference;
 
-public class BackButtonMenuRecent {
+public final class BackButtonMenuRecent {
 
     private static final int MAX_RECENT_DIALOGS = 25;
 
-    private static final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("nekorecentdialogs", Context.MODE_PRIVATE);
+    private static final SharedPreferences preferences =
+            ApplicationLoader.applicationContext.getSharedPreferences("nekorecentdialogs", Context.MODE_PRIVATE);
     private static final SparseArray<LinkedList<Long>> recentDialogs = new SparseArray<>();
+
+    private BackButtonMenuRecent() {
+    }
 
     public static void show(int currentAccount, BaseFragment fragment, View backButton) {
         if (fragment == null) {

@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.features.messages;
 
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -36,8 +36,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 
 import io.github.chiyomeow.chiyogram.ui.dialogs.PopupHelper;
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
 
 public class ChatsHelper extends BaseController {
     public static final int LEFT_BUTTON_NOQUOTE = 0;
@@ -80,7 +78,7 @@ public class ChatsHelper extends BaseController {
     }
 
     public static int getLeftButtonAction(ChatActivity chatActivity, boolean noForwards) {
-        int action = NaConfig.INSTANCE.getLeftBottomButton().Int();
+        int action = MessageBehaviorConfig.LEFT_BOTTOM_BUTTON_ACTION.get();
         boolean canSelectBetweenMessages = action == LEFT_BUTTON_SELECT_BETWEEN && chatActivity.canSelectBetweenMessages();
         return getLeftButtonAction(action, noForwards, canSelectBetweenMessages);
     }
@@ -190,8 +188,8 @@ public class ChatsHelper extends BaseController {
         configStringKeys.add(getString(R.string.NoQuoteForward));
         configValues.add(LEFT_BUTTON_NOQUOTE);
 
-        PopupHelper.show(configStringKeys, getString(R.string.LeftBottomButtonAction), configValues.indexOf(NaConfig.INSTANCE.getLeftBottomButton().Int()), chatActivity.getContext(), i -> {
-            NaConfig.INSTANCE.getLeftBottomButton().setConfigInt(configValues.get(i));
+        PopupHelper.show(configStringKeys, getString(R.string.LeftBottomButtonAction), configValues.indexOf(MessageBehaviorConfig.LEFT_BOTTOM_BUTTON_ACTION.get()), chatActivity.getContext(), i -> {
+            MessageBehaviorConfig.LEFT_BOTTOM_BUTTON_ACTION.set(configValues.get(i));
             chatActivity.updateLeftBottomButton(noForwards);
             chatActivity.showLeftBottomButtonRipple();
         }, resourcesProvider);
@@ -353,19 +351,11 @@ public class ChatsHelper extends BaseController {
             }
         }
 
-        // Normalize Unicode to avoid issues with combined characters
         chatName = Normalizer.normalize(chatName, Normalizer.Form.NFKC);
-
-        // Remove all invisible characters (U+200B - U+206F)
         chatName = chatName.replaceAll("[\\u200B-\\u206F]", "");
-
-        // Replace invalid file system characters
         chatName = chatName.replaceAll("[\\p{Cc}\\p{Cf}\\\\/:*?\"<>|]", "_");
-
-        // Trim spaces and remove leading/trailing dots (Windows does not allow filenames ending with '.')
         chatName = chatName.trim().replaceAll("^\\.+|\\.+$", "");
 
-        // If the cleaned name is empty, use the peer ID instead
         if (TextUtils.isEmpty(chatName)) {
             chatName = String.valueOf(peerId);
         }
@@ -504,6 +494,8 @@ public class ChatsHelper extends BaseController {
     }
 
     public boolean allowSwipeToNext(boolean isTopic) {
-        return !(isTopic ? NekoConfig.disableSwipeToNextTopic : NekoConfig.disableSwipeToNext).Bool();
+        return !(isTopic
+                ? MessageBehaviorConfig.DISABLE_SWIPE_TO_NEXT_TOPIC.get()
+                : MessageBehaviorConfig.DISABLE_SWIPE_TO_NEXT_CHANNEL.get());
     }
 }

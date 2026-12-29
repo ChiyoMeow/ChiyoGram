@@ -16,6 +16,7 @@ import io.github.chiyomeow.chiyogram.features.filters.FilterConfig
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig
+import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyConfig
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig
@@ -210,12 +211,7 @@ object NaConfig {
             false
         )
     val alwaysShowDownloadIcon = addConfig(LegacyConfigItemAdapter.forBoolean(ThemeConfig.ALWAYS_SHOW_DOWNLOAD_ICON))
-    val customEditedMessage =
-        addConfig(
-            "CustomEditedMessage",
-            ConfigItem.configTypeString,
-            ""
-        )
+    val customEditedMessage = addConfig(LegacyConfigItemAdapter.forString(MessageBehaviorConfig.CUSTOM_EDITED_MESSAGE))
     val disableProxyWhenVpnEnabled =
         addConfig(LegacyConfigItemAdapter.forBoolean(ProxyConfig.DISABLE_PROXY_WHEN_VPN_ENABLED))
     val notificationIcon = addConfig(LegacyConfigItemAdapter.forInt(IconConfig.NOTIFICATION_ICON))
@@ -531,12 +527,7 @@ object NaConfig {
         addConfig(LegacyConfigItemAdapter.forBoolean(SaveDeletedConfig.SAVE_DELETED_MESSAGE_FOR_BOT))
     val saveDeletedMessageForBotUser =
         addConfig(LegacyConfigItemAdapter.forBoolean(SaveDeletedConfig.SAVE_DELETED_MESSAGE_FOR_BOT_USER))
-    val customDeletedMark =
-        addConfig(
-            "CustomDeletedMark",
-            ConfigItem.configTypeString,
-            ""
-        )
+    val customDeletedMark = addConfig(LegacyConfigItemAdapter.forString(MessageBehaviorConfig.CUSTOM_DELETED_MARK))
     val hidePremiumSection = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.HIDE_PREMIUM_SECTION))
     val hideHelpSection = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.HIDE_HELP_SECTION))
     val llmApiUrl = addConfig(LegacyConfigItemAdapter.forString(LlmConfig.LLM_API_URL))
@@ -620,18 +611,8 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val useDeletedIcon =
-        addConfig(
-            "UseDeletedIcon",
-            ConfigItem.configTypeBool,
-            true
-        )
-    val useEditedIcon =
-        addConfig(
-            "UseEditedIcon",
-            ConfigItem.configTypeBool,
-            true
-        )
+    val useDeletedIcon = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.USE_DELETED_ICON))
+    val useEditedIcon = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.USE_EDITED_ICON))
     val saveToChatSubfolder =
         addConfig(
             "SaveToChatSubfolder",
@@ -856,12 +837,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
-    val leftBottomButton =
-        addConfig(
-            "LeftBottomButtonAction",
-            ConfigItem.configTypeInt,
-            0
-        )
+    val leftBottomButton = addConfig(LegacyConfigItemAdapter.forInt(MessageBehaviorConfig.LEFT_BOTTOM_BUTTON_ACTION))
     val showTextMonoCode =
         addConfig(
             "TextMonoCode",
@@ -938,12 +914,7 @@ object NaConfig {
             ConfigItem.configTypeInt,
             NekoConfig.MARKDOWN_PARSER_NEKO
         )
-    val defaultScheduledTime =
-        addConfig(
-            "DefaultScheduledTime",
-            ConfigItem.configTypeInt,
-            10
-        )
+    val defaultScheduledTime = addConfig(LegacyConfigItemAdapter.forInt(MessageBehaviorConfig.DEFAULT_SCHEDULED_TIME))
     val keepTranslatorPreferences =
         addConfig(
             "KeepTranslatorPreferences",
@@ -1049,12 +1020,7 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val deletedMarkColor =
-        addConfig(
-            "DeletedMarkColor",
-            ConfigItem.configTypeInt,
-            0
-        )
+    val deletedMarkColor = addConfig(LegacyConfigItemAdapter.forInt(MessageBehaviorConfig.DELETED_MARK_COLOR))
     val saveLocalLastSeenRelative =
         addConfig(
             "SaveLocalLastSeenRelative",

@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.features.messages;
 
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -17,20 +17,18 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.TranslateController;
-import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.ColoredImageSpan;
 
 import java.util.Locale;
 import java.util.Objects;
 
-import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
-import xyz.nextalone.nagram.NaConfig;
-
 public class TimeStringHelper {
     public static SpannableStringBuilder deletedSpan;
     public static Drawable deletedDrawable;
     private static int cachedDeletedMarkColor = Integer.MIN_VALUE;
+    private static Boolean cachedUseSolarTranslateIcon;
+    private static boolean useSolarTranslateIcon;
     public static SpannableStringBuilder editedSpan;
     public static Drawable editedDrawable;
     public static SpannableStringBuilder channelLabelSpan;
@@ -43,6 +41,15 @@ public class TimeStringHelper {
     public static SpannableStringBuilder forwardsSpan;
     public static Drawable forwardsDrawable;
     public ChatActivity.ThemeDelegate themeDelegate;
+
+    public static void setUseSolarTranslateIcon(boolean useSolar) {
+        if (cachedUseSolarTranslateIcon == null || cachedUseSolarTranslateIcon != useSolar) {
+            useSolarTranslateIcon = useSolar;
+            cachedUseSolarTranslateIcon = useSolar;
+            translatedDrawable = null;
+            translatedSpan = null;
+        }
+    }
 
     public static CharSequence createBookmarkedString(MessageObject messageObject, int senderNameColor) {
         createSpan();
@@ -64,18 +71,18 @@ public class TimeStringHelper {
     }
 
     public static CharSequence createDeletedString(MessageObject messageObject, boolean isEdited, boolean isTranslated, boolean isBookmarked, int senderNameColor, int editDate) {
-        String editedStr = NaConfig.INSTANCE.getCustomEditedMessage().String();
+        String editedStr = MessageBehaviorConfig.CUSTOM_EDITED_MESSAGE.get();
         String editedStrFin = editedStr.isEmpty() ? getString(R.string.EditedMessage) : editedStr;
-        String deletedStr = NaConfig.INSTANCE.getCustomDeletedMark().String();
+        String deletedStr = MessageBehaviorConfig.CUSTOM_DELETED_MARK.get();
         String deletedStrFin = deletedStr.isEmpty() ? getString(R.string.DeletedMessage) : deletedStr;
         boolean primaryEditedDate = isEdited && AppGlobalConfig.getInstance(messageObject.currentAccount).messagePrimaryEditedDate.get();
 
         createSpan();
         SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
-        int markColor = NaConfig.INSTANCE.getDeletedMarkColor().Int();
+        int markColor = MessageBehaviorConfig.DELETED_MARK_COLOR.get();
 
         spannableStringBuilder.append(messageObject.messageOwner.post_author != null ? " " : "");
-        if (NaConfig.INSTANCE.getUseDeletedIcon().Bool()) {
+        if (MessageBehaviorConfig.USE_DELETED_ICON.get()) {
             spannableStringBuilder.append(deletedSpan);
         } else if (markColor != 0) {
             int start = spannableStringBuilder.length();
@@ -87,7 +94,7 @@ public class TimeStringHelper {
         if (isEdited) {
             spannableStringBuilder
                     .append("  ")
-                    .append(primaryEditedDate ? LocaleController.formatPmEditedDate(editDate) : (NaConfig.INSTANCE.getUseEditedIcon().Bool() ? editedSpan : editedStrFin));
+                    .append(primaryEditedDate ? LocaleController.formatPmEditedDate(editDate) : (MessageBehaviorConfig.USE_EDITED_ICON.get() ? editedSpan : editedStrFin));
         }
         if (isTranslated) {
             spannableStringBuilder
@@ -115,7 +122,7 @@ public class TimeStringHelper {
     }
 
     public static CharSequence createEditedString(MessageObject messageObject, boolean isTranslated, boolean isBookmarked, int senderNameColor, int editDate) {
-        String editedStr = NaConfig.INSTANCE.getCustomEditedMessage().String();
+        String editedStr = MessageBehaviorConfig.CUSTOM_EDITED_MESSAGE.get();
         String editedStrFin = editedStr.isEmpty() ? getString(R.string.EditedMessage) : editedStr;
         boolean primaryEditedDate = AppGlobalConfig.getInstance(messageObject.currentAccount).messagePrimaryEditedDate.get();
 
@@ -124,7 +131,7 @@ public class TimeStringHelper {
 
         spannableStringBuilder
                 .append(messageObject.messageOwner.post_author != null ? " " : "")
-                .append(primaryEditedDate ? LocaleController.formatPmEditedDate(editDate) : (NaConfig.INSTANCE.getUseEditedIcon().Bool() ? editedSpan : editedStrFin));
+                .append(primaryEditedDate ? LocaleController.formatPmEditedDate(editDate) : (MessageBehaviorConfig.USE_EDITED_ICON.get() ? editedSpan : editedStrFin));
         if (isTranslated) {
             spannableStringBuilder
                     .append("  ")
@@ -193,7 +200,9 @@ public class TimeStringHelper {
         if (messageObject.messageOwner.post_author != null) {
             return false;
         }
-        return MessagesController.getInstance(UserConfig.selectedAccount).getTranslateController().isManualTranslated(messageObject);
+        return MessagesController.getInstance(messageObject.currentAccount)
+                .getTranslateController()
+                .isManualTranslated(messageObject);
     }
 
     private static void createSpan() {
@@ -208,7 +217,7 @@ public class TimeStringHelper {
         if (deletedDrawable == null) {
             deletedDrawable = Objects.requireNonNull(ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_delete_solar)).mutate();
         }
-        int markColor = NaConfig.INSTANCE.getDeletedMarkColor().Int();
+        int markColor = MessageBehaviorConfig.DELETED_MARK_COLOR.get();
         if (deletedSpan == null || cachedDeletedMarkColor != markColor) {
             cachedDeletedMarkColor = markColor;
             deletedSpan = new SpannableStringBuilder("\u200B");
@@ -220,7 +229,7 @@ public class TimeStringHelper {
         }
 
         if (translatedDrawable == null) {
-            if (NaConfig.INSTANCE.getIconReplacements().Int() == IconsResources.ICON_REPLACE_SOLAR) {
+            if (useSolarTranslateIcon) {
                 translatedDrawable = Objects.requireNonNull(ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_translate_solar_12)).mutate();
             } else {
                 translatedDrawable = Objects.requireNonNull(ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_translate_12)).mutate();
@@ -279,5 +288,4 @@ public class TimeStringHelper {
         }
         return channelLabelSpan;
     }
-
 }

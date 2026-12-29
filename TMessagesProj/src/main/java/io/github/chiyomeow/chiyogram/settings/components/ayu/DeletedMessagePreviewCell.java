@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.cells;
+package io.github.chiyomeow.chiyogram.settings.components.ayu;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -29,7 +29,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
-import tw.nekomimi.nekogram.helpers.TimeStringHelper;
+import io.github.chiyomeow.chiyogram.features.messages.TimeStringHelper;
 
 @SuppressLint("ViewConstructor")
 public class DeletedMessagePreviewCell extends LinearLayout {

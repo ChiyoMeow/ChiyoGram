@@ -41,9 +41,9 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheckIcon;
 import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexFiltersSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.privacy.GhostModeSettingsActivity;
-import tw.nekomimi.nekogram.helpers.TimeStringHelper;
-import tw.nekomimi.nekogram.ui.cells.DeletedMarkColorCell;
-import tw.nekomimi.nekogram.ui.cells.DeletedMessagePreviewCell;
+import io.github.chiyomeow.chiyogram.features.messages.TimeStringHelper;
+import io.github.chiyomeow.chiyogram.settings.components.ayu.DeletedMarkColorCell;
+import io.github.chiyomeow.chiyogram.settings.components.ayu.DeletedMessagePreviewCell;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("RtlHardcoded")

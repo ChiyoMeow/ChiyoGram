@@ -1,20 +1,20 @@
-package tw.nekomimi.nekogram.helpers;
+package io.github.chiyomeow.chiyogram.features.messages;
 
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 
-import org.telegram.utils.code.highlight.CodeHighlighting;
 import org.telegram.messenger.LinkifyPort;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.ui.Components.TextStyleSpan;
 import org.telegram.ui.Components.URLSpanReplacement;
+import org.telegram.utils.code.highlight.CodeHighlighting;
 
 import java.util.ArrayList;
 import java.util.regex.Pattern;
 
-public class EntitiesHelper {
+public final class EntitiesHelper {
 
     private static final Pattern[] PATTERNS = new Pattern[]{
             Pattern.compile("^`{3}(.*?)[\\n\\r](.*?[\\n\\r]?)`{3}", Pattern.MULTILINE | Pattern.DOTALL), // pre
@@ -27,8 +27,11 @@ public class EntitiesHelper {
             Pattern.compile("[|]{2}([^|\\n]+)[|]{2}"), // spoiler
             Pattern.compile("\\[([^]]+?)]\\(" + LinkifyPort.WEB_URL_REGEX + "\\)")}; // link
 
+    private EntitiesHelper() {
+    }
+
     public static void parseMarkdown(CharSequence[] message, boolean allowStrike) {
-        var spannable = message[0] instanceof Spannable ? (Spannable) message[0] : Spannable.Factory.getInstance().newSpannable(message[0]);
+        Spannable spannable = message[0] instanceof Spannable ? (Spannable) message[0] : Spannable.Factory.getInstance().newSpannable(message[0]);
         for (int i = 0; i < PATTERNS.length; i++) {
             if (!allowStrike && i == 6) {
                 continue;
@@ -38,11 +41,11 @@ public class EntitiesHelper {
             var destinations = new ArrayList<CharSequence>();
             find:
             while (m.find()) {
-                var start = m.start();
-                var end = m.end();
-                var length = i < 3 ? 3 : i > 3 && i != 8 ? 2 : 1;
-                var textStyleSpans = spannable.getSpans(start, end, TextStyleSpan.class);
-                for (var textStyleSpan : textStyleSpans) {
+                int start = m.start();
+                int end = m.end();
+                int length = i < 3 ? 3 : i > 3 && i != 8 ? 2 : 1;
+                TextStyleSpan[] textStyleSpans = spannable.getSpans(start, end, TextStyleSpan.class);
+                for (TextStyleSpan textStyleSpan : textStyleSpans) {
                     if (!textStyleSpan.isMono()) {
                         continue;
                     }
@@ -52,8 +55,8 @@ public class EntitiesHelper {
                         continue find;
                     }
                 }
-                var codeHighlightingSpans = spannable.getSpans(start, end, CodeHighlighting.Span.class);
-                for (var codeHighlightingSpan : codeHighlightingSpans) {
+                CodeHighlighting.Span[] codeHighlightingSpans = spannable.getSpans(start, end, CodeHighlighting.Span.class);
+                for (CodeHighlighting.Span codeHighlightingSpan : codeHighlightingSpans) {
                     int spanStart = spannable.getSpanStart(codeHighlightingSpan);
                     int spanEnd = spannable.getSpanEnd(codeHighlightingSpan);
                     if (spanStart < start + length || spanEnd > end - length) {
@@ -61,7 +64,7 @@ public class EntitiesHelper {
                     }
                 }
 
-                var destination = new SpannableStringBuilder(spannable.subSequence(m.start(i == 0 ? 2 : 1), m.end(i == 0 ? 2 : 1)));
+                SpannableStringBuilder destination = new SpannableStringBuilder(spannable.subSequence(m.start(i == 0 ? 2 : 1), m.end(i == 0 ? 2 : 1)));
                 if (destination.length() > 0) {
                     if (i == 0) {
                         if (destination.charAt(destination.length() - 1) == '\n') {
@@ -69,7 +72,7 @@ public class EntitiesHelper {
                         }
                         destination.setSpan(new CodeHighlighting.Span(true, 0, null, m.group(1), destination.toString()), 0, destination.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     } else if (i < 8) {
-                        var run = new TextStyleSpan.TextStyleRun();
+                        TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
                         switch (i) {
                             case 1:
                             case 2:
