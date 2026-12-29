@@ -1,80 +1,38 @@
 package tw.nekomimi.nekogram.translate.source
 
-import android.text.TextUtils
-import kotlinx.coroutines.suspendCancellableCoroutine
-import org.telegram.messenger.FileLog
-import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.ConnectionsManager
-import org.telegram.tgnet.TLObject
-import org.telegram.tgnet.TLRPC
-import org.telegram.tgnet.TLRPC.TL_error
-import org.telegram.tgnet.TLRPC.TL_messages_translateResult
-import org.telegram.tgnet.TLRPC.TL_messages_translateText
-import org.telegram.ui.Components.TranslateAlert2
+import io.github.chiyomeow.chiyogram.features.translator.TranslationException
 import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils
-import io.github.chiyomeow.chiyogram.features.translator.formatting.HTMLKeeper
+import io.github.chiyomeow.chiyogram.features.translator.formatting.EntityTranslationCodec
+import io.github.chiyomeow.chiyogram.features.translator.providers.TelegramTranslationProvider
+import kotlinx.coroutines.CancellationException
+import org.telegram.tgnet.TLRPC
 import tw.nekomimi.nekogram.translate.Translator
-import java.util.Locale
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import tw.nekomimi.nekogram.translate.translateSuspend
 
 object TelegramAPITranslator : Translator {
 
     override suspend fun doTranslate(
         from: String, to: String, query: String, entities: ArrayList<TLRPC.MessageEntity>
     ): TLRPC.TL_textWithEntities {
-
-        return suspendCancellableCoroutine { continuation ->
-            val originalText = TLRPC.TL_textWithEntities()
-            originalText.text = query
-            originalText.entities = entities
-
-            val textToTranslate = if (entities.isNotEmpty()) HTMLKeeper.entitiesToHtml(
-                query,
-                entities,
-                false
-            ) else query
-
-            val req = TL_messages_translateText()
-            req.peer = null
-            req.flags = req.flags or 2
-            req.text.add(TLRPC.TL_textWithEntities().apply {
-                text = textToTranslate
-            })
-            req.to_lang = to
-
-            try {
-                ConnectionsManager.getInstance(UserConfig.selectedAccount)
-                    .sendRequest(req) { res: TLObject?, err: TL_error? ->
-                        if (res is TL_messages_translateResult && res.result.isNotEmpty()) {
-                            val apiResult = res.result[0]
-
-                            var finalText = TLRPC.TL_textWithEntities()
-
-                            if (entities.isNotEmpty()) {
-                                val resultPair =
-                                    HTMLKeeper.htmlToEntities(apiResult.text, entities, false)
-                                finalText.text = resultPair.first
-                                finalText.entities = resultPair.second
-
-                                finalText = TranslateAlert2.preprocess(originalText, finalText)
-                            } else {
-                                finalText.text = apiResult.text
-                            }
-
-                            continuation.resume(finalText)
-                        } else {
-                            if (err?.text != null && err.text!!.isNotEmpty()) {
-                                FileLog.e(err.text)
-                            }
-                            continuation.resumeWithException(RuntimeException("An unexpected error occurred during Telegram API call: ${err?.text ?: "Unknown error"}"))
-                        }
-                    }
-            } catch (e: Exception) {
-                FileLog.e(e)
-                continuation.resumeWithException(e)
+        val codec = EntityTranslationCodec.getDefault()
+        val payload = codec.preparePayload(query, entities)
+        val translatedText = try {
+            TelegramTranslationProvider.getInstance().translateSuspend(
+                payload,
+                from,
+                to,
+                entities.isNotEmpty()
+            ).translatedText()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: TranslationException) {
+            when (e.errorCode) {
+                TranslationException.ErrorCode.CANCELLED -> throw CancellationException(e.message)
+                TranslationException.ErrorCode.UNSUPPORTED_LANGUAGE -> throw UnsupportedOperationException(e.message)
+                else -> throw RuntimeException(e.message ?: "Telegram translation failed", e)
             }
         }
+        return codec.restoreResult(translatedText, query, entities)
     }
 
     @JvmStatic
