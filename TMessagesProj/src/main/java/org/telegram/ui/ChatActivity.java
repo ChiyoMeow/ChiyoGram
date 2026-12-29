@@ -155,6 +155,7 @@ import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 import com.radolyn.ayugram.ui.AyuMessageHistory;
 import com.radolyn.ayugram.ui.AyuViewDeleted;
 import io.github.chiyomeow.chiyogram.ui.components.DummyView;
+import io.github.chiyomeow.chiyogram.features.messages.menus.TextStyleConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
@@ -30625,34 +30626,12 @@ public class ChatActivity extends BaseFragment implements
                 menu.add(R.id.menu_groupbolditalic, R.id.menu_regular, order.getAndIncrement(), getString(R.string.Regular));
             }
         });
-        // Apply in saved order
-        String orderStr = NaConfig.INSTANCE.getTextStyleOrder().String();
-        if (!TextUtils.isEmpty(orderStr)) {
-            String[] keys = orderStr.split(",");
-            for (String k : keys) {
-                Runnable r = addActions.get(k);
-                if (r != null) r.run();
+        // Apply in saved order (shared exact-token deduplicating parser)
+        for (String styleId : TextStyleConfig.getOrderedStyleIds()) {
+            Runnable r = addActions.get(styleId);
+            if (r != null) {
+                r.run();
             }
-            for (String k : new String[]{"translate","bold","italic","mono","code","strike","underline","quote","spoiler","link","mention","date","regular"}){
-                if (!orderStr.contains(k)){
-                    Runnable r = addActions.get(k);
-                    if (r != null) r.run();
-                }
-            }
-        } else {
-            addActions.get("translate").run();
-            addActions.get("bold").run();
-            addActions.get("italic").run();
-            addActions.get("mono").run();
-            addActions.get("code").run();
-            addActions.get("strike").run();
-            addActions.get("underline").run();
-            addActions.get("quote").run();
-            addActions.get("spoiler").run();
-            addActions.get("link").run();
-            addActions.get("mention").run();
-            addActions.get("date").run();
-            addActions.get("regular").run();
         }
     }
 

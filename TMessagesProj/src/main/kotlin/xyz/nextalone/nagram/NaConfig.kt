@@ -25,6 +25,7 @@ import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig
 import io.github.chiyomeow.chiyogram.features.messages.PinnedReactionsConfig
 import io.github.chiyomeow.chiyogram.features.messages.menus.ChatMenuConfig
 import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults
+import io.github.chiyomeow.chiyogram.features.messages.menus.TextStyleConfig
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyConfig
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig
@@ -79,83 +80,31 @@ object NaConfig {
 
     // Configs
     val showTextBold =
-        addConfig(
-            "TextBold",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_BOLD))
     val showTextItalic =
-        addConfig(
-            "TextItalic",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_ITALIC))
     val showTextMono =
-        addConfig(
-            "TextMonospace",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_MONO))
     val showTextStrikethrough =
-        addConfig(
-            "TextStrikethrough",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_STRIKETHROUGH))
     val showTextUnderline =
-        addConfig(
-            "TextUnderline",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_UNDERLINE))
     val showTextQuote =
-        addConfig(
-            "TextQuote",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_QUOTE))
     val showTextSpoiler =
-        addConfig(
-            "TextSpoiler",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_SPOILER))
     val showTextCreateLink =
-        addConfig(
-            "TextLink",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_CREATE_LINK))
     val showTextCreateMention =
-        addConfig(
-            "TextCreateMention",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_CREATE_MENTION))
     val showTextCreateDate =
-        addConfig(
-            "TextCreateDate",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_CREATE_DATE))
     val showTextRegular =
-        addConfig(
-            "TextRegular",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_REGULAR))
     val showTextTranslate =
-        addConfig(
-            "TextTranslate",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_TRANSLATE))
     val textStyleOrder =
-        addConfig(
-            "TextStyleOrder",
-            ConfigItem.configTypeString,
-            "translate,bold,italic,mono,code,strike,underline,quote,spoiler,link,mention,date,regular"
-        )
+        addConfig(LegacyConfigItemAdapter.forString(TextStyleConfig.TEXT_STYLE_ORDER))
     val combineMessage =
         addConfig(
             "CombineMessage",
@@ -548,11 +497,7 @@ object NaConfig {
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHORTCUTS_MEMBERS))
     val leftBottomButton = addConfig(LegacyConfigItemAdapter.forInt(MessageBehaviorConfig.LEFT_BOTTOM_BUTTON_ACTION))
     val showTextMonoCode =
-        addConfig(
-            "TextMonoCode",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(TextStyleConfig.SHOW_TEXT_MONO_CODE))
     val showCopyLink =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatMenuConfig.SHOW_COPY_LINK))
     val preferCommonGroupsTab = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.PREFER_COMMON_GROUPS_TAB))

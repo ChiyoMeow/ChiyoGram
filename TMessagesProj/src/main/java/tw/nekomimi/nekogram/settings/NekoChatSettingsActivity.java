@@ -61,6 +61,7 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheckIcon;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults;
+import io.github.chiyomeow.chiyogram.features.messages.menus.TextStyleConfig;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeClient;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.settings.components.TranscribeDialogs;
@@ -311,21 +312,14 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
         items.add(new Item("date", getString(R.string.FormattedDate), new ConfigCellTextCheck(NaConfig.INSTANCE.getShowTextCreateDate(), null, getString(R.string.FormattedDate))));
         items.add(new Item("regular", getString(R.string.Regular), new ConfigCellTextCheck(NaConfig.INSTANCE.getShowTextRegular(), null, getString(R.string.Regular))));
 
-        // recover saved order
-        String orderStr = NaConfig.INSTANCE.getTextStyleOrder().String();
+        // recover saved order via shared TextStyleConfig parser
         ArrayList<Item> ordered = new ArrayList<>();
-        if (!TextUtils.isEmpty(orderStr)) {
-            String[] keys = orderStr.split(",");
-            for (String k : keys) {
-                for (Item it : items) {
-                    if (it.key.equals(k) && !ordered.contains(it)) ordered.add(it);
+        for (String k : TextStyleConfig.getOrderedStyleIds()) {
+            for (Item it : items) {
+                if (it.key.equals(k) && !ordered.contains(it)) {
+                    ordered.add(it);
                 }
             }
-            for (Item it : items) {
-                if (!ordered.contains(it)) ordered.add(it);
-            }
-        } else {
-            ordered.addAll(items);
         }
 
         RecyclerView rv = new RecyclerView(ctx);
@@ -404,28 +398,21 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
         builder.setTitle(getString(R.string.TextStyle));
         builder.setView(rv);
         builder.setPositiveButton(getString(R.string.OK), (d, which) -> {
-            // save order
-            StringBuilder sbOrder = new StringBuilder();
-            for (int i = 0; i < ordered.size(); i++) {
-                if (i > 0) sbOrder.append(",");
-                sbOrder.append(ordered.get(i).key);
+            List<String> ids = new ArrayList<>(ordered.size());
+            for (Item it : ordered) {
+                ids.add(it.key);
             }
-            NaConfig.INSTANCE.getTextStyleOrder().setConfigString(sbOrder.toString());
+            TextStyleConfig.saveOrder(ids);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
         builder.setNeutralButton(getString(R.string.Reset), (d, which) -> {
-            String def = "translate,bold,italic,mono,code,strike,underline,quote,spoiler,link,mention,date,regular";
-            NaConfig.INSTANCE.getTextStyleOrder().setConfigString(def);
+            TextStyleConfig.resetOrder();
             ordered.clear();
-            String[] keys = def.split(",");
-            for (String k : keys) {
+            for (String k : TextStyleConfig.getOrderedStyleIds()) {
                 for (Item it : items) {
                     if (it.key.equals(k) && !ordered.contains(it)) ordered.add(it);
                 }
-            }
-            for (Item it : items) {
-                if (!ordered.contains(it)) ordered.add(it);
             }
             adapter.notifyDataSetChanged();
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
