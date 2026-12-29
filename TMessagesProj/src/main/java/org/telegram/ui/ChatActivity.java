@@ -3393,6 +3393,7 @@ public class ChatActivity extends BaseFragment implements
             if (chatMode == 0 && chatInfo != null && ChatObject.isChannel(currentChat) && chatInfo.migrated_from_chat_id != 0 && !isThreadChat()) {
                 mergeDialogId = -chatInfo.migrated_from_chat_id;
                 maxMessageId[1] = chatInfo.migrated_from_max_id;
+                SaveDeletedPreferences.onMigratedDialogDiscovered(currentAccount, mergeDialogId, getDialogId());
             }
             loadInfo = chatInfo == null;
             checkGroupCallJoin(false);
@@ -25304,6 +25305,7 @@ public class ChatActivity extends BaseFragment implements
                 if (chatMode == 0 && ChatObject.isChannel(currentChat) && mergeDialogId == 0 && chatInfo.migrated_from_chat_id != 0 && !isThreadChat()) {
                     mergeDialogId = -chatInfo.migrated_from_chat_id;
                     maxMessageId[1] = chatInfo.migrated_from_max_id;
+                    SaveDeletedPreferences.onMigratedDialogDiscovered(currentAccount, mergeDialogId, getDialogId());
                     if (chatAdapter != null) {
                         chatAdapter.notifyDataSetChanged(true);
                     }

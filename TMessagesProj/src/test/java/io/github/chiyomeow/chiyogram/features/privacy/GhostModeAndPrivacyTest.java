@@ -749,4 +749,70 @@ public class GhostModeAndPrivacyTest {
         assertTrue(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, basicGroupId, supergroupId));
         assertTrue(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, supergroupId, basicGroupId));
     }
+
+    @Test
+    public void persistedMigratedGroupExclusionsSurviveColdStartDeduplicateUiAndIsolateAccounts() {
+        long accountA = 10001L;
+        long accountB = 20002L;
+        long basicGroupId = -7654321L;
+        long supergroupId = -1001234567890L;
+
+        // 1. User excludes basic group before migration; migration relationship is later discovered.
+        SaveDeletedPreferences.setExcludedForUser(accountA, basicGroupId, true);
+        SaveDeletedPreferences.recordMigratedDialogLink(accountA, basicGroupId, supergroupId);
+
+        // Simulate cold restart (all in-memory caches cleared, ChatFull NOT loaded so linkedDialogId == 0).
+        SaveDeletedPreferences.invalidateCache();
+        assertEquals(basicGroupId, SaveDeletedPreferences.getPersistedLinkedDialogId(accountA, supergroupId));
+        assertEquals(supergroupId, SaveDeletedPreferences.getPersistedLinkedDialogId(accountA, basicGroupId));
+        assertTrue("Upgraded supergroup must stay excluded on cold start without ChatFull metadata",
+                SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, supergroupId, 0L));
+        assertTrue("Basic group must stay excluded on cold start without ChatFull metadata",
+                SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, basicGroupId, 0L));
+
+        // 2. Account B must NEVER inherit Account A's persisted migration link or exclusion.
+        assertEquals(0L, SaveDeletedPreferences.getPersistedLinkedDialogId(accountB, supergroupId));
+        assertEquals(0L, SaveDeletedPreferences.getPersistedLinkedDialogId(accountB, basicGroupId));
+        assertFalse(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountB, supergroupId, 0L));
+        assertFalse(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountB, basicGroupId, 0L));
+
+        // 3. Exclusion list UI must deduplicate the migrated pair and show only the upgraded supergroup once.
+        assertEquals(Collections.singletonList(supergroupId),
+                SaveDeletedPreferences.getExcludedDialogIdsForUser(accountA));
+
+        // 4. Backup export & import round-trips persisted migration link keys cleanly.
+        String exported = SettingsBackupCodec.exportSettingsToJson(
+                store -> SettingsBackupCodec.STORE_NEKO_CONFIG.equals(store) ? mainStore.getAll() : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false,
+                0,
+                false
+        );
+        JsonObject root = JsonParser.parseString(exported).getAsJsonObject();
+        Map<String, Map<String, Object>> decoded = SettingsBackupCodec.decodeImport(
+                root,
+                Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType"
+        );
+        Map<String, Object> restored = decoded.get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertNotNull(restored);
+        assertEquals(supergroupId, restored.get(SaveDeletedPreferences.migratedToKey(accountA, basicGroupId)));
+        assertEquals(basicGroupId, restored.get(SaveDeletedPreferences.migratedFromKey(accountA, supergroupId)));
+
+        // 5. Clearing exclusion on the supergroup on cold start (linkedDialogId == 0) atomically clears BOTH sides.
+        SaveDeletedPreferences.setExcludedWithLinkedDialog(accountA, supergroupId, 0L, false);
+        SaveDeletedPreferences.invalidateCache();
+        assertFalse(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, supergroupId, 0L));
+        assertFalse(SaveDeletedPreferences.isExcludedWithLinkedDialog(accountA, basicGroupId, 0L));
+        assertTrue(SaveDeletedPreferences.getExcludedDialogIdsForUser(accountA).isEmpty());
+
+        // 6. Re-excluding the supergroup on cold start atomically syncs BOTH sides and keeps UI deduplicated.
+        SaveDeletedPreferences.setExcludedWithLinkedDialog(accountA, supergroupId, 0L, true);
+        SaveDeletedPreferences.invalidateCache();
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, supergroupId));
+        assertTrue(SaveDeletedPreferences.isExcludedForUser(accountA, basicGroupId));
+        assertEquals(Collections.singletonList(supergroupId),
+                SaveDeletedPreferences.getExcludedDialogIdsForUser(accountA));
+    }
 }

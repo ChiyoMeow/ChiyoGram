@@ -5037,6 +5037,9 @@ public class MessagesController extends BaseController implements NotificationCe
         if (oldChat == chat) {
             return;
         }
+        if (chat.migrated_to != null && chat.migrated_to.channel_id != 0L) {
+            SaveDeletedPreferences.onMigratedDialogDiscovered(currentAccount, -chat.id, -chat.migrated_to.channel_id);
+        }
         if (oldChat != null && !TextUtils.isEmpty(oldChat.username)) {
             objectsByUsernames.remove(oldChat.username.toLowerCase());
         }
@@ -5773,6 +5776,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         res.full_chat.inviterId = old.inviterId;
                     }
                     fullChats.put(chatId, res.full_chat);
+                    if (res.full_chat.migrated_from_chat_id != 0L) {
+                        SaveDeletedPreferences.onMigratedDialogDiscovered(currentAccount, -res.full_chat.migrated_from_chat_id, -chatId);
+                    }
                     getTranslateController().updateDialogFull(-chatId);
 
                     applyDialogNotificationsSettings(-chatId, 0, res.full_chat.notify_settings);
@@ -8787,6 +8793,9 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void putChatFull(TLRPC.ChatFull chatFull) {
         fullChats.put(chatFull.id, chatFull);
+        if (chatFull.migrated_from_chat_id != 0L) {
+            SaveDeletedPreferences.onMigratedDialogDiscovered(currentAccount, -chatFull.migrated_from_chat_id, -chatFull.id);
+        }
         getTranslateController().updateDialogFull(-chatFull.id);
     }
 
@@ -8801,6 +8810,9 @@ public class MessagesController extends BaseController implements NotificationCe
             if (info != null) {
                 if (fullChats.get(chatId) == null) {
                     fullChats.put(chatId, info);
+                    if (info.migrated_from_chat_id != 0L) {
+                        SaveDeletedPreferences.onMigratedDialogDiscovered(currentAccount, -info.migrated_from_chat_id, -chatId);
+                    }
                     getTranslateController().updateDialogFull(-chatId);
                 }
                 putUsers(usersArr, fromCache);

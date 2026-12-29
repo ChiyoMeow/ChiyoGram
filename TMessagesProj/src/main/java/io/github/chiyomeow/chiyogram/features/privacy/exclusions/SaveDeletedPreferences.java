@@ -42,12 +42,16 @@ public final class SaveDeletedPreferences {
 
     public static final String LEGACY_EXCLUSION_PREFIX = "saveDeletedExclusion_";
     public static final String EXCLUSION_V2_PREFIX = "saveDeletedExclusion_v2_";
+    public static final String MIGRATED_TO_V2_PREFIX = "saveDeletedMigratedTo_v2_";
+    public static final String MIGRATED_FROM_V2_PREFIX = "saveDeletedMigratedFrom_v2_";
 
     private static final long ENCRYPTED_DIALOG_FLAG = 0x4000000000000000L;
     private static final long ENCRYPTED_SIGN_MASK = 0x8000000000000000L;
     private static final long ENCRYPTED_CHAT_ID_MASK = 0x00000000ffffffffL;
 
+    private static final Object WRITE_LOCK = new Object();
     private static final ConcurrentHashMap<String, Boolean> CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Long> LINK_CACHE = new ConcurrentHashMap<>();
 
     private static final ConfigRegistry.DynamicKeyRule RULE_LEGACY_SAVE = new ConfigRegistry.DynamicKeyRule(
             ConfigStores.STORE_MAIN,
@@ -65,6 +69,22 @@ public final class SaveDeletedPreferences {
             BackupPolicy.NORMAL,
             ConfigScope.USER_DIALOG
     );
+    private static final ConfigRegistry.DynamicKeyRule RULE_V2_MIGRATED_TO = new ConfigRegistry.DynamicKeyRule(
+            ConfigStores.STORE_MAIN,
+            "saveDeletedMigratedToV2",
+            key -> GhostModePreferences.matchesVersionedAccountDialogKey(key, MIGRATED_TO_V2_PREFIX),
+            ConfigValueType.LONG,
+            BackupPolicy.NORMAL,
+            ConfigScope.USER_DIALOG
+    );
+    private static final ConfigRegistry.DynamicKeyRule RULE_V2_MIGRATED_FROM = new ConfigRegistry.DynamicKeyRule(
+            ConfigStores.STORE_MAIN,
+            "saveDeletedMigratedFromV2",
+            key -> GhostModePreferences.matchesVersionedAccountDialogKey(key, MIGRATED_FROM_V2_PREFIX),
+            ConfigValueType.LONG,
+            BackupPolicy.NORMAL,
+            ConfigScope.USER_DIALOG
+    );
 
     static {
         registerDynamicRules();
@@ -76,10 +96,15 @@ public final class SaveDeletedPreferences {
     public static void registerDynamicRules() {
         ConfigRegistry.registerDynamicRule(RULE_LEGACY_SAVE);
         ConfigRegistry.registerDynamicRule(RULE_V2_SAVE);
+        ConfigRegistry.registerDynamicRule(RULE_V2_MIGRATED_TO);
+        ConfigRegistry.registerDynamicRule(RULE_V2_MIGRATED_FROM);
     }
 
     public static void invalidateCache() {
-        CACHE.clear();
+        synchronized (WRITE_LOCK) {
+            CACHE.clear();
+            LINK_CACHE.clear();
+        }
     }
 
     public static void preloadAsync() {
@@ -90,35 +115,162 @@ public final class SaveDeletedPreferences {
         return EXCLUSION_V2_PREFIX + accountUserId + "_" + dialogId;
     }
 
+    public static String migratedToKey(long accountUserId, long basicGroupDialogId) {
+        return MIGRATED_TO_V2_PREFIX + accountUserId + "_" + basicGroupDialogId;
+    }
+
+    public static String migratedFromKey(long accountUserId, long supergroupDialogId) {
+        return MIGRATED_FROM_V2_PREFIX + accountUserId + "_" + supergroupDialogId;
+    }
+
     public static boolean isExcluded(int accountId, long dialogId) {
         return isExcludedForDialog(accountId, resolveUserId(accountId), dialogId);
     }
 
     public static void setExcluded(int accountId, long dialogId, boolean excluded) {
+        long accountUserId = resolveUserId(accountId);
+        MigratedPair livePair = resolveLiveMigratedPair(accountId, dialogId);
+        if (livePair != null) {
+            recordMigratedDialogLink(accountUserId, livePair.basicGroupDialogId, livePair.supergroupDialogId);
+            long linked = livePair.otherSide(dialogId);
+            setExcludedWithLinkedDialog(accountUserId, dialogId, linked, excluded);
+            return;
+        }
         setExcludedWithLinkedDialog(
-                resolveUserId(accountId),
+                accountUserId,
                 dialogId,
-                resolveLinkedDialogId(accountId, dialogId),
+                getPersistedLinkedDialogId(accountUserId, dialogId),
                 excluded
         );
     }
 
     /**
-     * Checks whether {@code dialogId} or its migrated counterpart ({@code linkedDialogId}, e.g.
-     * pre-migration basic group ↔ upgraded supergroup) is excluded for {@code accountUserId}.
+     * Records a migrated basic-group ↔ supergroup relationship for {@code accountUserId} and
+     * atomically propagates an active exclusion on either side to the other side so cold-start
+     * checks remain accurate even before Telegram loads {@code ChatFull}.
+     */
+    public static void recordMigratedDialogLink(
+            long accountUserId,
+            long basicGroupDialogId,
+            long supergroupDialogId
+    ) {
+        if (!isValidMigratedPair(accountUserId, basicGroupDialogId, supergroupDialogId)) {
+            return;
+        }
+        String basicCacheKey = accountUserId + ":" + basicGroupDialogId;
+        String superCacheKey = accountUserId + ":" + supergroupDialogId;
+        Long cachedSuper = LINK_CACHE.get(basicCacheKey);
+        Long cachedBasic = LINK_CACHE.get(superCacheKey);
+        if (cachedSuper != null && cachedSuper == supergroupDialogId
+                && cachedBasic != null && cachedBasic == basicGroupDialogId
+                && isExcludedForUser(accountUserId, basicGroupDialogId)
+                        == isExcludedForUser(accountUserId, supergroupDialogId)) {
+            return;
+        }
+        synchronized (WRITE_LOCK) {
+            ConfigStore store = ConfigStores.main();
+            boolean basicExcluded = isExcludedForUser(accountUserId, basicGroupDialogId);
+            boolean superExcluded = isExcludedForUser(accountUserId, supergroupDialogId);
+            boolean eitherExcluded = basicExcluded || superExcluded;
+            store.edit(editor -> {
+                editor.putLong(migratedToKey(accountUserId, basicGroupDialogId), supergroupDialogId);
+                editor.putLong(migratedFromKey(accountUserId, supergroupDialogId), basicGroupDialogId);
+                if (eitherExcluded) {
+                    editor.putBoolean(v2Key(accountUserId, basicGroupDialogId), true);
+                    editor.putBoolean(v2Key(accountUserId, supergroupDialogId), true);
+                }
+            });
+            LINK_CACHE.put(basicCacheKey, supergroupDialogId);
+            LINK_CACHE.put(superCacheKey, basicGroupDialogId);
+            if (eitherExcluded) {
+                evictSiblingCacheEntries(accountUserId, basicGroupDialogId);
+                evictSiblingCacheEntries(accountUserId, supergroupDialogId);
+                CACHE.put(basicCacheKey, true);
+                CACHE.put(superCacheKey, true);
+            }
+        }
+    }
+
+    /**
+     * Passive Telegram Core hook invoked when a migrated basic-group ↔ supergroup pair is seen.
+     * Persists the relationship only when relevant to this account's exclusions to avoid bloating
+     * preferences with unrelated chats.
+     */
+    public static void onMigratedDialogDiscovered(
+            int accountId,
+            long basicGroupDialogId,
+            long supergroupDialogId
+    ) {
+        long accountUserId = resolveUserId(accountId);
+        if (!isValidMigratedPair(accountUserId, basicGroupDialogId, supergroupDialogId)) {
+            return;
+        }
+        if (isExcludedForUser(accountUserId, basicGroupDialogId)
+                || isExcludedForUser(accountUserId, supergroupDialogId)
+                || getPersistedLinkedDialogId(accountUserId, basicGroupDialogId) != 0L
+                || getPersistedLinkedDialogId(accountUserId, supergroupDialogId) != 0L) {
+            recordMigratedDialogLink(accountUserId, basicGroupDialogId, supergroupDialogId);
+        }
+    }
+
+    /**
+     * Returns the persisted migrated counterpart dialog ID for {@code (accountUserId, dialogId)},
+     * or {@code 0} when none has been recorded for this account.
+     */
+    public static long getPersistedLinkedDialogId(long accountUserId, long dialogId) {
+        if (accountUserId <= 0L || dialogId >= 0L || dialogId == Long.MIN_VALUE) {
+            return 0L;
+        }
+        String cacheKey = accountUserId + ":" + dialogId;
+        Long cached = LINK_CACHE.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        ConfigStore store = ConfigStores.main();
+        long found = 0L;
+        String toKey = migratedToKey(accountUserId, dialogId);
+        if (store.contains(toKey)) {
+            long candidate = store.getLong(toKey, 0L);
+            if (candidate < 0L && candidate != Long.MIN_VALUE && candidate != dialogId) {
+                found = candidate;
+            }
+        }
+        if (found == 0L) {
+            String fromKey = migratedFromKey(accountUserId, dialogId);
+            if (store.contains(fromKey)) {
+                long candidate = store.getLong(fromKey, 0L);
+                if (candidate < 0L && candidate != Long.MIN_VALUE && candidate != dialogId) {
+                    found = candidate;
+                }
+            }
+        }
+        LINK_CACHE.put(cacheKey, found);
+        return found;
+    }
+
+    /**
+     * Checks whether {@code dialogId} or its migrated counterpart ({@code linkedDialogId} or a
+     * persisted per-account link) is excluded for {@code accountUserId}.
      */
     public static boolean isExcludedWithLinkedDialog(long accountUserId, long dialogId, long linkedDialogId) {
         if (isExcludedForUser(accountUserId, dialogId)) {
             return true;
         }
-        return linkedDialogId != 0L && linkedDialogId != dialogId
-                && isExcludedForUser(accountUserId, linkedDialogId);
+        if (linkedDialogId != 0L && linkedDialogId != dialogId
+                && isExcludedForUser(accountUserId, linkedDialogId)) {
+            return true;
+        }
+        long persistedLinked = getPersistedLinkedDialogId(accountUserId, dialogId);
+        return persistedLinked != 0L
+                && persistedLinked != dialogId
+                && persistedLinked != linkedDialogId
+                && isExcludedForUser(accountUserId, persistedLinked);
     }
 
     /**
-     * Sets exclusion state for {@code dialogId}, and when clearing ({@code excluded == false})
-     * also clears any excluded linked migrated dialog so UI toggle state and persistence stay
-     * consistent across pre-migration basic groups and upgraded supergroups.
+     * Atomically sets exclusion state for {@code dialogId} and its migrated counterpart (either
+     * {@code linkedDialogId} or any persisted per-account linked dialog), keeping both sides
+     * consistent across cold restarts and UI toggles.
      */
     public static void setExcludedWithLinkedDialog(
             long accountUserId,
@@ -126,10 +278,34 @@ public final class SaveDeletedPreferences {
             long linkedDialogId,
             boolean excluded
     ) {
-        setExcludedForUser(accountUserId, dialogId, excluded);
-        if (!excluded && linkedDialogId != 0L && linkedDialogId != dialogId
-                && isExcludedForUser(accountUserId, linkedDialogId)) {
-            setExcludedForUser(accountUserId, linkedDialogId, false);
+        if (accountUserId <= 0L || dialogId == 0L) {
+            return;
+        }
+        synchronized (WRITE_LOCK) {
+            long persistedLinked = getPersistedLinkedDialogId(accountUserId, dialogId);
+            long effectiveLinked = (linkedDialogId != 0L && linkedDialogId != dialogId)
+                    ? linkedDialogId
+                    : persistedLinked;
+            ConfigStore store = ConfigStores.main();
+            store.edit(editor -> {
+                writeExclusionInEditor(store, editor, accountUserId, dialogId, excluded);
+                if (effectiveLinked != 0L && effectiveLinked != dialogId) {
+                    writeExclusionInEditor(store, editor, accountUserId, effectiveLinked, excluded);
+                }
+                if (persistedLinked != 0L && persistedLinked != dialogId && persistedLinked != effectiveLinked) {
+                    writeExclusionInEditor(store, editor, accountUserId, persistedLinked, excluded);
+                }
+            });
+            evictSiblingCacheEntries(accountUserId, dialogId);
+            CACHE.put(accountUserId + ":" + dialogId, excluded);
+            if (effectiveLinked != 0L && effectiveLinked != dialogId) {
+                evictSiblingCacheEntries(accountUserId, effectiveLinked);
+                CACHE.put(accountUserId + ":" + effectiveLinked, excluded);
+            }
+            if (persistedLinked != 0L && persistedLinked != dialogId && persistedLinked != effectiveLinked) {
+                evictSiblingCacheEntries(accountUserId, persistedLinked);
+                CACHE.put(accountUserId + ":" + persistedLinked, excluded);
+            }
         }
     }
 
@@ -138,39 +314,122 @@ public final class SaveDeletedPreferences {
     }
 
     public static boolean isExcludedForDialog(int accountId, long accountUserId, long dialogId) {
-        return isExcludedWithLinkedDialog(accountUserId, dialogId, resolveLinkedDialogId(accountId, dialogId));
+        long linkedDialogId = resolveLinkedDialogId(accountId, accountUserId, dialogId);
+        return isExcludedWithLinkedDialog(accountUserId, dialogId, linkedDialogId);
     }
 
     /**
-     * Resolves the paired migrated dialog ID for a basic group or supergroup when known to
-     * {@link MessagesController}: basic group → {@code -chat.migrated_to.channel_id},
-     * supergroup → {@code -chatFull.migrated_from_chat_id}. Returns {@code 0} if none.
+     * Resolves the paired migrated dialog ID for a basic group or supergroup, checking live
+     * {@link MessagesController} metadata first (persisting relevant links) and falling back to
+     * persisted per-account links for cold-start safety before {@code ChatFull} is loaded.
      */
     public static long resolveLinkedDialogId(int accountId, long dialogId) {
+        return resolveLinkedDialogId(accountId, resolveUserId(accountId), dialogId);
+    }
+
+    public static long resolveLinkedDialogId(int accountId, long accountUserId, long dialogId) {
         if (dialogId >= 0L || dialogId == Long.MIN_VALUE) {
             return 0L;
+        }
+        MigratedPair livePair = resolveLiveMigratedPair(accountId, dialogId);
+        if (livePair != null) {
+            if (isValidMigratedPair(accountUserId, livePair.basicGroupDialogId, livePair.supergroupDialogId)
+                    && (isExcludedForUser(accountUserId, livePair.basicGroupDialogId)
+                    || isExcludedForUser(accountUserId, livePair.supergroupDialogId))) {
+                recordMigratedDialogLink(accountUserId, livePair.basicGroupDialogId, livePair.supergroupDialogId);
+            }
+            return livePair.otherSide(dialogId);
+        }
+        return getPersistedLinkedDialogId(accountUserId, dialogId);
+    }
+
+    private static MigratedPair resolveLiveMigratedPair(int accountId, long dialogId) {
+        if (dialogId >= 0L || dialogId == Long.MIN_VALUE) {
+            return null;
         }
         long chatId = -dialogId;
         try {
             MessagesController mc = MessagesController.getInstance(accountId);
             if (mc == null) {
-                return 0L;
+                return null;
             }
             TLRPC.Chat chat = mc.getChat(chatId);
             if (chat != null && chat.migrated_to != null && chat.migrated_to.channel_id != 0L) {
-                return -chat.migrated_to.channel_id;
+                long supergroupDialogId = -chat.migrated_to.channel_id;
+                if (supergroupDialogId != dialogId) {
+                    return new MigratedPair(dialogId, supergroupDialogId);
+                }
             }
             TLRPC.ChatFull full = mc.getChatFull(chatId);
             if (full != null && full.migrated_from_chat_id != 0L) {
-                return -full.migrated_from_chat_id;
+                long basicGroupDialogId = -full.migrated_from_chat_id;
+                if (basicGroupDialogId != dialogId) {
+                    return new MigratedPair(basicGroupDialogId, dialogId);
+                }
             }
         } catch (Throwable ignore) {
         }
-        return 0L;
+        return null;
+    }
+
+    private static boolean isValidMigratedPair(
+            long accountUserId,
+            long basicGroupDialogId,
+            long supergroupDialogId
+    ) {
+        return accountUserId > 0L
+                && basicGroupDialogId < 0L
+                && supergroupDialogId < 0L
+                && basicGroupDialogId != Long.MIN_VALUE
+                && supergroupDialogId != Long.MIN_VALUE
+                && basicGroupDialogId != supergroupDialogId;
+    }
+
+    private static final class MigratedPair {
+        final long basicGroupDialogId;
+        final long supergroupDialogId;
+
+        MigratedPair(long basicGroupDialogId, long supergroupDialogId) {
+            this.basicGroupDialogId = basicGroupDialogId;
+            this.supergroupDialogId = supergroupDialogId;
+        }
+
+        long otherSide(long dialogId) {
+            return dialogId == basicGroupDialogId ? supergroupDialogId : basicGroupDialogId;
+        }
     }
 
     public static List<Long> getExcludedDialogIds(int accountId) {
-        return getExcludedDialogIdsForUser(resolveUserId(accountId));
+        List<Long> ids = getExcludedDialogIdsForUser(resolveUserId(accountId));
+        if (ids.size() <= 1) {
+            return ids;
+        }
+        Set<Long> idSet = new HashSet<>(ids);
+        Set<Long> supersededBasicGroups = null;
+        for (Long dialogId : ids) {
+            if (dialogId == null || dialogId >= 0L) {
+                continue;
+            }
+            MigratedPair livePair = resolveLiveMigratedPair(accountId, dialogId);
+            if (livePair != null
+                    && idSet.contains(livePair.basicGroupDialogId)
+                    && idSet.contains(livePair.supergroupDialogId)) {
+                if (supersededBasicGroups == null) {
+                    supersededBasicGroups = new HashSet<>();
+                }
+                supersededBasicGroups.add(livePair.basicGroupDialogId);
+            }
+        }
+        if (supersededBasicGroups == null || supersededBasicGroups.isEmpty()) {
+            return ids;
+        }
+        ArrayList<Long> deduped = new ArrayList<>(ids.size() - supersededBasicGroups.size());
+        for (Long dialogId : ids) {
+            if (!supersededBasicGroups.contains(dialogId)) {
+                deduped.add(dialogId);
+            }
+        }
+        return deduped;
     }
 
     public static int getExcludedCount(int accountId) {
@@ -206,25 +465,38 @@ public final class SaveDeletedPreferences {
         if (accountUserId <= 0L || dialogId == 0L) {
             return;
         }
-        ConfigStore store = ConfigStores.main();
+        synchronized (WRITE_LOCK) {
+            ConfigStore store = ConfigStores.main();
+            store.edit(editor -> writeExclusionInEditor(store, editor, accountUserId, dialogId, excluded));
+            evictSiblingCacheEntries(accountUserId, dialogId);
+            CACHE.put(accountUserId + ":" + dialogId, excluded);
+        }
+    }
+
+    private static void writeExclusionInEditor(
+            ConfigStore store,
+            ConfigStore.BatchEditor editor,
+            long accountUserId,
+            long dialogId,
+            boolean excluded
+    ) {
         String v2 = v2Key(accountUserId, dialogId);
         if (excluded) {
-            store.putBoolean(v2, true);
+            editor.putBoolean(v2, true);
         } else {
             if (readRawLegacyExclusion(store, dialogId)) {
                 // Keep explicit false in v2 so legacy v1 true does not resurface for this account.
-                store.putBoolean(v2, false);
+                editor.putBoolean(v2, false);
             } else {
-                store.remove(v2);
+                editor.remove(v2);
             }
         }
-        evictSiblingCacheEntries(accountUserId, dialogId);
-        CACHE.put(accountUserId + ":" + dialogId, excluded);
     }
 
     /**
      * Returns all dialog IDs currently excluded for {@code accountUserId}, combining v2 entries
-     * with non-overridden legacy v1 entries.
+     * with non-overridden legacy v1 entries and deduplicating known migrated basic-group ↔
+     * supergroup pairs so the upgraded supergroup is displayed once.
      */
     public static List<Long> getExcludedDialogIdsForUser(long accountUserId) {
         Map<String, ?> all = ConfigStores.main().getAll();
@@ -232,14 +504,40 @@ public final class SaveDeletedPreferences {
             return Collections.emptyList();
         }
         String accountV2Prefix = accountUserId > 0L ? (EXCLUSION_V2_PREFIX + accountUserId + "_") : null;
+        String accountMigratedToPrefix = accountUserId > 0L ? (MIGRATED_TO_V2_PREFIX + accountUserId + "_") : null;
+        String accountMigratedFromPrefix = accountUserId > 0L ? (MIGRATED_FROM_V2_PREFIX + accountUserId + "_") : null;
         Map<Long, Boolean> v2Entries = new HashMap<>();
         Set<Long> v2CoveredLegacyIds = new HashSet<>();
         Set<Long> legacyTrueIds = new LinkedHashSet<>();
+        Map<Long, Long> migratedToByBasic = new HashMap<>();
 
         for (Map.Entry<String, ?> entry : all.entrySet()) {
             String key = entry.getKey();
             Object val = entry.getValue();
-            if (key == null || !(val instanceof Boolean)) {
+            if (key == null || val == null) {
+                continue;
+            }
+            if (val instanceof Long linkedId && accountUserId > 0L) {
+                if (accountMigratedToPrefix != null && key.startsWith(accountMigratedToPrefix)) {
+                    try {
+                        long basicId = Long.parseLong(key.substring(accountMigratedToPrefix.length()));
+                        if (isValidMigratedPair(accountUserId, basicId, linkedId)) {
+                            migratedToByBasic.put(basicId, linkedId);
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                } else if (accountMigratedFromPrefix != null && key.startsWith(accountMigratedFromPrefix)) {
+                    try {
+                        long superId = Long.parseLong(key.substring(accountMigratedFromPrefix.length()));
+                        if (isValidMigratedPair(accountUserId, linkedId, superId)) {
+                            migratedToByBasic.putIfAbsent(linkedId, superId);
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                continue;
+            }
+            if (!(val instanceof Boolean)) {
                 continue;
             }
             boolean boolVal = (Boolean) val;
@@ -283,6 +581,17 @@ public final class SaveDeletedPreferences {
         for (Long absId : legacyTrueIds) {
             if (!v2CoveredLegacyIds.contains(absId)) {
                 result.add(absId);
+            }
+        }
+        for (Map.Entry<Long, Long> migration : migratedToByBasic.entrySet()) {
+            long basicId = migration.getKey();
+            long superId = migration.getValue();
+            if (result.contains(superId)) {
+                result.remove(basicId);
+                long basicAbs = safeAbs(basicId);
+                if (basicAbs > 0L && !Boolean.TRUE.equals(v2Entries.get(basicAbs))) {
+                    result.remove(basicAbs);
+                }
             }
         }
         ArrayList<Long> sorted = new ArrayList<>(result);
