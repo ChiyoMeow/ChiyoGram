@@ -88,6 +88,9 @@ public final class SettingsSearchIndex {
         public final String literalTitle;
         public final List<RowDescriptor> rows;
         public final Supplier<? extends BaseFragment> fragmentFactory;
+        @Nullable
+        public final BooleanSupplier screenVisibleWhen;
+        public final boolean exposeInPublicDeepLinks;
         private final Map<String, RowDescriptor> rowsByKey;
         private final Map<Integer, RowDescriptor> rowsByGuidOffset;
 
@@ -100,7 +103,7 @@ public final class SettingsSearchIndex {
                 List<RowDescriptor> rows,
                 Supplier<? extends BaseFragment> fragmentFactory
         ) {
-            this(screenKey, aliases, baseGuid, iconResId, titleResId, null, rows, fragmentFactory);
+            this(screenKey, aliases, baseGuid, iconResId, titleResId, null, rows, fragmentFactory, null, true);
         }
 
         public ScreenDescriptor(
@@ -113,16 +116,33 @@ public final class SettingsSearchIndex {
                 List<RowDescriptor> rows,
                 Supplier<? extends BaseFragment> fragmentFactory
         ) {
+            this(screenKey, aliases, baseGuid, iconResId, titleResId, literalTitle, rows, fragmentFactory, null, true);
+        }
+
+        public ScreenDescriptor(
+                String screenKey,
+                List<String> aliases,
+                int baseGuid,
+                int iconResId,
+                int titleResId,
+                @Nullable String literalTitle,
+                List<RowDescriptor> rows,
+                Supplier<? extends BaseFragment> fragmentFactory,
+                @Nullable BooleanSupplier screenVisibleWhen,
+                boolean exposeInPublicDeepLinks
+        ) {
             if (screenKey == null || screenKey.isEmpty()) {
                 throw new IllegalArgumentException("screenKey must not be empty");
             }
             this.screenKey = screenKey;
             Set<String> aliasSet = new LinkedHashSet<>();
-            aliasSet.add(screenKey.toLowerCase(Locale.US));
-            if (aliases != null) {
-                for (String alias : aliases) {
-                    if (alias != null && !alias.isEmpty()) {
-                        aliasSet.add(alias.toLowerCase(Locale.US));
+            if (exposeInPublicDeepLinks) {
+                aliasSet.add(screenKey.toLowerCase(Locale.US));
+                if (aliases != null) {
+                    for (String alias : aliases) {
+                        if (alias != null && !alias.isEmpty()) {
+                            aliasSet.add(alias.toLowerCase(Locale.US));
+                        }
                     }
                 }
             }
@@ -133,6 +153,8 @@ public final class SettingsSearchIndex {
             this.literalTitle = literalTitle;
             this.rows = rows == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(rows));
             this.fragmentFactory = Objects.requireNonNull(fragmentFactory, "fragmentFactory");
+            this.screenVisibleWhen = screenVisibleWhen;
+            this.exposeInPublicDeepLinks = exposeInPublicDeepLinks;
 
             Map<String, RowDescriptor> keyMap = new LinkedHashMap<>();
             Map<Integer, RowDescriptor> guidMap = new LinkedHashMap<>();
@@ -175,6 +197,10 @@ public final class SettingsSearchIndex {
             return baseGuid + row.searchGuidOffset;
         }
 
+        public boolean isVisible() {
+            return screenVisibleWhen == null || screenVisibleWhen.getAsBoolean();
+        }
+
         public BaseFragment createFragment() {
             return fragmentFactory.get();
         }
@@ -199,8 +225,10 @@ public final class SettingsSearchIndex {
             }
         }
         SCREENS_BY_KEY.put(descriptor.screenKey, descriptor);
-        for (String alias : descriptor.aliases) {
-            SCREENS_BY_ALIAS.put(alias, descriptor);
+        if (descriptor.exposeInPublicDeepLinks) {
+            for (String alias : descriptor.aliases) {
+                SCREENS_BY_ALIAS.put(alias, descriptor);
+            }
         }
     }
 
@@ -258,6 +286,9 @@ public final class SettingsSearchIndex {
     ) {
         ArrayList<SettingsSearchResult> results = new ArrayList<>();
         for (ScreenDescriptor screen : getAllScreens()) {
+            if (!screen.isVisible()) {
+                continue;
+            }
             String screenTitle = screen.resolveTitle(stringResolver);
             if (screenTitle == null || screenTitle.isEmpty()) {
                 continue;
@@ -273,6 +304,9 @@ public final class SettingsSearchIndex {
                 int guid = screen.computeSearchGuid(row);
                 String targetRowKey = row.rowKey;
                 Runnable open = () -> {
+                    if (!screen.isVisible() || !row.isVisible()) {
+                        return;
+                    }
                     BaseFragment fragment = screen.createFragment();
                     presenter.accept(fragment);
                     if (fragment instanceof SettingsNavigation nav) {

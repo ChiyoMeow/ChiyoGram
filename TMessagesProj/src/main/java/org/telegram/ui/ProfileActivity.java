@@ -16230,6 +16230,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         private static boolean isSearchResultAvailable(int currentAccount, int guid) {
+            if (guid >= 15000 && guid < 16000
+                    && io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager.isSettingsHidden()) {
+                return false;
+            }
             if (guid >= 1000 && guid <= 1009) {
                 if (!DictationAsr.isLocalTranscriptionAvailable(currentAccount)) {
                     return false;

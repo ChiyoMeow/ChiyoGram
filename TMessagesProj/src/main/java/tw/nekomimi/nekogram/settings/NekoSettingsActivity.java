@@ -63,6 +63,7 @@ import io.github.chiyomeow.chiyogram.settings.screens.ChatSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ExperimentalSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.history.AyuSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.privacy.PasscodeSettingsActivity;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
@@ -373,7 +374,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         } else if (position == chatRow) {
             presentFragment(new ChatSettingsActivity());
         } else if (position == passcodeRow) {
-            presentFragment(new NekoPasscodeSettingsActivity());
+            presentFragment(new PasscodeSettingsActivity());
         } else if (position == experimentRow) {
             presentFragment(new ExperimentalSettingsActivity());
         } else if (position == aboutRow) {

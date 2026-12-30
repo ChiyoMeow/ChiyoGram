@@ -7,6 +7,7 @@ import android.graphics.PorterDuffColorFilter;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -23,6 +24,10 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.Components.UniversalRecyclerView;
 
 public class AccountCell extends FrameLayout {
 
@@ -82,6 +87,13 @@ public class AccountCell extends FrameLayout {
 
     public void setAccount(int account, boolean check, boolean divider) {
         TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        if (user == null) {
+            textView.setText("");
+            checkImageView.setVisibility(INVISIBLE);
+            needDivider = divider;
+            setWillNotDraw(!divider);
+            return;
+        }
         avatarDrawable.setInfo(user);
         textView.setText(ContactsController.formatName(user.first_name, user.last_name));
         imageView.getImageReceiver().setCurrentAccount(account);
@@ -89,5 +101,44 @@ public class AccountCell extends FrameLayout {
         checkImageView.setVisibility(check ? VISIBLE : INVISIBLE);
         needDivider = divider;
         setWillNotDraw(!divider);
+    }
+
+    public static final class Factory extends UItem.UItemFactory<AccountCell> {
+        static {
+            setup(new Factory());
+        }
+
+        @Override
+        public AccountCell createView(
+                Context context,
+                RecyclerListView listView,
+                int currentAccount,
+                int classGuid,
+                Theme.ResourcesProvider resourcesProvider
+        ) {
+            return new AccountCell(context);
+        }
+
+        @Override
+        public void bindView(
+                View view,
+                UItem item,
+                boolean divider,
+                UniversalAdapter adapter,
+                UniversalRecyclerView listView
+        ) {
+            AccountCell cell = (AccountCell) view;
+            cell.setEnabled(item.enabled);
+            cell.setAccount(item.intValue, item.checked, divider);
+        }
+
+        public static UItem of(int id, int account, boolean hasPasscode, boolean enabled) {
+            UItem item = UItem.ofFactory(Factory.class);
+            item.id = id;
+            item.intValue = account;
+            item.checked = hasPasscode;
+            item.enabled = enabled;
+            return item;
+        }
     }
 }

@@ -21,10 +21,10 @@ import io.github.chiyomeow.chiyogram.settings.screens.ExperimentalSettingsActivi
 import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.history.AyuSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.history.SpySettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.privacy.PasscodeSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
-import tw.nekomimi.nekogram.settings.NekoPasscodeSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 
 public class SettingsHelper {
@@ -55,7 +55,9 @@ public class SettingsHelper {
         if (segments.size() == 1) {
             fragment = new NekoSettingsActivity();
         } else if (PasscodeManager.matchesSettingsKey(segments.get(1))) {
-            fragment = neko_fragment = new NekoPasscodeSettingsActivity();
+            PasscodeSettingsActivity passcodeFragment = new PasscodeSettingsActivity();
+            fragment = passcodeFragment;
+            chiyo_nav = passcodeFragment;
         } else {
             SettingsSearchIndex.ScreenDescriptor registeredScreen = SettingsSearchIndex.findByAlias(segments.get(1));
             if (registeredScreen != null) {
