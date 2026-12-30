@@ -143,9 +143,10 @@ import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.SaveToDownloadReceiver;
+import io.github.chiyomeow.chiyogram.features.media.download.SaveToDownloadReceiver;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.media.audio.AudioEnhanceHelper;
@@ -5633,8 +5634,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         private ArrayList<MessageObject> messageObjects;
         private HashMap<String, MessageObject> loadingMessageObjects = new HashMap<>();
         private float finishedProgress;
-        private boolean cancelled;
-        private boolean finished;
+        private volatile boolean cancelled;
+        private volatile boolean finished;
         private int copiedFiles;
         private CountDownLatch waitingForFile;
         private MessagesStorage.IntCallback onFinishRunnable;
@@ -5658,12 +5659,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             progressDialog.setCancelDialog(true);
             progressDialog.setOnCancelListener(d -> {
                 cancelled = true;
+                SaveToDownloadReceiver.cancelNotification(notificationId);
             });
         }
 
         public void start(Context context) {
             AndroidUtilities.runOnUIThread(() -> {
-                if (!finished) {
+                if (!finished && !cancelled) {
                     SaveToDownloadReceiver.showNotification(context, notificationId, messageObjects.size(), () -> cancelled = true);
                 }
             }, 250);
@@ -6083,21 +6085,24 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         }
 
         final File sourceFile = file;
-        final boolean[] cancelled = new boolean[]{false};
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
         if (sourceFile.exists()) {
 
             int notificationId = SaveToDownloadReceiver.createNotificationId();
-            final boolean[] finished = new boolean[1];
+            final AtomicBoolean finished = new AtomicBoolean(false);
             if (context != null && type != 0) {
                 try {
                     final AlertDialog dialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_LOADING);
                     dialog.setMessage(LocaleController.getString(R.string.Loading));
                     dialog.setCanceledOnTouchOutside(false);
                     dialog.setCancelable(true);
-                    dialog.setOnCancelListener(d -> cancelled[0] = true);
+                    dialog.setOnCancelListener(d -> {
+                        cancelled.set(true);
+                        SaveToDownloadReceiver.cancelNotification(notificationId);
+                    });
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (!finished[0]) {
-                            SaveToDownloadReceiver.showNotification(context, notificationId, 1, () -> cancelled[0] = true);
+                        if (!finished.get() && !cancelled.get()) {
+                            SaveToDownloadReceiver.showNotification(context, notificationId, 1, () -> cancelled.set(true));
                         }
                     }, 250);
                 } catch (Exception e) {
@@ -6172,7 +6177,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                                 FileLog.e(e);
                             }
                             for (long a = 0; a < size; a += 4096) {
-                                if (cancelled[0]) {
+                                if (cancelled.get()) {
                                     break;
                                 }
                                 destination.transferFrom(source, a, Math.min(4096, size - a));
@@ -6188,7 +6193,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                             FileLog.e(e);
                             result = false;
                         }
-                        if (cancelled[0]) {
+                        if (cancelled.get()) {
                             destFile.delete();
                             result = false;
                         }
@@ -6212,7 +6217,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     AndroidUtilities.runOnUIThread(() -> {
                         try {
                             SaveToDownloadReceiver.cancelNotification(notificationId);
-                            finished[0] = true;
+                            finished.set(true);
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
