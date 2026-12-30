@@ -25,11 +25,10 @@ import com.radolyn.ayugram.messages.AyuMessagesController;
 
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabase;
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseConstants;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseMigrations;
-import io.github.chiyomeow.chiyogram.core.database.dao.DeletedMessageDao;
-import io.github.chiyomeow.chiyogram.core.database.dao.EditedMessageDao;
-import io.github.chiyomeow.chiyogram.core.database.dao.LastSeenDao;
-import io.github.chiyomeow.chiyogram.core.database.dao.ReadReceiptDao;
+import io.github.chiyomeow.chiyogram.core.database.DatabaseHandle;
+import io.github.chiyomeow.chiyogram.core.database.DatabaseUnavailableException;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -56,74 +55,40 @@ public class AyuData {
     private static final String IMPORT_DATABASE = ChiyoDatabaseConstants.IMPORT_DATABASE_NAME;
 
     public static long dbSize, attachmentsSize, totalSize;
-    private static ChiyoDatabase database;
-    private static EditedMessageDao editedMessageDao;
-    private static DeletedMessageDao deletedMessageDao;
-    private static LastSeenDao lastSeenDao;
-    private static ReadReceiptDao readReceiptDao;
 
-    static {
-        create();
+    private static ChiyoDatabaseManager getOrInitManager() {
+        return ChiyoDatabaseManager.initializeDefault(ApplicationLoader.applicationContext);
     }
 
-    public static synchronized void create() {
-        database = createDatabase(ChiyoDatabaseConstants.DATABASE_NAME);
+    public static ChiyoDatabaseManager getDatabaseManager() {
+        return getOrInitManager();
+    }
 
-        editedMessageDao = database.editedMessageDao();
-        deletedMessageDao = database.deletedMessageDao();
-        lastSeenDao = database.lastSeenDao();
-        readReceiptDao = database.readReceiptDao();
+    public static void create() {
+        getOrInitManager().open();
     }
 
     public static Migration[] getMigrations() {
         return ChiyoDatabaseMigrations.all();
     }
 
-    private static ChiyoDatabase createDatabase(String name) {
+    private static ChiyoDatabase createStagingDatabase(String name) {
         return ChiyoDatabase.builder(ApplicationLoader.applicationContext, name)
                 .allowMainThreadQueries()
-                .fallbackToDestructiveMigrationOnDowngrade()
                 .build();
     }
 
-    public static ChiyoDatabase getDatabase() {
-        return database;
-    }
-
-    public static EditedMessageDao getEditedMessageDao() {
-        return editedMessageDao;
-    }
-
-    public static DeletedMessageDao getDeletedMessageDao() {
-        return deletedMessageDao;
-    }
-
-    public static LastSeenDao getLastSeenDao() {
-        return lastSeenDao;
-    }
-
-    public static ReadReceiptDao getReadReceiptDao() {
-        return readReceiptDao;
-    }
-
-    public static synchronized void clean() {
-        if (database != null) {
-            try {
-                database.close();
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
+    public static void clean() {
+        try {
+            getOrInitManager().replaceDatabase(new ChiyoDatabaseManager.ExclusiveReplacement() {
+                @Override
+                public void swapWhileClosed() {
+                    ApplicationLoader.applicationContext.deleteDatabase(ChiyoDatabaseConstants.DATABASE_NAME);
+                }
+            }, ChiyoDatabaseManager.LifecycleEvent.CLEANED);
+        } catch (IOException e) {
+            FileLog.e("AyuData.clean", e);
         }
-        clearReferences();
-        ApplicationLoader.applicationContext.deleteDatabase(ChiyoDatabaseConstants.DATABASE_NAME);
-    }
-
-    private static void clearReferences() {
-        database = null;
-        editedMessageDao = null;
-        deletedMessageDao = null;
-        lastSeenDao = null;
-        readReceiptDao = null;
     }
 
     public static void importAyuDatabase(BaseFragment fragment, File importFile) {
@@ -253,7 +218,7 @@ public class AyuData {
             }
             validateImportDatabase(importFile);
 
-            ChiyoDatabase importDatabase = createDatabase(IMPORT_DATABASE);
+            ChiyoDatabase importDatabase = createStagingDatabase(IMPORT_DATABASE);
             try {
                 SupportSQLiteDatabase imported = importDatabase.getOpenHelper().getWritableDatabase();
                 try (Cursor cursor = imported.query("PRAGMA wal_checkpoint(FULL)")) {
@@ -265,25 +230,24 @@ public class AyuData {
                 importDatabase.close();
             }
 
-            checkpointDatabase();
-            try {
-                database.close();
-            } finally {
-                clearReferences();
-            }
-            deleteSidecars(databaseFile);
-            Os.rename(importFile.getAbsolutePath(), databaseFile.getAbsolutePath());
-        } catch (Exception e) {
-            if (database == null) {
-                try {
-                    create();
-                    database.getOpenHelper().getWritableDatabase();
-                    AyuMessagesController.getInstance().refreshDaos();
-                } catch (Exception restoreError) {
-                    e.addSuppressed(restoreError);
+            getOrInitManager().replaceDatabase(new ChiyoDatabaseManager.ExclusiveReplacement() {
+                @Override
+                public void beforeClose(DatabaseHandle activeHandle) throws IOException {
+                    if (activeHandle != null) {
+                        activeHandle.checkpointFull();
+                    }
                 }
-            }
-            throw e;
+
+                @Override
+                public void swapWhileClosed() throws IOException {
+                    deleteSidecars(databaseFile);
+                    try {
+                        Os.rename(importFile.getAbsolutePath(), databaseFile.getAbsolutePath());
+                    } catch (Exception e) {
+                        throw new IOException("Failed to replace Ayu database file", e);
+                    }
+                }
+            }, ChiyoDatabaseManager.LifecycleEvent.REPLACED);
         } finally {
             context.deleteDatabase(IMPORT_DATABASE);
         }
@@ -315,12 +279,8 @@ public class AyuData {
         }
     }
 
-    public static synchronized void checkpointDatabase() throws IOException {
-        try (Cursor cursor = database.getOpenHelper().getWritableDatabase().query("PRAGMA wal_checkpoint(FULL)")) {
-            if (!cursor.moveToFirst() || cursor.getInt(0) != 0) {
-                throw new IOException("Ayu database checkpoint is busy");
-            }
-        }
+    public static void checkpointDatabase() throws IOException {
+        getOrInitManager().withExclusiveAccess((activeHandle, activeGeneration) -> activeHandle.checkpointFull());
     }
 
     public static long getDatabaseSize() {
@@ -384,16 +344,17 @@ public class AyuData {
             int readReceiptsCount = 0;
             int lastSeenCount = 0;
             try {
-                if (deletedMessageDao != null) {
-                    deletedMessagesCount = deletedMessageDao.countAll(userId);
-                    deletedDialogsCount = deletedMessageDao.countDialogs(userId);
-                }
-                if (readReceiptDao != null) {
-                    readReceiptsCount = readReceiptDao.countAll(userId);
-                }
-                if (lastSeenDao != null) {
-                    lastSeenCount = lastSeenDao.countAll();
-                }
+                int[] counts = getOrInitManager().read(session -> new int[]{
+                        session.deletedMessageDao().countAll(userId),
+                        session.deletedMessageDao().countDialogs(userId),
+                        session.readReceiptDao().countAll(userId),
+                        session.lastSeenDao().countAll()
+                });
+                deletedMessagesCount = counts[0];
+                deletedDialogsCount = counts[1];
+                readReceiptsCount = counts[2];
+                lastSeenCount = counts[3];
+            } catch (DatabaseUnavailableException ignored) {
             } catch (Exception e) {
                 FileLog.e(e);
             }

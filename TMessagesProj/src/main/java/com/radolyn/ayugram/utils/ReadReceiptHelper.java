@@ -1,7 +1,8 @@
 package com.radolyn.ayugram.utils;
 
 import com.radolyn.ayugram.database.AyuData;
-import io.github.chiyomeow.chiyogram.core.database.dao.ReadReceiptDao;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
+import io.github.chiyomeow.chiyogram.core.database.DatabaseUnavailableException;
 import io.github.chiyomeow.chiyogram.core.database.entities.ReadReceiptEntity;
 
 import org.telegram.messenger.FileLog;
@@ -38,20 +39,21 @@ public class ReadReceiptHelper {
             return;
         }
 
+        ChiyoDatabaseManager manager = AyuData.getDatabaseManager();
+        long expectedGeneration = manager.getGeneration();
+        if (expectedGeneration <= 0L) {
+            return;
+        }
         int minMsgId = prevMaxId > 0 ? (prevMaxId + 1) : newMaxId;
         ChiyoQueues.lastSeenQueue.postRunnable(() -> {
             try {
-                ReadReceiptDao dao = AyuData.getReadReceiptDao();
-                if (dao == null) {
-                    return;
-                }
                 ReadReceiptEntity entity = new ReadReceiptEntity();
                 entity.userId = selfUserId;
                 entity.dialogId = dialogId;
                 entity.minMessageId = minMsgId;
                 entity.maxMessageId = newMaxId;
                 entity.readDate = readDate;
-                dao.upsert(entity);
+                manager.writeIfGeneration(expectedGeneration, session -> session.readReceiptDao().upsert(entity));
             } catch (Exception e) {
                 FileLog.e("ReadReceiptHelper.onOutboxRead", e);
             }
@@ -72,19 +74,20 @@ public class ReadReceiptHelper {
         if (SaveDeletedPreferences.isExcludedForUser(selfUserId, dialogId)) {
             return;
         }
+        ChiyoDatabaseManager manager = AyuData.getDatabaseManager();
+        long expectedGeneration = manager.getGeneration();
+        if (expectedGeneration <= 0L) {
+            return;
+        }
         ChiyoQueues.lastSeenQueue.postRunnable(() -> {
             try {
-                ReadReceiptDao dao = AyuData.getReadReceiptDao();
-                if (dao == null) {
-                    return;
-                }
                 ReadReceiptEntity entity = new ReadReceiptEntity();
                 entity.userId = selfUserId;
                 entity.dialogId = dialogId;
                 entity.minMessageId = messageId;
                 entity.maxMessageId = messageId;
                 entity.readDate = readDate;
-                dao.upsert(entity);
+                manager.writeIfGeneration(expectedGeneration, session -> session.readReceiptDao().upsert(entity));
             } catch (Exception e) {
                 FileLog.e("ReadReceiptHelper.saveExactReadDate", e);
             }
@@ -103,12 +106,11 @@ public class ReadReceiptHelper {
             return 0;
         }
         try {
-            ReadReceiptDao dao = AyuData.getReadReceiptDao();
-            if (dao == null) {
-                return 0;
-            }
-            Integer result = dao.getReadDate(selfUserId, dialogId, messageId);
+            Integer result = AyuData.getDatabaseManager().read(
+                    session -> session.readReceiptDao().getReadDate(selfUserId, dialogId, messageId));
             return result != null ? result : 0;
+        } catch (DatabaseUnavailableException e) {
+            return 0;
         } catch (Exception e) {
             FileLog.e("ReadReceiptHelper.getReadDate", e);
             return 0;

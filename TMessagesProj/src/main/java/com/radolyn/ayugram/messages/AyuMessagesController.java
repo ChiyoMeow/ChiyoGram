@@ -15,8 +15,13 @@ import android.text.TextUtils;
 import com.radolyn.ayugram.AyuConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
 import com.radolyn.ayugram.database.AyuData;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
+import io.github.chiyomeow.chiyogram.core.database.DatabaseHandle;
+import io.github.chiyomeow.chiyogram.core.database.DatabaseUnavailableException;
 import io.github.chiyomeow.chiyogram.core.database.dao.DeletedMessageDao;
 import io.github.chiyomeow.chiyogram.core.database.dao.EditedMessageDao;
+import io.github.chiyomeow.chiyogram.core.database.dao.LastSeenDao;
+import io.github.chiyomeow.chiyogram.core.database.dao.ReadReceiptDao;
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
@@ -31,12 +36,13 @@ import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -48,12 +54,10 @@ public class AyuMessagesController {
     public static final String DEFAULT_ATTACHMENTS_SUBFOLDER = "Saved Attachments";
     public static final int MEDIA_PATH_QUERY_BATCH_SIZE = 400;
     private static volatile boolean lruCleanupScheduled;
-    private static AyuMessagesController instance;
+    private static volatile AyuMessagesController instance;
+    private final ChiyoDatabaseManager databaseManager;
     private final Supplier<File> attachmentsDirSupplier;
-    private final Consumer<Runnable> transactionRunner;
     private final Consumer<Runnable> cleanupExecutor;
-    private EditedMessageDao editedMessageDao;
-    private DeletedMessageDao deletedMessageDao;
 
     public static String sanitizeAttachmentsSubfolder(String raw) {
         if (TextUtils.isEmpty(raw)) {
@@ -139,35 +143,37 @@ public class AyuMessagesController {
     }
 
     private AyuMessagesController() {
+        this.databaseManager = AyuData.getDatabaseManager();
         this.attachmentsDirSupplier = AyuMessagesController::getAttachmentsPath;
-        this.transactionRunner = AyuMessagesController::runInDatabaseTransaction;
         this.cleanupExecutor = Utilities.globalQueue::postRunnable;
         initializeAttachmentsFolder();
         AyuSavePreferences.loadAllExclusions();
-
-        refreshDaos();
         enforceAttachmentsSizeLimitAsync();
     }
 
     private AyuMessagesController(
-            DeletedMessageDao deletedMessageDao,
-            EditedMessageDao editedMessageDao,
+            ChiyoDatabaseManager databaseManager,
             Supplier<File> attachmentsDirSupplier,
-            Consumer<Runnable> transactionRunner,
             Consumer<Runnable> cleanupExecutor
     ) {
-        this.deletedMessageDao = deletedMessageDao;
-        this.editedMessageDao = editedMessageDao;
+        this.databaseManager = databaseManager;
         this.attachmentsDirSupplier = attachmentsDirSupplier;
-        this.transactionRunner = transactionRunner != null ? transactionRunner : Runnable::run;
         this.cleanupExecutor = cleanupExecutor != null ? cleanupExecutor : Runnable::run;
+    }
+
+    public static AyuMessagesController createForTesting(
+            ChiyoDatabaseManager databaseManager,
+            Supplier<File> attachmentsDirSupplier,
+            Consumer<Runnable> cleanupExecutor
+    ) {
+        return new AyuMessagesController(databaseManager, attachmentsDirSupplier, cleanupExecutor);
     }
 
     public static AyuMessagesController createForTesting(
             DeletedMessageDao deletedMessageDao,
             EditedMessageDao editedMessageDao
     ) {
-        return new AyuMessagesController(deletedMessageDao, editedMessageDao, () -> null, Runnable::run, Runnable::run);
+        return createForTesting(deletedMessageDao, editedMessageDao, () -> null, Runnable::run, Runnable::run);
     }
 
     public static AyuMessagesController createForTesting(
@@ -175,7 +181,7 @@ public class AyuMessagesController {
             EditedMessageDao editedMessageDao,
             Supplier<File> attachmentsDirSupplier
     ) {
-        return new AyuMessagesController(deletedMessageDao, editedMessageDao, attachmentsDirSupplier, Runnable::run, Runnable::run);
+        return createForTesting(deletedMessageDao, editedMessageDao, attachmentsDirSupplier, Runnable::run, Runnable::run);
     }
 
     public static AyuMessagesController createForTesting(
@@ -185,44 +191,50 @@ public class AyuMessagesController {
             Consumer<Runnable> transactionRunner,
             Consumer<Runnable> cleanupExecutor
     ) {
-        return new AyuMessagesController(
-                deletedMessageDao,
-                editedMessageDao,
-                attachmentsDirSupplier,
-                transactionRunner,
-                cleanupExecutor
-        );
-    }
+        Consumer<Runnable> tx = transactionRunner != null ? transactionRunner : Runnable::run;
+        ChiyoDatabaseManager testManager = ChiyoDatabaseManager.createForTesting(() -> new DatabaseHandle() {
+            @Override
+            public DeletedMessageDao deletedMessageDao() {
+                return deletedMessageDao;
+            }
 
-    private static void runInDatabaseTransaction(Runnable work) {
-        var db = AyuData.getDatabase();
-        if (db != null) {
-            db.runInTransaction(work);
-        } else {
-            work.run();
-        }
+            @Override
+            public EditedMessageDao editedMessageDao() {
+                return editedMessageDao;
+            }
+
+            @Override
+            public LastSeenDao lastSeenDao() {
+                return null;
+            }
+
+            @Override
+            public ReadReceiptDao readReceiptDao() {
+                return null;
+            }
+
+            @Override
+            public void runInTransaction(Runnable body) {
+                tx.accept(body);
+            }
+
+            @Override
+            public void checkpointFull() {
+            }
+
+            @Override
+            public void ensureWritable() {
+            }
+
+            @Override
+            public void close() {
+            }
+        });
+        return new AyuMessagesController(testManager, attachmentsDirSupplier, cleanupExecutor);
     }
 
     public void refreshDaos() {
-        editedMessageDao = AyuData.getEditedMessageDao();
-        deletedMessageDao = AyuData.getDeletedMessageDao();
-    }
-
-    private <T> T withDaoRetry(String tag, Callable<T> callable) {
-        try {
-            return callable.call();
-        } catch (Exception e) {
-            FileLog.e(tag, e);
-        }
-
-        try {
-            refreshDaos();
-            return callable.call();
-        } catch (Exception e) {
-            FileLog.e(tag, e);
-        }
-
-        return null;
+        // No-op: DAOs are owned exclusively by ChiyoDatabaseManager per active session.
     }
 
     public static void initializeAttachmentsFolder() {
@@ -252,16 +264,27 @@ public class AyuMessagesController {
     }
 
     public static AyuMessagesController getInstance() {
-        if (instance == null) {
-            instance = new AyuMessagesController();
+        AyuMessagesController current = instance;
+        if (current == null) {
+            synchronized (AyuMessagesController.class) {
+                current = instance;
+                if (current == null) {
+                    current = new AyuMessagesController();
+                    instance = current;
+                }
+            }
         }
-        return instance;
+        return current;
     }
 
     public void onMessageEdited(AyuSavePreferences prefs, TLRPC.Message newMessage) {
+        long expectedGeneration = databaseManager.getGeneration();
+        if (expectedGeneration <= 0L) {
+            return;
+        }
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                onMessageEditedInner(prefs, newMessage, false);
+                onMessageEditedInner(prefs, newMessage, false, expectedGeneration);
             } catch (Exception e) {
                 FileLog.e("onMessageEdited", e);
             }
@@ -269,16 +292,25 @@ public class AyuMessagesController {
     }
 
     public void onMessageEditedForce(AyuSavePreferences prefs) {
+        long expectedGeneration = databaseManager.getGeneration();
+        if (expectedGeneration <= 0L) {
+            return;
+        }
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                onMessageEditedInner(prefs, prefs.getMessage(), true);
+                onMessageEditedInner(prefs, prefs.getMessage(), true, expectedGeneration);
             } catch (Exception e) {
                 FileLog.e("onMessageEditedForce", e);
             }
         });
     }
 
-    private void onMessageEditedInner(AyuSavePreferences prefs, TLRPC.Message newMessage, boolean force) {
+    private void onMessageEditedInner(
+            AyuSavePreferences prefs,
+            TLRPC.Message newMessage,
+            boolean force,
+            long expectedGeneration
+    ) {
         if (!force) {
             if (SaveDeletedPreferences.isExcludedForDialog(prefs.getAccountId(), prefs.getUserId(), prefs.getDialogId())
                     || (prefs.getFromUserId() != 0 && SaveDeletedPreferences.isExcludedForUser(prefs.getUserId(), prefs.getFromUserId()))) {
@@ -297,34 +329,27 @@ public class AyuMessagesController {
         AyuMessageUtils.map(prefs, revision);
         AyuMessageUtils.mapMedia(prefs, revision, !sameMedia);
 
-        if (!sameMedia && !TextUtils.isEmpty(revision.mediaPath)) {
-            var lastRevision = withDaoRetry(
-                    "onMessageEditedInner#getLastRevision",
-                    () -> editedMessageDao.getLastRevision(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId())
-            );
-
-            if (lastRevision != null && !TextUtils.equals(revision.mediaPath, lastRevision.mediaPath) && lastRevision.mediaPath != null && !lastRevision.mediaPath.contains(getAttachmentsSubfolder())) {
-                // update previous revisions to reflect media change
-                // like, there's no previous file, so replace it with one we copied before...
-                withDaoRetry(
-                        "onMessageEditedInner#updateAttachmentForRevisionsBetweenDates",
-                        () -> {
-                            editedMessageDao.updateAttachmentForRevisionsBetweenDates(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId(), lastRevision.mediaPath, revision.mediaPath);
-                            return null;
-                        }
-                );
-            }
-        }
-
-        withDaoRetry(
-                "onMessageEditedInner#insert",
-                () -> {
-                    editedMessageDao.insert(revision);
-                    return null;
+        boolean written = databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
+            EditedMessageDao dao = session.editedMessageDao();
+            if (!sameMedia && !TextUtils.isEmpty(revision.mediaPath)) {
+                var lastRevision = dao.getLastRevision(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
+                if (lastRevision != null
+                        && !TextUtils.equals(revision.mediaPath, lastRevision.mediaPath)
+                        && lastRevision.mediaPath != null
+                        && !lastRevision.mediaPath.contains(getAttachmentsSubfolder())) {
+                    dao.updateAttachmentForRevisionsBetweenDates(
+                            prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId(),
+                            lastRevision.mediaPath, revision.mediaPath
+                    );
                 }
-        );
+            }
+            dao.insert(revision);
+        });
 
-        AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(prefs.getAccountId()).postNotificationName(AyuConstants.MESSAGE_EDITED_NOTIFICATION, prefs.getDialogId(), prefs.getMessageId()));
+        if (written) {
+            AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(prefs.getAccountId())
+                    .postNotificationName(AyuConstants.MESSAGE_EDITED_NOTIFICATION, prefs.getDialogId(), prefs.getMessageId()));
+        }
     }
 
     private static boolean isSameMedia(TLRPC.Message newMessage, boolean force, TLRPC.Message oldMessage) {
@@ -350,25 +375,30 @@ public class AyuMessagesController {
         if (prefs.getMessage() == null) {
             return;
         }
+        long expectedGeneration = databaseManager.getGeneration();
+        if (expectedGeneration <= 0L) {
+            return;
+        }
         try {
             if (useQueue) {
-                Utilities.globalQueue.postRunnable(() -> onMessageDeletedInner(prefs));
+                Utilities.globalQueue.postRunnable(() -> onMessageDeletedInner(prefs, expectedGeneration));
             } else {
-                onMessageDeletedInner(prefs);
+                onMessageDeletedInner(prefs, expectedGeneration);
             }
         } catch (Exception e) {
             FileLog.e("onMessageDeleted", e);
         }
     }
 
-    private void onMessageDeletedInner(AyuSavePreferences prefs) {
+    private void onMessageDeletedInner(AyuSavePreferences prefs, long expectedGeneration) {
         if (!AyuSavePreferences.saveDeletedMessageFor(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())) {
             return;
         }
 
-        Boolean exists = withDaoRetry(
-                "onMessageDeletedInner#exists",
-                () -> deletedMessageDao.exists(prefs.getUserId(), prefs.getDialogId(), prefs.getTopicId(), prefs.getMessageId())
+        Boolean exists = databaseManager.readIfGeneration(
+                expectedGeneration,
+                session -> session.deletedMessageDao().exists(prefs.getUserId(), prefs.getDialogId(), prefs.getTopicId(), prefs.getMessageId()),
+                null
         );
 
         if (exists == null || exists) {
@@ -389,10 +419,16 @@ public class AyuMessagesController {
         AyuMessageUtils.mapMedia(prefs, deletedMessage, true);
 
         List<DeletedMessageReaction> reactions = extractDeletedReactions(msg != null ? msg.reactions : null);
-        withDaoRetry(
-                "onMessageDeletedInner#insertWithReactions",
-                () -> deletedMessageDao.insertWithReactions(deletedMessage, reactions)
-        );
+        try {
+            databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
+                DeletedMessageDao dao = session.deletedMessageDao();
+                if (!dao.exists(prefs.getUserId(), prefs.getDialogId(), prefs.getTopicId(), prefs.getMessageId())) {
+                    dao.insertWithReactions(deletedMessage, reactions);
+                }
+            });
+        } catch (Exception e) {
+            FileLog.e("onMessageDeletedInner#insertWithReactions", e);
+        }
     }
 
     public static List<DeletedMessageReaction> extractDeletedReactions(TLRPC.TL_messageReactions reactions) {
@@ -423,68 +459,113 @@ public class AyuMessagesController {
     }
 
     public boolean hasAnyRevisions(long userId, long dialogId, int messageId) {
-        return editedMessageDao.hasAnyRevisions(userId, dialogId, messageId);
+        try {
+            return databaseManager.read(session -> session.editedMessageDao().hasAnyRevisions(userId, dialogId, messageId));
+        } catch (DatabaseUnavailableException e) {
+            return false;
+        }
     }
 
     public List<EditedMessage> getRevisions(long userId, long dialogId, int messageId) {
-        return editedMessageDao.getAllRevisions(userId, dialogId, messageId);
+        try {
+            return databaseManager.read(session -> session.editedMessageDao().getAllRevisions(userId, dialogId, messageId));
+        } catch (DatabaseUnavailableException e) {
+            return Collections.emptyList();
+        }
     }
 
     public DeletedMessageFull getMessage(long userId, long dialogId, int messageId) {
-        return deletedMessageDao.getMessage(userId, dialogId, messageId);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().getMessage(userId, dialogId, messageId));
+        } catch (DatabaseUnavailableException e) {
+            return null;
+        }
     }
 
     public String getMediaPath(long userId, long dialogId, int messageId) {
-        return deletedMessageDao.getMediaPath(userId, dialogId, messageId);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().getMediaPath(userId, dialogId, messageId));
+        } catch (DatabaseUnavailableException e) {
+            return null;
+        }
     }
 
     public List<DeletedMessageFull> getMessages(long userId, long dialogId, long startId, long endId, int limit) {
-        return deletedMessageDao.getMessages(userId, dialogId, startId, endId, limit);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().getMessages(userId, dialogId, startId, endId, limit));
+        } catch (DatabaseUnavailableException e) {
+            return Collections.emptyList();
+        }
     }
 
     public List<DeletedMessageFull> getTopicMessages(long userId, long dialogId, long topicId, long startId, long endId, int limit) {
-        return deletedMessageDao.getTopicMessages(userId, dialogId, topicId, startId, endId, limit);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().getTopicMessages(userId, dialogId, topicId, startId, endId, limit));
+        } catch (DatabaseUnavailableException e) {
+            return Collections.emptyList();
+        }
     }
 
     public List<DeletedMessageFull> getThreadMessages(long userId, long dialogId, long threadMessageId, long startId, long endId, int limit) {
-        return deletedMessageDao.getThreadMessages(userId, dialogId, threadMessageId, startId, endId, limit);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().getThreadMessages(userId, dialogId, threadMessageId, startId, endId, limit));
+        } catch (DatabaseUnavailableException e) {
+            return Collections.emptyList();
+        }
     }
 
     public List<DeletedMessageFull> getMessagesGroupedIn(long userId, long dialogId, List<Long> groupedIds) {
         if (groupedIds == null || groupedIds.isEmpty()) {
             return new ArrayList<>();
         }
-        return deletedMessageDao.getMessagesGroupedIn(userId, dialogId, groupedIds);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().getMessagesGroupedIn(userId, dialogId, groupedIds));
+        } catch (DatabaseUnavailableException e) {
+            return Collections.emptyList();
+        }
     }
 
     public List<Integer> getExistingMessageIds(long userId, long dialogId, List<Integer> messageIds) {
         if (messageIds == null || messageIds.isEmpty()) {
             return new ArrayList<>();
         }
-        return deletedMessageDao.getExistingMessageIds(userId, dialogId, messageIds);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().getExistingMessageIds(userId, dialogId, messageIds));
+        } catch (DatabaseUnavailableException e) {
+            return Collections.emptyList();
+        }
     }
 
     public List<DeletedMessageFull> getMessagesByIds(long userId, long dialogId, List<Integer> messageIds) {
         if (messageIds == null || messageIds.isEmpty()) {
             return new ArrayList<>();
         }
-        return deletedMessageDao.getMessagesByIds(userId, dialogId, messageIds);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().getMessagesByIds(userId, dialogId, messageIds));
+        } catch (DatabaseUnavailableException e) {
+            return Collections.emptyList();
+        }
     }
 
     public void delete(long userId, long dialogId, int messageId) {
         if (userId == 0L) {
             return;
         }
+        long expectedGeneration = databaseManager.getGeneration();
+        if (expectedGeneration <= 0L) {
+            return;
+        }
         Set<String> candidates = new LinkedHashSet<>();
-        transactionRunner.accept(() -> {
-            String mediaPath = deletedMessageDao.getMediaPath(userId, dialogId, messageId);
-            String hqThumbPath = deletedMessageDao.getHqThumbPath(userId, dialogId, messageId);
-            deletedMessageDao.delete(userId, dialogId, messageId);
+        boolean committed = databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
+            DeletedMessageDao dao = session.deletedMessageDao();
+            String mediaPath = dao.getMediaPath(userId, dialogId, messageId);
+            String hqThumbPath = dao.getHqThumbPath(userId, dialogId, messageId);
+            dao.delete(userId, dialogId, messageId);
             addNonEmptyPath(candidates, mediaPath);
             addNonEmptyPath(candidates, hqThumbPath);
         });
-        if (!candidates.isEmpty()) {
-            deleteUnreferencedMediaPaths(candidates);
+        if (committed && !candidates.isEmpty()) {
+            deleteUnreferencedMediaPaths(candidates, expectedGeneration);
         }
     }
 
@@ -492,43 +573,56 @@ public class AyuMessagesController {
         if (userId == 0L || messageIds == null || messageIds.isEmpty()) {
             return;
         }
+        long expectedGeneration = databaseManager.getGeneration();
+        if (expectedGeneration <= 0L) {
+            return;
+        }
 
         // Collect all candidate attachment & thumbnail paths BEFORE deleting database rows inside
         // one transaction so cleanup finds every path while respecting cross-account / cross-row references.
         Set<String> candidatePaths = new LinkedHashSet<>();
-        transactionRunner.accept(() -> {
+        boolean committed = databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
+            DeletedMessageDao deletedDao = session.deletedMessageDao();
+            EditedMessageDao editedDao = session.editedMessageDao();
             for (int start = 0; start < messageIds.size(); start += MEDIA_PATH_QUERY_BATCH_SIZE) {
                 int end = Math.min(start + MEDIA_PATH_QUERY_BATCH_SIZE, messageIds.size());
                 List<Integer> batch = messageIds.subList(start, end);
-                addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByIds(userId, dialogId, batch));
-                addNonEmptyPaths(candidatePaths, deletedMessageDao.getHqThumbPathsByIds(userId, dialogId, batch));
-                addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByIds(userId, dialogId, batch));
-                addNonEmptyPaths(candidatePaths, editedMessageDao.getHqThumbPathsByIds(userId, dialogId, batch));
+                addNonEmptyPaths(candidatePaths, deletedDao.getMediaPathsByIds(userId, dialogId, batch));
+                addNonEmptyPaths(candidatePaths, deletedDao.getHqThumbPathsByIds(userId, dialogId, batch));
+                addNonEmptyPaths(candidatePaths, editedDao.getMediaPathsByIds(userId, dialogId, batch));
+                addNonEmptyPaths(candidatePaths, editedDao.getHqThumbPathsByIds(userId, dialogId, batch));
 
-                deletedMessageDao.deleteMessages(userId, dialogId, batch);
-                editedMessageDao.deleteByDialogIdAndMessageIds(userId, dialogId, batch);
+                deletedDao.deleteMessages(userId, dialogId, batch);
+                editedDao.deleteByDialogIdAndMessageIds(userId, dialogId, batch);
             }
         });
 
-        deleteUnreferencedMediaPaths(candidatePaths);
+        if (committed && !candidatePaths.isEmpty()) {
+            deleteUnreferencedMediaPaths(candidatePaths, expectedGeneration);
+        }
     }
 
     public void deleteRevision(long userId, long fakeId) {
         if (userId == 0L) {
             return;
         }
+        long expectedGeneration = databaseManager.getGeneration();
+        if (expectedGeneration <= 0L) {
+            return;
+        }
         Set<String> candidates = new LinkedHashSet<>();
-        transactionRunner.accept(() -> {
-            String mediaPath = editedMessageDao.getMediaPathByFakeId(userId, fakeId);
-            String hqThumbPath = editedMessageDao.getHqThumbPathByFakeId(userId, fakeId);
-            int deleted = editedMessageDao.deleteByFakeId(userId, fakeId);
+        boolean committed = databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
+            EditedMessageDao editedDao = session.editedMessageDao();
+            String mediaPath = editedDao.getMediaPathByFakeId(userId, fakeId);
+            String hqThumbPath = editedDao.getHqThumbPathByFakeId(userId, fakeId);
+            int deleted = editedDao.deleteByFakeId(userId, fakeId);
             if (deleted > 0) {
                 addNonEmptyPath(candidates, mediaPath);
                 addNonEmptyPath(candidates, hqThumbPath);
             }
         });
-        if (!candidates.isEmpty()) {
-            deleteUnreferencedMediaPaths(candidates);
+        if (committed && !candidates.isEmpty()) {
+            deleteUnreferencedMediaPaths(candidates, expectedGeneration);
         }
     }
 
@@ -539,41 +633,51 @@ public class AyuMessagesController {
             }
             return;
         }
+        long expectedGeneration = databaseManager.getGeneration();
+        if (expectedGeneration <= 0L) {
+            if (callback != null) {
+                callback.accept(false);
+            }
+            return;
+        }
 
         cleanupExecutor.accept(() -> {
             Set<String> candidatePaths = new LinkedHashSet<>();
             boolean dbDeleted = false;
             try {
-                transactionRunner.accept(() -> {
-                    addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByDialog(userId, dialogId));
-                    addNonEmptyPaths(candidatePaths, deletedMessageDao.getHqThumbPathsByDialog(userId, dialogId));
-                    addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByDialog(userId, dialogId));
-                    addNonEmptyPaths(candidatePaths, editedMessageDao.getHqThumbPathsByDialog(userId, dialogId));
+                dbDeleted = databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
+                    DeletedMessageDao deletedDao = session.deletedMessageDao();
+                    EditedMessageDao editedDao = session.editedMessageDao();
+                    addNonEmptyPaths(candidatePaths, deletedDao.getMediaPathsByDialog(userId, dialogId));
+                    addNonEmptyPaths(candidatePaths, deletedDao.getHqThumbPathsByDialog(userId, dialogId));
+                    addNonEmptyPaths(candidatePaths, editedDao.getMediaPathsByDialog(userId, dialogId));
+                    addNonEmptyPaths(candidatePaths, editedDao.getHqThumbPathsByDialog(userId, dialogId));
 
                     if (mergeDialogId != 0L && mergeDialogId != dialogId) {
-                        addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByDialog(userId, mergeDialogId));
-                        addNonEmptyPaths(candidatePaths, deletedMessageDao.getHqThumbPathsByDialog(userId, mergeDialogId));
-                        addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByDialog(userId, mergeDialogId));
-                        addNonEmptyPaths(candidatePaths, editedMessageDao.getHqThumbPathsByDialog(userId, mergeDialogId));
+                        addNonEmptyPaths(candidatePaths, deletedDao.getMediaPathsByDialog(userId, mergeDialogId));
+                        addNonEmptyPaths(candidatePaths, deletedDao.getHqThumbPathsByDialog(userId, mergeDialogId));
+                        addNonEmptyPaths(candidatePaths, editedDao.getMediaPathsByDialog(userId, mergeDialogId));
+                        addNonEmptyPaths(candidatePaths, editedDao.getHqThumbPathsByDialog(userId, mergeDialogId));
                     }
 
                     // Delete ONLY this account's messages and edit history from database
-                    deletedMessageDao.deleteByDialog(userId, dialogId);
-                    editedMessageDao.deleteByDialog(userId, dialogId);
+                    deletedDao.deleteByDialog(userId, dialogId);
+                    editedDao.deleteByDialog(userId, dialogId);
 
                     if (mergeDialogId != 0L && mergeDialogId != dialogId) {
-                        deletedMessageDao.deleteByDialog(userId, mergeDialogId);
-                        editedMessageDao.deleteByDialog(userId, mergeDialogId);
+                        deletedDao.deleteByDialog(userId, mergeDialogId);
+                        editedDao.deleteByDialog(userId, mergeDialogId);
                     }
                 });
-                dbDeleted = true;
 
-                // Clean up owned attachment & thumbnail copies ONLY when no other account, row, or
-                // column still references them. File unlink failures do not undo DB deletion.
-                try {
-                    deleteUnreferencedMediaPaths(candidatePaths);
-                } catch (Exception cleanupError) {
-                    FileLog.e("deleteCurrent#cleanup", cleanupError);
+                // Clean up owned attachment & thumbnail copies ONLY when committed on the matching
+                // generation and no other account, row, or column still references them.
+                if (dbDeleted && !candidatePaths.isEmpty()) {
+                    try {
+                        deleteUnreferencedMediaPaths(candidatePaths, expectedGeneration);
+                    } catch (Exception cleanupError) {
+                        FileLog.e("deleteCurrent#cleanup", cleanupError);
+                    }
                 }
             } catch (Exception e) {
                 FileLog.e("deleteCurrent", e);
@@ -612,7 +716,7 @@ public class AyuMessagesController {
         }
     }
 
-    private void deleteUnreferencedMediaPaths(Set<String> candidatePaths) {
+    private void deleteUnreferencedMediaPaths(Set<String> candidatePaths, long expectedGeneration) {
         if (candidatePaths == null || candidatePaths.isEmpty()) {
             return;
         }
@@ -633,26 +737,36 @@ public class AyuMessagesController {
             return;
         }
 
-        Set<String> stillReferenced = new HashSet<>();
-        for (int start = 0; start < ownedPaths.size(); start += MEDIA_PATH_QUERY_BATCH_SIZE) {
-            int end = Math.min(start + MEDIA_PATH_QUERY_BATCH_SIZE, ownedPaths.size());
-            List<String> batch = ownedPaths.subList(start, end);
-            List<String> deletedRefs = deletedMessageDao.getReferencedMediaPaths(batch);
-            if (deletedRefs != null) {
-                stillReferenced.addAll(deletedRefs);
+        AtomicBoolean generationStillValid = new AtomicBoolean(false);
+        Set<String> stillReferenced = databaseManager.readIfGeneration(expectedGeneration, session -> {
+            generationStillValid.set(true);
+            DeletedMessageDao deletedDao = session.deletedMessageDao();
+            EditedMessageDao editedDao = session.editedMessageDao();
+            Set<String> referenced = new HashSet<>();
+            for (int start = 0; start < ownedPaths.size(); start += MEDIA_PATH_QUERY_BATCH_SIZE) {
+                int end = Math.min(start + MEDIA_PATH_QUERY_BATCH_SIZE, ownedPaths.size());
+                List<String> batch = ownedPaths.subList(start, end);
+                List<String> deletedRefs = deletedDao.getReferencedMediaPaths(batch);
+                if (deletedRefs != null) {
+                    referenced.addAll(deletedRefs);
+                }
+                List<String> deletedThumbRefs = deletedDao.getReferencedHqThumbPaths(batch);
+                if (deletedThumbRefs != null) {
+                    referenced.addAll(deletedThumbRefs);
+                }
+                List<String> editedRefs = editedDao.getReferencedMediaPaths(batch);
+                if (editedRefs != null) {
+                    referenced.addAll(editedRefs);
+                }
+                List<String> editedThumbRefs = editedDao.getReferencedHqThumbPaths(batch);
+                if (editedThumbRefs != null) {
+                    referenced.addAll(editedThumbRefs);
+                }
             }
-            List<String> deletedThumbRefs = deletedMessageDao.getReferencedHqThumbPaths(batch);
-            if (deletedThumbRefs != null) {
-                stillReferenced.addAll(deletedThumbRefs);
-            }
-            List<String> editedRefs = editedMessageDao.getReferencedMediaPaths(batch);
-            if (editedRefs != null) {
-                stillReferenced.addAll(editedRefs);
-            }
-            List<String> editedThumbRefs = editedMessageDao.getReferencedHqThumbPaths(batch);
-            if (editedThumbRefs != null) {
-                stillReferenced.addAll(editedThumbRefs);
-            }
+            return referenced;
+        }, null);
+        if (!generationStillValid.get() || stillReferenced == null) {
+            return;
         }
 
         for (String path : ownedPaths) {
@@ -674,35 +788,43 @@ public class AyuMessagesController {
         if (userId == 0 || dialogId == 0 || messageId == 0) {
             return false;
         }
-        return AyuMessagesController.getInstance().getMessage(userId, dialogId, messageId) != null;
+        return getMessage(userId, dialogId, messageId) != null;
     }
 
     public int getDeletedCount(long userId, long dialogId) {
-        return deletedMessageDao.countByDialog(userId, dialogId);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().countByDialog(userId, dialogId));
+        } catch (DatabaseUnavailableException e) {
+            return 0;
+        }
     }
 
     public List<DeletedMessageFull> getLatestMessages(long userId, long dialogId, int limit) {
-        return deletedMessageDao.getLatestMessages(userId, dialogId, limit);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().getLatestMessages(userId, dialogId, limit));
+        } catch (DatabaseUnavailableException e) {
+            return Collections.emptyList();
+        }
     }
 
     public List<DeletedMessageFull> getOlderMessagesBefore(long userId, long dialogId, int before, int limit) {
-        return deletedMessageDao.getOlderMessagesBefore(userId, dialogId, before, limit);
+        try {
+            return databaseManager.read(session -> session.deletedMessageDao().getOlderMessagesBefore(userId, dialogId, before, limit));
+        } catch (DatabaseUnavailableException e) {
+            return Collections.emptyList();
+        }
     }
 
     public void updateMediaPath(long userId, long dialogId, int messageId, String newPath) {
-        deletedMessageDao.updateMediaPathIfEmpty(userId, dialogId, messageId, newPath);
+        try {
+            databaseManager.write(session -> session.deletedMessageDao().updateMediaPathIfEmpty(userId, dialogId, messageId, newPath));
+        } catch (DatabaseUnavailableException ignored) {
+        }
     }
 
     public void clean() {
         AyuData.clean();
-        AyuData.create();
-
-        refreshDaos();
-
         cleanAttachmentsFolder();
-
-        // force to recreate a database to avoid crash
-        instance = null;
     }
 
     private void cleanAttachmentsFolder() {
