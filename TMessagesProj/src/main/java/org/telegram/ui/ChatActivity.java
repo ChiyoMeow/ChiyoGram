@@ -413,10 +413,12 @@ import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexFilterEditActivity;
+import io.github.chiyomeow.chiyogram.features.media.VideoFrameClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
+import io.github.chiyomeow.chiyogram.features.stickers.StickerMediaActions;
 import io.github.chiyomeow.chiyogram.features.translator.messages.MessageLanguageDetector;
 import io.github.chiyomeow.chiyogram.utils.text.BinaryTextUtils;
 import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
@@ -37912,7 +37914,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     break;
                 }
-                MessageHelper.copyVideoFrameToClipboard(videoFile, positionMs, contentView, themeDelegate, () -> {
+                VideoFrameClipboardHelper.copyVideoFrameToClipboard(videoFile, positionMs, contentView, themeDelegate, () -> {
                     if (BulletinFactory.canShowBulletin(ChatActivity.this)) {
                         BulletinFactory.of(ChatActivity.this).createErrorBulletin(getString(R.string.UnknownError), themeDelegate).show();
                     }
@@ -48353,7 +48355,7 @@ public class ChatActivity extends BaseFragment implements
                     return;
                 }
                 var object = selectedObject;
-                getMessageHelper().clearMessageFiles(object, () -> {
+                MessageMediaPathResolver.clearMessageFiles(currentAccount, object, () -> {
                     if (object != null) {
                         var messageCell = (ChatMessageCell) findMessageCell(object.getId(), false);
                         if (messageCell != null) {
@@ -48443,11 +48445,14 @@ public class ChatActivity extends BaseFragment implements
                     selectedObjectToEditCaption = null;
                     return;
                 }
-                getMessageHelper().saveStickerToGallery(getParentActivity(), selectedObject, uri -> {
-                    if (BulletinFactory.canShowBulletin(ChatActivity.this)) {
-                        BulletinFactory.of(ChatActivity.this).createSimpleBulletin(R.raw.ic_save_to_gallery, getString(R.string.StickerSavedHint)).show();
-                    }
-                });
+                if (selectedObject != null && !selectedObject.isAnimatedSticker()) {
+                    String stickerPath = MessageMediaPathResolver.resolvePath(selectedObject, currentAccount);
+                    StickerMediaActions.saveStickerToGallery(getParentActivity(), stickerPath, selectedObject.isVideoSticker(), null, uri -> {
+                        if (BulletinFactory.canShowBulletin(ChatActivity.this)) {
+                            BulletinFactory.of(ChatActivity.this).createSimpleBulletin(R.raw.ic_save_to_gallery, getString(R.string.StickerSavedHint)).show();
+                        }
+                    });
+                }
                 break;
             }
             case nkbtn_translate_llm:
@@ -50960,7 +50965,7 @@ public class ChatActivity extends BaseFragment implements
                         options.add(nkbtn_repeatascopy);
                         icons.add(R.drawable.msg_repeat);
                     }
-                    if (NekoConfig.showDeleteDownloadedFile.Bool() && getMessageHelper().messageObjectIsFile(type, selectedObject)) {
+                    if (NekoConfig.showDeleteDownloadedFile.Bool() && MessageMediaPathResolver.isMessageObjectFile(type, selectedObject)) {
                         items.add(LocaleController.getString(R.string.DeleteDownloadedFile));
                         options.add(nkbtn_deldlcache);
                         icons.add(R.drawable.msg_clear);

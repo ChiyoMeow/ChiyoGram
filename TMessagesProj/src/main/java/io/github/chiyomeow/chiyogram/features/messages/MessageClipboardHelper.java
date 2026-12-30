@@ -1,23 +1,18 @@
 package io.github.chiyomeow.chiyogram.features.messages;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.net.Uri;
 import android.os.Build;
 import android.text.TextUtils;
 
 import androidx.annotation.Nullable;
-import androidx.core.content.FileProvider;
 
-import org.telegram.messenger.ApplicationLoader;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+
+import io.github.chiyomeow.chiyogram.utils.ClipboardFileUtils;
 
 /**
  * Copies message photos and files to the Android system clipboard using the application
@@ -82,20 +77,6 @@ public final class MessageClipboardHelper {
     }
 
     public static void copyFileToClipboard(@Nullable File file, @Nullable Runnable onCopied) {
-        if (file == null) {
-            return;
-        }
-        try {
-            Context context = ApplicationLoader.applicationContext;
-            ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-            Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file);
-            ClipData clip = ClipData.newUri(context.getContentResolver(), "label", uri);
-            clipboard.setPrimaryClip(clip);
-            if (onCopied != null) {
-                onCopied.run();
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        ClipboardFileUtils.copyFileToClipboard(file, onCopied);
     }
 }

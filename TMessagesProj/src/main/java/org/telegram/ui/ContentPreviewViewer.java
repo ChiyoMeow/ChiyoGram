@@ -118,7 +118,7 @@ import java.util.List;
 import me.vkryl.core.reference.ReferenceList;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.features.stickers.StickerMediaActions;
 import xyz.nextalone.nagram.NaConfig;
 
 public class ContentPreviewViewer {
@@ -849,14 +849,14 @@ public class ContentPreviewViewer {
                         } else if (actions.get(which) == 5) {
                             delegate.remove(importingSticker);
                         } else if (actions.get(which) == nkbtn_stickerdl) {
-                            MessageHelper.getInstance(currentAccount).saveStickerToGallery(parentActivity, currentDocument, uri -> {
+                            StickerMediaActions.saveStickerToGallery(currentAccount, parentActivity, currentDocument, uri -> {
                                 var fragment = LaunchActivity.getSafeLastFragment();
                                 if (BulletinFactory.canShowBulletin(fragment) && fragment instanceof ChatActivity chatActivity) {
                                     BulletinFactory.of(chatActivity).createSimpleBulletin(R.raw.ic_save_to_gallery, getString(R.string.StickerSavedHint)).show(true);
                                 }
                             });
                         } else if (actions.get(which) == nkbtn_sticker_copy) {
-                            MessageHelper.getInstance(currentAccount).addStickerToClipboard(currentDocument, () -> {
+                            StickerMediaActions.addStickerToClipboard(currentAccount, currentDocument, () -> {
                                 var fragment = LaunchActivity.getSafeLastFragment();
                                 if (BulletinFactory.canShowBulletin(fragment) && fragment instanceof ChatActivity chatActivity) {
                                     BulletinFactory.of(chatActivity).createCopyBulletin(getString(R.string.StickerCopied)).show(true);

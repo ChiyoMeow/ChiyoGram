@@ -221,10 +221,10 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 
+import io.github.chiyomeow.chiyogram.features.media.VideoFrameClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.translator.PinnedTranslationTracker;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.messages.ui.MessageDetailsActivity;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -8544,12 +8544,12 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
     private boolean captureCurrentVideoFrameToClipboard() {
         if (playerSharedScope != null && playerSharedScope.surfaceView != null && playerSharedScope.surfaceView.getWidth() > 0 && playerSharedScope.surfaceView.getHeight() > 0) {
             Bitmap bitmap = Bitmaps.createBitmap(playerSharedScope.surfaceView.getWidth(), playerSharedScope.surfaceView.getHeight(), Bitmap.Config.ARGB_8888);
-            AndroidUtilities.getBitmapFromSurface(playerSharedScope.surfaceView, bitmap, () -> MessageHelper.saveFrameBitmapToClipboard(bitmap, storyContainer, resourcesProvider));
+            AndroidUtilities.getBitmapFromSurface(playerSharedScope.surfaceView, bitmap, () -> VideoFrameClipboardHelper.saveFrameBitmapToClipboard(bitmap, storyContainer, resourcesProvider));
             return true;
         } else if (playerSharedScope != null && playerSharedScope.textureView != null && playerSharedScope.textureView.getWidth() > 0 && playerSharedScope.textureView.getHeight() > 0) {
             Bitmap bitmap = playerSharedScope.textureView.getBitmap();
             if (bitmap != null) {
-                MessageHelper.saveFrameBitmapToClipboard(bitmap, storyContainer, resourcesProvider);
+                VideoFrameClipboardHelper.saveFrameBitmapToClipboard(bitmap, storyContainer, resourcesProvider);
                 return true;
             }
         }
@@ -8569,7 +8569,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             if (playerSharedScope != null && playerSharedScope.player != null) {
                 currentPosition = playerSharedScope.player.getCurrentPosition();
             }
-            MessageHelper.copyVideoFrameToClipboard(file, currentPosition, storyContainer, resourcesProvider, () -> {
+            VideoFrameClipboardHelper.copyVideoFrameToClipboard(file, currentPosition, storyContainer, resourcesProvider, () -> {
                 if (captureCurrentVideoFrameToClipboard()) {
                     return;
                 }

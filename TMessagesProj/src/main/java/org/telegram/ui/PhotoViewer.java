@@ -358,9 +358,9 @@ import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.media.VideoFrameClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.media.streaming.MediaStreamingProvider;
 
 import me.vkryl.android.animator.BoolAnimator;
@@ -5928,7 +5928,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     final MessageObject messageObject = currentMessageObject;
                     final String videoPath = messageObject != null ? MessageMediaPathResolver.resolvePath(messageObject) : null;
                     final File videoFile = !TextUtils.isEmpty(videoPath) ? new File(videoPath) : null;
-                    MessageHelper.copyVideoFrameToClipboard(videoFile, currentPosition, containerView, resourcesProvider, () -> {
+                    VideoFrameClipboardHelper.copyVideoFrameToClipboard(videoFile, currentPosition, containerView, resourcesProvider, () -> {
                         if (captureCurrentVideoFrameToClipboard()) {
                             return;
                         }
@@ -24871,12 +24871,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private boolean captureCurrentVideoFrameToClipboard() {
         if (usedSurfaceView && videoSurfaceView != null && videoSurfaceView.getWidth() > 0 && videoSurfaceView.getHeight() > 0) {
             Bitmap bitmap = Bitmaps.createBitmap(videoSurfaceView.getWidth(), videoSurfaceView.getHeight(), Bitmap.Config.ARGB_8888);
-            AndroidUtilities.getBitmapFromSurface(videoSurfaceView, bitmap, () -> MessageHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider));
+            AndroidUtilities.getBitmapFromSurface(videoSurfaceView, bitmap, () -> VideoFrameClipboardHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider));
             return true;
         } else if (videoTextureView != null && videoTextureView.getWidth() > 0 && videoTextureView.getHeight() > 0) {
             Bitmap bitmap = videoTextureView.getBitmap();
             if (bitmap != null) {
-                MessageHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider);
+                VideoFrameClipboardHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider);
                 return true;
             }
         }
