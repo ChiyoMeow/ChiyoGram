@@ -795,28 +795,48 @@ public final class ChiyoTranslator {
                 token,
                 taskCtx
         );
-        engine.translateAsync(stepRequest, new TranslationCallback() {
-            @Override
-            public void onSuccess(TranslationResult result) {
-                if (token.isCancelled()) {
-                    return;
+        final AtomicBoolean stepSettled = new AtomicBoolean(false);
+        try {
+            engine.translateAsync(stepRequest, new TranslationCallback() {
+                @Override
+                public void onSuccess(TranslationResult result) {
+                    if (!stepSettled.compareAndSet(false, true)) {
+                        return;
+                    }
+                    if (token.isCancelled()) {
+                        return;
+                    }
+                    results[index] = result != null ? result.translatedText() : "";
+                    runPollStepAsync(
+                            engine, inputs, index + 1, results, targetCode, taskCtx, token,
+                            hasQuestion, answerOptions, hasSolution, asyncCb
+                    );
                 }
-                results[index] = result != null ? result.translatedText() : "";
-                runPollStepAsync(
-                        engine, inputs, index + 1, results, targetCode, taskCtx, token,
-                        hasQuestion, answerOptions, hasSolution, asyncCb
-                );
-            }
 
-            @Override
-            public void onError(TranslationException error) {
-                if (error != null && error.isCancelled()) {
-                    token.cancel();
-                } else {
-                    asyncCb.onError(error);
+                @Override
+                public void onError(TranslationException error) {
+                    if (!stepSettled.compareAndSet(false, true)) {
+                        return;
+                    }
+                    if (error != null && error.isCancelled()) {
+                        token.cancel();
+                        asyncCb.onError(error);
+                    } else {
+                        asyncCb.onError(error != null
+                                ? error
+                                : new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Translation failed"));
+                    }
                 }
+            });
+        } catch (Throwable t) {
+            if (stepSettled.compareAndSet(false, true)) {
+                TranslationException wrapped = wrapUnexpectedThrowable(t);
+                if (wrapped.isCancelled()) {
+                    token.cancel();
+                }
+                asyncCb.onError(wrapped);
             }
-        });
+        }
     }
 
     private int resolveEffectiveProviderWithContext(int requestedProvider, TranslationTaskContext context) {

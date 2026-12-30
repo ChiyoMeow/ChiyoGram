@@ -1220,6 +1220,131 @@ public class MessageTranslationControllerTest {
         }
     }
 
+    @Test
+    public void manualPollMessageTranslationCoversHappyPathToggleCancelAndFailureRetry() throws Exception {
+        // 1) Happy path + toggle-to-hide + cached re-show
+        AtomicInteger engineCalls = new AtomicInteger();
+        MessageTranslationController controller = createController(req -> {
+            engineCalls.incrementAndGet();
+            return new TranslationResult("TR:" + req.getText(), "en", req.getTaskContext().getResolvedProviderId());
+        });
+        FakeHost host = new FakeHost(0, 1001L, -900L, "chat:0:poll-happy");
+        FakeMessage pollMsg = FakeMessage.poll(-900L, 101, "Favorite cake?", "Fraisier", "Tiramisu", "Matcha");
+        List<TranslationTaskHandle> handles = controller.translateMessages(
+                host, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(pollMsg)
+        );
+        assertEquals(1, handles.size());
+        drainAll();
+
+        assertEquals(TranslationTaskHandle.State.SUCCEEDED, handles.get(0).getState());
+        assertTrue(pollMsg.owner.translated);
+        assertEquals("en", pollMsg.owner.translatedToLanguage);
+        TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) pollMsg.owner.media;
+        assertEquals("TR:Favorite cake?", mediaPoll.poll.translatedQuestion);
+        assertEquals("TR:Fraisier", mediaPoll.poll.answers.get(0).translatedText);
+        assertEquals("TR:Tiramisu", mediaPoll.poll.answers.get(1).translatedText);
+        assertEquals("TR:Matcha", mediaPoll.poll.answers.get(2).translatedText);
+        assertEquals(4, engineCalls.get());
+
+        // Toggle-to-hide
+        List<TranslationTaskHandle> hideHandles = controller.translateMessages(
+                host, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(pollMsg)
+        );
+        assertTrue(hideHandles.isEmpty());
+        assertFalse(pollMsg.owner.translated);
+
+        // Re-translate with AUTO reuses cached poll translation with 0 additional engine calls
+        List<TranslationTaskHandle> reuseHandles = controller.translateMessages(
+                host, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(pollMsg)
+        );
+        assertTrue(reuseHandles.isEmpty());
+        assertTrue(pollMsg.owner.translated);
+        assertEquals(4, engineCalls.get());
+
+        // 2) Failure mid-poll (answer #2 fails) -> rollback + retry succeeds!
+        AtomicBoolean failAnswerTwo = new AtomicBoolean(true);
+        MessageTranslationController failController = createController(req -> {
+            if (failAnswerTwo.get() && "OptB".equals(req.getText())) {
+                throw TranslationException.clientError("HTTP 400 poll answer error", 400);
+            }
+            return new TranslationResult("TR:" + req.getText(), "en", req.getTaskContext().getResolvedProviderId());
+        });
+        FakeHost failHost = new FakeHost(0, 1001L, -901L, "chat:0:poll-fail");
+        FakeMessage failPoll = FakeMessage.poll(-901L, 102, "Pick one?", "OptA", "OptB");
+        List<TranslationTaskHandle> failHandles = failController.translateMessages(
+                failHost, Locale.ENGLISH, TranslationProviderId.GOOGLE, Collections.singletonList(failPoll)
+        );
+        drainAll();
+        assertEquals(TranslationTaskHandle.State.FAILED, failHandles.get(0).getState());
+        assertFalse(failPoll.owner.translated);
+        assertEquals(1, failHost.failures.size());
+        assertTrue(failHost.failures.get(0).error().contains("400"));
+
+        failAnswerTwo.set(false);
+        failHost.failures.get(0).retryAction().run();
+        drainAll();
+        assertTrue(failPoll.owner.translated);
+        TLRPC.TL_messageMediaPoll recoveredPoll = (TLRPC.TL_messageMediaPoll) failPoll.owner.media;
+        assertEquals("TR:Pick one?", recoveredPoll.poll.translatedQuestion);
+        assertEquals("TR:OptA", recoveredPoll.poll.answers.get(0).translatedText);
+        assertEquals("TR:OptB", recoveredPoll.poll.answers.get(1).translatedText);
+
+        // 3) Mid-poll cancellation after question completes -> stops before answers & settles CANCELLED!
+        ExecutorService pollWorker = Executors.newSingleThreadExecutor();
+        try {
+            TranslationDispatcher threadedDisp = new TranslationDispatcher(
+                    pollWorker, Runnable::run, (d, a) -> () -> {}, slot -> 1001L
+            );
+            CountDownLatch questionStarted = new CountDownLatch(1);
+            CountDownLatch releaseQuestion = new CountDownLatch(1);
+            AtomicInteger pollStepCalls = new AtomicInteger();
+            ChiyoTranslator cancelTranslator = new ChiyoTranslator(
+                    id -> new SimpleEngine(id, req -> {
+                        pollStepCalls.incrementAndGet();
+                        if ("CancelQ?".equals(req.getText())) {
+                            questionStarted.countDown();
+                            try {
+                                releaseQuestion.await(5, TimeUnit.SECONDS);
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                                throw TranslationException.cancelled();
+                            }
+                        }
+                        req.getCancellationToken().throwIfCancelled();
+                        return new TranslationResult("TR:" + req.getText(), "en", id);
+                    }),
+                    EntityTranslationCodec.getDefault(),
+                    threadedDisp
+            );
+            MessageTranslationController cancelController = new MessageTranslationController(
+                    cancelTranslator, richCoordinator, () -> null, Runnable::run, 5
+            );
+            CountDownLatch cancelDone = new CountDownLatch(1);
+            FakeHost cancelHost = new FakeHost(0, 1001L, -902L, "chat:0:poll-cancel") {
+                @Override
+                public void resetMessageContent(FakeMessage message) {
+                    super.resetMessageContent(message);
+                    cancelDone.countDown();
+                }
+            };
+            FakeMessage cancelPoll = FakeMessage.poll(-902L, 103, "CancelQ?", "Ans1", "Ans2");
+            List<TranslationTaskHandle> cancelHandles = cancelController.translateMessages(
+                    cancelHost, Locale.ENGLISH, TranslationProviderId.GOOGLE, Collections.singletonList(cancelPoll)
+            );
+            assertTrue(questionStarted.await(5, TimeUnit.SECONDS));
+            cancelHandles.get(0).cancel();
+            releaseQuestion.countDown();
+            assertTrue("Cancelled manual poll must settle promptly", cancelDone.await(5, TimeUnit.SECONDS));
+            assertEquals(TranslationTaskHandle.State.CANCELLED, cancelHandles.get(0).getState());
+            assertFalse(cancelPoll.owner.translated);
+            assertEquals(0, cancelHost.failures.size());
+            assertEquals("Mid-poll cancel must stop before translating answers", 1, pollStepCalls.get());
+            assertEquals(0, threadedDisp.getActiveTaskCount());
+        } finally {
+            pollWorker.shutdownNow();
+        }
+    }
+
     private MessageTranslationController createController(EngineFunction fn) {
         ChiyoTranslator chiyoTranslator = new ChiyoTranslator(
                 providerId -> new SimpleEngine(providerId, fn),
@@ -1340,6 +1465,26 @@ public class MessageTranslationControllerTest {
             }
             m.rich_message = rich;
             return new FakeMessage(dialogId, id, m, false);
+        }
+
+        static FakeMessage poll(long dialogId, int id, String question, String... answers) {
+            TLRPC.TL_message m = new TLRPC.TL_message();
+            m.id = id;
+            TLRPC.TL_messageMediaPoll mediaPoll = new TLRPC.TL_messageMediaPoll();
+            TLRPC.TL_poll poll = new TLRPC.TL_poll();
+            poll.question = new TLRPC.TL_textWithEntities();
+            poll.question.text = question;
+            poll.answers = new ArrayList<>();
+            for (int i = 0; i < answers.length; i++) {
+                TLRPC.TL_pollAnswer ans = new TLRPC.TL_pollAnswer();
+                ans.text = new TLRPC.TL_textWithEntities();
+                ans.text.text = answers[i];
+                ans.option = new byte[]{(byte) i};
+                poll.answers.add(ans);
+            }
+            mediaPoll.poll = poll;
+            m.media = mediaPoll;
+            return new FakeMessage(dialogId, id, m, true);
         }
     }
 

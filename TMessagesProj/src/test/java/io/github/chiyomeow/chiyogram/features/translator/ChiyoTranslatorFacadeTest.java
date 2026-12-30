@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1360,5 +1361,225 @@ public class ChiyoTranslatorFacadeTest {
         } finally {
             Locale.setDefault(originalDefault);
         }
+    }
+
+    @Test
+    public void asyncPollContinuationHandlesSyncExceptionsAndProviderCancelOnStepTwoWithoutHanging() {
+        TranslationDispatcher syncDispatcher = new TranslationDispatcher(
+                Runnable::run,
+                Runnable::run,
+                (ms, r) -> () -> {},
+                slot -> 1001L
+        );
+
+        // Helper to build a 3-part poll (question + 2 answers)
+        java.util.function.Supplier<TranslateController.PollText> newPoll = () -> {
+            TranslateController.PollText poll = new TranslateController.PollText();
+            poll.question = new TLRPC.TL_textWithEntities();
+            poll.question.text = "Question?";
+            TLRPC.TL_pollAnswer a1 = new TLRPC.TL_pollAnswer();
+            a1.text = new TLRPC.TL_textWithEntities();
+            a1.text.text = "Answer 1";
+            a1.option = new byte[]{1};
+            TLRPC.TL_pollAnswer a2 = new TLRPC.TL_pollAnswer();
+            a2.text = new TLRPC.TL_textWithEntities();
+            a2.text.text = "Answer 2";
+            a2.option = new byte[]{2};
+            poll.answers.add(a1);
+            poll.answers.add(a2);
+            return poll;
+        };
+
+        // Case 1: Step 1 completes asynchronously, Step 2 synchronously throws RejectedExecutionException!
+        AtomicReference<TranslationCallback> step1Cb = new AtomicReference<>();
+        AtomicInteger callCount1 = new AtomicInteger();
+        ChiyoTranslator t1 = new ChiyoTranslator(
+                id -> new TranslationEngine() {
+                    @Override
+                    public int getProviderId() {
+                        return id;
+                    }
+
+                    @Override
+                    public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                        return true;
+                    }
+
+                    @Override
+                    public TranslationResult translate(TranslationRequest request) {
+                        throw new AssertionError("Should use translateAsync");
+                    }
+
+                    @Override
+                    public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                        int call = callCount1.incrementAndGet();
+                        if (call == 1) {
+                            step1Cb.set(callback);
+                            return; // Deferred step 1 completion
+                        }
+                        throw new RejectedExecutionException("pool saturated on step 2");
+                    }
+                },
+                fakeCodec(),
+                syncDispatcher
+        );
+        AtomicInteger succeeded1 = new AtomicInteger();
+        AtomicInteger failed1 = new AtomicInteger();
+        AtomicInteger cancelled1 = new AtomicInteger();
+        AtomicReference<String> errorMsg1 = new AtomicReference<>();
+        TranslationTaskHandle h1 = t1.translatePoll(
+                Locale.ENGLISH,
+                newPoll.get(),
+                TranslationTaskContext.builder().account(0, 1001L).resolvedProviderId(TranslationProviderId.GOOGLE).build(),
+                new ChiyoTranslator.PollCallback() {
+                    @Override
+                    public void onSuccess(TranslateController.PollText pollText) {
+                        succeeded1.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        errorMsg1.set(message);
+                        failed1.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        cancelled1.incrementAndGet();
+                    }
+                }
+        );
+        assertEquals(TranslationTaskHandle.State.RUNNING, h1.getState());
+        assertEquals(1, syncDispatcher.getActiveTaskCount());
+        assertNotNull(step1Cb.get());
+
+        // Deliver step 1 -> step 2 throws RejectedExecutionException synchronously!
+        step1Cb.get().onSuccess(new TranslationResult("TR:Question?", "en", TranslationProviderId.GOOGLE));
+        assertEquals(TranslationTaskHandle.State.FAILED, h1.getState());
+        assertEquals(0, succeeded1.get());
+        assertEquals(1, failed1.get());
+        assertEquals(0, cancelled1.get());
+        assertEquals(0, syncDispatcher.getActiveTaskCount());
+        assertNotNull(errorMsg1.get());
+
+        // Duplicate/late step 1 callback must be ignored (no double-notify or extra step 2 attempt!)
+        step1Cb.get().onSuccess(new TranslationResult("DUPLICATE", "en", TranslationProviderId.GOOGLE));
+        assertEquals(1, failed1.get());
+        assertEquals(2, callCount1.get());
+
+        // Case 2: Step 2 synchronously throws arbitrary RuntimeException!
+        AtomicReference<TranslationCallback> step1Cb2 = new AtomicReference<>();
+        AtomicInteger callCount2 = new AtomicInteger();
+        ChiyoTranslator t2 = new ChiyoTranslator(
+                id -> new TranslationEngine() {
+                    @Override
+                    public int getProviderId() {
+                        return id;
+                    }
+
+                    @Override
+                    public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                        return true;
+                    }
+
+                    @Override
+                    public TranslationResult translate(TranslationRequest request) {
+                        throw new AssertionError("Should use translateAsync");
+                    }
+
+                    @Override
+                    public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                        if (callCount2.incrementAndGet() == 1) {
+                            step1Cb2.set(callback);
+                            return;
+                        }
+                        throw new IllegalStateException("unexpected step 2 crash");
+                    }
+                },
+                fakeCodec(),
+                syncDispatcher
+        );
+        AtomicInteger failed2 = new AtomicInteger();
+        TranslationTaskHandle h2 = t2.translatePoll(
+                Locale.ENGLISH,
+                newPoll.get(),
+                TranslationTaskContext.builder().account(0, 1001L).resolvedProviderId(TranslationProviderId.GOOGLE).build(),
+                new ChiyoTranslator.PollCallback() {
+                    @Override
+                    public void onSuccess(TranslateController.PollText pollText) {
+                        fail("Unexpected success");
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        failed2.incrementAndGet();
+                    }
+                }
+        );
+        step1Cb2.get().onSuccess(new TranslationResult("TR:Question?", "en", TranslationProviderId.GOOGLE));
+        assertEquals(TranslationTaskHandle.State.FAILED, h2.getState());
+        assertEquals(1, failed2.get());
+        assertEquals(0, syncDispatcher.getActiveTaskCount());
+
+        // Case 3: Step 2 reports provider-initiated cancellation via callback.onError(cancelled())!
+        AtomicReference<TranslationCallback> step1Cb3 = new AtomicReference<>();
+        AtomicInteger callCount3 = new AtomicInteger();
+        ChiyoTranslator t3 = new ChiyoTranslator(
+                id -> new TranslationEngine() {
+                    @Override
+                    public int getProviderId() {
+                        return id;
+                    }
+
+                    @Override
+                    public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                        return true;
+                    }
+
+                    @Override
+                    public TranslationResult translate(TranslationRequest request) {
+                        throw new AssertionError("Should use translateAsync");
+                    }
+
+                    @Override
+                    public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                        if (callCount3.incrementAndGet() == 1) {
+                            step1Cb3.set(callback);
+                            return;
+                        }
+                        callback.onError(TranslationException.cancelled());
+                    }
+                },
+                fakeCodec(),
+                syncDispatcher
+        );
+        AtomicInteger failed3 = new AtomicInteger();
+        AtomicInteger cancelled3 = new AtomicInteger();
+        TranslationTaskHandle h3 = t3.translatePoll(
+                Locale.ENGLISH,
+                newPoll.get(),
+                TranslationTaskContext.builder().account(0, 1001L).resolvedProviderId(TranslationProviderId.GOOGLE).build(),
+                new ChiyoTranslator.PollCallback() {
+                    @Override
+                    public void onSuccess(TranslateController.PollText pollText) {
+                        fail("Unexpected success");
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        failed3.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        cancelled3.incrementAndGet();
+                    }
+                }
+        );
+        step1Cb3.get().onSuccess(new TranslationResult("TR:Question?", "en", TranslationProviderId.GOOGLE));
+        assertEquals(TranslationTaskHandle.State.CANCELLED, h3.getState());
+        assertEquals(0, failed3.get());
+        assertEquals(1, cancelled3.get());
+        assertEquals(0, syncDispatcher.getActiveTaskCount());
     }
 }
