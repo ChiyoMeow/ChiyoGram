@@ -155,9 +155,22 @@ public class Phase6BBehaviorBaselineTest {
         File manifestFile = locateProjectFile("TMessagesProj/src/main/AndroidManifest.xml");
         String manifest = new String(Files.readAllBytes(manifestFile.toPath()), StandardCharsets.UTF_8);
 
-        assertTrue("Manifest must declare restart activity (legacy or migrated)",
-                manifest.contains("tw.nekomimi.nekogram.helpers.AppRestartHelper")
-                        || manifest.contains("io.github.chiyomeow.chiyogram.core.process.AppRestartActivity"));
+        assertTrue("Manifest must declare migrated AppRestartActivity",
+                manifest.contains("io.github.chiyomeow.chiyogram.core.process.AppRestartActivity"));
+        assertTrue("Manifest must isolate AppRestartActivity on :chiyogram_restart process",
+                manifest.contains("android:process=\":chiyogram_restart\""));
+        assertTrue("Manifest must declare migrated MediaStreamingProvider",
+                manifest.contains("io.github.chiyomeow.chiyogram.features.media.streaming.MediaStreamingProvider"));
+        assertTrue("Manifest must declare migrated SaveToDownloadReceiver",
+                manifest.contains("io.github.chiyomeow.chiyogram.features.media.download.SaveToDownloadReceiver"));
+        assertFalse("Manifest must no longer declare legacy tw.nekomimi.nekogram components",
+                manifest.contains("tw.nekomimi.nekogram."));
+        assertFalse("Manifest must no longer declare legacy xyz.nextalone.nagram components",
+                manifest.contains("xyz.nextalone.nagram."));
+        assertFalse("Manifest must no longer declare legacy com.radolyn.ayugram components",
+                manifest.contains("com.radolyn.ayugram."));
+        assertFalse("Manifest must no longer use legacy :nagramx process",
+                manifest.contains(":nagramx"));
         assertTrue("Manifest must declare streaming provider authority",
                 manifest.contains("android:authorities=\"${applicationId}.streaming\""));
         assertTrue("Manifest must preserve grantUriPermissions on streaming provider",
