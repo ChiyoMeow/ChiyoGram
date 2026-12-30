@@ -184,6 +184,79 @@ public class Phase6BBehaviorBaselineTest {
         assertFalse("System BackupAgent must never include nekopasscode", backupAgent.contains("nekopasscode"));
     }
 
+    @Test
+    public void manifestBindsTheThreePrivateComponents() throws Exception {
+        var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        var xml = factory.newDocumentBuilder().parse(
+                locateProjectFile("TMessagesProj/src/main/AndroidManifest.xml"));
+        verifyPrivateManifestComponents(xml);
+    }
+
+    @Test
+    public void manifestDomValidatorRejectsExportedMutationOnEachPrivateComponent() throws Exception {
+        String ns = "http://schemas.android.com/apk/res/android";
+        String pkg = "io.github.chiyomeow.chiyogram.";
+        String[][] targets = new String[][]{
+                {"activity", pkg + "core.process.AppRestartActivity"},
+                {"provider", pkg + "features.media.streaming.MediaStreamingProvider"},
+                {"receiver", pkg + "features.media.download.SaveToDownloadReceiver"}
+        };
+        var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        for (String[] target : targets) {
+            var xml = factory.newDocumentBuilder().parse(
+                    locateProjectFile("TMessagesProj/src/main/AndroidManifest.xml"));
+            var app = (org.w3c.dom.Element) xml.getElementsByTagName("application").item(0);
+            var node = requirePrivateComponent(app, target[0], target[1], ns);
+            node.setAttributeNS(ns, "android:exported", "true");
+            boolean rejected = false;
+            try {
+                verifyPrivateManifestComponents(xml);
+            } catch (AssertionError expected) {
+                rejected = true;
+            }
+            assertTrue("DOM manifest validator MUST reject exported=true on " + target[1], rejected);
+        }
+    }
+
+    private static void verifyPrivateManifestComponents(org.w3c.dom.Document xml) {
+        var application = (org.w3c.dom.Element) xml.getElementsByTagName("application").item(0);
+        String ns = "http://schemas.android.com/apk/res/android";
+        String pkg = "io.github.chiyomeow.chiyogram.";
+        var restart = requirePrivateComponent(application, "activity",
+                pkg + "core.process.AppRestartActivity", ns);
+        assertEquals(":chiyogram_restart", restart.getAttributeNS(ns, "process"));
+        var provider = requirePrivateComponent(application, "provider",
+                pkg + "features.media.streaming.MediaStreamingProvider", ns);
+        assertEquals("${applicationId}.streaming", provider.getAttributeNS(ns, "authorities"));
+        assertEquals("true", provider.getAttributeNS(ns, "grantUriPermissions"));
+        var receiver = requirePrivateComponent(application, "receiver",
+                pkg + "features.media.download.SaveToDownloadReceiver", ns);
+        var actions = receiver.getElementsByTagName("action");
+        boolean matched = false;
+        for (int i = 0; i < actions.getLength(); i++) {
+            var a = (org.w3c.dom.Element) actions.item(i);
+            matched |= "${applicationId}.CANCEL_SAVE_TO_DOWNLOAD".equals(a.getAttributeNS(ns, "name"));
+        }
+        assertTrue("Missing cancel action on the download receiver", matched);
+    }
+
+    private static org.w3c.dom.Element requirePrivateComponent(
+            org.w3c.dom.Element app, String tag, String name, String ns) {
+        var elements = app.getElementsByTagName(tag);
+        org.w3c.dom.Element found = null;
+        for (int i = 0; i < elements.getLength(); i++) {
+            var node = (org.w3c.dom.Element) elements.item(i);
+            if (!name.equals(node.getAttributeNS(ns, "name"))) continue;
+            assertTrue("Duplicate " + name, found == null);
+            assertEquals(name + " exported", "false", node.getAttributeNS(ns, "exported"));
+            found = node;
+        }
+        assertTrue("Missing " + name, found != null);
+        return found;
+    }
+
     private static File locateProjectFile(String relativePath) {
         File direct = new File(relativePath);
         if (direct.isFile()) {
