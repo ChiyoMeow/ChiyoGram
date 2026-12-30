@@ -17,9 +17,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -39,10 +41,12 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslationException;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationResult;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskContext;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskHandle;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.EntityTranslationCodec;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
+import io.github.chiyomeow.chiyogram.features.translator.providers.TelegramTranslationProvider;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -705,6 +709,137 @@ public class MessageTranslationControllerTest {
         }
     }
 
+    @Test
+    public void eightHungTelegramManualAndBlockingTasksDoNotBlockFastOtherProviderOrPollAndCancelRpcs() throws Exception {
+        ThreadPoolExecutor asyncPool = TranslationDispatcher.createNamedBoundedPool("r3-async-", 4, 8, 64);
+        ThreadPoolExecutor blockingPool = TranslationDispatcher.createNamedBoundedPool("r3-sync-", 4, 8, 64);
+        ExecutorService segPool = Executors.newFixedThreadPool(4);
+        try {
+            TranslationDispatcher isolatedDisp = new TranslationDispatcher(
+                    asyncPool, blockingPool, Runnable::run, (d, a) -> () -> {}, slot -> 1001L
+            );
+
+            AtomicInteger nextReqId = new AtomicInteger(1);
+            CountDownLatch eightRpcsSent = new CountDownLatch(8);
+            List<Integer> cancelledReqIds = new CopyOnWriteArrayList<>();
+            TelegramTranslationProvider hungTelegramProvider = new TelegramTranslationProvider(
+                    new TelegramTranslationProvider.TelegramTranslateRpc() {
+                        @Override
+                        public int sendTranslateRequest(int accountSlot, String text, String targetLang, RpcCallback callback) {
+                            int id = nextReqId.getAndIncrement();
+                            eightRpcsSent.countDown();
+                            return id; // Never invokes callback — simulates hung Telegram RPC!
+                        }
+
+                        @Override
+                        public void cancelRequest(int accountSlot, int reqId) {
+                            cancelledReqIds.add(reqId);
+                        }
+                    },
+                    new TelegramTranslationProvider.AccountResolver() {
+                        @Override
+                        public int getSelectedAccount() {
+                            return 0;
+                        }
+
+                        @Override
+                        public long getUserId(int accountSlot) {
+                            return 1001L;
+                        }
+                    },
+                    30_000L
+            );
+
+            TranslationEngine fastGoogle = new SimpleEngine(TranslationProviderId.GOOGLE, req ->
+                    new TranslationResult("FAST:" + req.getText(), "en", TranslationProviderId.GOOGLE));
+
+            ChiyoTranslator translator = new ChiyoTranslator(
+                    id -> id == TranslationProviderId.TELEGRAM ? hungTelegramProvider : fastGoogle,
+                    EntityTranslationCodec.getDefault(),
+                    isolatedDisp
+            );
+            MessageTranslationController controller = new MessageTranslationController(
+                    translator, richCoordinator, () -> null, segPool, 8
+            );
+
+            // Launch 8 hung Telegram tasks: 4 manual plain messages (non-blocking async!) + 4 rich
+            // messages (occupying all 4 core threads of blockingPool!).
+            FakeHost tgHost = new FakeHost(0, 1001L, -100L, "chat:0:r3-tg");
+            List<FakeMessage> tgMessages = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                tgMessages.add(FakeMessage.plain(-100L, 200 + i, "Hung plain " + i));
+                tgMessages.add(FakeMessage.rich(-100L, 300 + i, "Hung rich " + i));
+            }
+            List<TranslationTaskHandle> tgHandles = controller.translateMessages(
+                    tgHost, Locale.ENGLISH, TranslationProviderId.TELEGRAM, tgMessages
+            );
+            assertEquals(8, tgHandles.size());
+            assertTrue("All 8 hung Telegram RPCs must be dispatched promptly",
+                    eightRpcsSent.await(5, TimeUnit.SECONDS));
+
+            // Immediately translate a manual plain message AND a poll on Google -> MUST complete fast!
+            CountDownLatch fastMsgDone = new CountDownLatch(1);
+            FakeHost googleHost = new FakeHost(0, 1001L, -200L, "chat:0:r3-google") {
+                @Override
+                public void notifyMessageTranslated(FakeMessage message, boolean summarizedOpen) {
+                    fastMsgDone.countDown();
+                }
+
+                @Override
+                public void resetMessageContent(FakeMessage message) {
+                    super.resetMessageContent(message);
+                    if (message.owner.translated) {
+                        fastMsgDone.countDown();
+                    }
+                }
+            };
+            FakeMessage urgentMsg = FakeMessage.plain(-200L, 401, "Urgent Google msg");
+            controller.translateMessages(googleHost, Locale.ENGLISH, TranslationProviderId.GOOGLE,
+                    Collections.singletonList(urgentMsg));
+            assertTrue("Fast Google manual message must not be starved by 8 hung Telegram RPCs",
+                    fastMsgDone.await(2, TimeUnit.SECONDS));
+            assertEquals("FAST:Urgent Google msg", urgentMsg.owner.translatedText.text);
+
+            org.telegram.messenger.TranslateController.PollText poll =
+                    new org.telegram.messenger.TranslateController.PollText();
+            poll.question = new TLRPC.TL_textWithEntities();
+            poll.question.text = "Fast poll?";
+            CountDownLatch pollDone = new CountDownLatch(1);
+            AtomicReference<String> pollQ = new AtomicReference<>();
+            translator.translatePoll(
+                    Locale.ENGLISH,
+                    poll,
+                    TranslationTaskContext.builder()
+                            .account(0, 1001L)
+                            .resolvedProviderId(TranslationProviderId.GOOGLE)
+                            .build(),
+                    new ChiyoTranslator.PollCallback() {
+                        @Override
+                        public void onSuccess(org.telegram.messenger.TranslateController.PollText pollText) {
+                            pollQ.set(pollText.question.text);
+                            pollDone.countDown();
+                        }
+
+                        @Override
+                        public void onFailed(boolean unsupported, String message) {
+                        }
+                    }
+            );
+            assertTrue("Async poll translation must not be starved by 8 hung Telegram RPCs",
+                    pollDone.await(2, TimeUnit.SECONDS));
+            assertEquals("FAST:Fast poll?", pollQ.get());
+
+            // Cancelling the Telegram scope must cancel all 8 underlying RPCs cleanly!
+            assertEquals(8, isolatedDisp.cancelScope("chat:0:r3-tg"));
+            assertEquals("All 8 hung Telegram RPCs must receive cancelRequest", 8, cancelledReqIds.size());
+            assertEquals(0, isolatedDisp.getActiveTaskCount());
+        } finally {
+            asyncPool.shutdownNow();
+            blockingPool.shutdownNow();
+            segPool.shutdownNow();
+        }
+    }
+
     private MessageTranslationController createController(EngineFunction fn) {
         ChiyoTranslator chiyoTranslator = new ChiyoTranslator(
                 providerId -> new SimpleEngine(providerId, fn),
@@ -831,7 +966,7 @@ public class MessageTranslationControllerTest {
     private record FailureEvent(FakeMessage message, boolean unsupported, String error, Runnable retryAction) {
     }
 
-    private static final class FakeHost implements MessageTranslationHost<FakeMessage> {
+    private static class FakeHost implements MessageTranslationHost<FakeMessage> {
         private final int accountSlot;
         private final long accountUserId;
         private final long dialogId;

@@ -372,4 +372,56 @@ public class TelegramTranslationProviderTest {
         assertEquals("Timeout must cancel the hung Telegram RPC via ConnectionsManager.cancelRequest",
                 List.of("0:" + reqId), rpc.cancelled);
     }
+
+    @Test
+    public void asyncTranslateTimeoutCancelsRpcFiresErrorStrictlyOnceAndDropsLateReply() throws Exception {
+        FakeRpc rpc = new FakeRpc();
+        FakeAccounts accounts = new FakeAccounts();
+        accounts.userIds.put(0, 1001L);
+        TelegramTranslationProvider provider = new TelegramTranslationProvider(rpc, accounts, 80L);
+
+        TranslationCancellationToken callerToken = new TranslationCancellationToken();
+        AtomicInteger successCount = new AtomicInteger(0);
+        AtomicInteger errorCount = new AtomicInteger(0);
+        AtomicReference<TranslationException> observedError = new AtomicReference<>();
+        java.util.concurrent.CountDownLatch errorLatch = new java.util.concurrent.CountDownLatch(1);
+
+        provider.translateAsync(
+                new TranslationRequest(
+                        "hung async rpc",
+                        "auto",
+                        "en",
+                        false,
+                        callerToken,
+                        TranslationTaskContext.builder().account(0, 1001L).build()
+                ),
+                new TranslationCallback() {
+                    @Override
+                    public void onSuccess(TranslationResult result) {
+                        successCount.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onError(TranslationException error) {
+                        observedError.set(error);
+                        errorCount.incrementAndGet();
+                        errorLatch.countDown();
+                    }
+                }
+        );
+
+        assertTrue("Async Telegram timeout must fire promptly",
+                errorLatch.await(3, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals(1, rpc.sent.size());
+        int reqId = rpc.sent.get(0).reqId;
+        assertEquals(List.of("0:" + reqId), rpc.cancelled);
+        assertEquals(TranslationException.ErrorCode.NETWORK_ERROR, observedError.get().getErrorCode());
+        assertFalse("Async timeout must not mark caller token cancelled", callerToken.isCancelled());
+
+        // Late RPC reply arriving after timeout MUST be dropped so callback runs strictly once!
+        rpc.sent.get(0).callback.onSuccess("too late");
+        rpc.sent.get(0).callback.onError(500, "late error");
+        assertEquals(0, successCount.get());
+        assertEquals(1, errorCount.get());
+    }
 }

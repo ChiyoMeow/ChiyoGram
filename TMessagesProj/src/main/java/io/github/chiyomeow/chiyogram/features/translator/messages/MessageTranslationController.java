@@ -31,7 +31,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClient;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
 import io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslator;
@@ -61,13 +60,21 @@ import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDial
 public final class MessageTranslationController {
 
     public static final int DEFAULT_MAX_PARALLELISM = 5;
+    private static final int DEFAULT_RICH_SEGMENT_CORE_THREADS = 4;
+    private static final int DEFAULT_RICH_SEGMENT_MAX_THREADS = 8;
+    private static final int DEFAULT_RICH_SEGMENT_QUEUE_CAPACITY = 64;
 
     private static final class DefaultHolder {
         static final MessageTranslationController INSTANCE = new MessageTranslationController(
                 ChiyoTranslator.getDefault(),
                 RichMessageTranslationCoordinator.getDefault(),
                 LlmTranslationProvider::capturePinnedSession,
-                ChiyoHttpClient.defaultClient().dispatcher().executorService(),
+                TranslationDispatcher.createNamedBoundedPool(
+                        "chiyo-rich-seg-",
+                        DEFAULT_RICH_SEGMENT_CORE_THREADS,
+                        DEFAULT_RICH_SEGMENT_MAX_THREADS,
+                        DEFAULT_RICH_SEGMENT_QUEUE_CAPACITY
+                ),
                 DEFAULT_MAX_PARALLELISM
         );
     }
@@ -398,67 +405,110 @@ public final class MessageTranslationController {
                     .pinnedLlmSession(taskPinnedProvider == TranslationProviderId.LLM ? pinnedLlmSession : null)
                     .build();
 
-            TranslationTaskHandle handle = dispatcher.submit(
-                    taskContext,
-                    (ctx, token) -> executePreparedTask(
-                            task,
-                            resolvedLocale,
-                            normalizedLocaleCode,
-                            pinnedStandardProvider,
-                            accountScopeId,
-                            effectiveRichProvider,
-                            canReuseCache,
-                            ctx,
-                            token,
-                            batchPermits
-                    ),
-                    new TranslationTaskCallback<MessageWorkOutcome>() {
-                        @Override
-                        public void onSuccess(MessageWorkOutcome outcome) {
-                            commitOutcomeOnUiThread(host, task, outcome, resolvedLocale, provider, translatorMode);
-                        }
+            TranslationTaskCallback<MessageWorkOutcome> taskCallback = new TranslationTaskCallback<MessageWorkOutcome>() {
+                @Override
+                public void onSuccess(MessageWorkOutcome outcome) {
+                    commitOutcomeOnUiThread(host, task, outcome, resolvedLocale, provider, translatorMode);
+                }
 
-                        @Override
-                        public void onError(TranslationException error) {
-                            M current = host.isAttached()
-                                    ? host.findCurrentMessage(task.snapshot.dialogId(), task.snapshot.messageId())
-                                    : null;
-                            boolean isSameLiveMessage = current != null
-                                    && current == task.message
-                                    && host.getMessageDialogId(current) == task.snapshot.dialogId();
-                            if (current == null || isSameLiveMessage || !host.isTranslatedFlag(current)) {
-                                host.unmarkTranslating(task.message, true);
-                            }
-                            if (!host.isAttached() || !isSameLiveMessage) {
-                                return;
-                            }
-                            boolean unsupported = error != null && error.isTerminal();
-                            String message = ChiyoTranslator.formatErrorMessage(error);
-                            host.onTranslationFailed(
-                                    task.message,
-                                    unsupported,
-                                    message,
-                                    () -> translateMessages(host, resolvedLocale, provider, Collections.singletonList(task.message))
-                            );
-                        }
-
-                        @Override
-                        public void onCancelled() {
-                            M current = host.isAttached()
-                                    ? host.findCurrentMessage(task.snapshot.dialogId(), task.snapshot.messageId())
-                                    : null;
-                            boolean isSameLiveMessage = current != null
-                                    && current == task.message
-                                    && host.getMessageDialogId(current) == task.snapshot.dialogId();
-                            if (current == null || isSameLiveMessage || !host.isTranslatedFlag(current)) {
-                                host.unmarkTranslating(task.message, true);
-                            }
-                            if (host.isAttached() && isSameLiveMessage) {
-                                host.resetMessageContent(task.message);
-                            }
-                        }
+                @Override
+                public void onError(TranslationException error) {
+                    M current = host.isAttached()
+                            ? host.findCurrentMessage(task.snapshot.dialogId(), task.snapshot.messageId())
+                            : null;
+                    boolean isSameLiveMessage = current != null
+                            && current == task.message
+                            && host.getMessageDialogId(current) == task.snapshot.dialogId();
+                    if (current == null || isSameLiveMessage || !host.isTranslatedFlag(current)) {
+                        host.unmarkTranslating(task.message, true);
                     }
-            );
+                    if (!host.isAttached() || !isSameLiveMessage) {
+                        return;
+                    }
+                    boolean unsupported = error != null && error.isTerminal();
+                    String message = ChiyoTranslator.formatErrorMessage(error);
+                    host.onTranslationFailed(
+                            task.message,
+                            unsupported,
+                            message,
+                            () -> translateMessages(host, resolvedLocale, provider, Collections.singletonList(task.message))
+                    );
+                }
+
+                @Override
+                public void onCancelled() {
+                    M current = host.isAttached()
+                            ? host.findCurrentMessage(task.snapshot.dialogId(), task.snapshot.messageId())
+                            : null;
+                    boolean isSameLiveMessage = current != null
+                            && current == task.message
+                            && host.getMessageDialogId(current) == task.snapshot.dialogId();
+                    if (current == null || isSameLiveMessage || !host.isTranslatedFlag(current)) {
+                        host.unmarkTranslating(task.message, true);
+                    }
+                    if (host.isAttached() && isSameLiveMessage) {
+                        host.resetMessageContent(task.message);
+                    }
+                }
+            };
+
+            TranslationTaskHandle handle;
+            boolean isSinglePlainOrEntities = !task.needsSummary
+                    && task.needsOriginal
+                    && !task.snapshot.rich()
+                    && !task.snapshot.poll();
+            if (isSinglePlainOrEntities) {
+                // Route standard manual chat messages through non-blocking engine async dispatch so
+                // slow/hung Telegram RPCs NEVER tie up blocking bridge threads!
+                handle = translator.submitEntitiesWithResult(
+                        resolvedLocale,
+                        task.snapshot.originalText(),
+                        task.originalEntities,
+                        pinnedStandardProvider,
+                        taskContext,
+                        new TranslationTaskCallback<ChiyoTranslator.TranslatedEntitiesResult>() {
+                            @Override
+                            public void onSuccess(ChiyoTranslator.TranslatedEntitiesResult res) {
+                                taskCallback.onSuccess(new MessageWorkOutcome(
+                                        false,
+                                        null,
+                                        true,
+                                        res != null ? res.textWithEntities() : null,
+                                        null,
+                                        null,
+                                        normalizedLocaleCode
+                                ));
+                            }
+
+                            @Override
+                            public void onError(TranslationException error) {
+                                taskCallback.onError(error);
+                            }
+
+                            @Override
+                            public void onCancelled() {
+                                taskCallback.onCancelled();
+                            }
+                        }
+                );
+            } else {
+                handle = dispatcher.submit(
+                        taskContext,
+                        (ctx, token) -> executePreparedTask(
+                                task,
+                                resolvedLocale,
+                                normalizedLocaleCode,
+                                pinnedStandardProvider,
+                                accountScopeId,
+                                effectiveRichProvider,
+                                canReuseCache,
+                                ctx,
+                                token,
+                                batchPermits
+                        ),
+                        taskCallback
+                );
+            }
             handles.add(handle);
         }
 

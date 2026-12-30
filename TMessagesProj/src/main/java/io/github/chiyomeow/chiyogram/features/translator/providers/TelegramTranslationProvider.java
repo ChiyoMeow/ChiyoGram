@@ -7,6 +7,8 @@ import org.telegram.tgnet.TLRPC;
 
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -42,6 +44,20 @@ public final class TelegramTranslationProvider implements TranslationEngine {
         int getSelectedAccount();
 
         long getUserId(int accountSlot);
+    }
+
+    private static final class TimeoutTimerHolder {
+        static final ScheduledThreadPoolExecutor TIMER = createTimer();
+
+        private static ScheduledThreadPoolExecutor createTimer() {
+            ScheduledThreadPoolExecutor exec = new ScheduledThreadPoolExecutor(1, runnable -> {
+                Thread thread = new Thread(runnable, "chiyo-tg-rpc-timeout");
+                thread.setDaemon(true);
+                return thread;
+            });
+            exec.setRemoveOnCancelPolicy(true);
+            return exec;
+        }
     }
 
     private static final class Holder {
@@ -214,6 +230,14 @@ public final class TelegramTranslationProvider implements TranslationEngine {
         final int[] reqIdHolder = new int[]{0};
         final boolean[] cancelled = new boolean[]{false};
         final boolean[] completed = new boolean[]{false};
+        final AtomicReference<ScheduledFuture<?>> timeoutFutureRef = new AtomicReference<>();
+
+        Runnable cancelTimeoutFuture = () -> {
+            ScheduledFuture<?> future = timeoutFutureRef.getAndSet(null);
+            if (future != null) {
+                future.cancel(false);
+            }
+        };
 
         token.registerOnCancel(() -> {
             int reqIdToCancel;
@@ -225,6 +249,7 @@ public final class TelegramTranslationProvider implements TranslationEngine {
                 reqIdToCancel = reqIdHolder[0];
                 reqIdHolder[0] = 0;
             }
+            cancelTimeoutFuture.run();
             if (reqIdToCancel != 0) {
                 try {
                     rpc.cancelRequest(pinnedSlot, reqIdToCancel);
@@ -252,6 +277,7 @@ public final class TelegramTranslationProvider implements TranslationEngine {
                             return;
                         }
                     }
+                    cancelTimeoutFuture.run();
                     long currentOwner = accountResolver.getUserId(pinnedSlot);
                     if (currentOwner <= 0L || currentOwner != pinnedUserId) {
                         token.cancel();
@@ -276,6 +302,7 @@ public final class TelegramTranslationProvider implements TranslationEngine {
                             return;
                         }
                     }
+                    cancelTimeoutFuture.run();
                     long currentOwner = accountResolver.getUserId(pinnedSlot);
                     if (currentOwner <= 0L || currentOwner != pinnedUserId) {
                         token.cancel();
@@ -288,6 +315,7 @@ public final class TelegramTranslationProvider implements TranslationEngine {
             synchronized (cancelLock) {
                 completed[0] = true;
             }
+            cancelTimeoutFuture.run();
             if (!token.isCancelled()) {
                 guarded.onError(new TranslationException(
                         TranslationException.ErrorCode.UNKNOWN,
@@ -301,12 +329,14 @@ public final class TelegramTranslationProvider implements TranslationEngine {
         }
 
         boolean cancelImmediately = false;
+        boolean scheduleTimeout = false;
         synchronized (cancelLock) {
             if (!completed[0]) {
                 if (cancelled[0] || token.isCancelled()) {
                     cancelImmediately = true;
                 } else {
                     reqIdHolder[0] = reqId;
+                    scheduleTimeout = true;
                 }
             }
         }
@@ -314,6 +344,36 @@ public final class TelegramTranslationProvider implements TranslationEngine {
             try {
                 rpc.cancelRequest(pinnedSlot, reqId);
             } catch (Throwable ignore) {
+            }
+            return;
+        }
+        if (scheduleTimeout) {
+            ScheduledFuture<?> future = TimeoutTimerHolder.TIMER.schedule(() -> {
+                int timedOutReqId;
+                synchronized (cancelLock) {
+                    if (completed[0] || cancelled[0] || token.isCancelled()) {
+                        return;
+                    }
+                    completed[0] = true;
+                    timedOutReqId = reqIdHolder[0];
+                    reqIdHolder[0] = 0;
+                }
+                timeoutFutureRef.set(null);
+                if (timedOutReqId != 0) {
+                    try {
+                        rpc.cancelRequest(pinnedSlot, timedOutReqId);
+                    } catch (Throwable ignore) {
+                    }
+                }
+                guarded.onError(TranslationException.networkError("Telegram translation timed out", null));
+            }, syncTimeoutMillis, TimeUnit.MILLISECONDS);
+            timeoutFutureRef.set(future);
+            boolean alreadyDone;
+            synchronized (cancelLock) {
+                alreadyDone = completed[0] || cancelled[0] || token.isCancelled();
+            }
+            if (alreadyDone) {
+                cancelTimeoutFuture.run();
             }
         }
     }

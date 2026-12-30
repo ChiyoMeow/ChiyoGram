@@ -6,6 +6,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
 
@@ -498,6 +499,54 @@ public final class ChiyoTranslator {
         );
     }
 
+    public TranslationTaskHandle submitEntitiesWithResult(
+            Locale to,
+            String query,
+            ArrayList<TLRPC.MessageEntity> entities,
+            int provider,
+            TranslationTaskContext context,
+            TranslationTaskCallback<TranslatedEntitiesResult> callback
+    ) {
+        Locale pinnedLocale = to != null ? to : resolveDefaultTargetLocale();
+        int pinnedProvider = resolveSubmissionProvider(provider, context);
+        TranslationTaskContext pinnedContext = pinContextForSubmission(context, pinnedProvider, pinnedLocale, null);
+        TranslationEngine engine;
+        try {
+            engine = resolveEngineOrThrow(pinnedProvider);
+        } catch (TranslationException e) {
+            return dispatcher.submit(pinnedContext, (ctx, tok) -> {
+                throw e;
+            }, callback);
+        }
+        ArrayList<TLRPC.MessageEntity> entitiesSnapshot = (entities != null && !entities.isEmpty())
+                ? new ArrayList<>(entities)
+                : null;
+        boolean hasEntities = entitiesSnapshot != null && !entitiesSnapshot.isEmpty();
+        String payload = entityCodec.preparePayload(query, entitiesSnapshot);
+        String targetCode = TranslationLocaleUtils.resolveProviderTargetCode(pinnedProvider, pinnedLocale);
+        TranslationRequest request = new TranslationRequest(
+                payload,
+                TranslationLanguageNormalizer.AUTO,
+                targetCode,
+                hasEntities,
+                null,
+                pinnedContext
+        );
+        return dispatcher.submitEngine(
+                engine,
+                request,
+                TranslationRetryPolicy.NONE,
+                (rawResult, tok) -> {
+                    tok.throwIfCancelled();
+                    String translatedPayload = rawResult != null ? rawResult.translatedText() : "";
+                    int actualProvider = rawResult != null ? rawResult.providerId() : pinnedProvider;
+                    TLRPC.TL_textWithEntities restored = entityCodec.restoreResult(translatedPayload, query, entitiesSnapshot);
+                    return new TranslatedEntitiesResult(restored, actualProvider);
+                },
+                callback
+        );
+    }
+
     public TranslationTaskHandle translatePoll(
             Locale to,
             TranslateController.PollText query,
@@ -509,8 +558,7 @@ public final class ChiyoTranslator {
                 ? context.getResolvedProviderId()
                 : TranslatorConfig.resolveBulkTranslateProvider(TranslatorConfig.getDefaultProvider());
         TranslationTaskContext pinnedContext = pinContextForSubmission(context, pinnedProvider, pinnedLocale, null);
-        return dispatcher.submit(pinnedContext, (taskCtx, token) ->
-                translatePollSync(pinnedLocale, query, pinnedProvider, taskCtx, token),
+        TranslationTaskCallback<TranslateController.PollText> taskCallback =
                 new TranslationTaskCallback<TranslateController.PollText>() {
                     @Override
                     public void onSuccess(TranslateController.PollText result) {
@@ -532,7 +580,129 @@ public final class ChiyoTranslator {
                             callback.onCancelled();
                         }
                     }
-                });
+                };
+        if (query == null) {
+            return dispatcher.submitAsync(pinnedContext, (ctx, tok, cb) ->
+                    cb.onError(new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Poll text must not be null")),
+                    taskCallback);
+        }
+        TranslationEngine engine;
+        try {
+            engine = resolveEngineOrThrow(pinnedProvider);
+        } catch (TranslationException e) {
+            return dispatcher.submitAsync(pinnedContext, (ctx, tok, cb) -> cb.onError(e), taskCallback);
+        }
+
+        // Snapshot poll parts synchronously before dispatching non-blocking async chain.
+        final boolean hasQuestion = query.question != null && query.question.text != null;
+        final String questionText = hasQuestion ? query.question.text : null;
+        final List<String> answerTexts = new ArrayList<>();
+        final List<byte[]> answerOptions = new ArrayList<>();
+        if (query.answers != null) {
+            for (TLRPC.PollAnswer answer : query.answers) {
+                if (answer == null) {
+                    continue;
+                }
+                answerTexts.add((answer.text != null && answer.text.text != null) ? answer.text.text : "");
+                answerOptions.add(answer.option);
+            }
+        }
+        final boolean hasSolution = query.solution != null && query.solution.text != null;
+        final String solutionText = hasSolution ? query.solution.text : null;
+
+        final List<String> textsToTranslate = new ArrayList<>();
+        if (hasQuestion) {
+            textsToTranslate.add(questionText);
+        }
+        textsToTranslate.addAll(answerTexts);
+        if (hasSolution) {
+            textsToTranslate.add(solutionText);
+        }
+        final String targetCode = TranslationLocaleUtils.resolveProviderTargetCode(pinnedProvider, pinnedLocale);
+
+        return dispatcher.submitAsync(pinnedContext, (taskCtx, token, asyncCb) -> {
+            if (textsToTranslate.isEmpty()) {
+                asyncCb.onSuccess(new TranslateController.PollText());
+                return;
+            }
+            String[] results = new String[textsToTranslate.size()];
+            runPollStepAsync(
+                    engine, textsToTranslate, 0, results, targetCode, taskCtx, token,
+                    hasQuestion, answerOptions, hasSolution, asyncCb
+            );
+        }, taskCallback);
+    }
+
+    private static void runPollStepAsync(
+            TranslationEngine engine,
+            List<String> inputs,
+            int index,
+            String[] results,
+            String targetCode,
+            TranslationTaskContext taskCtx,
+            TranslationCancellationToken token,
+            boolean hasQuestion,
+            List<byte[]> answerOptions,
+            boolean hasSolution,
+            TranslationDispatcher.AsyncWorkCallback<TranslateController.PollText> asyncCb
+    ) {
+        if (token.isCancelled()) {
+            return;
+        }
+        if (index >= inputs.size()) {
+            TranslateController.PollText translatedPoll = new TranslateController.PollText();
+            int cursor = 0;
+            if (hasQuestion) {
+                TLRPC.TL_textWithEntities qText = new TLRPC.TL_textWithEntities();
+                qText.text = results[cursor++];
+                translatedPoll.question = qText;
+            }
+            for (byte[] option : answerOptions) {
+                TLRPC.TL_pollAnswer translatedAnswer = new TLRPC.TL_pollAnswer();
+                TLRPC.TL_textWithEntities aText = new TLRPC.TL_textWithEntities();
+                aText.text = results[cursor++];
+                translatedAnswer.text = aText;
+                translatedAnswer.option = option;
+                translatedPoll.answers.add(translatedAnswer);
+            }
+            if (hasSolution) {
+                TLRPC.TL_textWithEntities sText = new TLRPC.TL_textWithEntities();
+                sText.text = results[cursor];
+                translatedPoll.solution = sText;
+            }
+            asyncCb.onSuccess(translatedPoll);
+            return;
+        }
+        TranslationRequest stepRequest = new TranslationRequest(
+                inputs.get(index) != null ? inputs.get(index) : "",
+                TranslationLanguageNormalizer.AUTO,
+                targetCode,
+                false,
+                token,
+                taskCtx
+        );
+        engine.translateAsync(stepRequest, new TranslationCallback() {
+            @Override
+            public void onSuccess(TranslationResult result) {
+                if (token.isCancelled()) {
+                    return;
+                }
+                results[index] = result != null ? result.translatedText() : "";
+                runPollStepAsync(
+                        engine, inputs, index + 1, results, targetCode, taskCtx, token,
+                        hasQuestion, answerOptions, hasSolution, asyncCb
+                );
+            }
+
+            @Override
+            public void onError(TranslationException error) {
+                if (error != null && error.isCancelled()) {
+                    token.cancel();
+                } else {
+                    asyncCb.onError(error);
+                }
+            }
+        });
     }
 
     private int resolveEffectiveProviderWithContext(int requestedProvider, TranslationTaskContext context) {

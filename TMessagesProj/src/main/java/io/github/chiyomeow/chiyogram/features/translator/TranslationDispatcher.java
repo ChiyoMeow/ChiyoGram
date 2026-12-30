@@ -54,9 +54,27 @@ public final class TranslationDispatcher {
         T map(TranslationResult result, TranslationCancellationToken cancellationToken) throws Exception;
     }
 
+    public interface AsyncWorkCallback<T> {
+        void onSuccess(T result);
+
+        void onError(TranslationException error);
+    }
+
+    @FunctionalInterface
+    public interface AsyncTranslationWork<T> {
+        void start(
+                TranslationTaskContext context,
+                TranslationCancellationToken cancellationToken,
+                AsyncWorkCallback<T> callback
+        ) throws Exception;
+    }
+
+    public static final int DEFAULT_ASYNC_CORE_POOL_SIZE = 4;
+    public static final int DEFAULT_ASYNC_MAX_POOL_SIZE = 8;
+    public static final int DEFAULT_ASYNC_QUEUE_CAPACITY = 256;
     public static final int DEFAULT_CORE_POOL_SIZE = 8;
     public static final int DEFAULT_MAX_POOL_SIZE = 16;
-    public static final int DEFAULT_QUEUE_CAPACITY = 256;
+    public static final int DEFAULT_QUEUE_CAPACITY = 128;
 
     private static final class DefaultHolder {
         static final TranslationDispatcher INSTANCE = createDefault();
@@ -64,7 +82,8 @@ public final class TranslationDispatcher {
 
     private static final AtomicInteger WORKER_SEQ = new AtomicInteger(1);
 
-    private final Executor workerExecutor;
+    private final Executor asyncDispatchExecutor;
+    private final Executor blockingWorkExecutor;
     private final Executor resultExecutor;
     private final DelayScheduler delayScheduler;
     private final AccountUserIdResolver accountUserIdResolver;
@@ -77,8 +96,21 @@ public final class TranslationDispatcher {
             DelayScheduler delayScheduler,
             AccountUserIdResolver accountUserIdResolver
     ) {
-        if (workerExecutor == null) {
-            throw new IllegalArgumentException("workerExecutor must not be null");
+        this(workerExecutor, workerExecutor, resultExecutor, delayScheduler, accountUserIdResolver);
+    }
+
+    public TranslationDispatcher(
+            Executor asyncDispatchExecutor,
+            Executor blockingWorkExecutor,
+            Executor resultExecutor,
+            DelayScheduler delayScheduler,
+            AccountUserIdResolver accountUserIdResolver
+    ) {
+        if (asyncDispatchExecutor == null) {
+            throw new IllegalArgumentException("asyncDispatchExecutor must not be null");
+        }
+        if (blockingWorkExecutor == null) {
+            throw new IllegalArgumentException("blockingWorkExecutor must not be null");
         }
         if (resultExecutor == null) {
             throw new IllegalArgumentException("resultExecutor must not be null");
@@ -86,7 +118,8 @@ public final class TranslationDispatcher {
         if (delayScheduler == null) {
             throw new IllegalArgumentException("delayScheduler must not be null");
         }
-        this.workerExecutor = workerExecutor;
+        this.asyncDispatchExecutor = asyncDispatchExecutor;
+        this.blockingWorkExecutor = blockingWorkExecutor;
         this.resultExecutor = resultExecutor;
         this.delayScheduler = delayScheduler;
         this.accountUserIdResolver = accountUserIdResolver;
@@ -96,9 +129,19 @@ public final class TranslationDispatcher {
         return DefaultHolder.INSTANCE;
     }
 
-    static ThreadPoolExecutor createBoundedWorkerPool(int coreThreads, int maxThreads, int queueCapacity) {
+    public static ThreadPoolExecutor createBoundedWorkerPool(int coreThreads, int maxThreads, int queueCapacity) {
+        return createNamedBoundedPool("chiyo-translate-worker-", coreThreads, maxThreads, queueCapacity);
+    }
+
+    public static ThreadPoolExecutor createNamedBoundedPool(
+            String namePrefix,
+            int coreThreads,
+            int maxThreads,
+            int queueCapacity
+    ) {
+        String safePrefix = (namePrefix != null && !namePrefix.isEmpty()) ? namePrefix : "chiyo-translate-";
         ThreadFactory workerFactory = runnable -> {
-            Thread thread = new Thread(runnable, "chiyo-translate-worker-" + WORKER_SEQ.getAndIncrement());
+            Thread thread = new Thread(runnable, safePrefix + WORKER_SEQ.getAndIncrement());
             thread.setDaemon(true);
             return thread;
         };
@@ -115,7 +158,14 @@ public final class TranslationDispatcher {
     }
 
     private static TranslationDispatcher createDefault() {
-        ThreadPoolExecutor workerPool = createBoundedWorkerPool(
+        ThreadPoolExecutor asyncDispatchPool = createNamedBoundedPool(
+                "chiyo-translate-async-",
+                DEFAULT_ASYNC_CORE_POOL_SIZE,
+                DEFAULT_ASYNC_MAX_POOL_SIZE,
+                DEFAULT_ASYNC_QUEUE_CAPACITY
+        );
+        ThreadPoolExecutor blockingWorkPool = createNamedBoundedPool(
+                "chiyo-translate-sync-",
                 DEFAULT_CORE_POOL_SIZE,
                 DEFAULT_MAX_POOL_SIZE,
                 DEFAULT_QUEUE_CAPACITY
@@ -130,13 +180,13 @@ public final class TranslationDispatcher {
 
         DelayScheduler scheduler = (delayMillis, action) -> {
             if (delayMillis <= 0L) {
-                workerPool.execute(action);
+                asyncDispatchPool.execute(action);
                 return () -> {
                 };
             }
             ScheduledFuture<?> future = timerPool.schedule(() -> {
                 try {
-                    workerPool.execute(action);
+                    asyncDispatchPool.execute(action);
                 } catch (RejectedExecutionException overflow) {
                     // Never silently drop a scheduled retry and hang the task handle.
                     action.run();
@@ -164,7 +214,7 @@ public final class TranslationDispatcher {
             }
         };
 
-        return new TranslationDispatcher(workerPool, uiExecutor, scheduler, resolver);
+        return new TranslationDispatcher(asyncDispatchPool, blockingWorkPool, uiExecutor, scheduler, resolver);
     }
 
     public int getActiveTaskCount() {
@@ -215,8 +265,95 @@ public final class TranslationDispatcher {
             return handle;
         }
 
-        executeOnWorkerOrFail(handle, () ->
+        executeOnExecutorOrFail(asyncDispatchExecutor, handle, () ->
                 runEngineAttempt(engine, effectiveRequest, effectivePolicy, resultMapper, handle, 1));
+        return handle;
+    }
+
+    /**
+     * Submits a non-blocking asynchronous composition (such as multi-step poll translation) on the
+     * dedicated async-dispatch executor so it never consumes or blocks behind synchronous bridge
+     * workers.
+     */
+    public <T> TranslationTaskHandle submitAsync(
+            TranslationTaskContext context,
+            AsyncTranslationWork<T> work,
+            TranslationTaskCallback<T> callback
+    ) {
+        return submitAsync(context, null, work, callback);
+    }
+
+    public <T> TranslationTaskHandle submitAsync(
+            TranslationTaskContext context,
+            TranslationCancellationToken parentToken,
+            AsyncTranslationWork<T> work,
+            TranslationTaskCallback<T> callback
+    ) {
+        if (work == null) {
+            throw new IllegalArgumentException("work must not be null");
+        }
+        TranslationTaskContext safeContext = context != null ? context : TranslationTaskContext.EMPTY;
+        TranslationCancellationToken taskToken = createLinkedToken(parentToken);
+        TranslationTaskHandle handle = registerHandle(safeContext, taskToken, callback);
+        if (taskToken.isCancelled() || !handle.isOwnerValid()) {
+            handle.cancel();
+            return handle;
+        }
+
+        executeOnExecutorOrFail(asyncDispatchExecutor, handle, () -> {
+            if (!handle.markRunningIfActive()) {
+                return;
+            }
+            final AtomicBoolean settled = new AtomicBoolean(false);
+            try {
+                work.start(safeContext, taskToken, new AsyncWorkCallback<T>() {
+                    @Override
+                    public void onSuccess(T result) {
+                        if (!settled.compareAndSet(false, true)) {
+                            return;
+                        }
+                        if (!handle.isActiveAndValid()) {
+                            handle.cancel();
+                            return;
+                        }
+                        handle.postSuccess(result);
+                    }
+
+                    @Override
+                    public void onError(TranslationException error) {
+                        if (!settled.compareAndSet(false, true)) {
+                            return;
+                        }
+                        TranslationException safeError = error != null
+                                ? error
+                                : new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Translation failed");
+                        if (safeError.isCancelled() || handle.isCancelled() || !handle.isOwnerValid()) {
+                            handle.cancel();
+                        } else {
+                            handle.postError(safeError);
+                        }
+                    }
+                });
+            } catch (TranslationException e) {
+                if (!settled.compareAndSet(false, true)) {
+                    return;
+                }
+                if (e.isCancelled() || handle.isCancelled() || !handle.isOwnerValid()) {
+                    handle.cancel();
+                } else {
+                    handle.postError(e);
+                }
+            } catch (Throwable t) {
+                if (!settled.compareAndSet(false, true)) {
+                    return;
+                }
+                if (handle.isCancelled() || !handle.isOwnerValid()) {
+                    handle.cancel();
+                } else {
+                    handle.postError(wrapThrowable(t));
+                }
+            }
+        });
         return handle;
     }
 
@@ -245,7 +382,7 @@ public final class TranslationDispatcher {
             return handle;
         }
 
-        executeOnWorkerOrFail(handle, () -> {
+        executeOnExecutorOrFail(blockingWorkExecutor, handle, () -> {
             if (!handle.markRunningIfActive()) {
                 return;
             }
@@ -273,9 +410,9 @@ public final class TranslationDispatcher {
         return handle;
     }
 
-    private void executeOnWorkerOrFail(TranslationTaskHandle handle, Runnable runnable) {
+    private void executeOnExecutorOrFail(Executor executor, TranslationTaskHandle handle, Runnable runnable) {
         try {
-            workerExecutor.execute(runnable);
+            executor.execute(runnable);
         } catch (RejectedExecutionException rejected) {
             if (handle.isCancelled() || !handle.isOwnerValid()) {
                 handle.cancel();

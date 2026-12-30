@@ -546,4 +546,109 @@ public class TranslationTaskDispatcherTest {
         assertEquals(1, workCb.finishedCount);
         assertEquals(0, dispatcher.getActiveTaskCount());
     }
+
+    @Test
+    public void isolatedAsyncPoolStartsImmediatelyWhileBlockingPoolIsSaturatedAndRecoversAfterRelease() throws Exception {
+        ThreadPoolExecutor asyncPool = TranslationDispatcher.createNamedBoundedPool("test-async-", 2, 2, 16);
+        ThreadPoolExecutor blockingPool = TranslationDispatcher.createNamedBoundedPool("test-sync-", 2, 2, 1);
+        try {
+            TranslationDispatcher isolated = new TranslationDispatcher(
+                    asyncPool, blockingPool, Runnable::run, (d, a) -> () -> {}, slot -> 1001L
+            );
+
+            CountDownLatch twoBlockingStarted = new CountDownLatch(2);
+            CountDownLatch releaseBlockers = new CountDownLatch(1);
+            CountDownLatch blockersFinished = new CountDownLatch(3);
+
+            // Saturate blocking pool: 2 active + 1 queued = full!
+            for (int i = 0; i < 3; i++) {
+                isolated.submit(TranslationTaskContext.EMPTY, (ctx, tok) -> {
+                    twoBlockingStarted.countDown();
+                    releaseBlockers.await(5, TimeUnit.SECONDS);
+                    return "sync-ok";
+                }, new TranslationTaskCallback<String>() {
+                    @Override
+                    public void onSuccess(String result) {
+                    }
+
+                    @Override
+                    public void onError(TranslationException error) {
+                    }
+
+                    @Override
+                    public void onFinished() {
+                        blockersFinished.countDown();
+                    }
+                });
+            }
+            assertTrue(twoBlockingStarted.await(5, TimeUnit.SECONDS));
+
+            // 4th blocking task overflows bounded queue -> structured SERVICE_UNAVAILABLE error!
+            CountDownLatch overflowDone = new CountDownLatch(1);
+            AtomicReference<TranslationException> overflowErr = new AtomicReference<>();
+            isolated.submit(TranslationTaskContext.EMPTY, (ctx, tok) -> "overflow",
+                    new TranslationTaskCallback<String>() {
+                        @Override
+                        public void onSuccess(String result) {
+                        }
+
+                        @Override
+                        public void onError(TranslationException error) {
+                            overflowErr.set(error);
+                        }
+
+                        @Override
+                        public void onFinished() {
+                            overflowDone.countDown();
+                        }
+                    });
+            assertTrue(overflowDone.await(5, TimeUnit.SECONDS));
+            assertEquals(TranslationException.ErrorCode.SERVICE_UNAVAILABLE, overflowErr.get().getErrorCode());
+
+            // Meanwhile, an unrelated async task on asyncPool MUST start & complete IMMEDIATELY!
+            CountDownLatch fastAsyncDone = new CountDownLatch(1);
+            AtomicReference<String> fastResult = new AtomicReference<>();
+            isolated.submitAsync(TranslationTaskContext.EMPTY, (ctx, tok, cb) -> cb.onSuccess("fast-async"),
+                    new TranslationTaskCallback<String>() {
+                        @Override
+                        public void onSuccess(String result) {
+                            fastResult.set(result);
+                            fastAsyncDone.countDown();
+                        }
+
+                        @Override
+                        public void onError(TranslationException error) {
+                        }
+                    });
+            assertTrue("Unrelated async task must run immediately even when blocking pool is saturated",
+                    fastAsyncDone.await(2, TimeUnit.SECONDS));
+            assertEquals("fast-async", fastResult.get());
+
+            // Release blockers -> blocking pool MUST recover cleanly and execute subsequent tasks!
+            releaseBlockers.countDown();
+            assertTrue(blockersFinished.await(5, TimeUnit.SECONDS));
+
+            CountDownLatch recoveredDone = new CountDownLatch(1);
+            AtomicReference<String> recoveredOut = new AtomicReference<>();
+            isolated.submit(TranslationTaskContext.EMPTY, (ctx, tok) -> "recovered",
+                    new TranslationTaskCallback<String>() {
+                        @Override
+                        public void onSuccess(String result) {
+                            recoveredOut.set(result);
+                            recoveredDone.countDown();
+                        }
+
+                        @Override
+                        public void onError(TranslationException error) {
+                        }
+                    });
+            assertTrue("Blocking pool must recover cleanly after saturation drains",
+                    recoveredDone.await(5, TimeUnit.SECONDS));
+            assertEquals("recovered", recoveredOut.get());
+            assertEquals(0, isolated.getActiveTaskCount());
+        } finally {
+            asyncPool.shutdownNow();
+            blockingPool.shutdownNow();
+        }
+    }
 }
