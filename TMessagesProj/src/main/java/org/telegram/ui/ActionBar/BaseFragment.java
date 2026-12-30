@@ -84,7 +84,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -1150,10 +1149,6 @@ public abstract class BaseFragment {
         if (parentLayout != null) {
             parentLayout.setFragmentPanTranslationOffset(offset);
         }
-    }
-
-    public MessageHelper getMessageHelper() {
-        return getAccountInstance().getMessageHelper();
     }
 
     public void saveKeyboardPositionBeforeTransition() {
