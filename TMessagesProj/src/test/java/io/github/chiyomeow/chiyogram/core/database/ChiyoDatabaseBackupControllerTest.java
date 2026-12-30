@@ -1215,27 +1215,23 @@ public class ChiyoDatabaseBackupControllerTest {
         assertEquals(MessageHistoryController.CleanAllResult.DATABASE_FAILED, dbFailHistory.cleanAllDetailed());
         assertTrue(keepOnDbFail.isFile());
 
-        // 3) Partial failure followed by new message + attachment added before attachment-only retry:
-        // retry MUST NOT clear the DB again and MUST preserve newly referenced attachment while removing leftovers!
+        // 3) Partial failure with enumerable bounded snapshot followed by new message + attachment,
+        // same-name replacement, and directory switch before retry:
+        // retry MUST NOT clear the DB again, MUST NOT touch dir B, MUST preserve newly referenced
+        // and same-name-replaced files, and MUST remove only the unchanged stale leftovers!
         File realAttDir = tempFolder.newFolder("retry-attachments-real");
+        File otherAttDir = tempFolder.newFolder("retry-attachments-switched");
+        File otherDirPhoto = new File(otherAttDir, "keep_in_dir_b.jpg");
+        Files.write(otherDirPhoto.toPath(), new byte[]{5, 5});
+
         File staleLeftover = new File(realAttDir, "stale_leftover.jpg");
+        File replacedSameName = new File(realAttDir, "same_name.jpg");
         File staleSubdir = new File(realAttDir, "stale_sub");
         assertTrue(staleSubdir.mkdirs());
         File staleSubFile = new File(staleSubdir, "nested_old.jpg");
         Files.write(staleLeftover.toPath(), new byte[]{1});
+        Files.write(replacedSameName.toPath(), new byte[]{3});
         Files.write(staleSubFile.toPath(), new byte[]{2});
-
-        File inaccessibleView = new File(realAttDir.getPath()) {
-            @Override
-            public File[] listFiles() {
-                return null;
-            }
-
-            @Override
-            public boolean delete() {
-                return false;
-            }
-        };
 
         SimpleDeletedDao deletedDao = new SimpleDeletedDao();
         SimpleEditedDao editedDao = new SimpleEditedDao();
@@ -1250,16 +1246,35 @@ public class ChiyoDatabaseBackupControllerTest {
             @Override public void close() {}
         });
 
-        AtomicBoolean useInaccessibleDir = new AtomicBoolean(true);
+        AtomicBoolean lockOldFiles = new AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicReference<File> activeDir =
+                new java.util.concurrent.atomic.AtomicReference<>(realAttDir);
         AtomicInteger dbCleanCalls = new AtomicInteger(0);
         MessageHistoryController retryHistory = MessageHistoryController.createForTesting(
                 retryManager,
-                () -> useInaccessibleDir.get() ? inaccessibleView : realAttDir,
+                activeDir::get,
                 Runnable::run,
                 () -> {
                     dbCleanCalls.incrementAndGet();
                     deletedDao.deleteMessageRowsByUser(101L);
                     return true;
+                },
+                new MessageHistoryController.AttachmentCleanupFileOps() {
+                    @Override
+                    public boolean renameDirectory(File source, File target) {
+                        // Force Strategy 2 (bounded identity snapshot) deterministically across OSes.
+                        return false;
+                    }
+
+                    @Override
+                    public boolean deleteEntry(File entry) {
+                        if (lockOldFiles.get() && (staleLeftover.equals(entry)
+                                || replacedSameName.equals(entry)
+                                || staleSubFile.equals(entry))) {
+                            return false;
+                        }
+                        return entry.delete();
+                    }
                 }
         );
 
@@ -1267,8 +1282,10 @@ public class ChiyoDatabaseBackupControllerTest {
                 retryHistory.cleanAllDetailed());
         assertEquals(1, dbCleanCalls.get());
         assertTrue(staleLeftover.isFile());
+        assertTrue(replacedSameName.isFile());
 
-        // New message & attachment arrive BEFORE the user retries cleaning leftover attachments!
+        // Between initial reset and retry:
+        // (a) A new message & attachment arrive in original dir
         File newlySavedPhoto = new File(realAttDir, "new_after_reset.jpg");
         Files.write(newlySavedPhoto.toPath(), new byte[]{9, 9});
         DeletedMessage newlySavedRow = new DeletedMessage();
@@ -1278,18 +1295,255 @@ public class ChiyoDatabaseBackupControllerTest {
         newlySavedRow.mediaPath = newlySavedPhoto.getAbsolutePath();
         deletedDao.insert(newlySavedRow);
 
-        // Retry attachment cleanup once directory is accessible again!
-        useInaccessibleDir.set(false);
-        assertTrue("cleanAttachmentsOnly must remove leftovers and report success",
+        // (b) Same-name file is replaced with new content (different file identity!)
+        Files.write(replacedSameName.toPath(), new byte[]{8, 8, 8, 8, 8});
+
+        // (c) User changes configured attachments directory to dir B
+        activeDir.set(otherAttDir);
+
+        // Retry attachment cleanup once locks clear!
+        lockOldFiles.set(false);
+        assertTrue("cleanAttachmentsOnly must remove unchanged leftovers and report success",
                 retryHistory.cleanAttachmentsOnly());
         assertEquals("Attachment-only retry MUST NOT re-run full DB clean", 1, dbCleanCalls.get());
         assertEquals("Newly inserted DB row MUST survive attachment-only retry",
                 1, deletedDao.countAll(101L));
         assertTrue("Newly referenced attachment MUST survive attachment-only retry",
                 newlySavedPhoto.isFile());
-        assertFalse("Unreferenced stale file must be deleted", staleLeftover.exists());
-        assertFalse("Unreferenced nested stale file must be deleted", staleSubFile.exists());
+        assertTrue("Same-name replaced file with new identity MUST survive retry",
+                replacedSameName.isFile());
+        assertTrue("File in newly switched attachments directory B MUST survive retry",
+                otherDirPhoto.isFile());
+        assertFalse("Unchanged stale leftover must be deleted", staleLeftover.exists());
+        assertFalse("Unchanged nested stale file must be deleted", staleSubFile.exists());
         assertFalse("Empty stale subdirectory must be deleted", staleSubdir.exists());
+    }
+
+    @Test
+    public void retryDuringPendingAttachmentSaveMustNotOrphanTheRow() throws Exception {
+        File dir = tempFolder.newFolder("pending-save");
+        File photo = new File(dir, "pending.jpg");
+        SimpleDeletedDao dao = new SimpleDeletedDao();
+        SimpleEditedDao edits = new SimpleEditedDao();
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(() -> new DatabaseHandle() {
+            @Override public DeletedMessageDao deletedMessageDao() { return dao; }
+            @Override public EditedMessageDao editedMessageDao() { return edits; }
+            @Override public LastSeenDao lastSeenDao() { return null; }
+            @Override public ReadReceiptDao readReceiptDao() { return null; }
+            @Override public void runInTransaction(Runnable body) { body.run(); }
+            @Override public void checkpointFull() {}
+            @Override public void ensureWritable() {}
+            @Override public void close() {}
+        });
+        File inaccessible = new File(dir.getPath()) {
+            @Override public File[] listFiles() { return null; }
+            @Override public boolean delete() { return false; }
+        };
+        Files.write(new File(dir, "old.jpg").toPath(), new byte[]{1});
+        AtomicBoolean ready = new AtomicBoolean(false);
+        MessageHistoryController history = MessageHistoryController.createForTesting(manager,
+                () -> ready.get() ? dir : inaccessible, Runnable::run, () -> true);
+        assertEquals(MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING,
+                history.cleanAllDetailed());
+        ready.set(true);
+        java.util.concurrent.CountDownLatch onDisk = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch allowInsert = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.FutureTask<Void> save = new java.util.concurrent.FutureTask<>(() -> {
+            Files.write(photo.toPath(), new byte[]{7});
+            DeletedMessage row = new DeletedMessage();
+            row.userId = 101L;
+            row.dialogId = -500L;
+            row.messageId = 42;
+            row.mediaPath = photo.getAbsolutePath();
+            onDisk.countDown();
+            assertTrue(allowInsert.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            manager.write(session -> session.deletedMessageDao().insert(row));
+            return null;
+        });
+        new Thread(save).start();
+        boolean success;
+        try {
+            assertTrue(onDisk.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            success = history.cleanAttachmentsOnly();
+        } finally {
+            allowInsert.countDown();
+        }
+        save.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(1, dao.countAll(101L));
+        assertTrue("Committed row lost the file, reported success=" + success, photo.isFile());
+    }
+
+    @Test
+    public void retryMustNotSwitchToAnotherAttachmentsDirectory() throws Exception {
+        File first = tempFolder.newFolder("original-root");
+        File oldFile = new File(first, "old.jpg");
+        Files.write(oldFile.toPath(), new byte[]{1});
+        File inaccessible = new File(first.getPath()) {
+            @Override public File[] listFiles() { return null; }
+            @Override public boolean delete() { return false; }
+        };
+        File second = tempFolder.newFolder("changed-root");
+        File unrelated = new File(second, "other.jpg");
+        Files.write(unrelated.toPath(), new byte[]{2});
+        java.util.concurrent.atomic.AtomicReference<File> dir =
+                new java.util.concurrent.atomic.AtomicReference<>(inaccessible);
+        SimpleDeletedDao dao = new SimpleDeletedDao();
+        SimpleEditedDao edits = new SimpleEditedDao();
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(() -> new DatabaseHandle() {
+            @Override public DeletedMessageDao deletedMessageDao() { return dao; }
+            @Override public EditedMessageDao editedMessageDao() { return edits; }
+            @Override public LastSeenDao lastSeenDao() { return null; }
+            @Override public ReadReceiptDao readReceiptDao() { return null; }
+            @Override public void runInTransaction(Runnable body) { body.run(); }
+            @Override public void checkpointFull() {}
+            @Override public void ensureWritable() {}
+            @Override public void close() {}
+        });
+        MessageHistoryController history = MessageHistoryController.createForTesting(manager, dir::get, Runnable::run, () -> true);
+        assertEquals(MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING,
+                history.cleanAllDetailed());
+        dir.set(second);
+        boolean success = history.cleanAttachmentsOnly();
+        assertTrue("Retry deleted a file in the wrong directory", unrelated.isFile());
+        assertFalse("Old file still exists", success && oldFile.exists());
+    }
+
+    @Test
+    public void quarantineRetryAndSaveLockCoordinateWithConcurrentDiskWriteBeforeDbCommit() throws Exception {
+        // Part A: Quarantine mode isolates pre-reset leftovers into a sibling trash dir; retry
+        // deletes only quarantine and never touches live files or a switched directory.
+        File qDir = tempFolder.newFolder("quarantine-root");
+        File qSwitched = tempFolder.newFolder("quarantine-switched");
+        File qSwitchedPhoto = new File(qSwitched, "untouched.jpg");
+        Files.write(qSwitchedPhoto.toPath(), new byte[]{4});
+        File qOld = new File(qDir, "old_q.jpg");
+        Files.write(qOld.toPath(), new byte[]{1});
+
+        SimpleDeletedDao dao = new SimpleDeletedDao();
+        SimpleEditedDao edits = new SimpleEditedDao();
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(() -> new DatabaseHandle() {
+            @Override public DeletedMessageDao deletedMessageDao() { return dao; }
+            @Override public EditedMessageDao editedMessageDao() { return edits; }
+            @Override public LastSeenDao lastSeenDao() { return null; }
+            @Override public ReadReceiptDao readReceiptDao() { return null; }
+            @Override public void runInTransaction(Runnable body) { body.run(); }
+            @Override public void checkpointFull() {}
+            @Override public void ensureWritable() {}
+            @Override public void close() {}
+        });
+
+        AtomicBoolean blockQuarantineDelete = new AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicReference<File> activeDir =
+                new java.util.concurrent.atomic.AtomicReference<>(qDir);
+        MessageHistoryController qHistory = MessageHistoryController.createForTesting(
+                manager,
+                activeDir::get,
+                Runnable::run,
+                () -> true,
+                new MessageHistoryController.AttachmentCleanupFileOps() {
+                    @Override
+                    public boolean renameDirectory(File source, File target) {
+                        return source.renameTo(target);
+                    }
+
+                    @Override
+                    public boolean deleteEntry(File entry) {
+                        if (blockQuarantineDelete.get() && "old_q.jpg".equals(entry.getName())) {
+                            return false;
+                        }
+                        return entry.delete();
+                    }
+                }
+        );
+
+        assertEquals(MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING,
+                qHistory.cleanAllDetailed());
+        // Fresh live directory immediately accepts new files while quarantined old_q.jpg waits.
+        File newLivePhoto = new File(qDir, "new_live.jpg");
+        Files.write(newLivePhoto.toPath(), new byte[]{7, 7});
+        activeDir.set(qSwitched);
+
+        blockQuarantineDelete.set(false);
+        assertTrue("Quarantine retry must succeed once lock clears", qHistory.cleanAttachmentsOnly());
+        assertTrue("New live file created after quarantine must remain intact", newLivePhoto.isFile());
+        assertTrue("File in switched directory must remain intact", qSwitchedPhoto.isFile());
+        File[] leftoverQuarantines = qDir.getParentFile().listFiles(
+                (d, name) -> name.startsWith("." + qDir.getName() + ".cleanup."));
+        assertEquals(0, leftoverQuarantines == null ? 0 : leftoverQuarantines.length);
+
+        // Part B: Bounded snapshot retry coordinates via attachmentIoLock with a real in-flight
+        // save holding runWithAttachmentSaveLock across disk write -> DB commit!
+        File lockDir = tempFolder.newFolder("save-lock-coord");
+        File staleLocked = new File(lockDir, "shared_name.jpg");
+        Files.write(staleLocked.toPath(), new byte[]{1});
+        AtomicBoolean failFirstDelete = new AtomicBoolean(true);
+        MessageHistoryController lockHistory = MessageHistoryController.createForTesting(
+                manager,
+                () -> lockDir,
+                Runnable::run,
+                () -> true,
+                new MessageHistoryController.AttachmentCleanupFileOps() {
+                    @Override
+                    public boolean renameDirectory(File source, File target) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean deleteEntry(File entry) {
+                        if (failFirstDelete.get() && staleLocked.equals(entry)) {
+                            return false;
+                        }
+                        return entry.delete();
+                    }
+                }
+        );
+        assertEquals(MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING,
+                lockHistory.cleanAllDetailed());
+        failFirstDelete.set(false);
+
+        // In-flight save re-uses the exact same file identity (or references it before DB commit)
+        // while holding runWithAttachmentSaveLock; cleanAttachmentsOnly MUST wait until commit!
+        java.util.concurrent.CountDownLatch inSaveLock = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch allowCommit = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch retryStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch retryFinished = new java.util.concurrent.CountDownLatch(1);
+        AtomicBoolean retryResult = new AtomicBoolean(false);
+
+        Thread saveThread = new Thread(() -> lockHistory.runWithAttachmentSaveLock(() -> {
+            inSaveLock.countDown();
+            try {
+                assertTrue(allowCommit.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException(e);
+            }
+            DeletedMessage row = new DeletedMessage();
+            row.userId = 202L;
+            row.dialogId = -700L;
+            row.messageId = 99;
+            row.mediaPath = staleLocked.getAbsolutePath();
+            manager.write(s -> s.deletedMessageDao().insert(row));
+        }));
+        saveThread.start();
+        assertTrue(inSaveLock.await(5, java.util.concurrent.TimeUnit.SECONDS));
+
+        Thread retryThread = new Thread(() -> {
+            retryStarted.countDown();
+            retryResult.set(lockHistory.cleanAttachmentsOnly());
+            retryFinished.countDown();
+        });
+        retryThread.start();
+        assertTrue(retryStarted.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse("Retry must block while in-flight save holds attachmentIoLock",
+                retryFinished.await(150, java.util.concurrent.TimeUnit.MILLISECONDS));
+
+        allowCommit.countDown();
+        saveThread.join(5000);
+        assertTrue(retryFinished.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(retryResult.get());
+        assertEquals(1, dao.countAll(202L));
+        assertTrue("File committed under save lock MUST NOT be deleted by overlapping retry",
+                staleLocked.isFile());
     }
 
     private static class DelegatingFileOps implements ChiyoDatabaseBackupController.FileOperations {
