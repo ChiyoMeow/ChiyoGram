@@ -5795,6 +5795,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 if (object instanceof SearchAdapter.SearchResult) {
                     SearchAdapter.SearchResult result = (SearchAdapter.SearchResult) object;
+                    if (!SearchAdapter.isSearchResultAvailable(currentAccount, result.guid)) {
+                        searchAdapter.refreshVisibility();
+                        return;
+                    }
                     result.open(getParentLayout());
                 } else if (object instanceof MessagesController.FaqSearchResult) {
                     MessagesController.FaqSearchResult result = (MessagesController.FaqSearchResult) object;
@@ -10517,10 +10521,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         } else if (id == NotificationCenter.updateSearchSettings) {
             if (searchAdapter != null) {
-                searchAdapter.searchArray = searchAdapter.onCreateSearchArray(ProfileActivity.this);
-                searchAdapter.recentSearches.clear();
-                searchAdapter.updateSearchArray();
-                searchAdapter.search(searchAdapter.lastSearchString);
+                searchAdapter.refreshVisibility();
             }
         } else if (id == NotificationCenter.reloadDialogPhotos) {
             updateProfileData(false);
@@ -10745,6 +10746,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             // saveScrollPosition();
             firstLayout = true;
             listAdapter.notifyDataSetChanged();
+        }
+        if (searchAdapter != null) {
+            searchAdapter.refreshVisibility();
         }
         if (!parentLayout.isInPreviewMode() && blurredView != null && blurredView.getVisibility() == View.VISIBLE) {
             blurredView.setVisibility(View.GONE);
@@ -15889,8 +15893,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 resultHashMap.put(searchArray[a].guid, searchArray[a]);
             }
+            int loadedCount = 0;
             Set<String> set = MessagesController.getGlobalMainSettings().getStringSet("settingsSearchRecent2", null);
             if (set != null) {
+                loadedCount = set.size();
                 for (String value : set) {
                     try {
                         SerializedData data = new SerializedData(Utilities.hexToBytes(value));
@@ -15932,6 +15938,39 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 return 0;
             });
+            if (loadedCount > recentSearches.size()) {
+                persistRecentSearches();
+            }
+        }
+
+        public void refreshVisibility() {
+            searchArray = onCreateSearchArray(fragment);
+            recentSearches.clear();
+            updateSearchArray();
+            if (searchWas) {
+                ArrayList<SearchResult> filteredResults = new ArrayList<>();
+                ArrayList<CharSequence> filteredNames = new ArrayList<>();
+                for (int i = 0; i < searchResults.size(); i++) {
+                    SearchResult r = searchResults.get(i);
+                    if (r != null && isSearchResultAvailable(currentAccount, r.guid)) {
+                        filteredResults.add(r);
+                        if (i < resultNames.size()) {
+                            filteredNames.add(resultNames.get(i));
+                        }
+                    }
+                }
+                for (int i = searchResults.size(); i < resultNames.size(); i++) {
+                    filteredNames.add(resultNames.get(i));
+                }
+                searchResults = filteredResults;
+                resultNames = filteredNames;
+                notifyDataSetChanged();
+                if (!TextUtils.isEmpty(lastSearchString)) {
+                    search(lastSearchString);
+                }
+            } else {
+                notifyDataSetChanged();
+            }
         }
 
         private static SearchResult[] onCreateSearchArray(final BaseFragment f) {
@@ -16229,9 +16268,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return result;
         }
 
-        private static boolean isSearchResultAvailable(int currentAccount, int guid) {
+        public static boolean isSearchResultAvailable(int currentAccount, int guid) {
             if (guid >= 15000 && guid < 16000
                     && io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager.isSettingsHidden()) {
+                return false;
+            }
+            if (!io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex.isGuidVisible(guid)) {
                 return false;
             }
             if (guid >= 1000 && guid <= 1009) {
@@ -16467,6 +16509,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         public void addRecent(Object object) {
+            if (object instanceof SearchResult && !isSearchResultAvailable(currentAccount, ((SearchResult) object).guid)) {
+                return;
+            }
             int index = recentSearches.indexOf(object);
             if (index >= 0) {
                 recentSearches.remove(index);
@@ -16477,6 +16522,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
             if (recentSearches.size() > 20) {
                 recentSearches.remove(recentSearches.size() - 1);
+            }
+            persistRecentSearches();
+        }
+
+        private void persistRecentSearches() {
+            if (recentSearches.isEmpty()) {
+                MessagesController.getGlobalMainSettings().edit().remove("settingsSearchRecent2").commit();
+                return;
             }
             LinkedHashSet<String> toSave = new LinkedHashSet<>();
             for (int a = 0, N = recentSearches.size(); a < N; a++) {

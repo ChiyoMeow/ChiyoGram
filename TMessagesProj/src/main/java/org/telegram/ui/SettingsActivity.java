@@ -227,7 +227,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             .createObserversGroup(this)
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.starBalanceUpdated)
-            .add(NotificationCenter.newSuggestionsAvailable);
+            .add(NotificationCenter.newSuggestionsAvailable)
+            .add(NotificationCenter.updateSearchSettings);
 
         if (arguments != null) {
             hasMainTabs = arguments.getBoolean("hasMainTabs", false);
@@ -240,6 +241,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
+        if (search != null) {
+            search.refreshVisibility();
+        }
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(false);
         }
@@ -556,6 +560,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         } else if (id == NotificationCenter.newSuggestionsAvailable) {
             if (listView != null) {
                 listView.adapter.update(true);
+            }
+        } else if (id == NotificationCenter.updateSearchSettings) {
+            if (search != null) {
+                search.refreshVisibility();
             }
         }
     }
@@ -956,6 +964,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         } else if (item.instanceOf(SettingsSearchCell.Factory.class)) {
             if (item.object instanceof ProfileActivity.SearchAdapter.SearchResult) {
                 final ProfileActivity.SearchAdapter.SearchResult r = (ProfileActivity.SearchAdapter.SearchResult) item.object;
+                if (!ProfileActivity.SearchAdapter.isSearchResultAvailable(currentAccount, r.guid)) {
+                    if (search != null) {
+                        search.refreshVisibility();
+                    }
+                    return;
+                }
                 r.open(getParentLayout());
             } else if (item.object instanceof MessagesController.FaqSearchResult) {
                 final MessagesController.FaqSearchResult r = (MessagesController.FaqSearchResult) item.object;

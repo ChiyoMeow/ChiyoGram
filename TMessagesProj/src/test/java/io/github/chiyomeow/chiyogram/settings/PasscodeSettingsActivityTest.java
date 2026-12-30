@@ -144,4 +144,40 @@ public class PasscodeSettingsActivityTest {
         }
         assertTrue("Passcode settings row must reappear in search when unhidden", foundAgain);
     }
+
+    @Test
+    public void visibilityHelpersPruneHiddenPasscodeEntriesFromCachedResultsWhilePreservingSecretLink() {
+        String secretKey = PasscodeManager.getOrCreateSettingsKey();
+        ArrayList<SettingsSearchResult> cached = SettingsSearchIndex.buildSearchResults(
+                "ChiyoSettings",
+                id -> "str_" + id,
+                f -> {
+                },
+                Runnable::run
+        );
+        int passcodeGuid = PasscodeSettingsActivity.BASE_GUID + 1;
+        assertTrue(SettingsSearchIndex.isGuidVisible(passcodeGuid));
+        assertTrue("Upstream Telegram GUIDs must remain visible", SettingsSearchIndex.isGuidVisible(500));
+
+        // Hide settings -> cached results filter drops all Passcode entries while keeping other screens intact.
+        PasscodeManager.setHideSettings(true);
+        assertFalse(SettingsSearchIndex.isGuidVisible(passcodeGuid));
+        assertFalse(SettingsSearchIndex.isGuidVisible(PasscodeSettingsActivity.BASE_GUID + 2));
+        assertFalse(SettingsSearchIndex.isGuidVisible(PasscodeSettingsActivity.BASE_GUID + 3));
+        assertTrue("Secret deep-link key must continue matching even while hidden from search",
+                PasscodeManager.matchesSettingsKey(secretKey));
+
+        ArrayList<SettingsSearchResult> pruned = SettingsSearchIndex.filterVisibleResults(cached);
+        assertEquals(cached.size() - 3, pruned.size());
+        for (SettingsSearchResult r : pruned) {
+            assertFalse("Hidden Passcode GUID must be pruned from cached search list",
+                    r.guid >= PasscodeSettingsActivity.BASE_GUID
+                            && r.guid < PasscodeSettingsActivity.BASE_GUID + 1000);
+        }
+
+        // Unhide -> GUIDs become visible again.
+        PasscodeManager.setHideSettings(false);
+        assertTrue(SettingsSearchIndex.isGuidVisible(passcodeGuid));
+        assertEquals(cached.size(), SettingsSearchIndex.filterVisibleResults(cached).size());
+    }
 }

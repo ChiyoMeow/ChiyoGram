@@ -213,6 +213,7 @@ public class PasscodeSettingsActivity extends BaseChiyoSettingsActivity {
         }
         if (item.id == ID_SHOW_IN_SETTINGS) {
             PasscodeManager.setHideSettings(!PasscodeManager.isSettingsHidden());
+            notifySearchSettingsChanged();
             updateItems(true);
             return;
         }
@@ -227,6 +228,7 @@ public class PasscodeSettingsActivity extends BaseChiyoSettingsActivity {
         if (item.id == ID_CLEAR_PASSCODES) {
             PasscodeManager.clearAll();
             notifyAccountsChanged();
+            notifySearchSettingsChanged();
             finishFragment();
             return;
         }
@@ -363,6 +365,12 @@ public class PasscodeSettingsActivity extends BaseChiyoSettingsActivity {
     private void notifyAccountsChanged() {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
+        }
+    }
+
+    private void notifySearchSettingsChanged() {
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.updateSearchSettings);
         }
     }
 

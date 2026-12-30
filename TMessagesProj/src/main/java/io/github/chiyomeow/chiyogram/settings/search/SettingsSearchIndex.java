@@ -276,6 +276,48 @@ public final class SettingsSearchIndex {
     }
 
     /**
+     * Checks whether a settings search {@code guid} belongs to a currently visible ChiyoGram
+     * screen and row. GUIDs that do not belong to any registered ChiyoGram screen return
+     * {@code true} so upstream Telegram search entries remain unaffected.
+     */
+    public static synchronized boolean isGuidVisible(int guid) {
+        for (ScreenDescriptor screen : SCREENS_BY_KEY.values()) {
+            if (screen.baseGuid <= 0) {
+                continue;
+            }
+            if (guid >= screen.baseGuid && guid < screen.baseGuid + 1000) {
+                if (!screen.isVisible()) {
+                    return false;
+                }
+                String rowKey = screen.findRowKeyByGuidOffset(guid - screen.baseGuid);
+                if (rowKey != null) {
+                    RowDescriptor row = screen.findRowByKey(rowKey);
+                    return row == null || row.isVisible();
+                }
+                return true;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Returns a filtered copy of cached {@link SettingsSearchResult} entries containing only
+     * results whose owning screen and row are currently visible.
+     */
+    public static ArrayList<SettingsSearchResult> filterVisibleResults(List<SettingsSearchResult> results) {
+        ArrayList<SettingsSearchResult> visible = new ArrayList<>();
+        if (results == null) {
+            return visible;
+        }
+        for (SettingsSearchResult r : results) {
+            if (r != null && isGuidVisible(r.guid)) {
+                visible.add(r);
+            }
+        }
+        return visible;
+    }
+
+    /**
      * Builds searchable entries for all registered screens without instantiating any fragment.
      */
     public static ArrayList<SettingsSearchResult> buildSearchResults(

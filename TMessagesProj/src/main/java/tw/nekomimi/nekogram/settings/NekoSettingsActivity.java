@@ -362,6 +362,12 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
+    public void onResume() {
+        updateRows();
+        super.onResume();
+    }
+
+    @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == generalRow) {
             presentFragment(new GeneralSettingsActivity());
@@ -373,7 +379,14 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             presentFragment(new TranslatorSettingsActivity());
         } else if (position == chatRow) {
             presentFragment(new ChatSettingsActivity());
-        } else if (position == passcodeRow) {
+        } else if (passcodeRow >= 0 && position == passcodeRow) {
+            if (PasscodeManager.isSettingsHidden()) {
+                updateRows();
+                if (listAdapter != null) {
+                    listAdapter.notifyDataSetChanged();
+                }
+                return;
+            }
             presentFragment(new PasscodeSettingsActivity());
         } else if (position == experimentRow) {
             presentFragment(new ExperimentalSettingsActivity());
