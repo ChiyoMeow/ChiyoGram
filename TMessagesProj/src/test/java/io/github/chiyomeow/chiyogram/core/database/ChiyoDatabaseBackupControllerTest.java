@@ -406,6 +406,136 @@ public class ChiyoDatabaseBackupControllerTest {
         assertTrue("Account B exclusive thumbnail must survive", exclB.exists());
     }
 
+    @Test
+    public void failedFirstRenameLeavesExistingLiveDbUntouched() throws Exception {
+        File dir = tempFolder.newFolder("first-move");
+        File live = new File(dir, "ayu-data");
+        File stage = new File(dir, "ayu-data-import");
+        File rollback = new File(dir, "ayu-data.rollback");
+        byte[] original = "ORIGINAL".getBytes(StandardCharsets.UTF_8);
+        Files.write(live.toPath(), original);
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live, new AtomicInteger(), false));
+        long initialGen = manager.getGeneration();
+        ChiyoDatabaseBackupController backup = new ChiyoDatabaseBackupController(
+                manager, live, stage, stage.getName(),
+                f -> {
+                },
+                n -> new FileBackedHandle(stage, new AtomicInteger(), false),
+                null,
+                new DelegatingFileOps() {
+                    @Override
+                    public void atomicMove(File source, File target) throws IOException {
+                        if (live.equals(source)) {
+                            throw new IOException("first move failed");
+                        }
+                        super.atomicMove(source, target);
+                    }
+                }
+        );
+        try {
+            backup.importFromStream(new ByteArrayInputStream(new byte[]{1, 2, 3}));
+            fail("Expected IOException");
+        } catch (IOException expected) {
+            assertEquals("first move failed", expected.getMessage());
+        }
+        assertTrue("live file must still exist", live.isFile());
+        assertArrayEquals(original, Files.readAllBytes(live.toPath()));
+        assertFalse("rollback file must not exist", rollback.exists());
+        assertFalse("staging file must be cleaned up", stage.exists());
+        assertTrue("manager must reopen original live DB", manager.isOpen());
+        assertTrue("generation must advance after close/reopen", manager.getGeneration() > initialGen);
+        // Confirm reopened manager remains writable
+        manager.write(session -> {
+        });
+    }
+
+    @Test
+    public void rollbackMoveFailureAndRestoredReopenFailureFailClosedWithoutLosingOriginalCopy() throws Exception {
+        // Case A: rollback move (rollback -> live) fails after second move failed ->
+        // manager MUST stay CLOSED and rollback copy MUST stay intact on disk!
+        File dirA = tempFolder.newFolder("rollback-move-fail");
+        File liveA = new File(dirA, "ayu-data");
+        File stageA = new File(dirA, "ayu-data-import");
+        File rollbackA = new File(dirA, "ayu-data.rollback");
+        byte[] originalA = "ORIGINAL-ROLLBACK-MUST-SURVIVE".getBytes(StandardCharsets.UTF_8);
+        Files.write(liveA.toPath(), originalA);
+
+        ChiyoDatabaseManager managerA = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(liveA, new AtomicInteger(), false));
+        List<ChiyoDatabaseManager.LifecycleEvent> eventsA = new CopyOnWriteArrayList<>();
+        managerA.addLifecycleListener((event, prev, next) -> eventsA.add(event));
+        ChiyoDatabaseBackupController controllerA = new ChiyoDatabaseBackupController(
+                managerA, liveA, stageA, stageA.getName(),
+                f -> {
+                },
+                n -> new FileBackedHandle(stageA, new AtomicInteger(), false),
+                null,
+                new DelegatingFileOps() {
+                    @Override
+                    public void atomicMove(File source, File target) throws IOException {
+                        if (stageA.equals(source) && liveA.equals(target)) {
+                            throw new IOException("second move failed");
+                        }
+                        if (rollbackA.equals(source) && liveA.equals(target)) {
+                            throw new IOException("rollback restore move failed");
+                        }
+                        super.atomicMove(source, target);
+                    }
+                }
+        );
+        try {
+            controllerA.importFromStream(new ByteArrayInputStream("NEW".getBytes(StandardCharsets.UTF_8)));
+            fail("Expected IOException");
+        } catch (IOException expected) {
+            assertEquals("second move failed", expected.getMessage());
+            assertTrue("Suppressed restore failure expected", expected.getSuppressed().length >= 1);
+        }
+        assertFalse("Manager must stay CLOSED when rollback restore fails", managerA.isOpen());
+        assertTrue("LifecycleEvent.CLOSED must fire", eventsA.contains(ChiyoDatabaseManager.LifecycleEvent.CLOSED));
+        assertTrue("Rollback copy MUST survive on disk", rollbackA.isFile());
+        assertArrayEquals(originalA, Files.readAllBytes(rollbackA.toPath()));
+
+        // Case B: rollback restores live file cleanly, but reopening restored handle fails ->
+        // manager stays CLOSED while live file preserves intact original bytes!
+        File dirB = tempFolder.newFolder("restored-reopen-fail");
+        File liveB = new File(dirB, "ayu-data");
+        File stageB = new File(dirB, "ayu-data-import");
+        File rollbackB = new File(dirB, "ayu-data.rollback");
+        byte[] originalB = "ORIGINAL-BEFORE-REOPEN-FAIL".getBytes(StandardCharsets.UTF_8);
+        Files.write(liveB.toPath(), originalB);
+
+        AtomicInteger openCount = new AtomicInteger(0);
+        ChiyoDatabaseManager managerB = ChiyoDatabaseManager.createForTesting(() -> {
+            int n = openCount.incrementAndGet();
+            if (n >= 3) {
+                throw new IllegalStateException("restored handle reopen failed");
+            }
+            return new FileBackedHandle(liveB, new AtomicInteger(), false);
+        });
+        ChiyoDatabaseBackupController controllerB = new ChiyoDatabaseBackupController(
+                managerB, liveB, stageB, stageB.getName(),
+                f -> {
+                },
+                n -> new FileBackedHandle(stageB, new AtomicInteger(), false),
+                h -> {
+                    throw new IOException("candidate verify failed");
+                },
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+        );
+        try {
+            controllerB.importFromStream(new ByteArrayInputStream("CANDIDATE".getBytes(StandardCharsets.UTF_8)));
+            fail("Expected IOException");
+        } catch (IOException expected) {
+            assertEquals("candidate verify failed", expected.getMessage());
+            assertTrue("Suppressed reopen failure expected", expected.getSuppressed().length >= 1);
+        }
+        assertFalse("Manager must stay CLOSED when restored handle cannot reopen", managerB.isOpen());
+        assertTrue("Original live file must be restored intact on disk", liveB.isFile());
+        assertArrayEquals(originalB, Files.readAllBytes(liveB.toPath()));
+        assertFalse("Rollback file was moved back to live", rollbackB.exists());
+    }
+
     private static class DelegatingFileOps implements ChiyoDatabaseBackupController.FileOperations {
         @Override
         public void atomicMove(File source, File target) throws IOException {

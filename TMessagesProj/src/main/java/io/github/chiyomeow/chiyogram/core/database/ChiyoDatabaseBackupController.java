@@ -208,7 +208,8 @@ public final class ChiyoDatabaseBackupController {
 
                 // Stage 4: Under exclusive manager lock, checkpoint live DB, close it, move live DB to
                 // .rollback, move staged DB into live path, reopen & verify — rolling back automatically
-                // on any swap or post-swap reopen failure.
+                // on any swap or post-swap reopen failure without ever deleting an unmoved original DB.
+                final boolean[] hadOriginalLive = {false};
                 final boolean[] movedLiveToRollback = {false};
                 final boolean[] movedStagingToLive = {false};
                 long newGeneration = databaseManager.replaceDatabase(new ChiyoDatabaseManager.ExclusiveReplacement() {
@@ -221,9 +222,9 @@ public final class ChiyoDatabaseBackupController {
 
                     @Override
                     public void swapWhileClosed() throws IOException {
-                        fileOps.deleteIfExists(rollbackFile);
+                        hadOriginalLive[0] = liveDatabaseFile.exists();
                         deleteSidecars(liveDatabaseFile);
-                        if (liveDatabaseFile.exists()) {
+                        if (hadOriginalLive[0]) {
                             fileOps.atomicMove(liveDatabaseFile, rollbackFile);
                             movedLiveToRollback[0] = true;
                         }
@@ -238,12 +239,57 @@ public final class ChiyoDatabaseBackupController {
 
                     @Override
                     public void rollbackWhileClosed() throws IOException {
-                        if (movedStagingToLive[0] || liveDatabaseFile.exists()) {
+                        if (movedStagingToLive[0]) {
+                            // Live path holds the unverified candidate; only discard it if we either
+                            // had no prior DB or have a verified rollback copy on disk.
+                            if (hadOriginalLive[0] && (!movedLiveToRollback[0] || !rollbackFile.exists())) {
+                                throw new IOException("Rollback copy missing; refusing to delete live database");
+                            }
                             cleanupDatabaseAndSidecars(liveDatabaseFile);
+                            if (hadOriginalLive[0]) {
+                                fileOps.atomicMove(rollbackFile, liveDatabaseFile);
+                            }
+                            return;
                         }
-                        if (movedLiveToRollback[0] && rollbackFile.exists()) {
+
+                        if (movedLiveToRollback[0]) {
+                            // First move succeeded; second move (staging -> live) failed.
+                            if (!rollbackFile.exists()) {
+                                throw new IOException("Rollback copy missing after first move; refusing destructive cleanup");
+                            }
+                            if (liveDatabaseFile.exists()) {
+                                cleanupDatabaseAndSidecars(liveDatabaseFile);
+                            } else {
+                                deleteSidecars(liveDatabaseFile);
+                            }
                             fileOps.atomicMove(rollbackFile, liveDatabaseFile);
+                            return;
                         }
+
+                        // Failure happened before or during the first move (live -> rollback).
+                        // Never delete an untouched original liveDatabaseFile!
+                        boolean liveExists = liveDatabaseFile.exists();
+                        boolean rollbackExists = rollbackFile.exists();
+                        if (liveExists && rollbackExists) {
+                            throw new IOException("Indeterminate first-move state: both live and rollback exist");
+                        }
+                        if (!liveExists && rollbackExists) {
+                            deleteSidecars(liveDatabaseFile);
+                            fileOps.atomicMove(rollbackFile, liveDatabaseFile);
+                            return;
+                        }
+                        if (hadOriginalLive[0] && !liveExists) {
+                            throw new IOException("Original live database disappeared during failed first move");
+                        }
+                        // Original live database is still untouched at liveDatabaseFile (or no live DB existed).
+                    }
+
+                    @Override
+                    public void verifyRolledBack(@NonNull DatabaseHandle restoredHandle) throws IOException {
+                        if (hadOriginalLive[0] && !liveDatabaseFile.isFile()) {
+                            throw new IOException("Original live database file missing after rollback");
+                        }
+                        restoredHandle.ensureWritable();
                     }
                 }, ChiyoDatabaseManager.LifecycleEvent.REPLACED);
 

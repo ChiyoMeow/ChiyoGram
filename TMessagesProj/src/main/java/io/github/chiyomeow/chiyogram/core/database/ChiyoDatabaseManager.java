@@ -74,6 +74,14 @@ public final class ChiyoDatabaseManager {
          */
         default void rollbackWhileClosed() throws IOException {
         }
+
+        /**
+         * Optional hook executed after reopening the rolled-back database handle to confirm the
+         * restored file is physically intact before marking the manager open again.
+         */
+        default void verifyRolledBack(@NonNull DatabaseHandle restoredHandle) throws IOException {
+            restoredHandle.ensureWritable();
+        }
     }
 
     private static final Object SINGLETON_LOCK = new Object();
@@ -400,7 +408,16 @@ public final class ChiyoDatabaseManager {
                     replacement.rollbackWhileClosed();
                     DatabaseHandle restoredHandle = Objects.requireNonNull(
                             handleFactory.get(), "handleFactory returned null during rollback");
-                    restoredHandle.ensureWritable();
+                    try {
+                        replacement.verifyRolledBack(restoredHandle);
+                    } catch (Exception verifyRollbackFailure) {
+                        try {
+                            restoredHandle.close();
+                        } catch (Exception closeFailure) {
+                            verifyRollbackFailure.addSuppressed(closeFailure);
+                        }
+                        throw verifyRollbackFailure;
+                    }
                     activeHandle = restoredHandle;
                     finalGen = generation.incrementAndGet();
                     open = true;
