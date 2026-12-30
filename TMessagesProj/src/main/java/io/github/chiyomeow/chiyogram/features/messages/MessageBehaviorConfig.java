@@ -28,6 +28,8 @@ public final class MessageBehaviorConfig {
     public static final String KEY_SHOW_ONLINE_STATUS = "ShowOnlineStatus";
     public static final String KEY_SHOW_TIME_HINT = "ShowTimeHint";
     public static final String KEY_MESSAGE_COLORED_BACKGROUND = "MessageColoredBackground";
+    public static final String KEY_COMBINE_MESSAGE = "CombineMessage";
+    public static final String KEY_IGNORE_CONTENT_RESTRICTIONS = "ignoreContentRestrictions";
 
     public static final ConfigKey.StringKey CUSTOM_EDITED_MESSAGE = ConfigKey.stringKey(
             ConfigStores.STORE_MAIN,
@@ -130,6 +132,23 @@ public final class MessageBehaviorConfig {
             ConfigScope.GLOBAL
     );
 
+    public static final ConfigKey.IntKey COMBINE_MESSAGE = ConfigKey.intKey(
+            ConfigStores.STORE_MAIN,
+            KEY_COMBINE_MESSAGE,
+            0,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL,
+            v -> v != null && v >= 0 && v <= 2
+    );
+
+    public static final ConfigKey.BooleanKey IGNORE_CONTENT_RESTRICTIONS = ConfigKey.booleanKey(
+            ConfigStores.STORE_MAIN,
+            KEY_IGNORE_CONTENT_RESTRICTIONS,
+            true,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL
+    );
+
     public static final List<ConfigKey.BooleanKey> DISABLE_SWIPE_TO_NEXT_KEYS =
             Collections.unmodifiableList(Arrays.asList(
                     DISABLE_SWIPE_TO_NEXT_CHANNEL,
@@ -148,7 +167,9 @@ public final class MessageBehaviorConfig {
             DISABLE_SWIPE_TO_NEXT_TOPIC,
             SHOW_ONLINE_STATUS,
             SHOW_TIME_HINT,
-            MESSAGE_COLORED_BACKGROUND
+            MESSAGE_COLORED_BACKGROUND,
+            COMBINE_MESSAGE,
+            IGNORE_CONTENT_RESTRICTIONS
     ));
 
     static {

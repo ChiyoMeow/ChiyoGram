@@ -91,6 +91,13 @@ public final class LegacyConfigPolicies {
             keys.add(ConfigKey.stringKey(
                     ConfigStores.STORE_MAIN, key, "", BackupPolicy.DEVICE_ONLY, ConfigScope.DEVICE, null));
         }
+        // Historical legacy boolean keys kept strictly typed (and distinct from modern keys such as
+        // SortByUnread) for backward-compatible settings backup decode/encode during Phase 6C/7.
+        keys.add(ConfigKey.booleanKey(ConfigStores.STORE_MAIN, "useCustomEmoji", false, BackupPolicy.NORMAL, ConfigScope.GLOBAL));
+        keys.add(ConfigKey.booleanKey(ConfigStores.STORE_MAIN, "sort_by_unread", false, BackupPolicy.NORMAL, ConfigScope.GLOBAL));
+        keys.add(ConfigKey.booleanKey(ConfigStores.STORE_MAIN, "sort_by_unmuted", true, BackupPolicy.NORMAL, ConfigScope.GLOBAL));
+        keys.add(ConfigKey.booleanKey(ConfigStores.STORE_MAIN, "sort_by_user", true, BackupPolicy.NORMAL, ConfigScope.GLOBAL));
+        keys.add(ConfigKey.booleanKey(ConfigStores.STORE_MAIN, "sort_by_contacts", true, BackupPolicy.NORMAL, ConfigScope.GLOBAL));
         LEGACY_POLICY_KEYS = Collections.unmodifiableList(keys);
 
         LEGACY_DYNAMIC_RULES = Collections.emptyList();

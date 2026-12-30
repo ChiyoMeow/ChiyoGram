@@ -109,11 +109,7 @@ object NaConfig {
     val textStyleOrder =
         addConfig(LegacyConfigItemAdapter.forString(TextStyleConfig.TEXT_STYLE_ORDER))
     val combineMessage =
-        addConfig(
-            "CombineMessage",
-            ConfigItem.configTypeInt,
-            0
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(MessageBehaviorConfig.COMBINE_MESSAGE))
     val noiseSuppressAndVoiceEnhance =
         addConfig(LegacyConfigItemAdapter.forBoolean(MediaConfig.NOISE_SUPPRESS_AND_VOICE_ENHANCE))
     val showNoQuoteForward =
@@ -472,11 +468,7 @@ object NaConfig {
     val hideStoriesFromHeader = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.HIDE_STORIES_FROM_HEADER))
     val disableAvatarBlur = addConfig(LegacyConfigItemAdapter.forBoolean(AvatarConfig.DISABLE_AVATAR_BLUR))
     val disableInAppBrowserGestures =
-        addConfig(
-            "DisableInAppBrowserGestures",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.DISABLE_IN_APP_BROWSER_GESTURES))
     val idDcType = addConfig(LegacyConfigItemAdapter.forInt(GeneralConfig.ID_DC_TYPE))
     val fixLinkPreview =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.FIX_LINK_PREVIEW))

@@ -98,6 +98,7 @@ public class Phase6CBehaviorBaselineTest {
         });
         SettingsSearchIndex.clearForTesting();
         ChiyoSettingsRegistry.registerAll();
+        io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig.registerAll();
         LegacyConfigPolicies.registerAll();
     }
 
@@ -203,5 +204,67 @@ public class Phase6CBehaviorBaselineTest {
         assertFalse(PasscodeManager.matchesSettingsKey("general"));
         assertTrue(passcodeStore.getAll().isEmpty());
         assertNotNull(SettingsSearchIndex.findByKey(PasscodeSettingsActivity.SCREEN_KEY));
+    }
+
+    @Test
+    public void allTwelveLegacyOnlyKeysAreAccountedForAndCachePathIsDeviceOnly() {
+        // 1) Active migrated keys in ConfigRegistry with exact physical names & types
+        assertEquals(io.github.chiyomeow.chiyogram.core.config.ConfigValueType.INT,
+                io.github.chiyomeow.chiyogram.core.config.ConfigRegistry.findKey(
+                        ConfigStores.STORE_MAIN, "CombineMessage").getValueType());
+        assertEquals(io.github.chiyomeow.chiyogram.core.config.ConfigValueType.BOOLEAN,
+                io.github.chiyomeow.chiyogram.core.config.ConfigRegistry.findKey(
+                        ConfigStores.STORE_MAIN, "DisableInAppBrowserGestures").getValueType());
+        assertEquals(io.github.chiyomeow.chiyogram.core.config.ConfigValueType.BOOLEAN,
+                io.github.chiyomeow.chiyogram.core.config.ConfigRegistry.findKey(
+                        ConfigStores.STORE_MAIN, "ignoreContentRestrictions").getValueType());
+        assertEquals(io.github.chiyomeow.chiyogram.core.config.ConfigValueType.BOOLEAN,
+                io.github.chiyomeow.chiyogram.core.config.ConfigRegistry.findKey(
+                        ConfigStores.STORE_MAIN, "minimizedStickerCreator").getValueType());
+
+        // 2) cache_path is DEVICE_ONLY: local reads work, cross-device export/import excludes it!
+        var cachePathKey = io.github.chiyomeow.chiyogram.core.config.ConfigRegistry.findKey(
+                ConfigStores.STORE_MAIN, "cache_path");
+        assertNotNull(cachePathKey);
+        assertEquals(io.github.chiyomeow.chiyogram.core.config.BackupPolicy.DEVICE_ONLY,
+                cachePathKey.getBackupPolicy());
+        Map<String, Object> nekoWithCachePath = new LinkedHashMap<>();
+        nekoWithCachePath.put("cache_path", "/storage/emulated/0/OldDeviceCache");
+        nekoWithCachePath.put("CombineMessage", 1);
+        String exported = SettingsBackupCodec.exportSettingsToJson(
+                store -> ConfigStores.STORE_MAIN.equals(store) ? nekoWithCachePath : Collections.emptyMap(),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                false, 0, true);
+        JsonObject exportedNeko = JsonParser.parseString(exported).getAsJsonObject()
+                .getAsJsonObject(ConfigStores.STORE_MAIN);
+        assertFalse("DEVICE_ONLY cache_path must NOT be exported", exportedNeko.has("cache_path"));
+        assertEquals(1, exportedNeko.get("CombineMessage").getAsInt());
+
+        JsonObject importRoot = new JsonObject();
+        JsonObject importNeko = new JsonObject();
+        importNeko.addProperty("cache_path", "/evil/other/device/path");
+        importNeko.addProperty("CombineMessage", 2);
+        importRoot.add(ConfigStores.STORE_MAIN, importNeko);
+        SettingsBackupCodec.ImportPlan plan = SettingsBackupCodec.planImport(
+                importRoot,
+                io.github.chiyomeow.chiyogram.core.config.ConfigRegistry.getRestorableTypesForStore(ConfigStores.STORE_MAIN),
+                LegacyConfigPolicies.getDeviceSpecificPushKeys(),
+                "PushServiceType",
+                store -> Collections.emptyMap()
+        );
+        assertFalse("DEVICE_ONLY cache_path must NOT be imported across devices",
+                plan.decodedByStore.get(ConfigStores.STORE_MAIN).containsKey("cache_path"));
+        assertEquals(2, plan.decodedByStore.get(ConfigStores.STORE_MAIN).get("CombineMessage"));
+
+        // 3) Historical 5 unused boolean keys remain typed & distinct from SortByUnread!
+        for (String legacyBoolKey : Arrays.asList(
+                "useCustomEmoji", "sort_by_unread", "sort_by_unmuted", "sort_by_user", "sort_by_contacts")) {
+            var key = io.github.chiyomeow.chiyogram.core.config.ConfigRegistry.findKey(
+                    ConfigStores.STORE_MAIN, legacyBoolKey);
+            assertNotNull("Expected compatibility registration for " + legacyBoolKey, key);
+            assertEquals(io.github.chiyomeow.chiyogram.core.config.ConfigValueType.BOOLEAN, key.getValueType());
+        }
+        assertNotNull(io.github.chiyomeow.chiyogram.core.config.ConfigRegistry.findKey(
+                ConfigStores.STORE_MAIN, "SortByUnread"));
     }
 }

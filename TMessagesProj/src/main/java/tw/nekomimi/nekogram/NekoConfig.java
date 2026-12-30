@@ -144,7 +144,7 @@ public class NekoConfig {
 
     public static ConfigItem showIdAndDc = addConfig("ShowIdAndDc", configTypeBool, true);
 
-    public static ConfigItem cachePath = addConfig("cache_path", configTypeString, "");
+    public static ConfigItem cachePath = addConfig(LegacyConfigItemAdapter.forString(GeneralConfig.CACHE_PATH));
     public static ConfigItem customSavePath = addConfig(LegacyConfigItemAdapter.forString(GeneralConfig.CUSTOM_SAVE_PATH));
 
     public static ConfigItem translationProvider = addConfig(LegacyConfigItemAdapter.forInt(TranslatorConfig.TRANSLATION_PROVIDER));
@@ -168,7 +168,7 @@ public class NekoConfig {
     public static ConfigItem autoPauseVideo = addConfig(LegacyConfigItemAdapter.forBoolean(MediaConfig.AUTO_PAUSE_VIDEO));
     public static ConfigItem disableProximityEvents = addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.DISABLE_PROXIMITY_EVENTS));
 
-    public static ConfigItem ignoreContentRestrictions = addConfig("ignoreContentRestrictions", configTypeBool, true);
+    public static ConfigItem ignoreContentRestrictions = addConfig(LegacyConfigItemAdapter.forBoolean(MessageBehaviorConfig.IGNORE_CONTENT_RESTRICTIONS));
     public static ConfigItem useChatAttachMediaMenu = addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.USE_CHAT_ATTACH_ENTER_MENU));
     public static ConfigItem disableLinkPreviewByDefault = addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.DISABLE_LINK_PREVIEW_BY_DEFAULT));
     public static ConfigItem sendCommentAfterForward = addConfig(LegacyConfigItemAdapter.forBoolean(ChatBehaviorConfig.SEND_COMMENT_AFTER_FORWARD));
@@ -199,7 +199,7 @@ public class NekoConfig {
     public static ConfigItem usePersianCalendar = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.USE_PERSIAN_CALENDAR));
     public static ConfigItem displayPersianCalendarByLatin = addConfig(LegacyConfigItemAdapter.forBoolean(GeneralConfig.DISPLAY_PERSIAN_CALENDAR_BY_LATIN));
 
-    public static ConfigItem minimizedStickerCreator = addConfig("minimizedStickerCreator", configTypeBool, false);
+    public static ConfigItem minimizedStickerCreator = addConfig(LegacyConfigItemAdapter.forBoolean(StickerDisplayConfig.MINIMIZED_STICKER_CREATOR));
 
     // --- Ghost Mode ---
     public static ConfigItem sendReadMessagePackets = addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.SEND_READ_MESSAGE_PACKETS));

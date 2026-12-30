@@ -31,6 +31,7 @@ public final class StickerDisplayConfig {
     public static final String KEY_DONT_SEND_GREETING_STICKER = "DontSendGreetingSticker";
     public static final String KEY_HIDE_GROUP_STICKER = "hideGroupSticker";
     public static final String KEY_MAX_RECENT_STICKER_COUNT = "maxRecentStickerCount";
+    public static final String KEY_MINIMIZED_STICKER_CREATOR = "minimizedStickerCreator";
 
     public static final ConfigKey.BooleanKey HIDE_TIME_FOR_STICKER = ConfigKey.booleanKey(
             ConfigStores.STORE_MAIN,
@@ -74,12 +75,21 @@ public final class StickerDisplayConfig {
             v -> v != null && v > 0 && v <= MAX_ALLOWED_RECENT_STICKER_COUNT
     );
 
+    public static final ConfigKey.BooleanKey MINIMIZED_STICKER_CREATOR = ConfigKey.booleanKey(
+            ConfigStores.STORE_MAIN,
+            KEY_MINIMIZED_STICKER_CREATOR,
+            false,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL
+    );
+
     public static final List<ConfigKey<?>> ALL_KEYS = Collections.unmodifiableList(Arrays.asList(
             HIDE_TIME_FOR_STICKER,
             STICKER_SIZE,
             DONT_SEND_GREETING_STICKER,
             HIDE_GROUP_STICKER,
-            MAX_RECENT_STICKER_COUNT
+            MAX_RECENT_STICKER_COUNT,
+            MINIMIZED_STICKER_CREATOR
     ));
 
     static {

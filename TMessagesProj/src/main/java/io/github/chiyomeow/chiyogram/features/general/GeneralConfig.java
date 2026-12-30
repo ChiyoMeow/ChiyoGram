@@ -47,6 +47,8 @@ public final class GeneralConfig {
     public static final String KEY_HIDE_PHONE = "HidePhone";
     public static final String KEY_DISABLE_SYSTEM_ACCOUNT = "DisableSystemAccount";
     public static final String KEY_DISABLE_NOTIFICATION_BUBBLES = "disableNotificationBubbles";
+    public static final String KEY_DISABLE_IN_APP_BROWSER_GESTURES = "DisableInAppBrowserGestures";
+    public static final String KEY_CACHE_PATH = "cache_path";
 
     public static final ConfigKey.BooleanKey DISABLE_NUMBER_ROUNDING = ConfigKey.booleanKey(
             ConfigStores.STORE_MAIN,
@@ -173,6 +175,28 @@ public final class GeneralConfig {
             ConfigScope.GLOBAL
     );
 
+    public static final ConfigKey.BooleanKey DISABLE_IN_APP_BROWSER_GESTURES = ConfigKey.booleanKey(
+            ConfigStores.STORE_MAIN,
+            KEY_DISABLE_IN_APP_BROWSER_GESTURES,
+            false,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL
+    );
+
+    /**
+     * Device-local legacy cache migration path read by {@code FilesMigrationService}.
+     * Marked {@link BackupPolicy#DEVICE_ONLY} so cross-device backup imports never overwrite a
+     * device's local filesystem path while preserving local upgrades.
+     */
+    public static final ConfigKey.StringKey CACHE_PATH = ConfigKey.stringKey(
+            ConfigStores.STORE_MAIN,
+            KEY_CACHE_PATH,
+            "",
+            BackupPolicy.DEVICE_ONLY,
+            ConfigScope.DEVICE,
+            null
+    );
+
     public static final List<ConfigKey<?>> ALL_KEYS = Collections.unmodifiableList(Arrays.asList(
             DISABLE_NUMBER_ROUNDING,
             PREFER_COMMON_GROUPS_TAB,
@@ -188,7 +212,9 @@ public final class GeneralConfig {
             MAP_PREVIEW_PROVIDER,
             HIDE_PHONE,
             DISABLE_SYSTEM_ACCOUNT,
-            DISABLE_NOTIFICATION_BUBBLES
+            DISABLE_NOTIFICATION_BUBBLES,
+            DISABLE_IN_APP_BROWSER_GESTURES,
+            CACHE_PATH
     ));
 
     private GeneralConfig() {
