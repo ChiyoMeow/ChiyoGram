@@ -1,0 +1,612 @@
+package io.github.chiyomeow.chiyogram.core.database;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import com.radolyn.ayugram.messages.AyuMessagesController;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import io.github.chiyomeow.chiyogram.core.database.dao.DeletedMessageDao;
+import io.github.chiyomeow.chiyogram.core.database.dao.EditedMessageDao;
+import io.github.chiyomeow.chiyogram.core.database.dao.LastSeenDao;
+import io.github.chiyomeow.chiyogram.core.database.dao.ReadReceiptDao;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
+import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
+import io.github.chiyomeow.chiyogram.core.database.entities.ReadReceiptEntity;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
+
+/**
+ * Step 6A.4 fault-injection and isolation tests for {@link ChiyoDatabaseBackupController} and
+ * per-account vs all-accounts database cleanup.
+ */
+public class ChiyoDatabaseBackupControllerTest {
+
+    @Rule
+    public TemporaryFolder tempFolder = new TemporaryFolder();
+
+    @Test
+    public void exportToFileAndStreamCheckpointAtomicallyAndCleanTempOnFailure() throws Exception {
+        File dbDir = tempFolder.newFolder("db-export");
+        File liveDb = new File(dbDir, "ayu-data");
+        File stagingDb = new File(dbDir, "ayu-data-import");
+        byte[] livePayload = "LIVE-V27-BYTES".getBytes(StandardCharsets.UTF_8);
+        Files.write(liveDb.toPath(), livePayload);
+
+        AtomicInteger checkpoints = new AtomicInteger(0);
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(() -> new FileBackedHandle(liveDb, checkpoints, false));
+
+        ChiyoDatabaseBackupController controller = new ChiyoDatabaseBackupController(
+                manager,
+                liveDb,
+                stagingDb,
+                "ayu-data-import",
+                f -> {
+                },
+                name -> new FileBackedHandle(stagingDb, new AtomicInteger(), false),
+                null,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+        );
+
+        // 1) File export
+        File exportTarget = new File(tempFolder.newFolder("out"), "ayu-data.db");
+        controller.exportToFile(exportTarget);
+        assertEquals(1, checkpoints.get());
+        assertArrayEquals(livePayload, Files.readAllBytes(exportTarget.toPath()));
+
+        // 2) Stream export
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        controller.exportToStream(baos);
+        assertEquals(2, checkpoints.get());
+        assertArrayEquals(livePayload, baos.toByteArray());
+
+        // 3) Copy failure (e.g. ENOSPC) during file export leaves existing export file intact with no .tmp leftover
+        ChiyoDatabaseBackupController failingExportController = new ChiyoDatabaseBackupController(
+                manager,
+                liveDb,
+                stagingDb,
+                "ayu-data-import",
+                f -> {
+                },
+                name -> new FileBackedHandle(stagingDb, new AtomicInteger(), false),
+                null,
+                new DelegatingFileOps() {
+                    @Override
+                    public void copyStreamToFile(InputStream source, File target) throws IOException {
+                        Files.write(target.toPath(), "PARTIAL".getBytes(StandardCharsets.UTF_8));
+                        throw new IOException("ENOSPC: no space left on device");
+                    }
+                }
+        );
+        try {
+            failingExportController.exportToFile(exportTarget);
+            fail("Expected ENOSPC");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("ENOSPC"));
+        }
+        assertArrayEquals("Existing export target must remain intact on failed export",
+                livePayload, Files.readAllBytes(exportTarget.toPath()));
+        File[] leftovers = exportTarget.getParentFile().listFiles((d, n) -> n.contains(".tmp."));
+        assertEquals(0, leftovers == null ? 0 : leftovers.length);
+    }
+
+    @Test
+    public void importFailsClosedOnCheckpointBusyOrDiskFullLeavingLiveDatabaseOpenAndUntouched() throws Exception {
+        File dbDir = tempFolder.newFolder("db-busy-enospc");
+        File liveDb = new File(dbDir, "ayu-data");
+        File stagingDb = new File(dbDir, "ayu-data-import");
+        byte[] originalBytes = "ORIGINAL-LIVE-DB".getBytes(StandardCharsets.UTF_8);
+        byte[] incomingBytes = "INCOMING-VALID-DB".getBytes(StandardCharsets.UTF_8);
+        Files.write(liveDb.toPath(), originalBytes);
+
+        AtomicBoolean failLiveCheckpoint = new AtomicBoolean(true);
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(liveDb, new AtomicInteger(), failLiveCheckpoint.get()));
+        long initialGen = manager.getGeneration();
+
+        // 1) Live WAL checkpoint busy -> aborts before closing live DB!
+        ChiyoDatabaseBackupController busyController = new ChiyoDatabaseBackupController(
+                manager,
+                liveDb,
+                stagingDb,
+                "ayu-data-import",
+                f -> {
+                },
+                name -> new FileBackedHandle(stagingDb, new AtomicInteger(), false),
+                null,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+        );
+        try {
+            busyController.importFromStream(new ByteArrayInputStream(incomingBytes));
+            fail("Expected busy checkpoint failure");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("busy"));
+        }
+        assertTrue(manager.isOpen());
+        assertEquals("Generation must not change when checkpoint fails before close",
+                initialGen, manager.getGeneration());
+        assertArrayEquals(originalBytes, Files.readAllBytes(liveDb.toPath()));
+        assertFalse("Staging file must be cleaned up", stagingDb.exists());
+
+        // 2) Disk full during staging copy -> live DB stays open & untouched!
+        failLiveCheckpoint.set(false);
+        ChiyoDatabaseBackupController enospcController = new ChiyoDatabaseBackupController(
+                manager,
+                liveDb,
+                stagingDb,
+                "ayu-data-import",
+                f -> fail("validator must not run after staging copy failure"),
+                name -> {
+                    fail("staging handle must not open after staging copy failure");
+                    return null;
+                },
+                null,
+                new DelegatingFileOps() {
+                    @Override
+                    public void copyStreamToFile(InputStream source, File target) throws IOException {
+                        Files.write(target.toPath(), "TRUNC".getBytes(StandardCharsets.UTF_8));
+                        throw new IOException("ENOSPC during staging");
+                    }
+                }
+        );
+        try {
+            enospcController.importFromStream(new ByteArrayInputStream(incomingBytes));
+            fail("Expected ENOSPC");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("ENOSPC"));
+        }
+        assertTrue(manager.isOpen());
+        assertEquals(initialGen, manager.getGeneration());
+        assertArrayEquals(originalBytes, Files.readAllBytes(liveDb.toPath()));
+        assertFalse(stagingDb.exists());
+    }
+
+    @Test
+    public void importRollsBackOriginalDatabaseBytesWhenSwapOrPostSwapReopenFails() throws Exception {
+        File dbDir = tempFolder.newFolder("db-rollback");
+        File liveDb = new File(dbDir, "ayu-data");
+        File stagingDb = new File(dbDir, "ayu-data-import");
+        byte[] originalBytes = "ORIGINAL-DATA-MUST-SURVIVE".getBytes(StandardCharsets.UTF_8);
+        byte[] incomingBytes = "CANDIDATE-NEW-DATA".getBytes(StandardCharsets.UTF_8);
+        Files.write(liveDb.toPath(), originalBytes);
+
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(liveDb, new AtomicInteger(), false));
+
+        // 1) Failure moving stagingDb -> liveDb AFTER liveDb was moved to .rollback
+        ChiyoDatabaseBackupController renameFailController = new ChiyoDatabaseBackupController(
+                manager,
+                liveDb,
+                stagingDb,
+                "ayu-data-import",
+                f -> {
+                },
+                name -> new FileBackedHandle(stagingDb, new AtomicInteger(), false),
+                null,
+                new DelegatingFileOps() {
+                    @Override
+                    public void atomicMove(File source, File target) throws IOException {
+                        if (source.equals(stagingDb) && target.equals(liveDb)) {
+                            throw new IOException("simulated atomic rename failure");
+                        }
+                        super.atomicMove(source, target);
+                    }
+                }
+        );
+        try {
+            renameFailController.importFromStream(new ByteArrayInputStream(incomingBytes));
+            fail("Expected rename failure");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("simulated atomic rename failure"));
+        }
+        assertTrue("Manager must be open after rollback", manager.isOpen());
+        assertArrayEquals("Original DB bytes MUST be restored after rename failure",
+                originalBytes, Files.readAllBytes(liveDb.toPath()));
+        assertFalse(stagingDb.exists());
+
+        // 2) Failure during post-swap reopen verification AFTER swap completed
+        ChiyoDatabaseBackupController reopenFailController = new ChiyoDatabaseBackupController(
+                manager,
+                liveDb,
+                stagingDb,
+                "ayu-data-import",
+                f -> {
+                },
+                name -> new FileBackedHandle(stagingDb, new AtomicInteger(), false),
+                reopenedHandle -> {
+                    throw new IOException("simulated post-swap reopen failure");
+                },
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+        );
+        try {
+            reopenFailController.importFromStream(new ByteArrayInputStream(incomingBytes));
+            fail("Expected post-swap reopen failure");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("simulated post-swap reopen failure"));
+        }
+        assertTrue("Manager must recover and reopen original DB", manager.isOpen());
+        assertArrayEquals("Original DB bytes MUST be restored after post-swap reopen failure",
+                originalBytes, Files.readAllBytes(liveDb.toPath()));
+        assertFalse(new File(liveDb.getAbsolutePath() + ".rollback").exists());
+        assertFalse(stagingDb.exists());
+
+        // 3) Successful import replaces liveDb cleanly, fires REPLACED event, and removes .rollback!
+        List<ChiyoDatabaseManager.LifecycleEvent> events = new CopyOnWriteArrayList<>();
+        manager.addLifecycleListener((event, prev, next) -> events.add(event));
+        ChiyoDatabaseBackupController okController = new ChiyoDatabaseBackupController(
+                manager,
+                liveDb,
+                stagingDb,
+                "ayu-data-import",
+                f -> {
+                },
+                name -> new FileBackedHandle(stagingDb, new AtomicInteger(), false),
+                null,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+        );
+        long prevGen = manager.getGeneration();
+        long nextGen = okController.importFromStream(new ByteArrayInputStream(incomingBytes));
+        assertTrue(nextGen > prevGen);
+        assertArrayEquals(incomingBytes, Files.readAllBytes(liveDb.toPath()));
+        assertTrue(events.contains(ChiyoDatabaseManager.LifecycleEvent.REPLACED));
+        assertFalse(new File(liveDb.getAbsolutePath() + ".rollback").exists());
+        assertFalse(stagingDb.exists());
+    }
+
+    @Test
+    public void cleanAllDatabaseFilesWipesMainAndSidecarsAndCleanAccountIsolatesOtherAccounts() throws Exception {
+        File dbDir = tempFolder.newFolder("db-clean");
+        File liveDb = new File(dbDir, "ayu-data");
+        File walFile = new File(dbDir, "ayu-data-wal");
+        File shmFile = new File(dbDir, "ayu-data-shm");
+        File stagingDb = new File(dbDir, "ayu-data-import");
+        Files.write(liveDb.toPath(), "DB".getBytes(StandardCharsets.UTF_8));
+        Files.write(walFile.toPath(), "WAL".getBytes(StandardCharsets.UTF_8));
+        Files.write(shmFile.toPath(), "SHM".getBytes(StandardCharsets.UTF_8));
+
+        ChiyoDatabaseManager cleanManager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(liveDb, new AtomicInteger(), false));
+        List<ChiyoDatabaseManager.LifecycleEvent> events = new CopyOnWriteArrayList<>();
+        cleanManager.addLifecycleListener((e, p, n) -> events.add(e));
+        ChiyoDatabaseBackupController backupController = new ChiyoDatabaseBackupController(
+                cleanManager,
+                liveDb,
+                stagingDb,
+                "ayu-data-import",
+                f -> {
+                },
+                name -> new FileBackedHandle(stagingDb, new AtomicInteger(), false),
+                null,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+        );
+        assertEquals(8L, backupController.getDatabaseSizeBytes());
+        backupController.cleanAllDatabaseFiles();
+        assertFalse(liveDb.exists());
+        assertFalse(walFile.exists());
+        assertFalse(shmFile.exists());
+        assertTrue(events.contains(ChiyoDatabaseManager.LifecycleEvent.CLEANED));
+
+        // Now verify per-account cleanAccount(userId) isolates rows, reactions, read receipts & shared attachments!
+        File ownedDir = tempFolder.newFolder("Saved Attachments CleanAccount");
+        File exclA = new File(ownedDir, "excl_a.jpg");
+        File exclAThumb = new File(ownedDir, "excl_a_thumb.jpg");
+        File sharedAB = new File(ownedDir, "shared_ab.jpg");
+        File exclB = new File(ownedDir, "excl_b.jpg");
+        for (File f : Arrays.asList(exclA, exclAThumb, sharedAB, exclB)) {
+            FileUtils.writeUtf8String("data", f);
+        }
+
+        SimpleDeletedDao deletedDao = new SimpleDeletedDao();
+        SimpleEditedDao editedDao = new SimpleEditedDao();
+        SimpleReadReceiptDao receiptDao = new SimpleReadReceiptDao();
+        ChiyoDatabaseManager acctManager = ChiyoDatabaseManager.createForTesting(() -> new DatabaseHandle() {
+            @Override public DeletedMessageDao deletedMessageDao() { return deletedDao; }
+            @Override public EditedMessageDao editedMessageDao() { return editedDao; }
+            @Override public LastSeenDao lastSeenDao() { return null; }
+            @Override public ReadReceiptDao readReceiptDao() { return receiptDao; }
+            @Override public void runInTransaction(Runnable body) { body.run(); }
+            @Override public void checkpointFull() {}
+            @Override public void ensureWritable() {}
+            @Override public void close() {}
+        });
+
+        long acctA = 101L;
+        long acctB = 202L;
+        DeletedMessage dmA = new DeletedMessage();
+        dmA.userId = acctA;
+        dmA.dialogId = -1001L;
+        dmA.messageId = 1;
+        dmA.mediaPath = exclA.getAbsolutePath();
+        dmA.hqThumbPath = exclAThumb.getAbsolutePath();
+        DeletedMessageReaction rA = new DeletedMessageReaction();
+        rA.emoticon = "\uD83D\uDC4D";
+        deletedDao.insertWithReactions(dmA, Collections.singletonList(rA));
+
+        DeletedMessage dmAShared = new DeletedMessage();
+        dmAShared.userId = acctA;
+        dmAShared.dialogId = -1001L;
+        dmAShared.messageId = 2;
+        dmAShared.mediaPath = sharedAB.getAbsolutePath();
+        deletedDao.insert(dmAShared);
+
+        EditedMessage emA = new EditedMessage();
+        emA.fakeId = 1L;
+        emA.userId = acctA;
+        emA.dialogId = -1001L;
+        emA.messageId = 1;
+        editedDao.insert(emA);
+
+        ReadReceiptEntity rrA = new ReadReceiptEntity();
+        rrA.userId = acctA;
+        rrA.dialogId = 55L;
+        rrA.minMessageId = 1;
+        rrA.maxMessageId = 5;
+        rrA.readDate = 1700000100;
+        receiptDao.upsert(rrA);
+
+        DeletedMessage dmB = new DeletedMessage();
+        dmB.userId = acctB;
+        dmB.dialogId = -1001L;
+        dmB.messageId = 1;
+        dmB.mediaPath = sharedAB.getAbsolutePath();
+        dmB.hqThumbPath = exclB.getAbsolutePath();
+        DeletedMessageReaction rB = new DeletedMessageReaction();
+        rB.emoticon = "\u2764\uFE0F";
+        deletedDao.insertWithReactions(dmB, Collections.singletonList(rB));
+
+        ReadReceiptEntity rrB = new ReadReceiptEntity();
+        rrB.userId = acctB;
+        rrB.dialogId = 55L;
+        rrB.minMessageId = 1;
+        rrB.maxMessageId = 5;
+        rrB.readDate = 1700000200;
+        receiptDao.upsert(rrB);
+
+        AyuMessagesController msgController = AyuMessagesController.createForTesting(acctManager, () -> ownedDir, Runnable::run);
+        assertTrue(msgController.cleanAccount(acctA));
+
+        assertEquals(0, deletedDao.countAll(acctA));
+        assertFalse(editedDao.hasAnyRevisions(acctA, -1001L, 1));
+        assertEquals(0, receiptDao.countAll(acctA));
+        assertEquals(0, deletedDao.countOrphanedReactions());
+
+        // Account B rows, reactions, read receipts, and shared attachment remain 100% intact!
+        assertEquals(1, deletedDao.countAll(acctB));
+        assertEquals(1, deletedDao.countAllReactions());
+        assertEquals(1, receiptDao.countAll(acctB));
+        assertFalse(exclA.exists());
+        assertFalse(exclAThumb.exists());
+        assertTrue("Shared file still referenced by Account B must survive", sharedAB.exists());
+        assertTrue("Account B exclusive thumbnail must survive", exclB.exists());
+    }
+
+    private static class DelegatingFileOps implements ChiyoDatabaseBackupController.FileOperations {
+        @Override
+        public void atomicMove(File source, File target) throws IOException {
+            ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.atomicMove(source, target);
+        }
+
+        @Override
+        public void deleteIfExists(File file) throws IOException {
+            ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.deleteIfExists(file);
+        }
+
+        @Override
+        public void copyStreamToFile(InputStream source, File target) throws IOException {
+            ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.copyStreamToFile(source, target);
+        }
+
+        @Override
+        public void copyFileToStream(File source, OutputStream target) throws IOException {
+            ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.copyFileToStream(source, target);
+        }
+    }
+
+    private static final class FileBackedHandle implements DatabaseHandle {
+        private final File file;
+        private final AtomicInteger checkpoints;
+        private final boolean busyCheckpoint;
+
+        FileBackedHandle(File file, AtomicInteger checkpoints, boolean busyCheckpoint) {
+            this.file = file;
+            this.checkpoints = checkpoints;
+            this.busyCheckpoint = busyCheckpoint;
+        }
+
+        @Override public DeletedMessageDao deletedMessageDao() { return null; }
+        @Override public EditedMessageDao editedMessageDao() { return null; }
+        @Override public LastSeenDao lastSeenDao() { return null; }
+        @Override public ReadReceiptDao readReceiptDao() { return null; }
+        @Override public void runInTransaction(Runnable body) { body.run(); }
+
+        @Override
+        public void checkpointFull() throws IOException {
+            checkpoints.incrementAndGet();
+            if (busyCheckpoint) {
+                throw new IOException("WAL checkpoint is busy");
+            }
+        }
+
+        @Override
+        public void ensureWritable() throws IOException {
+            if (!file.exists()) {
+                // Fresh empty DB reopen after cleanAll is valid even before first SQLite write.
+            }
+        }
+
+        @Override
+        public void close() {
+        }
+    }
+
+    private static final class SimpleDeletedDao implements DeletedMessageDao {
+        private final List<DeletedMessage> rows = new ArrayList<>();
+        private final List<DeletedMessageReaction> reactions = new ArrayList<>();
+        private long nextFakeId = 1L;
+
+        @Override public DeletedMessageFull getMessage(long u, long d, int m) { return null; }
+        @Override public String getMediaPath(long u, long d, int m) { return null; }
+        @Override public String getHqThumbPath(long u, long d, int m) { return null; }
+        @Override public List<Long> getFakeIdsByMessage(long u, long d, int m) { return Collections.emptyList(); }
+        @Override public List<Long> getFakeIdsByDialog(long u, long d) { return Collections.emptyList(); }
+        @Override public List<Long> getFakeIdsByMessageIds(long u, long d, List<Integer> ids) { return Collections.emptyList(); }
+        @Override public List<Long> getFakeIdsByUser(long u) {
+            List<Long> out = new ArrayList<>();
+            for (DeletedMessage m : rows) if (m.userId == u) out.add(m.fakeId);
+            return out;
+        }
+        @Override public List<DeletedMessageFull> getMessages(long u, long d, long s, long e, int l) { return Collections.emptyList(); }
+        @Override public List<DeletedMessageFull> getTopicMessages(long u, long d, long t, long s, long e, int l) { return Collections.emptyList(); }
+        @Override public List<DeletedMessageFull> getThreadMessages(long u, long d, long t, long s, long e, int l) { return Collections.emptyList(); }
+        @Override public List<DeletedMessageFull> getMessagesGrouped(long u, long d, long g) { return Collections.emptyList(); }
+        @Override public List<DeletedMessageFull> getMessagesGroupedIn(long u, long d, List<Long> g) { return Collections.emptyList(); }
+        @Override public List<DeletedMessageFull> getMessagesByDialog(long u, long d) { return Collections.emptyList(); }
+        @Override public List<String> getMediaPathsByDialog(long u, long d) { return Collections.emptyList(); }
+        @Override public List<String> getHqThumbPathsByDialog(long u, long d) { return Collections.emptyList(); }
+        @Override public List<String> getMediaPathsByUser(long u) {
+            List<String> out = new ArrayList<>();
+            for (DeletedMessage m : rows) if (m.userId == u && m.mediaPath != null) out.add(m.mediaPath);
+            return out;
+        }
+        @Override public List<String> getHqThumbPathsByUser(long u) {
+            List<String> out = new ArrayList<>();
+            for (DeletedMessage m : rows) if (m.userId == u && m.hqThumbPath != null) out.add(m.hqThumbPath);
+            return out;
+        }
+        @Override public List<String> getMediaPathsByIds(long u, long d, List<Integer> ids) { return Collections.emptyList(); }
+        @Override public List<String> getHqThumbPathsByIds(long u, long d, List<Integer> ids) { return Collections.emptyList(); }
+        @Override public int countMediaPathReferences(String p) { return 0; }
+        @Override public List<String> getReferencedMediaPaths(List<String> p) {
+            Set<String> set = new HashSet<>(p);
+            List<String> out = new ArrayList<>();
+            for (DeletedMessage m : rows) if (m.mediaPath != null && set.contains(m.mediaPath)) out.add(m.mediaPath);
+            return out;
+        }
+        @Override public List<String> getReferencedHqThumbPaths(List<String> p) {
+            Set<String> set = new HashSet<>(p);
+            List<String> out = new ArrayList<>();
+            for (DeletedMessage m : rows) if (m.hqThumbPath != null && set.contains(m.hqThumbPath)) out.add(m.hqThumbPath);
+            return out;
+        }
+        @Override public List<DeletedMessageFull> getLatestMessages(long u, long d, int l) { return Collections.emptyList(); }
+        @Override public List<DeletedMessageFull> getOlderMessagesBefore(long u, long d, int b, int l) { return Collections.emptyList(); }
+        @Override public List<Integer> getExistingMessageIds(long u, long d, List<Integer> ids) { return Collections.emptyList(); }
+        @Override public List<DeletedMessageFull> getMessagesByIds(long u, long d, List<Integer> ids) { return Collections.emptyList(); }
+        @Override public long insert(DeletedMessage msg) {
+            if (msg.fakeId == 0L) msg.fakeId = nextFakeId++;
+            rows.add(msg);
+            return msg.fakeId;
+        }
+        @Override public void insertReaction(DeletedMessageReaction reaction) { reactions.add(reaction); }
+        @Override public int countByDialog(long u, long d) { return 0; }
+        @Override public int countAll(long u) {
+            int c = 0;
+            for (DeletedMessage m : rows) if (m.userId == u) c++;
+            return c;
+        }
+        @Override public int countDialogs(long u) { return 0; }
+        @Override public int countAllReactions() { return reactions.size(); }
+        @Override public int countOrphanedReactions() {
+            Set<Long> ids = new HashSet<>();
+            for (DeletedMessage m : rows) ids.add(m.fakeId);
+            int c = 0;
+            for (DeletedMessageReaction r : reactions) if (!ids.contains(r.deletedMessageId)) c++;
+            return c;
+        }
+        @Override public boolean exists(long u, long d, long t, int m) { return false; }
+        @Override public void deleteReactionsByParentFakeIds(long u, List<Long> parentFakeIds) {
+            Set<Long> allowed = new HashSet<>();
+            for (DeletedMessage m : rows) if (m.userId == u && parentFakeIds.contains(m.fakeId)) allowed.add(m.fakeId);
+            reactions.removeIf(r -> allowed.contains(r.deletedMessageId));
+        }
+        @Override public void deleteMessageRow(long u, long d, int m) {}
+        @Override public void deleteMessageRowsByDialog(long u, long d) {}
+        @Override public void deleteMessageRowsByIds(long u, long d, List<Integer> ids) {}
+        @Override public void deleteMessageRowsByUser(long u) { rows.removeIf(m -> m.userId == u); }
+        @Override public void updateMediaPathIfEmpty(long u, long d, int m, String p) {}
+    }
+
+    private static final class SimpleEditedDao implements EditedMessageDao {
+        private final List<EditedMessage> rows = new ArrayList<>();
+        @Override public List<EditedMessage> getAllRevisions(long u, long d, long m) { return Collections.emptyList(); }
+        @Override public void updateAttachmentForRevisionsBetweenDates(long u, long d, long m, String o, String n) {}
+        @Override public EditedMessage getLastRevision(long u, long d, long m) { return null; }
+        @Override public boolean hasAnyRevisions(long u, long d, long m) {
+            for (EditedMessage e : rows) if (e.userId == u && e.dialogId == d && e.messageId == m) return true;
+            return false;
+        }
+        @Override public List<String> getMediaPathsByDialog(long u, long d) { return Collections.emptyList(); }
+        @Override public List<String> getHqThumbPathsByDialog(long u, long d) { return Collections.emptyList(); }
+        @Override public List<String> getMediaPathsByUser(long u) {
+            List<String> out = new ArrayList<>();
+            for (EditedMessage e : rows) if (e.userId == u && e.mediaPath != null) out.add(e.mediaPath);
+            return out;
+        }
+        @Override public List<String> getHqThumbPathsByUser(long u) {
+            List<String> out = new ArrayList<>();
+            for (EditedMessage e : rows) if (e.userId == u && e.hqThumbPath != null) out.add(e.hqThumbPath);
+            return out;
+        }
+        @Override public List<String> getMediaPathsByIds(long u, long d, List<Integer> ids) { return Collections.emptyList(); }
+        @Override public List<String> getHqThumbPathsByIds(long u, long d, List<Integer> ids) { return Collections.emptyList(); }
+        @Override public int countMediaPathReferences(String p) { return 0; }
+        @Override public List<String> getReferencedMediaPaths(List<String> p) {
+            Set<String> set = new HashSet<>(p);
+            List<String> out = new ArrayList<>();
+            for (EditedMessage e : rows) if (e.mediaPath != null && set.contains(e.mediaPath)) out.add(e.mediaPath);
+            return out;
+        }
+        @Override public List<String> getReferencedHqThumbPaths(List<String> p) {
+            Set<String> set = new HashSet<>(p);
+            List<String> out = new ArrayList<>();
+            for (EditedMessage e : rows) if (e.hqThumbPath != null && set.contains(e.hqThumbPath)) out.add(e.hqThumbPath);
+            return out;
+        }
+        @Override public void deleteByDialog(long u, long d) {}
+        @Override public void deleteByDialogIdAndMessageIds(long u, long d, List<Integer> ids) {}
+        @Override public int deleteByFakeId(long u, long f) { return 0; }
+        @Override public void deleteByUser(long u) { rows.removeIf(e -> e.userId == u); }
+        @Override public String getMediaPathByFakeId(long u, long f) { return null; }
+        @Override public String getHqThumbPathByFakeId(long u, long f) { return null; }
+        @Override public void insert(EditedMessage r) { rows.add(r); }
+    }
+
+    private static final class SimpleReadReceiptDao implements ReadReceiptDao {
+        private final List<ReadReceiptEntity> rows = new ArrayList<>();
+        @Override public void upsert(ReadReceiptEntity entity) { rows.add(entity); }
+        @Override public Integer getReadDate(long u, long d, int m) { return null; }
+        @Override public int countAll(long u) {
+            int c = 0;
+            for (ReadReceiptEntity r : rows) if (r.userId == u) c++;
+            return c;
+        }
+        @Override public void deleteByDialog(long u, long d) { rows.removeIf(r -> r.userId == u && r.dialogId == d); }
+        @Override public void deleteByUser(long u) { rows.removeIf(r -> r.userId == u); }
+    }
+}

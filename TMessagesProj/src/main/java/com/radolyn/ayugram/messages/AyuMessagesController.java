@@ -822,9 +822,52 @@ public class AyuMessagesController {
         }
     }
 
-    public void clean() {
+    /**
+     * Clears ONLY the specified account's deleted messages (with reactions), edit revisions, and
+     * read receipts inside a single transaction, then cleans up owned attachment and thumbnail
+     * files that are no longer referenced by any remaining account or row.
+     */
+    public boolean cleanAccount(long userId) {
+        if (userId == 0L) {
+            return false;
+        }
+        long expectedGeneration = databaseManager.getGeneration();
+        if (expectedGeneration <= 0L) {
+            return false;
+        }
+        Set<String> candidatePaths = new LinkedHashSet<>();
+        boolean committed = databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
+            DeletedMessageDao deletedDao = session.deletedMessageDao();
+            EditedMessageDao editedDao = session.editedMessageDao();
+            ReadReceiptDao readReceiptDao = session.readReceiptDao();
+
+            addNonEmptyPaths(candidatePaths, deletedDao.getMediaPathsByUser(userId));
+            addNonEmptyPaths(candidatePaths, deletedDao.getHqThumbPathsByUser(userId));
+            addNonEmptyPaths(candidatePaths, editedDao.getMediaPathsByUser(userId));
+            addNonEmptyPaths(candidatePaths, editedDao.getHqThumbPathsByUser(userId));
+
+            deletedDao.deleteByUser(userId);
+            editedDao.deleteByUser(userId);
+            if (readReceiptDao != null) {
+                readReceiptDao.deleteByUser(userId);
+            }
+        });
+        if (committed && !candidatePaths.isEmpty()) {
+            deleteUnreferencedMediaPaths(candidatePaths, expectedGeneration);
+        }
+        return committed;
+    }
+
+    /**
+     * Resets the shared database and attachments directory across ALL accounts.
+     */
+    public void cleanAll() {
         AyuData.clean();
         cleanAttachmentsFolder();
+    }
+
+    public void clean() {
+        cleanAll();
     }
 
     private void cleanAttachmentsFolder() {

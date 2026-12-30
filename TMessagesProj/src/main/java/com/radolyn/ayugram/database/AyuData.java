@@ -13,21 +13,15 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
 import android.content.Intent;
-import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
-import android.system.Os;
 
 import androidx.room.migration.Migration;
-import androidx.sqlite.db.SupportSQLiteDatabase;
 
 import com.radolyn.ayugram.messages.AyuMessagesController;
 
-import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabase;
-import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseConstants;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseBackupController;
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseMigrations;
-import io.github.chiyomeow.chiyogram.core.database.DatabaseHandle;
 import io.github.chiyomeow.chiyogram.core.database.DatabaseUnavailableException;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -41,20 +35,21 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.UUID;
 
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
+import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 
+/**
+ * Legacy-side facade bridging UI backup/export/stats actions to {@link ChiyoDatabaseManager} and
+ * {@link ChiyoDatabaseBackupController}.
+ */
 public class AyuData {
-    private static final String IMPORT_DATABASE = ChiyoDatabaseConstants.IMPORT_DATABASE_NAME;
-
     public static long dbSize, attachmentsSize, totalSize;
+
+    private static volatile ChiyoDatabaseBackupController backupController;
 
     private static ChiyoDatabaseManager getOrInitManager() {
         return ChiyoDatabaseManager.initializeDefault(ApplicationLoader.applicationContext);
@@ -62,6 +57,21 @@ public class AyuData {
 
     public static ChiyoDatabaseManager getDatabaseManager() {
         return getOrInitManager();
+    }
+
+    public static ChiyoDatabaseBackupController getBackupController() {
+        ChiyoDatabaseBackupController current = backupController;
+        if (current == null) {
+            synchronized (AyuData.class) {
+                current = backupController;
+                if (current == null) {
+                    current = ChiyoDatabaseBackupController.createProduction(
+                            ApplicationLoader.applicationContext, getOrInitManager());
+                    backupController = current;
+                }
+            }
+        }
+        return current;
     }
 
     public static void create() {
@@ -72,27 +82,16 @@ public class AyuData {
         return ChiyoDatabaseMigrations.all();
     }
 
-    private static ChiyoDatabase createStagingDatabase(String name) {
-        return ChiyoDatabase.builder(ApplicationLoader.applicationContext, name)
-                .allowMainThreadQueries()
-                .build();
-    }
-
     public static void clean() {
         try {
-            getOrInitManager().replaceDatabase(new ChiyoDatabaseManager.ExclusiveReplacement() {
-                @Override
-                public void swapWhileClosed() {
-                    ApplicationLoader.applicationContext.deleteDatabase(ChiyoDatabaseConstants.DATABASE_NAME);
-                }
-            }, ChiyoDatabaseManager.LifecycleEvent.CLEANED);
+            getBackupController().cleanAllDatabaseFiles();
         } catch (IOException e) {
             FileLog.e("AyuData.clean", e);
         }
     }
 
     public static void importAyuDatabase(BaseFragment fragment, File importFile) {
-        if (fragment.getParentActivity() == null) {
+        if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
         AlertDialog progressDialog = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER, fragment.getResourceProvider());
@@ -100,7 +99,7 @@ public class AyuData {
         progressDialog.show();
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                importDatabase(importFile);
+                getBackupController().importFromFile(importFile);
                 AndroidUtilities.runOnUIThread(() -> {
                     Context context = ApplicationLoader.applicationContext;
                     AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class));
@@ -125,21 +124,11 @@ public class AyuData {
         progressDialog.setCanCancel(false);
         progressDialog.show();
         Utilities.globalQueue.postRunnable(() -> {
-            File tempFile = new File(AndroidUtilities.getCacheDir(), "ayu-import-" + UUID.randomUUID().toString().replace("-", "") + ".db");
-            try {
-                try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(sourceUri);
-                     OutputStream out = new FileOutputStream(tempFile)) {
-                    if (in == null) {
-                        throw new IOException("Unable to open input stream for Ayu database");
-                    }
-                    byte[] buffer = new byte[8 * 1024];
-                    int read;
-                    while ((read = in.read(buffer)) != -1) {
-                        out.write(buffer, 0, read);
-                    }
-                    out.flush();
+            try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(sourceUri)) {
+                if (in == null) {
+                    throw new IOException("Unable to open input stream for Ayu database");
                 }
-                importDatabase(tempFile);
+                getBackupController().importFromStream(in);
                 AndroidUtilities.runOnUIThread(() -> {
                     Context context = ApplicationLoader.applicationContext;
                     AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class));
@@ -152,12 +141,12 @@ public class AyuData {
                         BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, getString(R.string.ErrorOccurred)).show();
                     }
                 });
-            } finally {
-                if (tempFile.exists() && !tempFile.delete()) {
-                    tempFile.deleteOnExit();
-                }
             }
         });
+    }
+
+    public static void exportAyuDatabaseToFile(File destinationFile) throws IOException {
+        getBackupController().exportToFile(destinationFile);
     }
 
     public static void exportAyuDatabase(BaseFragment fragment, Uri destinationUri) {
@@ -168,21 +157,11 @@ public class AyuData {
         progressDialog.setCanCancel(false);
         progressDialog.show();
         Utilities.globalQueue.postRunnable(() -> {
-            try {
-                File dbFile = ApplicationLoader.applicationContext.getDatabasePath(ChiyoDatabaseConstants.DATABASE_NAME);
-                checkpointDatabase();
-                try (InputStream in = new FileInputStream(dbFile);
-                     OutputStream out = ApplicationLoader.applicationContext.getContentResolver().openOutputStream(destinationUri)) {
-                    if (out == null) {
-                        throw new IOException("Unable to open output stream for Ayu database");
-                    }
-                    byte[] buffer = new byte[8 * 1024];
-                    int read;
-                    while ((read = in.read(buffer)) != -1) {
-                        out.write(buffer, 0, read);
-                    }
-                    out.flush();
+            try (OutputStream out = ApplicationLoader.applicationContext.getContentResolver().openOutputStream(destinationUri)) {
+                if (out == null) {
+                    throw new IOException("Unable to open output stream for Ayu database");
                 }
+                getBackupController().exportToStream(out);
                 AndroidUtilities.runOnUIThread(() -> {
                     progressDialog.dismiss();
                     if (fragment.getParentActivity() != null) {
@@ -201,82 +180,8 @@ public class AyuData {
         });
     }
 
-    private static synchronized void importDatabase(File sourceFile) throws Exception {
-        if (!sourceFile.isFile()) {
-            throw new IOException("Ayu database import file does not exist");
-        }
-
-        Context context = ApplicationLoader.applicationContext;
-        File importFile = context.getDatabasePath(IMPORT_DATABASE);
-        File databaseFile = context.getDatabasePath(ChiyoDatabaseConstants.DATABASE_NAME);
-
-        context.deleteDatabase(IMPORT_DATABASE);
-
-        try {
-            if (!AndroidUtilities.copyFile(sourceFile, importFile)) {
-                throw new IOException("Failed to stage Ayu database");
-            }
-            validateImportDatabase(importFile);
-
-            ChiyoDatabase importDatabase = createStagingDatabase(IMPORT_DATABASE);
-            try {
-                SupportSQLiteDatabase imported = importDatabase.getOpenHelper().getWritableDatabase();
-                try (Cursor cursor = imported.query("PRAGMA wal_checkpoint(FULL)")) {
-                    if (!cursor.moveToFirst() || cursor.getInt(0) != 0) {
-                        throw new IOException("Ayu database checkpoint is busy");
-                    }
-                }
-            } finally {
-                importDatabase.close();
-            }
-
-            getOrInitManager().replaceDatabase(new ChiyoDatabaseManager.ExclusiveReplacement() {
-                @Override
-                public void beforeClose(DatabaseHandle activeHandle) throws IOException {
-                    if (activeHandle != null) {
-                        activeHandle.checkpointFull();
-                    }
-                }
-
-                @Override
-                public void swapWhileClosed() throws IOException {
-                    deleteSidecars(databaseFile);
-                    try {
-                        Os.rename(importFile.getAbsolutePath(), databaseFile.getAbsolutePath());
-                    } catch (Exception e) {
-                        throw new IOException("Failed to replace Ayu database file", e);
-                    }
-                }
-            }, ChiyoDatabaseManager.LifecycleEvent.REPLACED);
-        } finally {
-            context.deleteDatabase(IMPORT_DATABASE);
-        }
-    }
-
     public static void validateImportDatabaseFile(File importFile) throws IOException {
-        validateImportDatabase(importFile);
-    }
-
-    private static void validateImportDatabase(File importFile) throws IOException {
-        try (SQLiteDatabase imported = SQLiteDatabase.openDatabase(importFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY)) {
-            if (!imported.isDatabaseIntegrityOk()) {
-                throw new IOException("Ayu database integrity check failed");
-            }
-            int version = imported.getVersion();
-            if (version < ChiyoDatabaseConstants.MIN_SUPPORTED_VERSION || version > ChiyoDatabaseConstants.VERSION) {
-                throw new IOException("Unsupported Ayu database version: " + version);
-            }
-        }
-    }
-
-    private static void deleteSidecars(File databaseFile) throws IOException {
-        String[] suffixes = {"-journal", "-shm", "-wal"};
-        for (String suffix : suffixes) {
-            File sidecar = new File(databaseFile.getAbsolutePath() + suffix);
-            if (sidecar.exists() && !sidecar.delete()) {
-                throw new IOException("Failed to delete Ayu database sidecar");
-            }
-        }
+        ChiyoDatabaseBackupController.validateSqliteDatabaseFile(importFile);
     }
 
     public static void checkpointDatabase() throws IOException {
@@ -284,24 +189,12 @@ public class AyuData {
     }
 
     public static long getDatabaseSize() {
-        long size = 0;
         try {
-            File dbFile = ApplicationLoader.applicationContext.getDatabasePath(ChiyoDatabaseConstants.DATABASE_NAME);
-            File shmCacheFile = new File(dbFile.getAbsolutePath() + "-shm");
-            File walCacheFile = new File(dbFile.getAbsolutePath() + "-wal");
-            if (dbFile.exists()) {
-                size = dbFile.length();
-            }
-            if (shmCacheFile.exists()) {
-                size += shmCacheFile.length();
-            }
-            if (walCacheFile.exists()) {
-                size += walCacheFile.length();
-            }
+            return getBackupController().getDatabaseSizeBytes();
         } catch (Exception e) {
             FileLog.e(e);
+            return 0L;
         }
-        return size;
     }
 
     public static long getAttachmentsDirSize() {

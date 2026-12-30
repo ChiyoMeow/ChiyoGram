@@ -32,6 +32,9 @@
     <string name="DeleteKeepLocally">本地保留</string>
     <string name="ClearMessageDatabase">清除消息数据库</string>
     <string name="ClearMessageDatabaseNotification">消息数据库已清除</string>
+    <string name="ClearCurrentAccountDatabase">仅清除当前账号</string>
+    <string name="ClearAllAccountsDatabase">清除全部账号</string>
+    <string name="ClearDatabaseScopeMessage">请选择仅清除当前账号的历史记录与无人引用的附件，或重置所有账号共享的数据库和全部已保存附件。</string>
     <string name="CustomDeletedMark">自定义已删除消息标记</string>
     <string name="HidePremiumSection">在设置中隐藏 Telegram Premium</string>
     <string name="HideHelpSection">在设置中隐藏帮助</string>

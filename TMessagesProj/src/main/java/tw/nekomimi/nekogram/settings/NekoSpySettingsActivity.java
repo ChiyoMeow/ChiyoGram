@@ -239,25 +239,49 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
         }
         new AlertDialog.Builder(getParentActivity(), getResourceProvider())
                 .setTitle(getString(R.string.ClearMessageDatabase))
+                .setMessage(getString(R.string.ClearDatabaseScopeMessage))
+                .setPositiveButton(getString(R.string.ClearCurrentAccountDatabase), (dialog, which) -> runClearDatabase(false))
+                .setNeutralButton(getString(R.string.ClearAllAccountsDatabase), (dialog, which) -> confirmClearAllAccounts())
+                .setNegativeButton(getString(R.string.Cancel), (d, w) -> d.dismiss())
+                .makeRed(AlertDialog.BUTTON_NEUTRAL)
+                .show();
+    }
+
+    private void confirmClearAllAccounts() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(getString(R.string.ClearAllAccountsDatabase))
                 .setMessage(getString(R.string.AreYouSure))
-                .setPositiveButton(getString(R.string.Clear), (dialog, which) -> {
-                    AlertDialog progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
-                    progressDialog.setCanCancel(false);
-                    progressDialog.show();
-                    Utilities.globalQueue.postRunnable(() -> {
-                        AyuMessagesController.getInstance().clean();
-                        AndroidUtilities.runOnUIThread(() -> {
-                            progressDialog.dismiss();
-                            if (getParentActivity() != null) {
-                                BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ClearMessageDatabaseNotification)).show();
-                            }
-                            refreshStats();
-                        });
-                    });
-                })
+                .setPositiveButton(getString(R.string.Clear), (dialog, which) -> runClearDatabase(true))
                 .setNegativeButton(getString(R.string.Cancel), (d, w) -> d.dismiss())
                 .makeRed(AlertDialog.BUTTON_POSITIVE)
                 .show();
+    }
+
+    private void runClearDatabase(boolean clearAllAccounts) {
+        if (getParentActivity() == null) {
+            return;
+        }
+        long userId = getUserConfig().getClientUserId();
+        AlertDialog progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
+        progressDialog.setCanCancel(false);
+        progressDialog.show();
+        Utilities.globalQueue.postRunnable(() -> {
+            if (clearAllAccounts) {
+                AyuMessagesController.getInstance().cleanAll();
+            } else {
+                AyuMessagesController.getInstance().cleanAccount(userId);
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                progressDialog.dismiss();
+                if (getParentActivity() != null) {
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ClearMessageDatabaseNotification)).show();
+                }
+                refreshStats();
+            });
+        });
     }
 
     private void startExportAyuDb() {
@@ -284,13 +308,8 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
         progressDialog.show();
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                File dbFile = ApplicationLoader.applicationContext.getDatabasePath(AyuConstants.AYU_DATABASE);
                 File exportFile = new File(AndroidUtilities.getCacheDir(), AyuConstants.AYU_DATABASE_EXPORT);
-                AyuData.checkpointDatabase();
-                if (!AndroidUtilities.copyFile(dbFile, exportFile)) {
-                    if (!exportFile.delete()) exportFile.deleteOnExit();
-                    throw new IOException("Failed to copy Ayu database");
-                }
+                AyuData.exportAyuDatabaseToFile(exportFile);
                 AndroidUtilities.runOnUIThread(() -> {
                     Context parentActivity = getParentActivity();
                     progressDialog.dismiss();
