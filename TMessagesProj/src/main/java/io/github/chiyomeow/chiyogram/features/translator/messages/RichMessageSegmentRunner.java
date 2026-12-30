@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -81,8 +82,10 @@ final class RichMessageSegmentRunner {
         }
 
         TranslationCancellationToken subToken = new TranslationCancellationToken();
-        Semaphore segPermits = new Semaphore(Math.max(1, maxParallelism));
+        int workerCount = Math.min(Math.max(1, maxParallelism), pendingTexts.size());
+        AtomicInteger nextIndex = new AtomicInteger(0);
         AtomicInteger remaining = new AtomicInteger(pendingTexts.size());
+        AtomicInteger workersStarted = new AtomicInteger(0);
         AtomicReference<TerminalOutcome> terminal = new AtomicReference<>();
         CountDownLatch doneLatch = new CountDownLatch(1);
 
@@ -95,72 +98,84 @@ final class RichMessageSegmentRunner {
         });
         subToken.registerOnCancel(doneLatch::countDown);
 
-        for (String segment : pendingTexts) {
+        // Submit at most workerCount (<= maxParallelism) pull-loop workers instead of one task per
+        // segment so arbitrarily long rich messages (>72 segments) never overflow the bounded pool.
+        Runnable worker = () -> {
+            while (terminal.get() == null && !subToken.isCancelled()) {
+                int idx = nextIndex.getAndIncrement();
+                if (idx >= pendingTexts.size()) {
+                    return;
+                }
+                String segment = pendingTexts.get(idx);
+                try {
+                    subToken.throwIfCancelled();
+                    TranslationResult res = translator.translatePlainSync(
+                            targetLocale, segment, effectiveProvider, segmentContext, subToken
+                    );
+                    if (isLlm && res.providerId() != TranslationProviderId.LLM) {
+                        usedGoogleFallback.set(true);
+                    }
+                    translatedSegments.put(segment, res.translatedText());
+                    if (remaining.decrementAndGet() == 0) {
+                        if (terminal.compareAndSet(null, TerminalOutcome.COMPLETED)) {
+                            doneLatch.countDown();
+                        }
+                        return;
+                    }
+                } catch (TranslationException e) {
+                    if (e.isCancelled()) {
+                        // Only claim CANCELLED and propagate to parentToken if NO prior
+                        // business failure already won the terminal state; siblings reacting
+                        // to subToken cancellation after a first real error only clean up!
+                        if (terminal.compareAndSet(null, TerminalOutcome.CANCELLED)) {
+                            subToken.cancel();
+                            parentToken.cancel();
+                            doneLatch.countDown();
+                        }
+                    } else if (terminal.compareAndSet(null, TerminalOutcome.failed(e))) {
+                        subToken.cancel();
+                        doneLatch.countDown();
+                    }
+                    return;
+                } catch (Throwable t) {
+                    TranslationException wrapped = new TranslationException(
+                            TranslationException.ErrorCode.UNKNOWN,
+                            ChiyoTranslator.formatErrorMessage(t),
+                            0,
+                            false,
+                            t
+                    );
+                    if (terminal.compareAndSet(null, TerminalOutcome.failed(wrapped))) {
+                        subToken.cancel();
+                        doneLatch.countDown();
+                    }
+                    return;
+                }
+            }
+        };
+
+        for (int w = 0; w < workerCount; w++) {
             if (terminal.get() != null || subToken.isCancelled()) {
                 break;
             }
             try {
-                segmentExecutor.execute(() -> {
-                    if (terminal.get() != null || subToken.isCancelled()) {
-                        return;
-                    }
-                    boolean acquired = false;
-                    try {
-                        acquirePermitCancellable(segPermits, subToken);
-                        acquired = true;
-                        subToken.throwIfCancelled();
-                        TranslationResult res = translator.translatePlainSync(
-                                targetLocale, segment, effectiveProvider, segmentContext, subToken
-                        );
-                        if (isLlm && res.providerId() != TranslationProviderId.LLM) {
-                            usedGoogleFallback.set(true);
-                        }
-                        translatedSegments.put(segment, res.translatedText());
-                        if (remaining.decrementAndGet() == 0) {
-                            if (terminal.compareAndSet(null, TerminalOutcome.COMPLETED)) {
-                                doneLatch.countDown();
-                            }
-                        }
-                    } catch (TranslationException e) {
-                        if (e.isCancelled()) {
-                            // Only claim CANCELLED and propagate to parentToken if NO prior
-                            // business failure already won the terminal state; siblings reacting
-                            // to subToken cancellation after a first real error only clean up!
-                            if (terminal.compareAndSet(null, TerminalOutcome.CANCELLED)) {
-                                subToken.cancel();
-                                parentToken.cancel();
-                                doneLatch.countDown();
-                            }
-                        } else if (terminal.compareAndSet(null, TerminalOutcome.failed(e))) {
-                            subToken.cancel();
-                            doneLatch.countDown();
-                        }
-                    } catch (Throwable t) {
-                        TranslationException wrapped = new TranslationException(
+                segmentExecutor.execute(worker);
+                workersStarted.incrementAndGet();
+            } catch (Throwable submissionError) {
+                if (workersStarted.get() > 0) {
+                    // Already-accepted worker(s) will pull and drain all remaining segments cleanly.
+                    break;
+                }
+                TranslationException wrapped = (submissionError instanceof RejectedExecutionException)
+                        ? TranslationException.serviceUnavailable(
+                                "Translation worker queue is full", 0, false)
+                        : new TranslationException(
                                 TranslationException.ErrorCode.UNKNOWN,
-                                ChiyoTranslator.formatErrorMessage(t),
+                                ChiyoTranslator.formatErrorMessage(submissionError),
                                 0,
                                 false,
-                                t
+                                submissionError
                         );
-                        if (terminal.compareAndSet(null, TerminalOutcome.failed(wrapped))) {
-                            subToken.cancel();
-                            doneLatch.countDown();
-                        }
-                    } finally {
-                        if (acquired) {
-                            segPermits.release();
-                        }
-                    }
-                });
-            } catch (Throwable submissionError) {
-                TranslationException wrapped = new TranslationException(
-                        TranslationException.ErrorCode.UNKNOWN,
-                        ChiyoTranslator.formatErrorMessage(submissionError),
-                        0,
-                        false,
-                        submissionError
-                );
                 if (terminal.compareAndSet(null, TerminalOutcome.failed(wrapped))) {
                     subToken.cancel();
                     doneLatch.countDown();

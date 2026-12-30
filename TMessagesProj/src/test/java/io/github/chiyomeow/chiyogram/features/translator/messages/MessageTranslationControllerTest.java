@@ -840,6 +840,212 @@ public class MessageTranslationControllerTest {
         }
     }
 
+    @Test
+    public void longRichMessagesExceedingBoundedPoolCapacitySucceedAndHandleConcurrentBatchesCancelAndRecovery() throws Exception {
+        // Use the EXACT production default bounded pool sizing (4 core / 8 max / 64 queue = 72 capacity)!
+        ThreadPoolExecutor asyncPool = TranslationDispatcher.createNamedBoundedPool("rich-default-async-", 4, 8, 64);
+        ThreadPoolExecutor blockingPool = TranslationDispatcher.createNamedBoundedPool("rich-default-sync-", 4, 8, 64);
+        ThreadPoolExecutor defaultSizedRichPool = TranslationDispatcher.createNamedBoundedPool("rich-default-seg-", 4, 8, 64);
+        try {
+            TranslationDispatcher poolDispatcher = new TranslationDispatcher(
+                    asyncPool, blockingPool, Runnable::run, (d, a) -> () -> {}, slot -> 1001L
+            );
+            AtomicInteger currentInFlight = new AtomicInteger(0);
+            AtomicInteger maxInFlight = new AtomicInteger(0);
+            AtomicBoolean failSegment15 = new AtomicBoolean(false);
+            AtomicReference<CountDownLatch> pauseEntered = new AtomicReference<>();
+            AtomicReference<CountDownLatch> pauseRelease = new AtomicReference<>();
+            AtomicInteger engineCalls = new AtomicInteger(0);
+
+            ChiyoTranslator translator = new ChiyoTranslator(
+                    id -> new SimpleEngine(id, req -> {
+                        engineCalls.incrementAndGet();
+                        int active = currentInFlight.incrementAndGet();
+                        maxInFlight.accumulateAndGet(active, Math::max);
+                        try {
+                            CountDownLatch entered = pauseEntered.get();
+                            CountDownLatch release = pauseRelease.get();
+                            if (entered != null && release != null) {
+                                entered.countDown();
+                                try {
+                                    release.await(5, TimeUnit.SECONDS);
+                                } catch (InterruptedException ie) {
+                                    Thread.currentThread().interrupt();
+                                    throw TranslationException.cancelled();
+                                }
+                                req.getCancellationToken().throwIfCancelled();
+                            }
+                            if (failSegment15.get() && req.getText().endsWith("#15")) {
+                                throw TranslationException.clientError("HTTP 400 segment rejected", 400);
+                            }
+                            return new TranslationResult("TR:" + req.getText(), "en", id);
+                        } finally {
+                            currentInFlight.decrementAndGet();
+                        }
+                    }),
+                    EntityTranslationCodec.getDefault(),
+                    poolDispatcher
+            );
+            MessageTranslationController controller = new MessageTranslationController(
+                    translator,
+                    richCoordinator,
+                    () -> null,
+                    defaultSizedRichPool,
+                    MessageTranslationController.DEFAULT_MAX_PARALLELISM
+            );
+
+            // 1) 72, 73, and 100 distinct uncached segments MUST ALL SUCCEED on the 4/8/64 bounded pool!
+            int[] sizes = {72, 73, 100};
+            for (int idx = 0; idx < sizes.length; idx++) {
+                int count = sizes[idx];
+                String[] paragraphs = new String[count];
+                for (int i = 0; i < count; i++) {
+                    paragraphs[i] = "Batch" + count + "Seg#" + i;
+                }
+                FakeMessage msg = FakeMessage.rich(-500L, 1000 + idx, paragraphs);
+                CountDownLatch done = new CountDownLatch(1);
+                FakeHost host = new FakeHost(0, 1001L, -500L, "chat:0:long-" + count) {
+                    @Override
+                    public void resetMessageContent(FakeMessage message) {
+                        super.resetMessageContent(message);
+                        if (message.owner.translated) {
+                            done.countDown();
+                        }
+                    }
+                };
+                List<TranslationTaskHandle> handles = controller.translateMessages(
+                        host, Locale.ENGLISH, TranslationProviderId.GOOGLE, Collections.singletonList(msg)
+                );
+                assertEquals(1, handles.size());
+                assertTrue("Rich message with " + count + " segments must complete cleanly",
+                        done.await(10, TimeUnit.SECONDS));
+                assertEquals(TranslationTaskHandle.State.SUCCEEDED, handles.get(0).getState());
+                assertEquals(0, host.failures.size());
+                assertTrue(msg.owner.translated);
+                assertTrue(richCoordinator.hasFullCache(
+                        msg.owner.rich_message, 1001L, TranslationProviderId.GOOGLE, "", true, "en"));
+                assertEquals("TR:Batch" + count + "Seg#" + (count - 1),
+                        richCoordinator.getCachedTranslation(
+                                msg.owner.rich_message, 1001L, TranslationProviderId.GOOGLE, "", true, "en",
+                                "Batch" + count + "Seg#" + (count - 1)));
+            }
+            assertTrue("Single-batch segment parallelism must stay <= DEFAULT_MAX_PARALLELISM (5), was " + maxInFlight.get(),
+                    maxInFlight.get() <= MessageTranslationController.DEFAULT_MAX_PARALLELISM);
+
+            // 2) Two concurrent 80-segment rich messages on the SAME 4/8/64 pool MUST BOTH SUCCEED!
+            String[] pA = new String[80];
+            String[] pB = new String[80];
+            for (int i = 0; i < 80; i++) {
+                pA[i] = "ConcurrentA#" + i;
+                pB[i] = "ConcurrentB#" + i;
+            }
+            FakeMessage msgA = FakeMessage.rich(-501L, 2001, pA);
+            FakeMessage msgB = FakeMessage.rich(-501L, 2002, pB);
+            CountDownLatch bothDone = new CountDownLatch(2);
+            FakeHost concurrentHost = new FakeHost(0, 1001L, -501L, "chat:0:concurrent-80") {
+                @Override
+                public void resetMessageContent(FakeMessage message) {
+                    super.resetMessageContent(message);
+                    if (message.owner.translated) {
+                        bothDone.countDown();
+                    }
+                }
+            };
+            List<TranslationTaskHandle> concurrentHandles = controller.translateMessages(
+                    concurrentHost, Locale.ENGLISH, TranslationProviderId.GOOGLE, Arrays.asList(msgA, msgB)
+            );
+            assertEquals(2, concurrentHandles.size());
+            assertTrue("Two concurrent 80-segment batches must both complete cleanly",
+                    bothDone.await(10, TimeUnit.SECONDS));
+            assertEquals(TranslationTaskHandle.State.SUCCEEDED, concurrentHandles.get(0).getState());
+            assertEquals(TranslationTaskHandle.State.SUCCEEDED, concurrentHandles.get(1).getState());
+            assertEquals(0, concurrentHost.failures.size());
+
+            // 3) Cancel while 90-segment batch is in progress -> stops promptly without draining remaining segments!
+            engineCalls.set(0);
+            // ThreadPoolExecutor(core=4, max=8, queue=64) runs 4 workers on core threads and queues worker #5
+            CountDownLatch workersActive = new CountDownLatch(4);
+            CountDownLatch releaseCancelled = new CountDownLatch(1);
+            pauseEntered.set(workersActive);
+            pauseRelease.set(releaseCancelled);
+
+            String[] pCancel = new String[90];
+            for (int i = 0; i < 90; i++) {
+                pCancel[i] = "CancelBatch#" + i;
+            }
+            FakeMessage msgCancel = FakeMessage.rich(-502L, 3001, pCancel);
+            CountDownLatch cancelResetDone = new CountDownLatch(1);
+            FakeHost cancelHost = new FakeHost(0, 1001L, -502L, "chat:0:cancel-90") {
+                @Override
+                public void resetMessageContent(FakeMessage message) {
+                    super.resetMessageContent(message);
+                    cancelResetDone.countDown();
+                }
+            };
+            List<TranslationTaskHandle> cancelHandles = controller.translateMessages(
+                    cancelHost, Locale.ENGLISH, TranslationProviderId.GOOGLE, Collections.singletonList(msgCancel)
+            );
+            assertTrue("Fixed worker pool should enter translate for first 5 segments",
+                    workersActive.await(5, TimeUnit.SECONDS));
+            cancelHandles.get(0).cancel();
+            releaseCancelled.countDown();
+            assertTrue("Cancelled 90-segment batch must settle promptly",
+                    cancelResetDone.await(5, TimeUnit.SECONDS));
+            assertEquals(TranslationTaskHandle.State.CANCELLED, cancelHandles.get(0).getState());
+            assertEquals(0, cancelHost.failures.size());
+            assertTrue("Cancelled batch should not process all 90 segments, processed=" + engineCalls.get(),
+                    engineCalls.get() < 20);
+            pauseEntered.set(null);
+            pauseRelease.set(null);
+
+            // 4) Mid-batch failure preserves real error AND subsequent 80-segment recovery batch succeeds!
+            failSegment15.set(true);
+            String[] pFail = new String[80];
+            for (int i = 0; i < 80; i++) {
+                pFail[i] = "FailRecover#" + i;
+            }
+            FakeMessage msgFail = FakeMessage.rich(-503L, 4001, pFail);
+            CountDownLatch failedLatch = new CountDownLatch(1);
+            CountDownLatch recoveredLatch = new CountDownLatch(1);
+            FakeHost recoverHost = new FakeHost(0, 1001L, -503L, "chat:0:fail-recover") {
+                @Override
+                public void onTranslationFailed(FakeMessage message, boolean unsupported, String errorMessage, Runnable retryAction) {
+                    super.onTranslationFailed(message, unsupported, errorMessage, retryAction);
+                    failedLatch.countDown();
+                }
+
+                @Override
+                public void resetMessageContent(FakeMessage message) {
+                    super.resetMessageContent(message);
+                    if (message.owner.translated) {
+                        recoveredLatch.countDown();
+                    }
+                }
+            };
+            List<TranslationTaskHandle> failHandles = controller.translateMessages(
+                    recoverHost, Locale.ENGLISH, TranslationProviderId.GOOGLE, Collections.singletonList(msgFail)
+            );
+            assertTrue("Failing 80-segment batch must surface failure promptly",
+                    failedLatch.await(5, TimeUnit.SECONDS));
+            assertEquals(TranslationTaskHandle.State.FAILED, failHandles.get(0).getState());
+            assertEquals(1, recoverHost.failures.size());
+            assertTrue(recoverHost.failures.get(0).error().contains("400"));
+            assertFalse(msgFail.owner.translated);
+
+            // Retry after fixing failure -> must recover and complete all 80 segments cleanly!
+            failSegment15.set(false);
+            recoverHost.failures.get(0).retryAction().run();
+            assertTrue("Recovery 80-segment batch must complete cleanly",
+                    recoveredLatch.await(10, TimeUnit.SECONDS));
+            assertTrue(msgFail.owner.translated);
+            assertEquals(0, poolDispatcher.getActiveTaskCount());
+        } finally {
+            asyncPool.shutdownNow();
+            blockingPool.shutdownNow();
+            defaultSizedRichPool.shutdownNow();
+        }
+    }
+
     private MessageTranslationController createController(EngineFunction fn) {
         ChiyoTranslator chiyoTranslator = new ChiyoTranslator(
                 providerId -> new SimpleEngine(providerId, fn),
