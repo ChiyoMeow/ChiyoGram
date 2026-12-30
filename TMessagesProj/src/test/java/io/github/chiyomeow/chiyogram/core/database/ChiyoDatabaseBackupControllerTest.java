@@ -477,7 +477,7 @@ public class ChiyoDatabaseBackupControllerTest {
                         if (stageA.equals(source) && liveA.equals(target)) {
                             throw new IOException("second move failed");
                         }
-                        if (rollbackA.equals(source) && liveA.equals(target)) {
+                        if (!stageA.equals(source) && liveA.equals(target)) {
                             throw new IOException("rollback restore move failed");
                         }
                         super.atomicMove(source, target);
@@ -674,6 +674,322 @@ public class ChiyoDatabaseBackupControllerTest {
         }
         assertArrayEquals("Ambiguous live copy MUST be preserved", candidate, Files.readAllBytes(live5.toPath()));
         assertArrayEquals("Ambiguous rollback copy MUST be preserved", original, Files.readAllBytes(rollback5.toPath()));
+    }
+
+    @Test
+    public void committedSwapMustRecoverIfRollbackCleanupFailsOnce() throws Exception {
+        File dir = tempFolder.newFolder("commit-cleanup");
+        File live = new File(dir, "ayu-data");
+        File stage = new File(dir, "ayu-data-import");
+        File rollback = ChiyoDatabaseBackupController.rollbackFileFor(live);
+        File marker = ChiyoDatabaseBackupController.swapMarkerFileFor(live);
+        Files.write(live.toPath(), new byte[]{1});
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live, new AtomicInteger(), false));
+        AtomicBoolean injected = new AtomicBoolean();
+        DelegatingFileOps ops = new DelegatingFileOps() {
+            @Override
+            public void deleteIfExists(File file) throws IOException {
+                if (rollback.equals(file) && file.exists() && injected.compareAndSet(false, true)) {
+                    throw new IOException("temporary rollback cleanup failure");
+                }
+                super.deleteIfExists(file);
+            }
+        };
+        ChiyoDatabaseBackupController backup = new ChiyoDatabaseBackupController(
+                manager, live, stage, stage.getName(),
+                f -> {
+                },
+                n -> new FileBackedHandle(stage, new AtomicInteger(), false),
+                null,
+                ops);
+        backup.importFromStream(new ByteArrayInputStream(new byte[]{2}));
+        assertTrue(injected.get());
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(live.toPath()));
+        assertTrue("COMMITTED marker must stay while rollback still exists", marker.isFile());
+        assertTrue("Rollback still present after injected cleanup failure", rollback.isFile());
+        manager.close();
+
+        ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops);
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(live.toPath()));
+        assertFalse(rollback.exists());
+        assertFalse(marker.exists());
+    }
+
+    @Test
+    public void committedSwapRepeatedCleanupFailuresAndSubsequentImportSucceedCleanly() throws Exception {
+        File dir = tempFolder.newFolder("commit-cleanup-repeated");
+        File live = new File(dir, "ayu-data");
+        File stage = new File(dir, "ayu-data-import");
+        File rollback = ChiyoDatabaseBackupController.rollbackFileFor(live);
+        File marker = ChiyoDatabaseBackupController.swapMarkerFileFor(live);
+        Files.write(live.toPath(), new byte[]{1});
+
+        AtomicInteger rollbackDeleteFailuresRemaining = new AtomicInteger(2);
+        AtomicBoolean failMarkerDeleteOnce = new AtomicBoolean(true);
+        DelegatingFileOps ops = new DelegatingFileOps() {
+            @Override
+            public void deleteIfExists(File file) throws IOException {
+                if (rollback.equals(file) && file.exists()
+                        && rollbackDeleteFailuresRemaining.getAndDecrement() > 0) {
+                    throw new IOException("repeated rollback cleanup failure");
+                }
+                if (marker.equals(file) && file.exists() && !rollback.exists()
+                        && failMarkerDeleteOnce.compareAndSet(true, false)) {
+                    throw new IOException("transient marker cleanup failure after rollback deleted");
+                }
+                super.deleteIfExists(file);
+            }
+        };
+
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live, new AtomicInteger(), false));
+        ChiyoDatabaseBackupController backup = new ChiyoDatabaseBackupController(
+                manager, live, stage, stage.getName(),
+                f -> {
+                },
+                n -> new FileBackedHandle(stage, new AtomicInteger(), false),
+                null,
+                ops);
+
+        // First import commits {2}, fails 1st rollback delete -> keeps COMMITTED marker.
+        backup.importFromStream(new ByteArrayInputStream(new byte[]{2}));
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(live.toPath()));
+        assertTrue(rollback.isFile());
+        assertTrue(marker.isFile());
+
+        // First recovery retry fails 2nd rollback delete -> STILL preserves live={2}, rollback, COMMITTED marker!
+        try {
+            ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops);
+            fail("Expected second rollback cleanup failure");
+        } catch (IOException expected) {
+            assertEquals("repeated rollback cleanup failure", expected.getMessage());
+        }
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(live.toPath()));
+        assertTrue(rollback.isFile());
+        assertTrue(marker.isFile());
+
+        // Second recovery retry deletes rollback, then fails deleting COMMITTED marker!
+        try {
+            ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops);
+            fail("Expected transient marker cleanup failure");
+        } catch (IOException expected) {
+            assertEquals("transient marker cleanup failure after rollback deleted", expected.getMessage());
+        }
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(live.toPath()));
+        assertFalse(rollback.exists());
+        assertTrue(marker.isFile());
+
+        // Next import automatically recovers lingering COMMITTED marker and commits {3}!
+        backup.importFromStream(new ByteArrayInputStream(new byte[]{3}));
+        assertArrayEquals(new byte[]{3}, Files.readAllBytes(live.toPath()));
+        assertFalse(rollback.exists());
+        assertFalse(marker.exists());
+        assertTrue(manager.isOpen());
+    }
+
+    @Test
+    public void recoveryRetryAfterOriginalWasRestoredButMarkerDeletionFailed() throws Exception {
+        File dir = tempFolder.newFolder("restore-cleanup");
+        File live = new File(dir, "ayu-data");
+        File stage = new File(dir, "ayu-data-import");
+        File marker = ChiyoDatabaseBackupController.swapMarkerFileFor(live);
+        File rollback = ChiyoDatabaseBackupController.rollbackFileFor(live);
+        Files.write(rollback.toPath(), new byte[]{1});
+        Files.write(stage.toPath(), new byte[]{2});
+        AtomicBoolean injected = new AtomicBoolean();
+        DelegatingFileOps ops = new DelegatingFileOps() {
+            @Override
+            public void deleteIfExists(File file) throws IOException {
+                if (marker.equals(file) && file.exists() && injected.compareAndSet(false, true)) {
+                    throw new IOException("temporary swap marker cleanup failure");
+                }
+                super.deleteIfExists(file);
+            }
+        };
+        ChiyoDatabaseBackupController.writeSwapMarker(marker,
+                ChiyoDatabaseBackupController.SwapPhase.MOVED_LIVE_TO_ROLLBACK, true, ops);
+        try {
+            ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops);
+            fail("Expected marker deletion failure");
+        } catch (IOException expected) {
+            assertEquals("temporary swap marker cleanup failure", expected.getMessage());
+        }
+        assertTrue(injected.get());
+        assertArrayEquals(new byte[]{1}, Files.readAllBytes(live.toPath()));
+        ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops);
+        assertArrayEquals(new byte[]{1}, Files.readAllBytes(live.toPath()));
+        assertFalse(marker.exists());
+        assertFalse(rollback.exists());
+    }
+
+    @Test
+    public void recoveryIsIdempotentAcrossSecondaryFaultsAtEveryStepAndStillRejectsUnverifiedLiveWithoutRollback() throws Exception {
+        byte[] original = "ORIGINAL-BYTES".getBytes(StandardCharsets.UTF_8);
+        byte[] candidate = "CANDIDATE-BYTES".getBytes(StandardCharsets.UTF_8);
+
+        // Fault point A: crash/failure right after copying rollback->live, BEFORE writing RESTORED marker
+        // under MOVED_STAGING_TO_LIVE, MOVED_LIVE_TO_ROLLBACK, and PREPARING (!live && rollback).
+        ChiyoDatabaseBackupController.SwapPhase[] phases = new ChiyoDatabaseBackupController.SwapPhase[]{
+                ChiyoDatabaseBackupController.SwapPhase.MOVED_STAGING_TO_LIVE,
+                ChiyoDatabaseBackupController.SwapPhase.MOVED_LIVE_TO_ROLLBACK,
+                ChiyoDatabaseBackupController.SwapPhase.PREPARING
+        };
+        for (ChiyoDatabaseBackupController.SwapPhase phase : phases) {
+            File dir = tempFolder.newFolder("idempotent-before-restored-" + phase.name());
+            File live = new File(dir, "ayu-data");
+            File stage = new File(dir, "ayu-data-import");
+            File rollback = ChiyoDatabaseBackupController.rollbackFileFor(live);
+            File marker = ChiyoDatabaseBackupController.swapMarkerFileFor(live);
+            Files.write(rollback.toPath(), original);
+            Files.write(stage.toPath(), candidate);
+            if (phase == ChiyoDatabaseBackupController.SwapPhase.MOVED_STAGING_TO_LIVE) {
+                Files.write(live.toPath(), candidate);
+            }
+            ChiyoDatabaseBackupController.writeSwapMarker(
+                    marker, phase, true, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+
+            AtomicBoolean liveMaterialized = new AtomicBoolean(false);
+            AtomicBoolean injectedBeforeRestored = new AtomicBoolean(false);
+            AtomicBoolean injectedRollbackDelete = new AtomicBoolean(false);
+            AtomicBoolean injectedMarkerDelete = new AtomicBoolean(false);
+            DelegatingFileOps ops = new DelegatingFileOps() {
+                @Override
+                public void atomicMove(File source, File target) throws IOException {
+                    if (live.equals(target)) {
+                        super.atomicMove(source, target);
+                        liveMaterialized.set(true);
+                        return;
+                    }
+                    if (marker.equals(target) && liveMaterialized.get()
+                            && injectedBeforeRestored.compareAndSet(false, true)) {
+                        throw new IOException("crash before RESTORED marker");
+                    }
+                    super.atomicMove(source, target);
+                }
+
+                @Override
+                public void deleteIfExists(File file) throws IOException {
+                    if (rollback.equals(file) && file.exists()
+                            && injectedRollbackDelete.compareAndSet(false, true)) {
+                        throw new IOException("crash before rollback delete");
+                    }
+                    if (marker.equals(file) && file.exists() && !rollback.exists()
+                            && injectedMarkerDelete.compareAndSet(false, true)) {
+                        throw new IOException("crash before marker delete");
+                    }
+                    super.deleteIfExists(file);
+                }
+            };
+
+            // Attempt 1: stops AFTER copying rollback -> live, BEFORE persisting RESTORED marker.
+            try {
+                ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops);
+                fail("Expected crash before RESTORED marker for " + phase);
+            } catch (IOException expected) {
+                assertEquals("crash before RESTORED marker", expected.getMessage());
+            }
+            assertTrue("Rollback must still survive before RESTORED is persisted", rollback.isFile());
+
+            // Attempt 2: writes RESTORED marker, stops at rollback deletion.
+            try {
+                ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops);
+                fail("Expected crash before rollback delete for " + phase);
+            } catch (IOException expected) {
+                assertEquals("crash before rollback delete", expected.getMessage());
+            }
+            assertArrayEquals(original, Files.readAllBytes(live.toPath()));
+            assertTrue("RESTORED marker must remain while rollback exists", marker.isFile());
+
+            // Attempt 3: deletes rollback, stops at marker deletion.
+            try {
+                ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops);
+                fail("Expected crash before marker delete for " + phase);
+            } catch (IOException expected) {
+                assertEquals("crash before marker delete", expected.getMessage());
+            }
+            assertArrayEquals(original, Files.readAllBytes(live.toPath()));
+            assertFalse(rollback.exists());
+            assertTrue(marker.isFile());
+
+            // Attempt 4: cleans marker & completes cleanly; repeat call is also a safe no-op!
+            ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops);
+            ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops);
+            assertArrayEquals(original, Files.readAllBytes(live.toPath()));
+            assertFalse(rollback.exists());
+            assertFalse(stage.exists());
+            assertFalse(marker.exists());
+        }
+
+        // Fault point B: rollbackWhileClosed() restores original inside importFromStream(),
+        // fails deleting marker -> manager stays closed, next startup recovers RESTORED cleanly!
+        File dirRb = tempFolder.newFolder("rollback-while-closed-marker-fail");
+        File liveRb = new File(dirRb, "ayu-data");
+        File stageRb = new File(dirRb, "ayu-data-import");
+        File markerRb = ChiyoDatabaseBackupController.swapMarkerFileFor(liveRb);
+        Files.write(liveRb.toPath(), original);
+        AtomicBoolean injectedRbMarkerFail = new AtomicBoolean(false);
+        DelegatingFileOps rbOps = new DelegatingFileOps() {
+            @Override
+            public void deleteIfExists(File file) throws IOException {
+                if (markerRb.equals(file) && file.exists()
+                        && injectedRbMarkerFail.compareAndSet(false, true)) {
+                    throw new IOException("rollback marker delete failed");
+                }
+                super.deleteIfExists(file);
+            }
+        };
+        ChiyoDatabaseManager rbMgr = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(liveRb, new AtomicInteger(), false));
+        ChiyoDatabaseBackupController rbBackup = new ChiyoDatabaseBackupController(
+                rbMgr, liveRb, stageRb, stageRb.getName(),
+                f -> {
+                },
+                n -> new FileBackedHandle(stageRb, new AtomicInteger(), false),
+                h -> {
+                    throw new IOException("candidate verify failed");
+                },
+                rbOps);
+        try {
+            rbBackup.importFromStream(new ByteArrayInputStream(candidate));
+            fail("Expected import verification failure");
+        } catch (IOException expected) {
+            assertEquals("candidate verify failed", expected.getMessage());
+        }
+        assertFalse("Manager must stay closed when rollback cleanup failed", rbMgr.isOpen());
+        assertTrue(injectedRbMarkerFail.get());
+        assertTrue(markerRb.isFile());
+        assertArrayEquals(original, Files.readAllBytes(liveRb.toPath()));
+        // Next startup opens cleanly via pre-open recovery!
+        ChiyoDatabaseManager reopened = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(liveRb, new AtomicInteger(), false),
+                () -> ChiyoDatabaseBackupController.recoverPendingSwap(liveRb, stageRb, rbOps));
+        assertTrue(reopened.isOpen());
+        assertFalse(markerRb.exists());
+        assertArrayEquals(original, Files.readAllBytes(liveRb.toPath()));
+
+        // Security invariant: unverified candidate at live WITHOUT rollback under
+        // MOVED_STAGING_TO_LIVE or MOVED_LIVE_TO_ROLLBACK MUST STILL FAIL CLOSED!
+        for (ChiyoDatabaseBackupController.SwapPhase unverifiedPhase : new ChiyoDatabaseBackupController.SwapPhase[]{
+                ChiyoDatabaseBackupController.SwapPhase.MOVED_STAGING_TO_LIVE,
+                ChiyoDatabaseBackupController.SwapPhase.MOVED_LIVE_TO_ROLLBACK
+        }) {
+            File dirUnv = tempFolder.newFolder("unverified-no-rollback-" + unverifiedPhase.name());
+            File liveUnv = new File(dirUnv, "ayu-data");
+            File stageUnv = new File(dirUnv, "ayu-data-import");
+            File markerUnv = ChiyoDatabaseBackupController.swapMarkerFileFor(liveUnv);
+            Files.write(liveUnv.toPath(), candidate);
+            ChiyoDatabaseBackupController.writeSwapMarker(
+                    markerUnv, unverifiedPhase, true, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+            try {
+                ChiyoDatabaseBackupController.recoverPendingSwap(
+                        liveUnv, stageUnv, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+                fail("Must NOT blindly trust live without rollback in phase " + unverifiedPhase);
+            } catch (IOException expected) {
+                assertTrue(markerUnv.isFile());
+                assertArrayEquals(candidate, Files.readAllBytes(liveUnv.toPath()));
+            }
+        }
     }
 
     @Test
