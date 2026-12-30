@@ -388,28 +388,24 @@ public class AyuMessagesController {
         AyuMessageUtils.map(prefs, deletedMessage);
         AyuMessageUtils.mapMedia(prefs, deletedMessage, true);
 
-        Long fakeMsgId = withDaoRetry(
-                "onMessageDeletedInner#insert",
-                () -> deletedMessageDao.insert(deletedMessage)
+        List<DeletedMessageReaction> reactions = extractDeletedReactions(msg != null ? msg.reactions : null);
+        withDaoRetry(
+                "onMessageDeletedInner#insertWithReactions",
+                () -> deletedMessageDao.insertWithReactions(deletedMessage, reactions)
         );
-
-        if (fakeMsgId == null) {
-            return;
-        }
-
-        if (msg != null && msg.reactions != null) {
-            processDeletedReactions(fakeMsgId, msg.reactions);
-        }
     }
 
-    private void processDeletedReactions(long fakeMessageId, TLRPC.TL_messageReactions reactions) {
+    public static List<DeletedMessageReaction> extractDeletedReactions(TLRPC.TL_messageReactions reactions) {
+        if (reactions == null || reactions.results == null || reactions.results.isEmpty()) {
+            return new ArrayList<>();
+        }
+        ArrayList<DeletedMessageReaction> out = new ArrayList<>(reactions.results.size());
         for (var reaction : reactions.results) {
-            if (reaction.reaction instanceof TLRPC.TL_reactionEmpty) {
+            if (reaction == null || reaction.reaction instanceof TLRPC.TL_reactionEmpty) {
                 continue;
             }
 
             var deletedReaction = new DeletedMessageReaction();
-            deletedReaction.deletedMessageId = fakeMessageId;
             deletedReaction.count = reaction.count;
             deletedReaction.selfSelected = reaction.chosen;
 
@@ -421,15 +417,9 @@ public class AyuMessagesController {
             } else {
                 continue;
             }
-
-            withDaoRetry(
-                    "processDeletedReactions#insertReaction",
-                    () -> {
-                        deletedMessageDao.insertReaction(deletedReaction);
-                        return null;
-                    }
-            );
+            out.add(deletedReaction);
         }
+        return out;
     }
 
     public boolean hasAnyRevisions(long userId, long dialogId, int messageId) {
@@ -507,13 +497,17 @@ public class AyuMessagesController {
         // one transaction so cleanup finds every path while respecting cross-account / cross-row references.
         Set<String> candidatePaths = new LinkedHashSet<>();
         transactionRunner.accept(() -> {
-            addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByIds(userId, dialogId, messageIds));
-            addNonEmptyPaths(candidatePaths, deletedMessageDao.getHqThumbPathsByIds(userId, dialogId, messageIds));
-            addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByIds(userId, dialogId, messageIds));
-            addNonEmptyPaths(candidatePaths, editedMessageDao.getHqThumbPathsByIds(userId, dialogId, messageIds));
+            for (int start = 0; start < messageIds.size(); start += MEDIA_PATH_QUERY_BATCH_SIZE) {
+                int end = Math.min(start + MEDIA_PATH_QUERY_BATCH_SIZE, messageIds.size());
+                List<Integer> batch = messageIds.subList(start, end);
+                addNonEmptyPaths(candidatePaths, deletedMessageDao.getMediaPathsByIds(userId, dialogId, batch));
+                addNonEmptyPaths(candidatePaths, deletedMessageDao.getHqThumbPathsByIds(userId, dialogId, batch));
+                addNonEmptyPaths(candidatePaths, editedMessageDao.getMediaPathsByIds(userId, dialogId, batch));
+                addNonEmptyPaths(candidatePaths, editedMessageDao.getHqThumbPathsByIds(userId, dialogId, batch));
 
-            deletedMessageDao.deleteMessages(userId, dialogId, messageIds);
-            editedMessageDao.deleteByDialogIdAndMessageIds(userId, dialogId, messageIds);
+                deletedMessageDao.deleteMessages(userId, dialogId, batch);
+                editedMessageDao.deleteByDialogIdAndMessageIds(userId, dialogId, batch);
+            }
         });
 
         deleteUnreferencedMediaPaths(candidatePaths);

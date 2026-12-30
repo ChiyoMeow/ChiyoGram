@@ -105,8 +105,8 @@ public class HistoryAccountIsolationTest {
                 }
             }
         }
-        assertEquals("Expected 7 DELETE queries across DeletedMessageDao, EditedMessageDao, ReadReceiptDao",
-                7, deleteQueriesChecked);
+        assertEquals("Expected 8 DELETE queries across DeletedMessageDao, EditedMessageDao, ReadReceiptDao",
+                8, deleteQueriesChecked);
         assertEquals("Expected 13 dialog/fakeId media, hqThumb & dialog queries across DeletedMessageDao & EditedMessageDao",
                 13, mediaAndDialogQueriesChecked);
     }
@@ -585,6 +585,47 @@ public class HistoryAccountIsolationTest {
                 ));
     }
 
+    @Test
+    public void deletedMessageReactionsAreRemovedAcrossSingleBatchAndMergeDeletesWithinAccountScope() {
+        InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
+        InMemoryEditedDao editedDao = new InMemoryEditedDao();
+        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao);
+
+        long accountA = 7001L;
+        long accountB = 7002L;
+        long primaryDialog = -100777888L;
+        long mergeDialog = -334455L;
+
+        DeletedMessageReaction rA1 = new DeletedMessageReaction();
+        rA1.emoticon = "\uD83D\uDC4D";
+        DeletedMessageReaction rA2 = new DeletedMessageReaction();
+        rA2.emoticon = "\u2764\uFE0F";
+        DeletedMessageReaction rA3 = new DeletedMessageReaction();
+        rA3.emoticon = "\uD83D\uDD25";
+        DeletedMessageReaction rB1 = new DeletedMessageReaction();
+        rB1.emoticon = "\u2728";
+
+        deletedDao.insertWithReactions(deletedRow(accountA, primaryDialog, 1, null), Collections.singletonList(rA1));
+        deletedDao.insertWithReactions(deletedRow(accountA, primaryDialog, 2, null), Collections.singletonList(rA2));
+        deletedDao.insertWithReactions(deletedRow(accountA, mergeDialog, 3, null), Collections.singletonList(rA3));
+        deletedDao.insertWithReactions(deletedRow(accountB, primaryDialog, 1, null), Collections.singletonList(rB1));
+
+        controller.delete(accountA, primaryDialog, 1);
+        assertEquals(0, deletedDao.countOrphanedReactions());
+        assertEquals(3, deletedDao.countAllReactions());
+
+        controller.deleteMessages(accountA, primaryDialog, Collections.singletonList(2));
+        assertEquals(0, deletedDao.countOrphanedReactions());
+        assertEquals(2, deletedDao.countAllReactions());
+
+        AtomicReference<Boolean> mergedOk = new AtomicReference<>();
+        controller.deleteCurrent(accountA, primaryDialog, mergeDialog, mergedOk::set);
+        assertEquals(Boolean.TRUE, mergedOk.get());
+        assertEquals(0, deletedDao.countOrphanedReactions());
+        assertEquals(1, deletedDao.countAllReactions());
+        assertEquals(1, deletedDao.getMessage(accountB, primaryDialog, 1).reactions.size());
+    }
+
     private static DeletedMessage deletedRow(long userId, long dialogId, int msgId, String mediaPath) {
         return deletedRowWithThumb(userId, dialogId, msgId, mediaPath, null);
     }
@@ -620,9 +661,11 @@ public class HistoryAccountIsolationTest {
 
     private static final class InMemoryDeletedDao implements DeletedMessageDao {
         private final List<DeletedMessage> rows = new ArrayList<>();
+        private final List<DeletedMessageReaction> reactions = new ArrayList<>();
         final AtomicInteger perPathCountCalls = new AtomicInteger(0);
         final AtomicInteger batchRefCalls = new AtomicInteger(0);
         private long nextFakeId = 1L;
+        private long nextReactionId = 1L;
 
         @Override
         public DeletedMessageFull getMessage(long userId, long dialogId, int messageId) {
@@ -644,6 +687,39 @@ public class HistoryAccountIsolationTest {
         public String getHqThumbPath(long userId, long dialogId, int messageId) {
             DeletedMessageFull full = getMessage(userId, dialogId, messageId);
             return full != null ? full.message.hqThumbPath : null;
+        }
+
+        @Override
+        public List<Long> getFakeIdsByMessage(long userId, long dialogId, int msgId) {
+            List<Long> out = new ArrayList<>();
+            for (DeletedMessage m : rows) {
+                if (m.userId == userId && m.dialogId == dialogId && m.messageId == msgId) {
+                    out.add(m.fakeId);
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public List<Long> getFakeIdsByDialog(long userId, long dialogId) {
+            List<Long> out = new ArrayList<>();
+            for (DeletedMessage m : rows) {
+                if (m.userId == userId && m.dialogId == dialogId) {
+                    out.add(m.fakeId);
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public List<Long> getFakeIdsByMessageIds(long userId, long dialogId, List<Integer> messageIds) {
+            List<Long> out = new ArrayList<>();
+            for (DeletedMessage m : rows) {
+                if (m.userId == userId && m.dialogId == dialogId && messageIds.contains(m.messageId)) {
+                    out.add(m.fakeId);
+                }
+            }
+            return out;
         }
 
         @Override
@@ -804,6 +880,10 @@ public class HistoryAccountIsolationTest {
 
         @Override
         public void insertReaction(DeletedMessageReaction reaction) {
+            if (reaction.fakeReactionId == 0L) {
+                reaction.fakeReactionId = nextReactionId++;
+            }
+            reactions.add(reaction);
         }
 
         @Override
@@ -834,22 +914,53 @@ public class HistoryAccountIsolationTest {
         }
 
         @Override
+        public int countAllReactions() {
+            return reactions.size();
+        }
+
+        @Override
+        public int countOrphanedReactions() {
+            Set<Long> parentIds = new HashSet<>();
+            for (DeletedMessage m : rows) {
+                parentIds.add(m.fakeId);
+            }
+            int orphans = 0;
+            for (DeletedMessageReaction r : reactions) {
+                if (!parentIds.contains(r.deletedMessageId)) {
+                    orphans++;
+                }
+            }
+            return orphans;
+        }
+
+        @Override
         public boolean exists(long userId, long dialogId, long topicId, int msgId) {
             return getMessage(userId, dialogId, msgId) != null;
         }
 
         @Override
-        public void delete(long userId, long dialogId, int msgId) {
+        public void deleteReactionsByParentFakeIds(long userId, List<Long> parentFakeIds) {
+            Set<Long> allowed = new HashSet<>();
+            for (DeletedMessage m : rows) {
+                if (m.userId == userId && parentFakeIds.contains(m.fakeId)) {
+                    allowed.add(m.fakeId);
+                }
+            }
+            reactions.removeIf(r -> allowed.contains(r.deletedMessageId));
+        }
+
+        @Override
+        public void deleteMessageRow(long userId, long dialogId, int msgId) {
             rows.removeIf(m -> m.userId == userId && m.dialogId == dialogId && m.messageId == msgId);
         }
 
         @Override
-        public void deleteByDialog(long userId, long dialogId) {
+        public void deleteMessageRowsByDialog(long userId, long dialogId) {
             rows.removeIf(m -> m.userId == userId && m.dialogId == dialogId);
         }
 
         @Override
-        public void deleteMessages(long userId, long dialogId, List<Integer> messageIds) {
+        public void deleteMessageRowsByIds(long userId, long dialogId, List<Integer> messageIds) {
             rows.removeIf(m -> m.userId == userId && m.dialogId == dialogId && messageIds.contains(m.messageId));
         }
 
@@ -857,10 +968,16 @@ public class HistoryAccountIsolationTest {
         public void updateMediaPathIfEmpty(long userId, long dialogId, int messageId, String newPath) {
         }
 
-        private static DeletedMessageFull wrap(DeletedMessage m) {
+        private DeletedMessageFull wrap(DeletedMessage m) {
             DeletedMessageFull full = new DeletedMessageFull();
             full.message = m;
-            full.reactions = Collections.emptyList();
+            List<DeletedMessageReaction> matched = new ArrayList<>();
+            for (DeletedMessageReaction r : reactions) {
+                if (r.deletedMessageId == m.fakeId) {
+                    matched.add(r);
+                }
+            }
+            full.reactions = matched;
             return full;
         }
     }
