@@ -155,8 +155,8 @@ import java.util.HashSet;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
+import io.github.chiyomeow.chiyogram.features.filters.FilteredMessageLookup;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.messages.OnlineStatusHelper;
 import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
 import xyz.nextalone.nagram.NaConfig;
@@ -3489,7 +3489,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                         message = null;
                                         groupMessages = null;
                                     }
-                                    MessageHelper.getInstance(currentAccount).loadLastMessageSkippingFilteredAsync(
+                                    FilteredMessageLookup.loadLastMessageSkippingFilteredAsync(
+                                        currentAccount,
                                         dialogId,
                                         (result) -> {
                                             if (dialogId != currentDialogId || requestMessageId != lastCheckedMessageId) {

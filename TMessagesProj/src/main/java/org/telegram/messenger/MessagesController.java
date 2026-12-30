@@ -150,8 +150,9 @@ import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
+import io.github.chiyomeow.chiyogram.features.filters.FilteredMessageLookup;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.features.messages.TelegramMessageStoreQuery;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPremiumStatusHelper;
@@ -7608,7 +7609,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         MessageObject obj = dialogMessagesByIds.get(msgId);
                         TLRPC.Message msg;
                         if (obj == null) {
-                            msg = MessageHelper.getInstance(currentAccount).getMessage(dialogIdFinal, msgId);
+                            msg = TelegramMessageStoreQuery.getMessage(currentAccount, dialogIdFinal, msgId);
                             if (msg != null) {
                                 obj = new MessageObject(currentAccount, msg, false, false);
                             }
@@ -7633,7 +7634,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             continue;
                         }
                         MessageObject obj = dialogMessagesByIds.get(msgId);
-                        TLRPC.Message msg = obj != null ? obj.messageOwner : MessageHelper.getInstance(currentAccount).getMessage(dialogIdFinal, msgId);
+                        TLRPC.Message msg = obj != null ? obj.messageOwner : TelegramMessageStoreQuery.getMessage(currentAccount, dialogIdFinal, msgId);
                         if (msg != null) {
                             if (msg.ttl > 0 || msg.ttl_period > 0) {
                                 invalidate.add(msgId);
@@ -18356,7 +18357,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (SaveDeletedPreferences.isExcludedForDialog(currentAccount, dialogId)) {
                             continue;
                         }
-                        var messagesToSave = MessageHelper.getInstance(currentAccount).getMessagesStorageMessages(dialogId, messageIds);
+                        var messagesToSave = TelegramMessageStoreQuery.getMessages(currentAccount, dialogId, messageIds);
                         if (messagesToSave != null && !messagesToSave.isEmpty()) {
                             for (var msg : messagesToSave) {
                                 var topicId = MessageObject.getTopicId(currentAccount, msg, isForum(dialogId));
@@ -20583,7 +20584,7 @@ public class MessagesController extends BaseController implements NotificationCe
             checkDialogReplied(dialogId, messages);
             for (int a = 0; a < messages.size(); a++) {
                 MessageObject message = messages.get(a);
-                if (MessageHelper.getInstance(currentAccount).isBlockedOrFiltered(message)) {
+                if (FilteredMessageLookup.isBlockedOrFiltered(currentAccount, message)) {
                     message.messageOwner.unread = false;
                     message.messageOwner.media_unread = false;
                 }

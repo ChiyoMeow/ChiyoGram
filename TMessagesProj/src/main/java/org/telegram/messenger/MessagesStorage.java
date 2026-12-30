@@ -88,7 +88,8 @@ import me.vkryl.core.BitwiseUtils;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.features.filters.FilteredMessageLookup;
+import io.github.chiyomeow.chiyogram.features.messages.TelegramMessageStoreQuery;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
@@ -13206,7 +13207,7 @@ public class MessagesStorage extends BaseController {
                     int messageId = message.id;
                     MessageObject.getDialogId(message);
                     long topicId = MessageObject.getTopicId(currentAccount, message, getForumTypeFlags(message.dialog_id));
-                    boolean isBlockedOrFiltered = MessageHelper.getInstance(currentAccount).isBlockedOrFiltered(message);
+                    boolean isBlockedOrFiltered = FilteredMessageLookup.isBlockedOrFiltered(currentAccount, message);
                     if (isBlockedOrFiltered) {
                         message.unread = false;
                         message.media_unread = false;
@@ -17354,7 +17355,7 @@ public class MessagesStorage extends BaseController {
                                     if (oldMessage.out && !message.out) {
                                         message.out = oldMessage.out;
                                     }
-                                    if (MessageHelper.getInstance(currentAccount).shouldKeepLocalMessageOnRestrictedEdit(oldMessage, message)) {
+                                    if (TelegramMessageStoreQuery.shouldKeepLocalMessageOnRestrictedEdit(oldMessage, message)) {
                                         message = oldMessage;
                                     } else {
                                         // --- AyuGram hook
