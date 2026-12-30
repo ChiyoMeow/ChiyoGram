@@ -1120,6 +1120,134 @@ public class ChiyoDatabaseBackupControllerTest {
         }
     }
 
+    @Test
+    public void cleanAllDoesNotClaimSuccessIfAttachmentDirectoryCannotBeCleaned() throws Exception {
+        File dir = tempFolder.newFolder("unreadable-attachments");
+        File photo = new File(dir, "photo.jpg");
+        Files.write(photo.toPath(), new byte[]{1});
+        File inaccessible = new File(dir.getPath()) {
+            @Override
+            public File[] listFiles() {
+                return null;
+            }
+
+            @Override
+            public boolean delete() {
+                return false;
+            }
+        };
+        File live = tempFolder.newFile("ayu-data");
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live, new AtomicInteger(), false));
+        MessageHistoryController history = MessageHistoryController.createForTesting(
+                manager, () -> inaccessible, Runnable::run, () -> true);
+        boolean success = history.cleanAll();
+        assertTrue(photo.isFile());
+        assertFalse("Attachments remain but full cleanup reported success", success);
+        assertEquals(MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING,
+                history.cleanAllDetailed());
+    }
+
+    @Test
+    public void cleanAllTreatsMissingAttachmentsDirAsSuccessAndRetryPreservesNewDataWhileRemovingLeftovers() throws Exception {
+        // 1) Missing attachments dir -> SUCCESS
+        File parent = tempFolder.newFolder("missing-att-parent");
+        File missingDir = new File(parent, "never-created");
+        assertFalse(missingDir.exists());
+        File live1 = tempFolder.newFile("ayu-data-missing-dir");
+        ChiyoDatabaseManager mgr1 = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live1, new AtomicInteger(), false));
+        MessageHistoryController missingHistory = MessageHistoryController.createForTesting(
+                mgr1, () -> missingDir, Runnable::run, () -> true);
+        assertEquals(MessageHistoryController.CleanAllResult.SUCCESS, missingHistory.cleanAllDetailed());
+        assertTrue(missingHistory.cleanAll());
+
+        // 2) Database failure -> DATABASE_FAILED without touching attachments
+        File attFailDb = tempFolder.newFolder("att-db-failed");
+        File keepOnDbFail = new File(attFailDb, "keep.jpg");
+        Files.write(keepOnDbFail.toPath(), new byte[]{7});
+        MessageHistoryController dbFailHistory = MessageHistoryController.createForTesting(
+                mgr1, () -> attFailDb, Runnable::run, () -> false);
+        assertEquals(MessageHistoryController.CleanAllResult.DATABASE_FAILED, dbFailHistory.cleanAllDetailed());
+        assertTrue(keepOnDbFail.isFile());
+
+        // 3) Partial failure followed by new message + attachment added before attachment-only retry:
+        // retry MUST NOT clear the DB again and MUST preserve newly referenced attachment while removing leftovers!
+        File realAttDir = tempFolder.newFolder("retry-attachments-real");
+        File staleLeftover = new File(realAttDir, "stale_leftover.jpg");
+        File staleSubdir = new File(realAttDir, "stale_sub");
+        assertTrue(staleSubdir.mkdirs());
+        File staleSubFile = new File(staleSubdir, "nested_old.jpg");
+        Files.write(staleLeftover.toPath(), new byte[]{1});
+        Files.write(staleSubFile.toPath(), new byte[]{2});
+
+        File inaccessibleView = new File(realAttDir.getPath()) {
+            @Override
+            public File[] listFiles() {
+                return null;
+            }
+
+            @Override
+            public boolean delete() {
+                return false;
+            }
+        };
+
+        SimpleDeletedDao deletedDao = new SimpleDeletedDao();
+        SimpleEditedDao editedDao = new SimpleEditedDao();
+        ChiyoDatabaseManager retryManager = ChiyoDatabaseManager.createForTesting(() -> new DatabaseHandle() {
+            @Override public DeletedMessageDao deletedMessageDao() { return deletedDao; }
+            @Override public EditedMessageDao editedMessageDao() { return editedDao; }
+            @Override public LastSeenDao lastSeenDao() { return null; }
+            @Override public ReadReceiptDao readReceiptDao() { return null; }
+            @Override public void runInTransaction(Runnable body) { body.run(); }
+            @Override public void checkpointFull() {}
+            @Override public void ensureWritable() {}
+            @Override public void close() {}
+        });
+
+        AtomicBoolean useInaccessibleDir = new AtomicBoolean(true);
+        AtomicInteger dbCleanCalls = new AtomicInteger(0);
+        MessageHistoryController retryHistory = MessageHistoryController.createForTesting(
+                retryManager,
+                () -> useInaccessibleDir.get() ? inaccessibleView : realAttDir,
+                Runnable::run,
+                () -> {
+                    dbCleanCalls.incrementAndGet();
+                    deletedDao.deleteMessageRowsByUser(101L);
+                    return true;
+                }
+        );
+
+        assertEquals(MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING,
+                retryHistory.cleanAllDetailed());
+        assertEquals(1, dbCleanCalls.get());
+        assertTrue(staleLeftover.isFile());
+
+        // New message & attachment arrive BEFORE the user retries cleaning leftover attachments!
+        File newlySavedPhoto = new File(realAttDir, "new_after_reset.jpg");
+        Files.write(newlySavedPhoto.toPath(), new byte[]{9, 9});
+        DeletedMessage newlySavedRow = new DeletedMessage();
+        newlySavedRow.userId = 101L;
+        newlySavedRow.dialogId = -500L;
+        newlySavedRow.messageId = 42;
+        newlySavedRow.mediaPath = newlySavedPhoto.getAbsolutePath();
+        deletedDao.insert(newlySavedRow);
+
+        // Retry attachment cleanup once directory is accessible again!
+        useInaccessibleDir.set(false);
+        assertTrue("cleanAttachmentsOnly must remove leftovers and report success",
+                retryHistory.cleanAttachmentsOnly());
+        assertEquals("Attachment-only retry MUST NOT re-run full DB clean", 1, dbCleanCalls.get());
+        assertEquals("Newly inserted DB row MUST survive attachment-only retry",
+                1, deletedDao.countAll(101L));
+        assertTrue("Newly referenced attachment MUST survive attachment-only retry",
+                newlySavedPhoto.isFile());
+        assertFalse("Unreferenced stale file must be deleted", staleLeftover.exists());
+        assertFalse("Unreferenced nested stale file must be deleted", staleSubFile.exists());
+        assertFalse("Empty stale subdirectory must be deleted", staleSubdir.exists());
+    }
+
     private static class DelegatingFileOps implements ChiyoDatabaseBackupController.FileOperations {
         @Override
         public void atomicMove(File source, File target) throws IOException {

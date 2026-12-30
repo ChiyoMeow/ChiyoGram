@@ -32,6 +32,8 @@
     <string name="DeleteKeepLocally">保留在本機</string>
     <string name="ClearMessageDatabase">清除訊息資料庫</string>
     <string name="ClearMessageDatabaseNotification">訊息資料庫已清除</string>
+    <string name="ClearMessageDatabasePartialAttachmentsNotification">訊息資料庫已清除，但部分已儲存附件未能刪除。</string>
+    <string name="ClearAttachmentsOnlyNotification">殘留附件已清除</string>
     <string name="ClearCurrentAccountDatabase">僅清除目前帳號</string>
     <string name="ClearAllAccountsDatabase">清除全部帳號</string>
     <string name="ClearDatabaseScopeMessage">請選擇僅清除目前帳號的歷史記錄與無人引用的附件，或重設所有帳號共用的資料庫和全部已儲存附件。</string>

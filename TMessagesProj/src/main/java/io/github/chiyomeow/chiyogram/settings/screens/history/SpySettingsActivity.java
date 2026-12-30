@@ -567,21 +567,78 @@ public class SpySettingsActivity extends BaseChiyoSettingsActivity {
         progressDialog.setCanCancel(false);
         progressDialog.show();
         Utilities.globalQueue.postRunnable(() -> {
-            boolean success = clearAllAccounts
-                    ? MessageHistoryController.getInstance().cleanAll()
-                    : MessageHistoryController.getInstance().cleanAccount(userId);
+            if (clearAllAccounts) {
+                MessageHistoryController.CleanAllResult result = MessageHistoryController.getInstance().cleanAllDetailed();
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        progressDialog.dismiss();
+                    } catch (Throwable ignore) {
+                    }
+                    if (!fragmentDestroyed && getParentActivity() != null) {
+                        if (result == MessageHistoryController.CleanAllResult.SUCCESS) {
+                            BulletinFactory.of(this).createSimpleBulletin(
+                                    R.raw.done, getString(R.string.ClearMessageDatabaseNotification)).show();
+                        } else if (result == MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING) {
+                            BulletinFactory.of(this).createSimpleBulletin(
+                                    R.raw.error,
+                                    getString(R.string.ClearMessageDatabasePartialAttachmentsNotification),
+                                    getString(R.string.Retry),
+                                    this::runRetryCleanAttachmentsOnly
+                            ).show();
+                        } else {
+                            BulletinFactory.of(this).createSimpleBulletin(
+                                    R.raw.error, getString(R.string.ErrorOccurred)).show();
+                        }
+                    }
+                    refreshStats();
+                });
+            } else {
+                boolean success = MessageHistoryController.getInstance().cleanAccount(userId);
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        progressDialog.dismiss();
+                    } catch (Throwable ignore) {
+                    }
+                    if (!fragmentDestroyed && getParentActivity() != null) {
+                        if (success) {
+                            BulletinFactory.of(this).createSimpleBulletin(
+                                    R.raw.done, getString(R.string.ClearMessageDatabaseNotification)).show();
+                        } else {
+                            BulletinFactory.of(this).createSimpleBulletin(
+                                    R.raw.error, getString(R.string.ErrorOccurred)).show();
+                        }
+                    }
+                    refreshStats();
+                });
+            }
+        });
+    }
+
+    private void runRetryCleanAttachmentsOnly() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        AlertDialog progressDialog = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER, getResourceProvider());
+        progressDialog.setCanCancel(false);
+        progressDialog.show();
+        Utilities.globalQueue.postRunnable(() -> {
+            boolean cleaned = MessageHistoryController.getInstance().cleanAttachmentsOnly();
             AndroidUtilities.runOnUIThread(() -> {
                 try {
                     progressDialog.dismiss();
                 } catch (Throwable ignore) {
                 }
                 if (!fragmentDestroyed && getParentActivity() != null) {
-                    if (success) {
+                    if (cleaned) {
                         BulletinFactory.of(this).createSimpleBulletin(
-                                R.raw.done, getString(R.string.ClearMessageDatabaseNotification)).show();
+                                R.raw.done, getString(R.string.ClearAttachmentsOnlyNotification)).show();
                     } else {
                         BulletinFactory.of(this).createSimpleBulletin(
-                                R.raw.error, getString(R.string.ErrorOccurred)).show();
+                                R.raw.error,
+                                getString(R.string.ClearMessageDatabasePartialAttachmentsNotification),
+                                getString(R.string.Retry),
+                                this::runRetryCleanAttachmentsOnly
+                        ).show();
                     }
                 }
                 refreshStats();

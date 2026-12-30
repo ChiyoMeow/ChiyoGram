@@ -33,6 +33,8 @@
     <string name="DeleteKeepLocally">Keep locally</string>
     <string name="ClearMessageDatabase">Clear Message Database</string>
     <string name="ClearMessageDatabaseNotification">Message database cleared.</string>
+    <string name="ClearMessageDatabasePartialAttachmentsNotification">Database cleared, but some saved attachments could not be deleted.</string>
+    <string name="ClearAttachmentsOnlyNotification">Leftover attachments cleared.</string>
     <string name="ClearCurrentAccountDatabase">Clear Current Account</string>
     <string name="ClearAllAccountsDatabase">Clear All Accounts</string>
     <string name="ClearDatabaseScopeMessage">Choose whether to clear only the current account\'s saved history and unreferenced attachments, or reset the shared database and all saved attachments across all accounts.</string>

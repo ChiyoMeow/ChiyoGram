@@ -3,6 +3,7 @@ package io.github.chiyomeow.chiyogram.features.history;
 import android.os.Environment;
 import android.text.TextUtils;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -12,6 +13,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -903,27 +905,239 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         }
     }
 
-    public boolean cleanAll() {
+    public enum CleanAllResult {
+        SUCCESS,
+        PARTIAL_ATTACHMENTS_REMAINING,
+        DATABASE_FAILED
+    }
+
+    @NonNull
+    public CleanAllResult cleanAllDetailed() {
         boolean dbCleaned;
         try {
             dbCleaned = allDatabaseCleaner.getAsBoolean();
         } catch (RuntimeException e) {
             FileLog.e("cleanAll", e);
-            return false;
+            return CleanAllResult.DATABASE_FAILED;
         }
         if (!dbCleaned) {
+            return CleanAllResult.DATABASE_FAILED;
+        }
+        return cleanAttachmentsFolder()
+                ? CleanAllResult.SUCCESS
+                : CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING;
+    }
+
+    public boolean cleanAll() {
+        return cleanAllDetailed() == CleanAllResult.SUCCESS;
+    }
+
+    /**
+     * Retries removing unreferenced leftover files from the saved-attachments directory without
+     * wiping database rows or attachments created since the previous reset.
+     */
+    public boolean cleanAttachmentsOnly() {
+        File dir = attachmentsDirSupplier != null ? attachmentsDirSupplier.get() : null;
+        if (dir == null) {
+            return true;
+        }
+        if (!dir.exists()) {
+            initializeAttachmentsFolder(dir);
+            return hasNoRemainingBusinessEntries(dir, Collections.emptySet());
+        }
+        if (!dir.isDirectory()) {
             return false;
         }
-        cleanAttachmentsFolder();
+
+        List<File> businessFiles = new ArrayList<>();
+        List<File> subdirsPostOrder = new ArrayList<>();
+        if (!collectAttachmentEntriesStrict(dir, businessFiles, subdirsPostOrder)) {
+            return false;
+        }
+        if (businessFiles.isEmpty() && subdirsPostOrder.isEmpty()) {
+            initializeAttachmentsFolder(dir);
+            return hasNoRemainingBusinessEntries(dir, Collections.emptySet());
+        }
+
+        Set<String> referencedKeys;
+        try {
+            referencedKeys = queryReferencedAttachmentKeys(businessFiles);
+        } catch (RuntimeException e) {
+            FileLog.e("cleanAttachmentsOnly", e);
+            return false;
+        }
+
+        boolean allRemoved = true;
+        for (File file : businessFiles) {
+            if (isReferencedAttachment(file, referencedKeys)) {
+                continue;
+            }
+            if (file.exists() && !file.delete()) {
+                allRemoved = false;
+            }
+        }
+        for (File subdir : subdirsPostOrder) {
+            File[] remaining = subdir.listFiles();
+            if (remaining == null) {
+                allRemoved = false;
+                continue;
+            }
+            if (remaining.length == 0 && !subdir.delete()) {
+                allRemoved = false;
+            }
+        }
+        initializeAttachmentsFolder(dir);
+        return allRemoved && hasNoRemainingBusinessEntries(dir, referencedKeys);
+    }
+
+    private boolean cleanAttachmentsFolder() {
+        File dir = attachmentsDirSupplier != null ? attachmentsDirSupplier.get() : null;
+        if (dir == null) {
+            return true;
+        }
+        if (!dir.exists()) {
+            initializeAttachmentsFolder(dir);
+            return hasNoRemainingBusinessEntries(dir, Collections.emptySet());
+        }
+        boolean deleted = FileUtils.deleteDirectory(dir);
+        initializeAttachmentsFolder(dir);
+        if (!hasNoRemainingBusinessEntries(dir, Collections.emptySet())) {
+            return false;
+        }
+        return deleted || !dir.exists() || dir.isDirectory();
+    }
+
+    private static boolean collectAttachmentEntriesStrict(
+            @NonNull File dir,
+            @NonNull List<File> outFiles,
+            @NonNull List<File> outSubdirsPostOrder
+    ) {
+        File[] children = dir.listFiles();
+        if (children == null) {
+            return false;
+        }
+        for (File child : children) {
+            if (child == null) {
+                continue;
+            }
+            if (child.isDirectory()) {
+                if (!collectAttachmentEntriesStrict(child, outFiles, outSubdirsPostOrder)) {
+                    return false;
+                }
+                outSubdirsPostOrder.add(child);
+            } else if (!".nomedia".equals(child.getName())) {
+                outFiles.add(child);
+            }
+        }
         return true;
     }
 
-    private void cleanAttachmentsFolder() {
-        File dir = attachmentsDirSupplier != null ? attachmentsDirSupplier.get() : null;
-        if (dir == null) {
+    private static boolean hasNoRemainingBusinessEntries(
+            @NonNull File dir,
+            @NonNull Set<String> allowedReferencedKeys
+    ) {
+        if (!dir.exists()) {
+            return true;
+        }
+        if (!dir.isDirectory()) {
+            return false;
+        }
+        File[] children = dir.listFiles();
+        if (children == null) {
+            return false;
+        }
+        for (File child : children) {
+            if (child == null) {
+                continue;
+            }
+            if (child.isDirectory()) {
+                if (allowedReferencedKeys.isEmpty()) {
+                    return false;
+                }
+                if (!hasNoRemainingBusinessEntries(child, allowedReferencedKeys)) {
+                    return false;
+                }
+                continue;
+            }
+            if (".nomedia".equals(child.getName())) {
+                continue;
+            }
+            if (!isReferencedAttachment(child, allowedReferencedKeys)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Set<String> queryReferencedAttachmentKeys(@NonNull List<File> files) {
+        if (files.isEmpty()) {
+            return Collections.emptySet();
+        }
+        List<String> queryPaths = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (File file : files) {
+            String abs = file.getAbsolutePath();
+            if (seen.add(abs)) {
+                queryPaths.add(abs);
+            }
+            String canonical = canonicalPathOrNull(file);
+            if (canonical != null && seen.add(canonical)) {
+                queryPaths.add(canonical);
+            }
+        }
+        return databaseManager.read(session -> {
+            DeletedMessageDao deletedDao = session.deletedMessageDao();
+            EditedMessageDao editedDao = session.editedMessageDao();
+            Set<String> referenced = new HashSet<>();
+            for (int start = 0; start < queryPaths.size(); start += MEDIA_PATH_QUERY_BATCH_SIZE) {
+                int end = Math.min(start + MEDIA_PATH_QUERY_BATCH_SIZE, queryPaths.size());
+                List<String> batch = queryPaths.subList(start, end);
+                if (deletedDao != null) {
+                    addNormalizedPathKeys(referenced, deletedDao.getReferencedMediaPaths(batch));
+                    addNormalizedPathKeys(referenced, deletedDao.getReferencedHqThumbPaths(batch));
+                }
+                if (editedDao != null) {
+                    addNormalizedPathKeys(referenced, editedDao.getReferencedMediaPaths(batch));
+                    addNormalizedPathKeys(referenced, editedDao.getReferencedHqThumbPaths(batch));
+                }
+            }
+            return referenced;
+        });
+    }
+
+    private static void addNormalizedPathKeys(@NonNull Set<String> target, @Nullable List<String> paths) {
+        if (paths == null) {
             return;
         }
-        FileUtils.deleteDirectory(dir);
-        initializeAttachmentsFolder(dir);
+        for (String path : paths) {
+            if (path == null || path.isEmpty()) {
+                continue;
+            }
+            target.add(path);
+            String canonical = canonicalPathOrNull(new File(path));
+            if (canonical != null) {
+                target.add(canonical);
+            }
+        }
+    }
+
+    private static boolean isReferencedAttachment(@NonNull File file, @NonNull Set<String> referencedKeys) {
+        if (referencedKeys.isEmpty()) {
+            return false;
+        }
+        if (referencedKeys.contains(file.getAbsolutePath())) {
+            return true;
+        }
+        String canonical = canonicalPathOrNull(file);
+        return canonical != null && referencedKeys.contains(canonical);
+    }
+
+    @Nullable
+    private static String canonicalPathOrNull(@NonNull File file) {
+        try {
+            return file.getCanonicalPath();
+        } catch (IOException e) {
+            return null;
+        }
     }
 }
