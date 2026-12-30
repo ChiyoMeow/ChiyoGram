@@ -1236,4 +1236,38 @@ public class SettingsBackupRegressionTest {
             ConfigStores.resetForTesting();
         }
     }
+
+    @Test
+    public void backupImportRejectsMalformedLocaleCodesForGlobalAndPerChatTranslatorKeys() {
+        io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig.registerAll();
+
+        JsonObject crafted = JsonParser.parseString("{"
+                + "\"nkmrcfg\":{"
+                + "\"translationTarget\":\"-\","
+                + "\"translateInputLang\":\"__\","
+                + "\"translateInputLang_1001\":\"-\","
+                + "\"translateInputLang_1002\":\"__\","
+                + "\"translateInputLang_1003\":\"_US\","
+                + "\"translateInputLang_1004\":\"en-\","
+                + "\"translateInputLang_2001\":\"zh-CN\","
+                + "\"translateInputLang_2002\":\"zh_duang\","
+                + "\"translateInputLang_2003\":\"\""
+                + "}}").getAsJsonObject();
+
+        Map<String, Object> decoded = SettingsBackupCodec.decodeImport(
+                crafted, sampleConfigTypes(), DEVICE_PUSH_KEYS, PUSH_SERVICE_TYPE_KEY)
+                .get(SettingsBackupCodec.STORE_NEKO_CONFIG);
+        assertNotNull(decoded);
+
+        assertFalse("Malformed translationTarget '-' must be rejected", decoded.containsKey("translationTarget"));
+        assertFalse("Malformed translateInputLang '__' must be rejected", decoded.containsKey("translateInputLang"));
+        assertFalse("Malformed per-chat '-' must be rejected", decoded.containsKey("translateInputLang_1001"));
+        assertFalse("Malformed per-chat '__' must be rejected", decoded.containsKey("translateInputLang_1002"));
+        assertFalse("Malformed per-chat '_US' must be rejected", decoded.containsKey("translateInputLang_1003"));
+        assertFalse("Malformed per-chat 'en-' must be rejected", decoded.containsKey("translateInputLang_1004"));
+
+        assertEquals("zh-CN", decoded.get("translateInputLang_2001"));
+        assertEquals("zh_duang", decoded.get("translateInputLang_2002"));
+        assertEquals("", decoded.get("translateInputLang_2003"));
+    }
 }

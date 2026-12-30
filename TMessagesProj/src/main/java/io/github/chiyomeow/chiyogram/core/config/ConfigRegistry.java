@@ -46,6 +46,7 @@ public final class ConfigRegistry {
         public final ConfigValueType valueType;
         public final BackupPolicy backupPolicy;
         public final ConfigScope scope;
+        public final Predicate<Object> valueValidator;
 
         public DynamicKeyRule(
                 String storeName,
@@ -55,12 +56,29 @@ public final class ConfigRegistry {
                 BackupPolicy backupPolicy,
                 ConfigScope scope
         ) {
+            this(storeName, name, keyMatcher, valueType, backupPolicy, scope, null);
+        }
+
+        public DynamicKeyRule(
+                String storeName,
+                String name,
+                Predicate<String> keyMatcher,
+                ConfigValueType valueType,
+                BackupPolicy backupPolicy,
+                ConfigScope scope,
+                Predicate<Object> valueValidator
+        ) {
             this.storeName = Objects.requireNonNull(storeName, "storeName");
             this.name = Objects.requireNonNull(name, "name");
             this.keyMatcher = Objects.requireNonNull(keyMatcher, "keyMatcher");
             this.valueType = Objects.requireNonNull(valueType, "valueType");
             this.backupPolicy = Objects.requireNonNull(backupPolicy, "backupPolicy");
             this.scope = Objects.requireNonNull(scope, "scope");
+            this.valueValidator = valueValidator;
+        }
+
+        public boolean isValidRawObject(Object value) {
+            return valueValidator == null || valueValidator.test(value);
         }
     }
 

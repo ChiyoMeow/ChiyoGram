@@ -143,4 +143,37 @@ public class TranslatorConfigAndCatalogTest {
         assertEquals(8, TranslationProviderCatalog.indexOf(all, TranslationProviderId.LLM));
         assertEquals(-1, TranslationProviderCatalog.indexOf(article, TranslationProviderId.LLM));
     }
+
+    @Test
+    public void configKeysAndPerChatInputLangRejectMalformedLocaleCodes() {
+        // Valid values accepted
+        TranslatorConfig.TRANSLATE_TO_LANG.set("zh-CN");
+        assertEquals("zh-CN", TranslatorConfig.TRANSLATE_TO_LANG.get());
+        TranslatorConfig.TRANSLATE_TO_LANG.set("");
+        assertEquals("", TranslatorConfig.TRANSLATE_TO_LANG.get());
+
+        // Malformed values rejected on write and fallback safely if pre-corrupted in storage
+        String[] badCodes = {"-", "__", "_US", "en-", "123", "bad/lang"};
+        for (String bad : badCodes) {
+            assertFalse(TranslatorConfig.TRANSLATE_TO_LANG.isValidValue(bad));
+            assertFalse(TranslatorConfig.TRANSLATE_INPUT_LANG.isValidValue(bad));
+
+            mainStore.putString(TranslatorConfig.KEY_TRANSLATE_TO_LANG, bad);
+            assertEquals("Pre-corrupted target lang must fall back to default empty: " + bad,
+                    "", TranslatorConfig.TRANSLATE_TO_LANG.get());
+
+            mainStore.putString(TranslatorConfig.KEY_TRANSLATE_INPUT_LANG, bad);
+            assertEquals("Pre-corrupted input lang must fall back to default en: " + bad,
+                    "en", TranslatorConfig.TRANSLATE_INPUT_LANG.get());
+
+            TranslatorConfig.setInputTranslateLangForChat(-100555L, "fr");
+            TranslatorConfig.setInputTranslateLangForChat(-100555L, bad);
+            assertEquals("Malformed per-chat write must be ignored: " + bad,
+                    "fr", TranslatorConfig.getInputTranslateLangForChat(-100555L));
+
+            mainStore.putString(TranslatorConfig.perChatInputLangKey(-100555L), bad);
+            assertEquals("Pre-corrupted per-chat entry must fall back to global input lang: " + bad,
+                    "en", TranslatorConfig.getInputTranslateLangForChat(-100555L));
+        }
+    }
 }

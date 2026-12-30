@@ -35,24 +35,113 @@ public final class TranslationLocaleUtils {
     private TranslationLocaleUtils() {
     }
 
+    private static final int MAX_LANGUAGE_CODE_LENGTH = 32;
+
+    /**
+     * Validates a non-empty language/region tag (e.g. {@code "en"}, {@code "zh-CN"},
+     * {@code "zh_TW"}, {@code "zh-Hans"}, {@code "zh-Hans-CN"}, {@code "es-419"}, or legacy
+     * {@code "zh_duang"}). Rejects separator-only or missing-language tags such as {@code "-"},
+     * {@code "__"}, {@code "_US"}, {@code "en-"}, and values with embedded whitespace or control
+     * characters.
+     */
+    public static boolean isValidLanguageCode(String rawCode) {
+        if (rawCode == null || rawCode.isEmpty() || rawCode.length() > MAX_LANGUAGE_CODE_LENGTH) {
+            return false;
+        }
+        String[] parts = rawCode.replace('-', '_').split("_", -1);
+        if (parts.length == 0 || parts.length > 3) {
+            return false;
+        }
+        if (!isAsciiLetters(parts[0], 2, 3)) {
+            return false;
+        }
+        if (parts.length == 1) {
+            return true;
+        }
+        if (parts.length == 2) {
+            String subtag = parts[1];
+            // Accept 2-letter region (CN/US), 3-digit UN M.49 region (419), 4-letter ISO 15924
+            // script (Hans/Hant/Cyrl/Latn), or legacy Nekogram/Nagram "duang" variant.
+            return isAsciiLetters(subtag, 2, 2)
+                    || isAsciiLetters(subtag, 4, 4)
+                    || isAsciiDigits(subtag, 3)
+                    || "duang".equalsIgnoreCase(subtag);
+        }
+        // 3-part BCP-47 tag: language + 4-letter script + (2-letter or 3-digit) region
+        return isAsciiLetters(parts[1], 4, 4)
+                && (isAsciiLetters(parts[2], 2, 2) || isAsciiDigits(parts[2], 3));
+    }
+
+    /**
+     * Accepts either empty {@code ""} (meaning default/follow-app language) or a valid language
+     * code per {@link #isValidLanguageCode(String)}.
+     */
+    public static boolean isValidOptionalLanguageCode(String rawCode) {
+        return rawCode != null && (rawCode.isEmpty() || isValidLanguageCode(rawCode));
+    }
+
+    private static boolean isAsciiLetters(String s, int minLen, int maxLen) {
+        if (s == null || s.length() < minLen || s.length() > maxLen) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isAsciiDigits(String s, int exactLen) {
+        if (s == null || s.length() != exactLen) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Locale resolveFallbackLocale(Supplier<Locale> defaultLocaleSupplier) {
+        Locale fallback = defaultLocaleSupplier != null ? defaultLocaleSupplier.get() : null;
+        return fallback != null ? fallback : Locale.getDefault();
+    }
+
     /**
      * Parses a language/region tag (e.g. {@code "zh-CN"}, {@code "en_US"}, {@code "ja"}) into a
      * {@link Locale}, falling back to {@code LocaleController.getInstance().getCurrentLocale()}
-     * (or {@link Locale#getDefault()} on pure JVM) when blank.
+     * (or {@link Locale#getDefault()} on pure JVM) when blank or malformed.
      */
     public static Locale parseLocaleCode(String rawCode) {
         return parseLocaleCode(rawCode, TranslationLocaleUtils::resolveCurrentAppLocale);
     }
 
     public static Locale parseLocaleCode(String rawCode, Supplier<Locale> defaultLocaleSupplier) {
-        if (rawCode == null || rawCode.trim().isEmpty()) {
-            Locale fallback = defaultLocaleSupplier != null ? defaultLocaleSupplier.get() : null;
-            return fallback != null ? fallback : Locale.getDefault();
+        if (rawCode == null) {
+            return resolveFallbackLocale(defaultLocaleSupplier);
         }
-        return LOCALE_CACHE.computeIfAbsent(rawCode, code -> {
-            String[] parts = code.replace('-', '_').split("_");
+        String trimmed = rawCode.trim();
+        if (trimmed.isEmpty() || !isValidLanguageCode(trimmed)) {
+            return resolveFallbackLocale(defaultLocaleSupplier);
+        }
+        return LOCALE_CACHE.computeIfAbsent(trimmed, code -> {
+            String[] parts = code.replace('-', '_').split("_", -1);
             if (parts.length == 1) {
                 return new Locale(parts[0]);
+            }
+            if (parts.length == 2) {
+                return new Locale(parts[0], parts[1]);
+            }
+            try {
+                Locale tagLocale = Locale.forLanguageTag(code.replace('_', '-'));
+                if (!tagLocale.getLanguage().isEmpty()) {
+                    return tagLocale;
+                }
+            } catch (Throwable ignore) {
             }
             return new Locale(parts[0], parts[1]);
         });
@@ -199,12 +288,20 @@ public final class TranslationLocaleUtils {
      * Replaces legacy {@code NekoXConfig.formatLang(String)}.
      */
     public static String formatLanguageDisplayName(String code, Locale displayLocale) {
-        if (code == null || code.trim().isEmpty()) {
+        if (code == null) {
             return null;
         }
-        Locale locale = Locale.forLanguageTag(code.trim().replace('_', '-'));
+        String trimmed = code.trim();
+        if (trimmed.isEmpty() || !isValidLanguageCode(trimmed)) {
+            return null;
+        }
+        Locale locale = Locale.forLanguageTag(trimmed.replace('_', '-'));
+        if (locale.getLanguage().isEmpty()) {
+            return null;
+        }
         Locale effectiveDisplay = displayLocale != null ? displayLocale : resolveCurrentAppLocale();
-        return locale.getDisplayName(effectiveDisplay != null ? effectiveDisplay : Locale.getDefault());
+        String display = locale.getDisplayName(effectiveDisplay != null ? effectiveDisplay : Locale.getDefault());
+        return (display == null || display.trim().isEmpty()) ? null : display;
     }
 
     public static Locale resolveCurrentAppLocale() {

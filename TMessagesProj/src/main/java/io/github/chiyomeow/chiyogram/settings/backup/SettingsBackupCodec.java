@@ -30,6 +30,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
 import io.github.chiyomeow.chiyogram.settings.backup.telegram.TelegramBackupSchema;
 
 /**
@@ -309,12 +310,13 @@ public final class SettingsBackupCodec {
                         }
                     } else if (dynamicRule != null) {
                         decodedValue = decodeTypedValue(key, value, dynamicRule.valueType);
-                        if (decodedValue == null) {
+                        if (decodedValue == null || !dynamicRule.isValidRawObject(decodedValue)) {
                             continue;
                         }
                     } else if (isValidPerChatTranslateLangKey(key)) {
                         decodedValue = decodeTypedValue(key, value, ConfigValueType.STRING);
-                        if (decodedValue == null) {
+                        if (!(decodedValue instanceof String)
+                                || !TranslationLocaleUtils.isValidOptionalLanguageCode((String) decodedValue)) {
                             continue;
                         }
                     } else {

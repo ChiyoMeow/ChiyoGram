@@ -122,4 +122,37 @@ public class TranslationLanguageNormalizerTest {
         assertEquals("pt-BR", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.YANDEX, new Locale("pt", "BR")));
         assertEquals("zh-CN", TranslationLocaleUtils.resolveProviderTargetCode(TranslationProviderId.TELEGRAM, new Locale("zh", "CN")));
     }
+
+    @Test
+    public void malformedLocaleCodesFallbackSafelyWithoutCrashingOrReturningBlankLanguage() {
+        Locale fallback = Locale.GERMAN;
+        String[] malformed = {
+                "-", "--", "_", "__", "-_", "_US", "-CN", "en-", "en_", "en__US",
+                "zh--CN", "123", "a", "too_long_language", "en/US", "en\nUS", "en US"
+        };
+        for (String bad : malformed) {
+            assertFalse("Malformed code must fail isValidLanguageCode: " + bad,
+                    TranslationLocaleUtils.isValidLanguageCode(bad));
+            assertFalse("Malformed code must fail isValidOptionalLanguageCode: " + bad,
+                    TranslationLocaleUtils.isValidOptionalLanguageCode(bad));
+            assertEquals("Malformed code must safely fall back without throwing: " + bad,
+                    fallback, TranslationLocaleUtils.parseLocaleCode(bad, () -> fallback));
+            assertNull("Malformed code must return null display name: " + bad,
+                    TranslationLocaleUtils.formatLanguageDisplayName(bad, Locale.ENGLISH));
+        }
+
+        // Valid tags including 2-letter, 3-letter, script, region, UN M.49, and legacy zh_duang
+        String[] valid = {"en", "ja", "in", "iw", "ceb", "zh-CN", "zh_TW", "zh-Hans", "zh-Hans-CN", "es-419", "zh_duang"};
+        for (String good : valid) {
+            assertTrue("Valid code must pass isValidLanguageCode: " + good,
+                    TranslationLocaleUtils.isValidLanguageCode(good));
+            assertTrue("Valid code must pass isValidOptionalLanguageCode: " + good,
+                    TranslationLocaleUtils.isValidOptionalLanguageCode(good));
+            Locale parsed = TranslationLocaleUtils.parseLocaleCode(good, () -> fallback);
+            assertFalse("Parsed locale must have non-empty language for: " + good, parsed.getLanguage().isEmpty());
+        }
+        assertTrue(TranslationLocaleUtils.isValidOptionalLanguageCode(""));
+        assertFalse(TranslationLocaleUtils.isValidLanguageCode(""));
+        assertEquals(new Locale("zh", "duang"), TranslationLocaleUtils.parseLocaleCode("zh_duang", () -> fallback));
+    }
 }

@@ -105,7 +105,7 @@ public final class TranslatorConfig {
             "",
             BackupPolicy.NORMAL,
             ConfigScope.GLOBAL,
-            null,
+            TranslationLocaleUtils::isValidOptionalLanguageCode,
             TranslatorConfig::bumpConfigEpoch
     );
 
@@ -115,7 +115,7 @@ public final class TranslatorConfig {
             "en",
             BackupPolicy.NORMAL,
             ConfigScope.GLOBAL,
-            null,
+            TranslationLocaleUtils::isValidOptionalLanguageCode,
             TranslatorConfig::bumpConfigEpoch
     );
 
@@ -240,7 +240,8 @@ public final class TranslatorConfig {
                     TranslatorConfig::isPerChatInputLangKey,
                     ConfigValueType.STRING,
                     BackupPolicy.NORMAL,
-                    ConfigScope.USER_DIALOG
+                    ConfigScope.USER_DIALOG,
+                    value -> value instanceof String && TranslationLocaleUtils.isValidOptionalLanguageCode((String) value)
             );
 
     static {
@@ -333,7 +334,7 @@ public final class TranslatorConfig {
         String key = perChatInputLangKey(chatId);
         if (store.contains(key)) {
             String value = store.getString(key, null);
-            if (value != null) {
+            if (value != null && TranslationLocaleUtils.isValidOptionalLanguageCode(value)) {
                 return value;
             }
         }
@@ -341,7 +342,12 @@ public final class TranslatorConfig {
     }
 
     public static void setInputTranslateLangForChat(long chatId, String langCode) {
-        ConfigStores.main().putString(perChatInputLangKey(chatId), langCode != null ? langCode : "");
+        String candidate = langCode != null ? langCode.trim() : "";
+        if (!TranslationLocaleUtils.isValidOptionalLanguageCode(candidate)) {
+            return;
+        }
+        ConfigStores.main().putString(perChatInputLangKey(chatId), candidate);
+        bumpConfigEpoch();
     }
 
     public static Locale getInputTranslateLangLocaleForChat(long chatId) {
