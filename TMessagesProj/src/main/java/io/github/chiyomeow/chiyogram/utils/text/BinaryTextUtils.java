@@ -1,11 +1,10 @@
 package io.github.chiyomeow.chiyogram.utils.text;
 
-import android.util.Base64;
-
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 /**
  * Decodes byte payloads as strict UTF-8 text, falling back to unpadded Base64 for binary payloads.
@@ -26,7 +25,7 @@ public final class BinaryTextUtils {
                     .decode(ByteBuffer.wrap(data))
                     .toString();
         } catch (CharacterCodingException e) {
-            return Base64.encodeToString(data, Base64.NO_PADDING | Base64.NO_WRAP);
+            return Base64.getEncoder().withoutPadding().encodeToString(data);
         }
     }
 }

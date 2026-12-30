@@ -98,7 +98,10 @@ import java.util.regex.Pattern;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
+import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTimeHintFormatter;
+import io.github.chiyomeow.chiyogram.utils.text.BinaryTextUtils;
 import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -125,85 +128,11 @@ public class MessageHelper extends BaseController {
     }
 
     public static String getPathToMessage(MessageObject messageObject) {
-        if (messageObject == null) {
-            return null;
-        }
-        return getPathToMessage(messageObject, messageObject.currentAccount);
+        return MessageMediaPathResolver.resolvePath(messageObject);
     }
 
     private static String getPathToMessage(MessageObject messageObject, int accountId) {
-        if (messageObject == null || messageObject.messageOwner == null) {
-            return null;
-        }
-        String path = messageObject.messageOwner.attachPath;
-        if (!TextUtils.isEmpty(path)) {
-            File f = new File(path);
-            if (!f.isFile() || f.length() == 0) {
-                path = null;
-            }
-        }
-        if (TextUtils.isEmpty(path)) {
-            FileLoader fileLoader = FileLoader.getInstance(accountId);
-            File f = fileLoader.getPathToMessage(messageObject.messageOwner);
-            if (f != null && f.isFile() && f.length() > 0 && !f.getAbsolutePath().endsWith("/cache")) {
-                path = f.getAbsolutePath();
-            }
-            if (TextUtils.isEmpty(path)) {
-                File cached = fileLoader.getPathToMessage(messageObject.messageOwner, true, true);
-                if (cached != null && cached.isFile() && cached.length() > 0 && !cached.getAbsolutePath().endsWith("/cache")) {
-                    path = cached.getAbsolutePath();
-                }
-            }
-            if (TextUtils.isEmpty(path) && f != null && (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() || NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool())) {
-                String fileName = f.getName();
-                if (!TextUtils.isEmpty(fileName)) {
-                    File found = HistoryMessageMapper.findExistingFileByBaseNameFast(fileName);
-                    if (found == null || !found.isFile()) {
-                        fileName = "ttl_" + messageObject.getDialogId() + "_" + messageObject.getId() + "_" + fileName;
-                        found = HistoryMessageMapper.findExistingFileByBaseNameFast(fileName);
-                    }
-                    if (found != null && found.isFile() && found.length() > 0) {
-                        path = found.getAbsolutePath();
-                    }
-                }
-            }
-        }
-        if (TextUtils.isEmpty(path)) {
-            TLRPC.MessageMedia media = MessageObject.getMedia(messageObject.messageOwner);
-            if (media instanceof TLRPC.TL_messageMediaPhoto && media.photo != null && media.photo.sizes != null && !media.photo.sizes.isEmpty()) {
-                TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
-                if (sizeFull != null && sizeFull.location instanceof LocalFileLocation) {
-                    String ayuPath = ((LocalFileLocation) sizeFull.location).path;
-                    if (!TextUtils.isEmpty(ayuPath)) {
-                        File ayuFile = new File(ayuPath);
-                        if (ayuFile.isFile() && ayuFile.length() > 0) {
-                            path = ayuFile.getAbsolutePath();
-                        }
-                    }
-                }
-            }
-        }
-        if (TextUtils.isEmpty(path) && messageObject.getDocument() != null) {
-            TLRPC.Document doc = messageObject.getDocument();
-            if (!TextUtils.isEmpty(doc.localPath)) {
-                File localDoc = new File(doc.localPath);
-                if (localDoc.isFile() && localDoc.length() > 0) {
-                    path = localDoc.getAbsolutePath();
-                }
-            }
-            if (TextUtils.isEmpty(path)) {
-                File f = FileLoader.getInstance(accountId).getPathToAttach(doc, true);
-                if (f != null && f.isFile() && f.length() > 0 && !f.getAbsolutePath().endsWith("/cache")) {
-                    path = f.getAbsolutePath();
-                } else {
-                    f = FileLoader.getInstance(accountId).getPathToAttach(doc);
-                    if (f != null && f.isFile() && f.length() > 0 && !f.getAbsolutePath().endsWith("/cache")) {
-                        path = f.getAbsolutePath();
-                    }
-                }
-            }
-        }
-        return path != null && !path.endsWith("/cache") ? path : null;
+        return MessageMediaPathResolver.resolvePath(messageObject, accountId);
     }
 
     private static String findBestCachedPhotoFallback(MessageObject messageObject, int accountId) {
@@ -799,11 +728,7 @@ public class MessageHelper extends BaseController {
     }
 
     public static String getTextOrBase64(byte[] data) {
-        try {
-            return utf8Decoder.decode(ByteBuffer.wrap(data)).toString();
-        } catch (CharacterCodingException e) {
-            return Base64.encodeToString(data, Base64.NO_PADDING | Base64.NO_WRAP);
-        }
+        return BinaryTextUtils.getTextOrBase64(data);
     }
 
     public void clearMessageFiles(MessageObject messageObject, Runnable done) {
@@ -893,49 +818,15 @@ public class MessageHelper extends BaseController {
     private static final Pattern ZALGO_CLEANUP = Pattern.compile("\\p{M}+");
 
     public static void addMessageToClipboard(MessageObject selectedObject, Runnable callback) {
-        String path = getPathToMessage(selectedObject);
-        if (!TextUtils.isEmpty(path)) {
-            File file = new File(path);
-            if (file.exists()) {
-                addFileToClipboard(file, callback);
-            }
-        }
+        MessageClipboardHelper.copyPhotoToClipboard(selectedObject, callback);
     }
 
     public static void addMessageToClipboardAsSticker(MessageObject selectedObject, Runnable callback) {
-        String path = getPathToMessage(selectedObject);
-        try {
-            if (!TextUtils.isEmpty(path)) {
-                Bitmap image = BitmapFactory.decodeFile(path);
-                if (image != null) {
-                    File file2 = path.endsWith(".jpg") ? new File(path.replace(".jpg", ".webp")) : new File(path + ".webp");
-                    try (FileOutputStream stream = new FileOutputStream(file2)) {
-                        if (Build.VERSION.SDK_INT >= 30) {
-                            image.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, stream);
-                        } else {
-                            image.compress(Bitmap.CompressFormat.WEBP, 100, stream);
-                        }
-                    } finally {
-                        image.recycle();
-                    }
-                    addFileToClipboard(file2, callback);
-                }
-            }
-        } catch (Exception ignored) {
-        }
+        MessageClipboardHelper.copyPhotoAsStickerToClipboard(selectedObject, callback);
     }
 
     public static void addFileToClipboard(File file, Runnable callback) {
-        try {
-            Context context = ApplicationLoader.applicationContext;
-            ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-            Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file);
-            ClipData clip = ClipData.newUri(context.getContentResolver(), "label", uri);
-            clipboard.setPrimaryClip(clip);
-            if (callback != null) callback.run();
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        MessageClipboardHelper.copyFileToClipboard(file, callback);
     }
 
     public static String showForwardDate(MessageObject obj, String orig) {

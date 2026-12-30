@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui;
+package io.github.chiyomeow.chiyogram.features.bookmarks.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -75,11 +75,10 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 
-import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
+import io.github.chiyomeow.chiyogram.core.ChiyoUiBridge;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.ui.cells.BookmarksChatCell;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import xyz.nextalone.nagram.NaConfig;
 
 public class BookmarkManagerActivity extends BaseFragment {
 
@@ -837,7 +836,7 @@ public class BookmarkManagerActivity extends BaseFragment {
                 return;
             }
             BookmarkChatItem item = items.get(position);
-            boolean useSolar = NaConfig.INSTANCE.getIconReplacements().Int() == IconsResources.ICON_REPLACE_SOLAR;
+            boolean useSolar = ChiyoUiBridge.isSolarIconsEnabled();
             cell.setData(
                     item.peer,
                     item.title,

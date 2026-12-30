@@ -1,4 +1,4 @@
-package com.radolyn.ayugram.ui;
+package io.github.chiyomeow.chiyogram.features.history.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -65,14 +65,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.helpers.MessageHelper;
-import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
-import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
-import tw.nekomimi.nekogram.ui.MessageDetailsActivity;
-import tw.nekomimi.nekogram.ui.NekoDelegateFragment;
-import tw.nekomimi.nekogram.ui.cells.NekoMessageCell;
+import io.github.chiyomeow.chiyogram.core.ChiyoUiBridge;
+import io.github.chiyomeow.chiyogram.ui.cells.ChiyoMessageCell;
+import io.github.chiyomeow.chiyogram.ui.components.ChiyoMessageListFragment;
 
-public class AyuMessageHistory extends NekoDelegateFragment {
+public class MessageHistoryActivity extends ChiyoMessageListFragment {
     private static final int OPTION_DELETE = 1;
     private static final int OPTION_COPY = 2;
     private static final int OPTION_COPY_PHOTO = 3;
@@ -96,7 +93,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     private final ArrayList<EditedMessage> filteredMessages = new ArrayList<>();
     private final java.util.concurrent.atomic.AtomicLong historyLoadSeq = new java.util.concurrent.atomic.AtomicLong(0L);
 
-    public AyuMessageHistory(MessageObject messageObject) {
+    public MessageHistoryActivity(MessageObject messageObject) {
         this.messageObject = messageObject;
         this.messages = new ArrayList<>();
         updateHistory();
@@ -245,7 +242,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         }
 
         listView.setOnItemClickListener((view, position, x, y) -> {
-            if (view instanceof NekoMessageCell) {
+            if (view instanceof ChiyoMessageCell) {
                 createMenu(view, x, y, position);
             }
         });
@@ -453,7 +450,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         if (!TextUtils.isEmpty(textToTranslate) || msg.isPoll()) {
             boolean translated = msg.messageOwner != null && (msg.messageOwner.translated || msg.messageOwner.translatedPoll != null);
             items.add(getString(translated ? R.string.HideTranslation : R.string.Translate));
-            icons.add(TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate);
+            icons.add(ChiyoUiBridge.isLlmDefaultTranslationProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate);
             options.add(OPTION_TRANSLATE);
         }
 
@@ -498,9 +495,9 @@ public class AyuMessageHistory extends NekoDelegateFragment {
                         BulletinFactory.of(this).createCopyBulletin(getString(R.string.MessageCopied)).show();
                     }
                 } else if (option == OPTION_COPY_PHOTO) {
-                    MessageHelper.addMessageToClipboard(msg, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
+                    ChiyoUiBridge.copyMessagePhotoToClipboard(msg, false, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
                 } else if (option == OPTION_COPY_PHOTO_AS_STICKER) {
-                    MessageHelper.addMessageToClipboardAsSticker(msg, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
+                    ChiyoUiBridge.copyMessagePhotoToClipboard(msg, true, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
                 } else if (option == OPTION_SAVE_TO_GALLERY) {
                     String path = null;
                     if (!TextUtils.isEmpty(msg.messageOwner.attachPath)) {
@@ -538,7 +535,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
                         }
                     });
                 } else if (option == OPTION_DETAILS) {
-                    presentFragment(new MessageDetailsActivity(msg, null));
+                    openMessageDetails(msg);
                 } else if (option == OPTION_TRANSLATE) {
                     toggleOrTranslate((ChatMessageCell) v, msg, null);
                 }
@@ -551,7 +548,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
                     if (msg.messageOwner != null && (msg.messageOwner.translated || msg.messageOwner.translatedPoll != null)) {
                         return true;
                     }
-                    TranslationSelectorPopups.showTargetLangSelect(cell, false, false, locale -> {
+                    ChiyoUiBridge.showTranslationTargetLanguageSelector(cell, false, false, locale -> {
                         if (scrimPopupWindow != null) {
                             scrimPopupWindow.dismiss();
                             scrimPopupWindow = null;
@@ -656,8 +653,8 @@ public class AyuMessageHistory extends NekoDelegateFragment {
 
         @Override
         public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
-            if (holder.itemView instanceof NekoMessageCell) {
-                ((NekoMessageCell) holder.itemView).setAyuDelegate(null);
+            if (holder.itemView instanceof ChiyoMessageCell) {
+                ((ChiyoMessageCell) holder.itemView).setAyuDelegate(null);
             }
         }
 
@@ -674,7 +671,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            NekoMessageCell cell = new NekoMessageCell(context, currentAccount);
+            ChiyoMessageCell cell = new ChiyoMessageCell(context, currentAccount);
             cell.setShowAyuDeletedMark(false);
             return new RecyclerListView.Holder(cell);
         }
@@ -682,7 +679,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             if (holder.getItemViewType() == 1) {
-                var ayuMessageDetailCell = (NekoMessageCell) holder.itemView;
+                var ayuMessageDetailCell = (ChiyoMessageCell) holder.itemView;
 
                 var editedMessage = filteredMessages.get(position);
                 MessageObject msg;
@@ -696,7 +693,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
                     msg = createMessageObject(editedMessage);
                 }
 
-                ayuMessageDetailCell.setAyuDelegate(AyuMessageHistory.this);
+                ayuMessageDetailCell.setAyuDelegate(MessageHistoryActivity.this);
                 ayuMessageDetailCell.setMessageObject(msg, null, false, false, false);
                 ayuMessageDetailCell.setEditedMessage(editedMessage);
                 ayuMessageDetailCell.setId(position);

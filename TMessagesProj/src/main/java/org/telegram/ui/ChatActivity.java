@@ -152,8 +152,8 @@ import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
 import io.github.chiyomeow.chiyogram.features.history.HistorySavePreferences;
 import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
-import com.radolyn.ayugram.ui.AyuMessageHistory;
-import com.radolyn.ayugram.ui.AyuViewDeleted;
+import io.github.chiyomeow.chiyogram.features.history.ui.DeletedMessagesActivity;
+import io.github.chiyomeow.chiyogram.features.history.ui.MessageHistoryActivity;
 import io.github.chiyomeow.chiyogram.ui.components.DummyView;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTimeHintFormatter;
 import io.github.chiyomeow.chiyogram.features.messages.menus.TextStyleConfig;
@@ -433,9 +433,9 @@ import io.github.chiyomeow.chiyogram.features.messages.menus.copy.CopyPopupWrapp
 import io.github.chiyomeow.chiyogram.features.messages.menus.forward.ForwardPopupWrapper;
 import io.github.chiyomeow.chiyogram.features.messages.menus.reply.ReplyPopupWrapper;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
-import tw.nekomimi.nekogram.ui.BookmarksActivity;
+import io.github.chiyomeow.chiyogram.features.bookmarks.ui.BookmarksActivity;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
-import tw.nekomimi.nekogram.ui.MessageDetailsActivity;
+import io.github.chiyomeow.chiyogram.features.messages.ui.MessageDetailsActivity;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.GroupedIconsView;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
@@ -36698,7 +36698,7 @@ public class ChatActivity extends BaseFragment implements
         boolean preserveDim = false;
         switch (option) {
             case HistoryConstants.OPTION_HISTORY:
-                presentFragment(new AyuMessageHistory(selectedObject));
+                presentFragment(new MessageHistoryActivity(selectedObject));
                 break;
             case HistoryConstants.OPTION_TTL:
                 GhostState.allowReadMessageContent(currentAccount, selectedObject.getDialogId(), selectedObject.getId());
@@ -48218,7 +48218,7 @@ public class ChatActivity extends BaseFragment implements
                 button.setTextColor(Theme.getColor(Theme.key_dialogTextRed));
             }
         } else if (id == nkbtn_viewDeleted) {
-            presentFragment(new AyuViewDeleted(dialog_id));
+            presentFragment(new DeletedMessagesActivity(dialog_id));
         } else if (id == nkbtn_bookmarks_manager) {
             presentFragment(new BookmarksActivity(dialog_id));
         } else if (id == nkheaderbtn_upgrade) {

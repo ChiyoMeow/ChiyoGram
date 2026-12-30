@@ -1,19 +1,32 @@
 package io.github.chiyomeow.chiyogram.integrations.telegram;
 
+import androidx.annotation.Nullable;
+
+import org.telegram.tgnet.TLRPC;
+
+import java.io.File;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.chiyomeow.chiyogram.core.ChiyoUiBridge;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.IconConfig;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConfig;
 import io.github.chiyomeow.chiyogram.features.history.HistoryExclusionPolicy;
+import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
+import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
 import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
+import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
+import io.github.chiyomeow.chiyogram.features.messages.ui.MessageDetailsActivity;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository;
+import io.github.chiyomeow.chiyogram.features.translator.ui.ChiyoMessageTranslationBridge;
 
 /**
  * Central startup wiring in the {@code integrations} layer that connects independent feature
- * contracts without introducing forbidden cross-feature or {@code ui -> features} dependencies.
+ * contracts without introducing forbidden cross-feature, {@code ui -> features}, or
+ * {@code integrations -> ui} dependencies.
  */
 public final class ChiyoFeatureWiring {
 
@@ -61,9 +74,33 @@ public final class ChiyoFeatureWiring {
             }
         });
 
+        MessageMediaPathResolver.setArchivedMediaLookup(new MessageMediaPathResolver.ArchivedMediaLookup() {
+            @Override
+            public boolean isArchiveLookupEnabled() {
+                return SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()
+                        || HistoryConfig.ENABLE_SAVE_EDITS_HISTORY.get();
+            }
+
+            @Nullable
+            @Override
+            public File findArchivedByBaseName(String fileName) {
+                return HistoryMessageMapper.findExistingFileByBaseNameFast(fileName);
+            }
+
+            @Nullable
+            @Override
+            public String extractLocalFileLocationPath(@Nullable TLRPC.FileLocation location) {
+                return location instanceof LocalFileLocation local ? local.path : null;
+            }
+        });
+
+        ChiyoUiBridge.setMessageDetailsFactory(MessageDetailsActivity::new);
+        ChiyoUiBridge.setClipboardHandler(MessageClipboardHelper::copyPhotoToClipboard);
+        ChiyoUiBridge.setMediaPathResolver(MessageMediaPathResolver::resolvePath);
         ChiyoUiBridge.setVibrationDisabledSupplier(ChatInteractionConfig.DISABLE_VIBRATION::get);
         ChiyoUiBridge.setSolarIconsEnabledSupplier(
                 () -> IconConfig.getIconReplacements() == IconConfig.ICON_PACK_SOLAR
         );
+        ChiyoUiBridge.setTranslationBridge(new ChiyoMessageTranslationBridge());
     }
 }

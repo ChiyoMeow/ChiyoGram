@@ -1,4 +1,4 @@
-package com.radolyn.ayugram.ui;
+package io.github.chiyomeow.chiyogram.features.history.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -75,14 +75,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import tw.nekomimi.nekogram.helpers.MessageHelper;
-import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
-import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
-import tw.nekomimi.nekogram.ui.MessageDetailsActivity;
-import tw.nekomimi.nekogram.ui.NekoDelegateFragment;
-import tw.nekomimi.nekogram.ui.cells.NekoMessageCell;
+import io.github.chiyomeow.chiyogram.core.ChiyoUiBridge;
+import io.github.chiyomeow.chiyogram.ui.cells.ChiyoMessageCell;
+import io.github.chiyomeow.chiyogram.ui.components.ChiyoMessageListFragment;
 
-public class AyuViewDeleted extends NekoDelegateFragment {
+public class DeletedMessagesActivity extends ChiyoMessageListFragment {
     private static final int OPTION_SHOW_IN_CHAT = 1;
     private static final int OPTION_DELETE_FROM_DATABASE = 2;
     private static final int OPTION_COPY = 3;
@@ -119,7 +116,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
     private final Runnable updateFloatingDateRunnable = this::updateFloatingDateView;
     private final WindowInsetsStateHolder windowInsetsStateHolder = new WindowInsetsStateHolder(this::checkInsets);
 
-    public AyuViewDeleted(long dialogId) {
+    public DeletedMessagesActivity(long dialogId) {
         this.dialogId = dialogId;
         this.isEncrypted = DialogObject.isEncryptedDialog(dialogId);
     }
@@ -456,7 +453,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
 
         listView.setOnItemClickListener((view, position, x, y) -> {
-            if (view instanceof NekoMessageCell) {
+            if (view instanceof ChiyoMessageCell) {
                 createMenu(view, x, y, position);
             }
         });
@@ -751,7 +748,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
         if (!TextUtils.isEmpty(textToTranslate) || msg.isPoll()) {
             boolean translated = msg.messageOwner != null && (msg.messageOwner.translated || msg.messageOwner.translatedPoll != null);
             items.add(getString(translated ? R.string.HideTranslation : R.string.Translate));
-            icons.add(TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate);
+            icons.add(ChiyoUiBridge.isLlmDefaultTranslationProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate);
             options.add(OPTION_TRANSLATE);
         }
 
@@ -838,9 +835,9 @@ public class AyuViewDeleted extends NekoDelegateFragment {
                         BulletinFactory.of(this).createCopyBulletin(getString(R.string.MessageCopied)).show();
                     }
                 } else if (option == OPTION_COPY_PHOTO) {
-                    MessageHelper.addMessageToClipboard(msg, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
+                    ChiyoUiBridge.copyMessagePhotoToClipboard(msg, false, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
                 } else if (option == OPTION_COPY_PHOTO_AS_STICKER) {
-                    MessageHelper.addMessageToClipboardAsSticker(msg, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
+                    ChiyoUiBridge.copyMessagePhotoToClipboard(msg, true, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
                 } else if (option == OPTION_SAVE_TO_GALLERY) {
                     String path = null;
                     if (!TextUtils.isEmpty(msg.messageOwner.attachPath)) {
@@ -878,7 +875,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
                         }
                     });
                 } else if (option == OPTION_DETAILS) {
-                    presentFragment(new MessageDetailsActivity(msg, null));
+                    openMessageDetails(msg);
                 } else if (option == OPTION_TRANSLATE) {
                     toggleOrTranslate((ChatMessageCell) v, msg, null);
                 }
@@ -891,7 +888,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
                     if (msg.messageOwner != null && (msg.messageOwner.translated || msg.messageOwner.translatedPoll != null)) {
                         return true;
                     }
-                    TranslationSelectorPopups.showTargetLangSelect(cell, false, false, locale -> {
+                    ChiyoUiBridge.showTranslationTargetLanguageSelector(cell, false, false, locale -> {
                         if (scrimPopupWindow != null) {
                             scrimPopupWindow.dismiss();
                             scrimPopupWindow = null;
@@ -1180,8 +1177,8 @@ public class AyuViewDeleted extends NekoDelegateFragment {
 
         @Override
         public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
-            if (holder.itemView instanceof NekoMessageCell) {
-                ((NekoMessageCell) holder.itemView).setAyuDelegate(null);
+            if (holder.itemView instanceof ChiyoMessageCell) {
+                ((ChiyoMessageCell) holder.itemView).setAyuDelegate(null);
             }
         }
 
@@ -1198,13 +1195,13 @@ public class AyuViewDeleted extends NekoDelegateFragment {
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new RecyclerListView.Holder(new NekoMessageCell(context, currentAccount));
+            return new RecyclerListView.Holder(new ChiyoMessageCell(context, currentAccount));
         }
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             if (holder.getItemViewType() == 1) {
-                var cell = (NekoMessageCell) holder.itemView;
+                var cell = (ChiyoMessageCell) holder.itemView;
                 var deleted = filteredMessages.get(position);
                 MessageObject msg;
                 if (position >= 0 && position < messageObjects.size()) {
@@ -1217,7 +1214,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
                     msg = createMessageObject(deleted, true);
                 }
                 msg.forceAvatar = !msg.isOutOwner();
-                cell.setAyuDelegate(AyuViewDeleted.this);
+                cell.setAyuDelegate(DeletedMessagesActivity.this);
                 cell.setMessageObject(msg, null, false, false, false);
                 cell.setAlpha(1f);
                 cell.setId(position);

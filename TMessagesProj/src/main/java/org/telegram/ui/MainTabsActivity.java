@@ -100,7 +100,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelp
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
-import tw.nekomimi.nekogram.ui.BookmarkManagerActivity;
+import io.github.chiyomeow.chiyogram.features.bookmarks.ui.BookmarkManagerActivity;
 import io.github.chiyomeow.chiyogram.utils.BrowserUtils;
 import xyz.nextalone.nagram.NaConfig;
 

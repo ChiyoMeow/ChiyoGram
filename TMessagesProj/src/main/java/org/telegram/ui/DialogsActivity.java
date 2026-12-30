@@ -300,7 +300,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.fonts.TypefaceHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 import io.github.chiyomeow.chiyogram.settings.screens.privacy.GhostModeSettingsActivity;
-import tw.nekomimi.nekogram.ui.BookmarkManagerActivity;
+import io.github.chiyomeow.chiyogram.features.bookmarks.ui.BookmarkManagerActivity;
 import xyz.nextalone.nagram.NaConfig;
 
 public class DialogsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, FloatingDebugProvider, FactorAnimator.Target, MainTabsActivity.TabFragmentDelegate {

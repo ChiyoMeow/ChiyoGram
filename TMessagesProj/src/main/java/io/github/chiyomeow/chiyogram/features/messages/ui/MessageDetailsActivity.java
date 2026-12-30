@@ -1,8 +1,8 @@
-package tw.nekomimi.nekogram.ui;
+package io.github.chiyomeow.chiyogram.features.messages.ui;
 
 import static org.telegram.messenger.LocaleController.getString;
-import static io.github.chiyomeow.chiyogram.features.diagnostics.datacenter.DatacenterNames.getDCLocation;
-import static io.github.chiyomeow.chiyogram.features.diagnostics.datacenter.DatacenterNames.getDCName;
+import static io.github.chiyomeow.chiyogram.utils.TelegramDatacenterUtils.getDCLocation;
+import static io.github.chiyomeow.chiyogram.utils.TelegramDatacenterUtils.getDCName;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -86,9 +86,9 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.Locale;
 
+import io.github.chiyomeow.chiyogram.core.ChiyoUiBridge;
 import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptController;
-
-import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
 
 @SuppressWarnings("IfCanBeSwitch")
 public class MessageDetailsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
@@ -181,7 +181,7 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
         }
         var media = MessageObject.getMedia(messageObject.messageOwner);
         if (media != null) {
-            filePath = MessageHelper.getPathToMessage(messageObject);
+            filePath = ChiyoUiBridge.resolveMessageMediaPath(messageObject);
             var photo = media.webpage != null ? media.webpage.photo : media.photo;
             if (photo != null) {
                 dc = photo.dc_id;
@@ -560,7 +560,7 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
         fileMimeTypeRow = !TextUtils.isEmpty(messageObject.getMimeType()) ? rowCount++ : -1;
         mediaRow = (width > 0 && height > 0) || !TextUtils.isEmpty(video_codec) || frameRate > 0 || bitRate > 0 || audioBitRate > 0 || sampleRate > 0 ? rowCount++ : -1;
         dcRow = dc != 0 ? rowCount++ : -1;
-        languageRow = TextUtils.isEmpty(MessageHelper.getMessagePlainText(messageObject, messageGroup)) ? -1 : rowCount++;
+        languageRow = TextUtils.isEmpty(MessagePlainTextExtractor.getMessagePlainText(messageObject, messageGroup)) ? -1 : rowCount++;
         buttonsRow = messageObject.messageOwner.reply_markup instanceof TLRPC.TL_replyInlineMarkup ? rowCount++ : -1;
         richMessageText = getRichMessageText();
         richMessageRow = TextUtils.isEmpty(richMessageText) ? -1 : rowCount++;
@@ -1282,7 +1282,7 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
                         if (originalLanguage != null) {
                             textCell.setTextAndValue("Language", originalLanguage, divider);
                         } else {
-                            LanguageDetector.detectLanguage(String.valueOf(MessageHelper.getMessagePlainText(messageObject, messageGroup)),
+                            LanguageDetector.detectLanguage(String.valueOf(MessagePlainTextExtractor.getMessagePlainText(messageObject, messageGroup)),
                                     lang -> textCell.setTextAndValue("Language", lang, divider),
                                     e -> textCell.setTextAndValue("Language", TranslateController.UNKNOWN_LANGUAGE, divider)
                             );

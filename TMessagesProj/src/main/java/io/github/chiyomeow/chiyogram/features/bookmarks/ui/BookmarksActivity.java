@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui;
+package io.github.chiyomeow.chiyogram.features.bookmarks.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -31,7 +31,10 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import io.github.chiyomeow.chiyogram.core.ChiyoUiBridge;
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
+import io.github.chiyomeow.chiyogram.features.history.DeletedMessageReadStore;
+import io.github.chiyomeow.chiyogram.features.history.HistoryExclusionPolicy;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
 import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
@@ -73,14 +76,11 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
 
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
-import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
-import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
-import tw.nekomimi.nekogram.ui.cells.NekoMessageCell;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.ui.cells.ChiyoMessageCell;
+import io.github.chiyomeow.chiyogram.ui.components.ChiyoMessageListFragment;
 
-public class BookmarksActivity extends NekoDelegateFragment {
+public class BookmarksActivity extends ChiyoMessageListFragment {
     private static final int OPTION_SHOW_IN_CHAT = 1;
     private static final int OPTION_DELETE_BOOKMARK = 2;
     private static final int OPTION_COPY = 3;
@@ -224,8 +224,9 @@ public class BookmarksActivity extends NekoDelegateFragment {
                     if (messageObject.messageOwner.media != null) {
                         messageObject.messageOwner.media.ttl_seconds = 0;
                     }
-                } else if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
-                    DeletedMessageFull deleted = MessageHistoryController.getInstance().getMessage(userId, dialogId, messageId);
+                } else if (HistoryExclusionPolicy.Holder.get().isSaveDeletedEnabled()) {
+                    DeletedMessageReadStore deletedReadStore = MessageHistoryController.getInstance();
+                    DeletedMessageFull deleted = deletedReadStore.getDeletedMessage(userId, dialogId, messageId);
                     if (hasAyuDeletedContent(deleted)) {
                         var base = deleted.message;
                         var tl = new TLRPC.TL_message();
@@ -451,7 +452,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
 
         listView.setOnItemClickListener((view, position, x, y) -> {
-            if (view instanceof NekoMessageCell) {
+            if (view instanceof ChiyoMessageCell) {
                 createMenu(view, x, y, position);
             }
         });
@@ -635,7 +636,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
         if (!TextUtils.isEmpty(textToTranslate) || msg.isPoll()) {
             boolean translated = msg.messageOwner != null && (msg.messageOwner.translated || msg.messageOwner.translatedPoll != null);
             items.add(getString(translated ? R.string.HideTranslation : R.string.Translate));
-            icons.add(TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate);
+            icons.add(ChiyoUiBridge.isLlmDefaultTranslationProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate);
             options.add(OPTION_TRANSLATE);
         }
 
@@ -699,9 +700,9 @@ public class BookmarksActivity extends NekoDelegateFragment {
                         BulletinFactory.of(this).createCopyBulletin(getString(R.string.MessageCopied)).show();
                     }
                 } else if (option == OPTION_COPY_PHOTO) {
-                    MessageHelper.addMessageToClipboard(msg, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
+                    ChiyoUiBridge.copyMessagePhotoToClipboard(msg, false, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
                 } else if (option == OPTION_COPY_PHOTO_AS_STICKER) {
-                    MessageHelper.addMessageToClipboardAsSticker(msg, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
+                    ChiyoUiBridge.copyMessagePhotoToClipboard(msg, true, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
                 } else if (option == OPTION_SAVE_TO_GALLERY) {
                     String path = null;
                     if (!TextUtils.isEmpty(msg.messageOwner.attachPath)) {
@@ -739,7 +740,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
                         }
                     });
                 } else if (option == OPTION_DETAILS) {
-                    presentFragment(new MessageDetailsActivity(msg, null));
+                    openMessageDetails(msg);
                 } else if (option == OPTION_TRANSLATE) {
                     toggleOrTranslate((ChatMessageCell) v, msg, null);
                 }
@@ -753,7 +754,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
                     if (msg.messageOwner != null && (msg.messageOwner.translated || msg.messageOwner.translatedPoll != null)) {
                         return true;
                     }
-                    TranslationSelectorPopups.showTargetLangSelect(cell, false, false, locale -> {
+                    ChiyoUiBridge.showTranslationTargetLanguageSelector(cell, false, false, locale -> {
                         if (scrimPopupWindow != null) {
                             scrimPopupWindow.dismiss();
                             scrimPopupWindow = null;
@@ -1008,8 +1009,8 @@ public class BookmarksActivity extends NekoDelegateFragment {
 
         @Override
         public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
-            if (holder.itemView instanceof NekoMessageCell) {
-                ((NekoMessageCell) holder.itemView).setAyuDelegate(null);
+            if (holder.itemView instanceof ChiyoMessageCell) {
+                ((ChiyoMessageCell) holder.itemView).setAyuDelegate(null);
             }
         }
 
@@ -1026,13 +1027,13 @@ public class BookmarksActivity extends NekoDelegateFragment {
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new RecyclerListView.Holder(new NekoMessageCell(context, currentAccount));
+            return new RecyclerListView.Holder(new ChiyoMessageCell(context, currentAccount));
         }
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             if (holder.getItemViewType() == 1) {
-                var cell = (NekoMessageCell) holder.itemView;
+                var cell = (ChiyoMessageCell) holder.itemView;
                 var msg = filteredMessages.get(position);
                 msg.forceAvatar = true;
                 cell.setAyuDelegate(BookmarksActivity.this);

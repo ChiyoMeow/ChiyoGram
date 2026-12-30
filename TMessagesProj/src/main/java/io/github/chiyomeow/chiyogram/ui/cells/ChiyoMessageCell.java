@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui.cells;
+package io.github.chiyomeow.chiyogram.ui.cells;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -36,7 +36,7 @@ import org.telegram.ui.Components.URLSpanMono;
 import java.util.Optional;
 
 @SuppressLint("ViewConstructor")
-public class NekoMessageCell extends ChatMessageCell {
+public class ChiyoMessageCell extends ChatMessageCell {
 
     private final int touchSlop;
     private EditedMessage editedMessage;
@@ -46,9 +46,9 @@ public class NekoMessageCell extends ChatMessageCell {
     private boolean avatarPressedDown;
     private boolean showAyuDeletedMark = true;
     @Nullable
-    private NekoMessageCellDelegate ayuDelegate;
+    private ChiyoMessageCellDelegate ayuDelegate;
 
-    public NekoMessageCell(Context context, int currentAccount) {
+    public ChiyoMessageCell(Context context, int currentAccount) {
         super(context, currentAccount);
 
         isChat = true;
@@ -66,14 +66,14 @@ public class NekoMessageCell extends ChatMessageCell {
                 if (longPress) {
                     urlLongPressHandled = true;
                     if (longPressRunnable != null) {
-                        NekoMessageCell.this.removeCallbacks(longPressRunnable);
+                        ChiyoMessageCell.this.removeCallbacks(longPressRunnable);
                     }
                     if (urlSpan instanceof URLSpanMono) {
                         ((URLSpanMono) urlSpan).copyToClipboard();
                     } else if (urlSpan instanceof URLSpan) {
                         AndroidUtilities.addToClipboard(((URLSpan) urlSpan).getURL());
                     }
-                    Optional.ofNullable(ayuDelegate).ifPresent(NekoMessageCellDelegate::onTextCopied);
+                    Optional.ofNullable(ayuDelegate).ifPresent(ChiyoMessageCellDelegate::onTextCopied);
                     return;
                 }
                 try {
@@ -100,7 +100,7 @@ public class NekoMessageCell extends ChatMessageCell {
                 SpannableString code = new SpannableString(string);
                 code.setSpan(new CodeHighlighting.Span(false, 0, null, block.language, string), 0, code.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 AndroidUtilities.addToClipboard(code);
-                Optional.ofNullable(ayuDelegate).ifPresent(NekoMessageCellDelegate::onTextCopied);
+                Optional.ofNullable(ayuDelegate).ifPresent(ChiyoMessageCellDelegate::onTextCopied);
             }
 
             @Override
@@ -154,12 +154,12 @@ public class NekoMessageCell extends ChatMessageCell {
                 MessageObject msg = cell.getMessageObject();
                 if (msg != null) {
                     msg.forceUpdate = true;
-                    NekoMessageCell.this.setMessageObject(msg, null, NekoMessageCell.this.pinnedBottom, NekoMessageCell.this.pinnedTop, NekoMessageCell.this.firstInChat);
+                    ChiyoMessageCell.this.setMessageObject(msg, null, ChiyoMessageCell.this.pinnedBottom, ChiyoMessageCell.this.pinnedTop, ChiyoMessageCell.this.firstInChat);
                     msg.forceUpdate = false;
                 }
-                NekoMessageCell.this.requestLayout();
-                NekoMessageCell.this.invalidate();
-                ViewParent p = NekoMessageCell.this.getParent();
+                ChiyoMessageCell.this.requestLayout();
+                ChiyoMessageCell.this.invalidate();
+                ViewParent p = ChiyoMessageCell.this.getParent();
                 if (p instanceof RecyclerView) {
                     p.requestLayout();
                 }
@@ -185,7 +185,7 @@ public class NekoMessageCell extends ChatMessageCell {
         showAyuDeletedMark = show;
     }
 
-    public void setAyuDelegate(@Nullable NekoMessageCellDelegate ayuDelegate) {
+    public void setAyuDelegate(@Nullable ChiyoMessageCellDelegate ayuDelegate) {
         this.ayuDelegate = ayuDelegate;
     }
 
@@ -218,7 +218,7 @@ public class NekoMessageCell extends ChatMessageCell {
         }
         if (TextUtils.isEmpty(text)) return;
         AndroidUtilities.addToClipboard(text);
-        Optional.ofNullable(ayuDelegate).ifPresent(NekoMessageCellDelegate::onTextCopied);
+        Optional.ofNullable(ayuDelegate).ifPresent(ChiyoMessageCellDelegate::onTextCopied);
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -348,7 +348,7 @@ public class NekoMessageCell extends ChatMessageCell {
         }
     }
 
-    public interface NekoMessageCellDelegate {
+    public interface ChiyoMessageCellDelegate {
         void onTextCopied();
 
         void onImagePressed(ChatMessageCell cell);

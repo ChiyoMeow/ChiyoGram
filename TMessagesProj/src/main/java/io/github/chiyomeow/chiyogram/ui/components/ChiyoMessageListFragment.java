@@ -1,4 +1,4 @@
-package tw.nekomimi.nekogram.ui;
+package io.github.chiyomeow.chiyogram.ui.components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -81,19 +81,11 @@ import java.util.Locale;
 import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
-import io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslator;
-import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
-import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
-import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskContext;
-import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
-import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.ui.cells.NekoMessageCell;
-import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDialog;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.core.ChiyoUiBridge;
+import io.github.chiyomeow.chiyogram.ui.cells.ChiyoMessageCell;
+import io.github.chiyomeow.chiyogram.utils.text.BinaryTextUtils;
 
-public abstract class NekoDelegateFragment extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, NekoMessageCell.NekoMessageCellDelegate {
+public abstract class ChiyoMessageListFragment extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, ChiyoMessageCell.ChiyoMessageCellDelegate {
 
     private final WeakHashMap<ChatMessageCell, ValueAnimator> cellChangeAnimators = new WeakHashMap<>();
     private final WeakHashMap<ChatMessageCell, ValueAnimator> cellTopClipAnimators = new WeakHashMap<>();
@@ -147,7 +139,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
         @Override
         protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
-            NekoDelegateFragment.this.drawScrimOverlay(this, canvas);
+            ChiyoMessageListFragment.this.drawScrimOverlay(this, canvas);
         }
     }
 
@@ -409,7 +401,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
         if (message == null || getParentActivity() == null) {
             return;
         }
-        String path = MessageHelper.getPathToMessage(message);
+        String path = ChiyoUiBridge.resolveMessageMediaPath(message);
         if (TextUtils.isEmpty(path)) {
             return;
         }
@@ -542,7 +534,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
                     if (which == 0) {
                         AndroidUtilities.addToClipboard(button.getText());
                     } else if (which == 1) {
-                        AndroidUtilities.addToClipboard(MessageHelper.getTextOrBase64(data));
+                        AndroidUtilities.addToClipboard(BinaryTextUtils.getTextOrBase64(data));
                     } else if (which == 2) {
                         AndroidUtilities.addToClipboard(query);
                     } else if (which == 3) {
@@ -553,7 +545,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
                 showDialog(builder.create());
             }
             try {
-                if (!NekoConfig.disableVibration.Bool()) cell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                if (!ChiyoUiBridge.isVibrationDisabled()) cell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
             } catch (Exception ignore) {
             }
             return true;
@@ -582,6 +574,13 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
     @Override
     public boolean drawEdgeNavigationBar() {
         return false;
+    }
+
+    protected void openMessageDetails(@NonNull MessageObject messageObject) {
+        BaseFragment details = ChiyoUiBridge.createMessageDetails(messageObject, null);
+        if (details != null) {
+            presentFragment(details);
+        }
     }
 
     protected TranslateController getTranslateController() {
@@ -634,143 +633,88 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
             return;
         }
 
-        final Locale resolvedTargetLocale;
-        if (targetLocale == null) {
-            String lang = TranslatorConfig.TRANSLATE_TO_LANG.get();
-            resolvedTargetLocale = TranslationLocaleUtils.parseLocaleCode(lang == null ? "" : lang);
-        } else {
-            resolvedTargetLocale = targetLocale;
-        }
-        final TranslationTaskContext taskContext = ChiyoTranslator.captureAccountContext(currentAccount)
-                .toBuilder()
-                .dialogId(messageObject.getDialogId())
-                .messageId(messageObject.getId())
-                .build();
-
-        if (isPollMessage) {
-            final TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) MessageObject.getMedia(messageObject.messageOwner);
-            final TranslateController.PollText pollText = TranslateController.PollText.fromPoll(mediaPoll);
-
-            getTranslateController().addAsTranslatingItem(messageObject);
-            getTranslateController().addAsManualTranslate(messageObject);
-            messageCell.invalidate();
-
-            ChiyoTranslator.getDefault().translatePoll(resolvedTargetLocale, pollText, taskContext, new ChiyoTranslator.PollCallback() {
-                @Override
-                public void onSuccess(@NonNull TranslateController.PollText poll) {
-                    if (messageCell.getMessageObject() != messageObject) {
-                        return;
-                    }
-                    getTranslateController().removeAsTranslatingItem(messageObject);
-
-                    prepareMessageCellForSnapshot(messageCell);
-                    final Bitmap snapshotBefore = shouldCaptureSnapshot(messageCell) ? captureCellSnapshot(messageCell) : null;
-
-                    messageObject.messageOwner.translated = true;
-                    messageObject.messageOwner.translatedToLanguage = TranslationLocaleUtils.formatLocaleCode(resolvedTargetLocale).toLowerCase(Locale.getDefault());
-                    messageObject.messageOwner.translatedText = null;
-                    messageObject.messageOwner.translatedPoll = poll;
-                    messageObject.translated = true;
-
-                    updateMessageCellAnimated(messageCell, messageObject, snapshotBefore);
-                }
-
-                @Override
-                public void onFailed(boolean unsupported, @NonNull String message) {
-                    if (messageCell.getMessageObject() != messageObject) {
-                        return;
-                    }
-                    getTranslateController().removeAsTranslatingItem(messageObject);
-                    getTranslateController().removeAsManualTranslate(messageObject);
-                    messageCell.invalidate();
-                    if (getParentActivity() != null) {
-                        TranslationErrorDialog.showTransFailedDialog(getParentActivity(), unsupported, message, () -> toggleOrTranslate(messageCell, messageObject, resolvedTargetLocale));
-                    }
-                }
-
-                @Override
-                public void onCancelled() {
-                    if (messageCell.getMessageObject() != messageObject) {
-                        return;
-                    }
-                    getTranslateController().removeAsTranslatingItem(messageObject);
-                    getTranslateController().removeAsManualTranslate(messageObject);
-                    messageCell.invalidate();
-                }
-            });
-            return;
-        }
-
-        int mode = TranslatorConfig.TRANSLATOR_MODE.get();
-        ArrayList<TLRPC.MessageEntity> entities = messageObject.messageOwner.entities;
-        if (entities == null) {
-            entities = new ArrayList<>();
-        }
-
         getTranslateController().addAsTranslatingItem(messageObject);
         getTranslateController().addAsManualTranslate(messageObject);
         messageCell.invalidate();
 
-        ChiyoTranslator.getDefault().translateEntities(resolvedTargetLocale, originalText, entities, TranslationProviderId.AUTO, taskContext, new ChiyoTranslator.EntitiesCallback() {
-            @Override
-            public void onSuccess(@NonNull TLRPC.TL_textWithEntities finalText) {
-                if (messageCell.getMessageObject() != messageObject) {
-                    return;
-                }
-                getTranslateController().removeAsTranslatingItem(messageObject);
+        boolean dispatched = ChiyoUiBridge.translateMessage(
+                currentAccount,
+                messageObject,
+                targetLocale,
+                new ChiyoUiBridge.InlineTranslationCallbacks() {
+                    @Override
+                    public boolean isCellStillBound() {
+                        return messageCell.getMessageObject() == messageObject;
+                    }
 
-                String translatedText = finalText.text;
-                if (TextUtils.isEmpty(translatedText)) {
-                    messageCell.invalidate();
-                    return;
-                }
+                    @Override
+                    public void onPollTranslated(@NonNull TranslateController.PollText poll, @NonNull String normalizedLang) {
+                        getTranslateController().removeAsTranslatingItem(messageObject);
 
-                prepareMessageCellForSnapshot(messageCell);
-                final Bitmap snapshotBefore = shouldCaptureSnapshot(messageCell) ? captureCellSnapshot(messageCell) : null;
+                        prepareMessageCellForSnapshot(messageCell);
+                        final Bitmap snapshotBefore = shouldCaptureSnapshot(messageCell) ? captureCellSnapshot(messageCell) : null;
 
-                boolean keepOriginal = TranslationDisplayPolicy.shouldKeepOriginalForManualTranslation(mode);
-                messageObject.messageOwner.translated = true;
-                messageObject.messageOwner.translatedToLanguage = TranslationLocaleUtils.formatLocaleCode(resolvedTargetLocale).toLowerCase(Locale.getDefault());
-                messageObject.messageOwner.translatedText = finalText;
-                if (keepOriginal) {
-                    String finalMessageText = TranslationDisplayPolicy.buildTranslatedDisplayText(originalText, finalText, true);
-                    messageObject.messageOwner.translatedMessage = finalMessageText;
-                    messageObject.translated = false;
-                    messageObject.applyNewText(finalMessageText);
-                } else {
-                    messageObject.messageOwner.translatedMessage = translatedText;
-                    messageObject.translated = true;
-                    messageObject.applyNewText(translatedText);
-                }
-                messageObject.caption = null;
-                messageObject.generateCaption();
+                        messageObject.messageOwner.translated = true;
+                        messageObject.messageOwner.translatedToLanguage = normalizedLang;
+                        messageObject.messageOwner.translatedText = null;
+                        messageObject.messageOwner.translatedPoll = poll;
+                        messageObject.translated = true;
 
-                updateMessageCellAnimated(messageCell, messageObject, snapshotBefore);
-            }
+                        updateMessageCellAnimated(messageCell, messageObject, snapshotBefore);
+                    }
 
-            @Override
-            public void onFailed(boolean unsupported, @NonNull String message) {
-                if (messageCell.getMessageObject() != messageObject) {
-                    return;
-                }
-                getTranslateController().removeAsTranslatingItem(messageObject);
-                getTranslateController().removeAsManualTranslate(messageObject);
-                messageCell.invalidate();
-                if (getParentActivity() != null) {
-                    TranslationErrorDialog.showTransFailedDialog(getParentActivity(), unsupported, message, () -> toggleOrTranslate(messageCell, messageObject, resolvedTargetLocale));
-                }
-            }
+                    @Override
+                    public void onTextTranslated(
+                            @NonNull TLRPC.TL_textWithEntities finalText,
+                            @NonNull String normalizedLang,
+                            boolean keepOriginal,
+                            @NonNull String displayText
+                    ) {
+                        getTranslateController().removeAsTranslatingItem(messageObject);
 
-            @Override
-            public void onCancelled() {
-                if (messageCell.getMessageObject() != messageObject) {
-                    return;
+                        prepareMessageCellForSnapshot(messageCell);
+                        final Bitmap snapshotBefore = shouldCaptureSnapshot(messageCell) ? captureCellSnapshot(messageCell) : null;
+
+                        messageObject.messageOwner.translated = true;
+                        messageObject.messageOwner.translatedToLanguage = normalizedLang;
+                        messageObject.messageOwner.translatedText = finalText;
+                        messageObject.messageOwner.translatedMessage = displayText;
+                        messageObject.translated = !keepOriginal;
+                        messageObject.applyNewText(displayText);
+                        messageObject.caption = null;
+                        messageObject.generateCaption();
+
+                        updateMessageCellAnimated(messageCell, messageObject, snapshotBefore);
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, @NonNull String message, @NonNull Locale resolvedTargetLocale) {
+                        getTranslateController().removeAsTranslatingItem(messageObject);
+                        getTranslateController().removeAsManualTranslate(messageObject);
+                        messageCell.invalidate();
+                        if (getParentActivity() != null) {
+                            ChiyoUiBridge.showTranslationErrorDialog(
+                                    getParentActivity(),
+                                    unsupported,
+                                    message,
+                                    () -> toggleOrTranslate(messageCell, messageObject, resolvedTargetLocale)
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        getTranslateController().removeAsTranslatingItem(messageObject);
+                        getTranslateController().removeAsManualTranslate(messageObject);
+                        messageCell.invalidate();
+                    }
                 }
-                getTranslateController().removeAsTranslatingItem(messageObject);
-                getTranslateController().removeAsManualTranslate(messageObject);
-                messageCell.invalidate();
-            }
-        });
+        );
+        if (!dispatched) {
+            getTranslateController().removeAsTranslatingItem(messageObject);
+            getTranslateController().removeAsManualTranslate(messageObject);
+            messageCell.invalidate();
+        }
     }
 
     protected void updateVisibleChatMessageCells(@NonNull RecyclerView recyclerView) {

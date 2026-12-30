@@ -224,7 +224,7 @@ import java.util.concurrent.CountDownLatch;
 import io.github.chiyomeow.chiyogram.features.translator.PinnedTranslationTracker;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.ui.MessageDetailsActivity;
+import io.github.chiyomeow.chiyogram.features.messages.ui.MessageDetailsActivity;
 import xyz.nextalone.nagram.NaConfig;
 
 public class PeerStoriesView extends SizeNotifierFrameLayout implements NotificationCenter.NotificationCenterDelegate {
