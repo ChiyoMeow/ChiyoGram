@@ -114,18 +114,23 @@ public final class ConfigRegistry {
         if (storeName == null || key == null) {
             return null;
         }
+        List<DynamicKeyRule> snapshot;
         synchronized (LOCK) {
             List<DynamicKeyRule> rules = DYNAMIC_RULES_BY_STORE.get(storeName);
-            if (rules == null) {
+            if (rules == null || rules.isEmpty()) {
                 return null;
             }
-            for (DynamicKeyRule rule : rules) {
-                if (rule.keyMatcher.test(key)) {
-                    return rule;
-                }
-            }
-            return null;
+            snapshot = new ArrayList<>(rules);
         }
+        // Evaluate keyMatcher predicates outside LOCK on a snapshot so lazy class initialization
+        // (e.g. a feature config's static registerAll()) can safely re-enter registerDynamicRule
+        // without causing ConcurrentModificationException or lock-ordering deadlocks.
+        for (DynamicKeyRule rule : snapshot) {
+            if (rule.keyMatcher.test(key)) {
+                return rule;
+            }
+        }
+        return null;
     }
 
     /**
