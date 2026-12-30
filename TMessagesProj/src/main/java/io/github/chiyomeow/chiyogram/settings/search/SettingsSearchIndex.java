@@ -84,6 +84,8 @@ public final class SettingsSearchIndex {
         public final int baseGuid;
         public final int iconResId;
         public final int titleResId;
+        @Nullable
+        public final String literalTitle;
         public final List<RowDescriptor> rows;
         public final Supplier<? extends BaseFragment> fragmentFactory;
         private final Map<String, RowDescriptor> rowsByKey;
@@ -95,6 +97,19 @@ public final class SettingsSearchIndex {
                 int baseGuid,
                 int iconResId,
                 int titleResId,
+                List<RowDescriptor> rows,
+                Supplier<? extends BaseFragment> fragmentFactory
+        ) {
+            this(screenKey, aliases, baseGuid, iconResId, titleResId, null, rows, fragmentFactory);
+        }
+
+        public ScreenDescriptor(
+                String screenKey,
+                List<String> aliases,
+                int baseGuid,
+                int iconResId,
+                int titleResId,
+                @Nullable String literalTitle,
                 List<RowDescriptor> rows,
                 Supplier<? extends BaseFragment> fragmentFactory
         ) {
@@ -115,6 +130,7 @@ public final class SettingsSearchIndex {
             this.baseGuid = baseGuid;
             this.iconResId = iconResId;
             this.titleResId = titleResId;
+            this.literalTitle = literalTitle;
             this.rows = rows == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(rows));
             this.fragmentFactory = Objects.requireNonNull(fragmentFactory, "fragmentFactory");
 
@@ -146,6 +162,13 @@ public final class SettingsSearchIndex {
         public String findRowKeyByGuidOffset(int searchGuidOffset) {
             RowDescriptor row = rowsByGuidOffset.get(searchGuidOffset);
             return row != null ? row.rowKey : null;
+        }
+
+        public String resolveTitle(IntFunction<String> stringResolver) {
+            if (literalTitle != null && !literalTitle.isEmpty()) {
+                return literalTitle;
+            }
+            return titleResId != 0 ? stringResolver.apply(titleResId) : "";
         }
 
         public int computeSearchGuid(RowDescriptor row) {
@@ -235,7 +258,7 @@ public final class SettingsSearchIndex {
     ) {
         ArrayList<SettingsSearchResult> results = new ArrayList<>();
         for (ScreenDescriptor screen : getAllScreens()) {
-            String screenTitle = stringResolver.apply(screen.titleResId);
+            String screenTitle = screen.resolveTitle(stringResolver);
             if (screenTitle == null || screenTitle.isEmpty()) {
                 continue;
             }

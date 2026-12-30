@@ -12,21 +12,19 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BaseFragment;
 
 import java.util.ArrayList;
-import java.util.Map;
 
 import io.github.chiyomeow.chiyogram.settings.base.SettingsNavigation;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
 import io.github.chiyomeow.chiyogram.settings.screens.ExperimentalSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.history.AyuSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.history.SpySettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
-import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;
-import tw.nekomimi.nekogram.settings.NekoAyuSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoPasscodeSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
-import tw.nekomimi.nekogram.settings.NekoSpySettingsActivity;
 
 public class SettingsHelper {
 
@@ -52,7 +50,6 @@ public class SettingsHelper {
 
         BaseFragment fragment;
         BaseNekoSettingsActivity neko_fragment = null;
-        BaseNekoXSettingsActivity nekox_fragment = null;
         SettingsNavigation chiyo_nav = null;
         if (segments.size() == 1) {
             fragment = new NekoSettingsActivity();
@@ -72,38 +69,24 @@ public class SettingsHelper {
                 if (ExperimentalSettingsActivity.SCREEN_KEY.equals(registeredScreen.screenKey)
                         && !TextUtils.isEmpty(row)
                         && !registeredScreen.hasRowKey(row)) {
-                    NekoAyuSettingsActivity ayu = new NekoAyuSettingsActivity();
-                    NekoSpySettingsActivity spy = new NekoSpySettingsActivity();
-                    if (ayu.hasRowKey(row)) {
-                        fragment = nekox_fragment = ayu;
-                    } else if (spy.hasRowKey(row)) {
-                        fragment = nekox_fragment = spy;
-                    } else {
-                        fragment = registeredScreen.createFragment();
-                        if (fragment instanceof SettingsNavigation nav) {
-                            chiyo_nav = nav;
-                        }
-                    }
-                } else {
-                    fragment = registeredScreen.createFragment();
-                    if (fragment instanceof SettingsNavigation nav) {
-                        chiyo_nav = nav;
+                    SettingsSearchIndex.ScreenDescriptor ayuDesc = SettingsSearchIndex.findByKey(AyuSettingsActivity.SCREEN_KEY);
+                    SettingsSearchIndex.ScreenDescriptor spyDesc = SettingsSearchIndex.findByKey(SpySettingsActivity.SCREEN_KEY);
+                    if (ayuDesc != null && ayuDesc.hasRowKey(row)) {
+                        registeredScreen = ayuDesc;
+                    } else if (spyDesc != null && spyDesc.hasRowKey(row)) {
+                        registeredScreen = spyDesc;
                     }
                 }
-            } else switch (segments.get(1)) {
-                case "ayu":
-                case "ayumoments":
-                    fragment = nekox_fragment = new NekoAyuSettingsActivity();
-                    break;
-                case "spy":
-                    fragment = nekox_fragment = new NekoSpySettingsActivity();
-                    break;
-                case "send_logs":
-                    sendLogs(activity, false);
-                    return;
-                default:
-                    unknown.run();
-                    return;
+                fragment = registeredScreen.createFragment();
+                if (fragment instanceof SettingsNavigation nav) {
+                    chiyo_nav = nav;
+                }
+            } else if ("send_logs".equals(segments.get(1))) {
+                sendLogs(activity, false);
+                return;
+            } else {
+                unknown.run();
+                return;
             }
         }
         callback.presentFragment(fragment);
@@ -120,14 +103,6 @@ public class SettingsHelper {
             } else if (neko_fragment != null) {
                 BaseNekoSettingsActivity finalNeko_fragment = neko_fragment;
                 AndroidUtilities.runOnUIThread(() -> finalNeko_fragment.scrollToRow(rowFinal, unknown));
-            } else if (nekox_fragment != null) {
-                BaseNekoXSettingsActivity finalNekoX_fragment = nekox_fragment;
-                if (!TextUtils.isEmpty(value)) {
-                    String finalValue = value;
-                    AndroidUtilities.runOnUIThread(() -> finalNekoX_fragment.importToRow(rowFinal, finalValue, unknown));
-                } else {
-                    AndroidUtilities.runOnUIThread(() -> finalNekoX_fragment.scrollToRow(rowFinal, unknown));
-                }
             }
         }
     }
@@ -138,45 +113,11 @@ public class SettingsHelper {
 
     public static ArrayList<SettingsSearchResult> onCreateSearchArray(Callback callback) {
         ChiyoSettingsRegistry.registerAll();
-        ArrayList<SettingsSearchResult> items = new ArrayList<>();
-        ArrayList<BaseNekoXSettingsActivity> fragments = new ArrayList<>();
-        fragments.add(new NekoAyuSettingsActivity());
-        fragments.add(new NekoSpySettingsActivity());
-
         String n_title = getString(R.string.NekoSettings);
-        items.addAll(SettingsSearchIndex.buildSearchResults(
+        return SettingsSearchIndex.buildSearchResults(
                 n_title,
                 id -> getString(id),
                 callback::presentFragment
-        ));
-        for (BaseNekoXSettingsActivity fragment : fragments) {
-            int uid = fragment.getBaseGuid();
-            int drawable = fragment.getDrawable();
-            String f_title = fragment.getTitle();
-            for (Map.Entry<Integer, String> entry : fragment.getRowMapReverse().entrySet()) {
-                Integer i = entry.getKey();
-                String key = entry.getValue();
-                if (key.equals(String.valueOf(i))) {
-                    continue;
-                }
-                int guid = uid + i;
-                String title = getString(key);
-                if (title == null || title.isEmpty() || title.startsWith("LOC_ERR:")) {
-                    title = fragment.getRowTitle(i);
-                }
-                if (title == null || title.isEmpty() || title.startsWith("LOC_ERR:")) {
-                    continue;
-                }
-                Runnable open = () -> {
-                    callback.presentFragment(fragment);
-                    AndroidUtilities.runOnUIThread(() -> fragment.scrollToRow(key, null));
-                };
-                SettingsSearchResult result = new SettingsSearchResult(
-                        guid, title, n_title, f_title, drawable, open
-                );
-                items.add(result);
-            }
-        }
-        return items;
+        );
     }
 }
