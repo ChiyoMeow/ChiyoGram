@@ -15874,6 +15874,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         private boolean searchWas;
         private Runnable searchRunnable;
         private String lastSearchString;
+        private volatile int searchGeneration;
         public TLRPC.WebPage faqWebPage;
         private boolean loadingFaqPage;
 
@@ -15944,6 +15945,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         public void refreshVisibility() {
+            searchGeneration++;
+            if (searchRunnable != null) {
+                Utilities.searchQueue.cancelRunnable(searchRunnable);
+                searchRunnable = null;
+            }
             searchArray = onCreateSearchArray(fragment);
             recentSearches.clear();
             updateSearchArray();
@@ -15964,12 +15970,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 searchResults = filteredResults;
                 resultNames = filteredNames;
-                notifyDataSetChanged();
-                if (!TextUtils.isEmpty(lastSearchString)) {
-                    search(lastSearchString);
-                }
-            } else {
-                notifyDataSetChanged();
+            }
+            notifyDataSetChanged();
+            if (!TextUtils.isEmpty(lastSearchString)) {
+                search(lastSearchString);
             }
         }
 
@@ -16560,6 +16564,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         public void search(String text) {
+            final int generation = ++searchGeneration;
             lastSearchString = text;
             if (searchRunnable != null) {
                 Utilities.searchQueue.cancelRunnable(searchRunnable);
@@ -16579,7 +16584,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 notifyDataSetChanged();
                 return;
             }
+            final SearchResult[] snapshot = this.searchArray;
             Utilities.searchQueue.postRunnable(searchRunnable = () -> {
+                if (generation != searchGeneration) {
+                    return;
+                }
                 ArrayList<SearchResult> results = new ArrayList<>();
                 ArrayList<MessagesController.FaqSearchResult> faqResults = new ArrayList<>();
                 ArrayList<CharSequence> names = new ArrayList<>();
@@ -16592,8 +16601,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                 }
 
-                for (int a = 0; a < searchArray.length; a++) {
-                    SearchResult result = searchArray[a];
+                for (int a = 0; a < snapshot.length; a++) {
+                    if (generation != searchGeneration) {
+                        return;
+                    }
+                    SearchResult result = snapshot[a];
                     if (result == null) {
                         continue;
                     }
@@ -16677,8 +16689,23 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
 
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (!text.equals(lastSearchString)) {
+                    if (generation != searchGeneration || !text.equals(lastSearchString)) {
                         return;
+                    }
+                    // Final UI-thread visibility re-check guards against toggles that raced with posting.
+                    ArrayList<SearchResult> visibleResults = new ArrayList<>(results.size());
+                    ArrayList<CharSequence> visibleNames = new ArrayList<>(names.size());
+                    for (int i = 0; i < results.size(); i++) {
+                        SearchResult r = results.get(i);
+                        if (r != null && isSearchResultAvailable(currentAccount, r.guid)) {
+                            visibleResults.add(r);
+                            if (i < names.size()) {
+                                visibleNames.add(names.get(i));
+                            }
+                        }
+                    }
+                    for (int i = results.size(); i < names.size(); i++) {
+                        visibleNames.add(names.get(i));
                     }
                     if (!searchWas) {
                         if (fragment instanceof ProfileActivity) {
@@ -16689,9 +16716,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                     }
                     searchWas = true;
-                    searchResults = results;
+                    searchResults = visibleResults;
                     faqSearchResults = faqResults;
-                    resultNames = names;
+                    resultNames = visibleNames;
                     notifyDataSetChanged();
                     if (fragment instanceof ProfileActivity) {
                         try {

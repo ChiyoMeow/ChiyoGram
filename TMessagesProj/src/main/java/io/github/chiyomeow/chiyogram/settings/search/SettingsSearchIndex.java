@@ -206,8 +206,19 @@ public final class SettingsSearchIndex {
         }
     }
 
+    private static final class GuidOwner {
+        final ScreenDescriptor screen;
+        final RowDescriptor row;
+
+        GuidOwner(ScreenDescriptor screen, RowDescriptor row) {
+            this.screen = screen;
+            this.row = row;
+        }
+    }
+
     private static final Map<String, ScreenDescriptor> SCREENS_BY_KEY = new LinkedHashMap<>();
     private static final Map<String, ScreenDescriptor> SCREENS_BY_ALIAS = new LinkedHashMap<>();
+    private static final Map<Integer, GuidOwner> OWNERS_BY_GUID = new LinkedHashMap<>();
 
     private SettingsSearchIndex() {
     }
@@ -215,13 +226,30 @@ public final class SettingsSearchIndex {
     public static synchronized void register(ScreenDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
         ScreenDescriptor existing = SCREENS_BY_KEY.get(descriptor.screenKey);
-        if (existing != null) {
-            if (existing == descriptor) {
-                return;
+        if (existing != null && existing == descriptor) {
+            return;
+        }
+        // Validate exact GUID uniqueness before mutating state so failed registration is atomic.
+        if (descriptor.baseGuid > 0) {
+            for (RowDescriptor row : descriptor.rows) {
+                int guid = descriptor.computeSearchGuid(row);
+                GuidOwner prior = OWNERS_BY_GUID.get(guid);
+                if (prior != null && prior.screen != existing) {
+                    throw new IllegalArgumentException(
+                            "Duplicate settings search GUID " + guid + " between "
+                                    + prior.screen.screenKey + " and " + descriptor.screenKey);
+                }
             }
+        }
+        if (existing != null) {
             // Replace previous registration with same key cleanly (e.g. during tests).
             for (String oldAlias : existing.aliases) {
                 SCREENS_BY_ALIAS.remove(oldAlias);
+            }
+            if (existing.baseGuid > 0) {
+                for (RowDescriptor oldRow : existing.rows) {
+                    OWNERS_BY_GUID.remove(existing.computeSearchGuid(oldRow));
+                }
             }
         }
         SCREENS_BY_KEY.put(descriptor.screenKey, descriptor);
@@ -230,11 +258,17 @@ public final class SettingsSearchIndex {
                 SCREENS_BY_ALIAS.put(alias, descriptor);
             }
         }
+        if (descriptor.baseGuid > 0) {
+            for (RowDescriptor row : descriptor.rows) {
+                OWNERS_BY_GUID.put(descriptor.computeSearchGuid(row), new GuidOwner(descriptor, row));
+            }
+        }
     }
 
     public static synchronized void clearForTesting() {
         SCREENS_BY_KEY.clear();
         SCREENS_BY_ALIAS.clear();
+        OWNERS_BY_GUID.clear();
     }
 
     @Nullable
@@ -277,27 +311,16 @@ public final class SettingsSearchIndex {
 
     /**
      * Checks whether a settings search {@code guid} belongs to a currently visible ChiyoGram
-     * screen and row. GUIDs that do not belong to any registered ChiyoGram screen return
-     * {@code true} so upstream Telegram search entries remain unaffected.
+     * screen and row using exact GUID ownership ({@code baseGuid + searchGuidOffset}). GUIDs that
+     * do not belong to any registered ChiyoGram row return {@code true} so upstream Telegram
+     * search entries remain unaffected.
      */
     public static synchronized boolean isGuidVisible(int guid) {
-        for (ScreenDescriptor screen : SCREENS_BY_KEY.values()) {
-            if (screen.baseGuid <= 0) {
-                continue;
-            }
-            if (guid >= screen.baseGuid && guid < screen.baseGuid + 1000) {
-                if (!screen.isVisible()) {
-                    return false;
-                }
-                String rowKey = screen.findRowKeyByGuidOffset(guid - screen.baseGuid);
-                if (rowKey != null) {
-                    RowDescriptor row = screen.findRowByKey(rowKey);
-                    return row == null || row.isVisible();
-                }
-                return true;
-            }
+        GuidOwner owner = OWNERS_BY_GUID.get(guid);
+        if (owner == null) {
+            return true;
         }
-        return true;
+        return owner.screen.isVisible() && owner.row.isVisible();
     }
 
     /**

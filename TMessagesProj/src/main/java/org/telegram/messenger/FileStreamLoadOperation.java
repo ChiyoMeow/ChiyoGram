@@ -299,29 +299,54 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
         if (file != null && file.exists()) {
             return Uri.fromFile(file);
         }
+        String query = buildEncodedStreamQuery(
+                currentAccount,
+                document,
+                FileLoader.getInstance(currentAccount).getFileReference(parent),
+                FileLoader.getDocumentFileName(document)
+        );
+        return query != null ? Uri.parse("tg://" + attachFileName + "?" + query) : null;
+    }
+
+    /**
+     * Pure-Java streaming query string encoder shared by {@link #prepareUri} and JVM unit tests.
+     * Normalizes missing/blank MIME types to {@code "video/mp4"} and null filenames to {@code ""}
+     * before URL encoding.
+     */
+    @Nullable
+    public static String buildEncodedStreamQuery(
+            int currentAccount,
+            @Nullable TLRPC.Document document,
+            int fileReferenceId,
+            @Nullable String documentFileName
+    ) {
+        if (document == null) {
+            return null;
+        }
         try {
             String safeMime = (document.mime_type != null && !document.mime_type.trim().isEmpty())
                     ? document.mime_type.trim()
                     : "video/mp4";
-            String safeName = FileLoader.getDocumentFileName(document);
-            if (safeName == null) {
-                safeName = "";
+            String safeName = documentFileName != null ? documentFileName : "";
+            byte[] ref = document.file_reference != null ? document.file_reference : new byte[0];
+            StringBuilder hexRef = new StringBuilder(ref.length * 2);
+            for (byte b : ref) {
+                hexRef.append(Character.forDigit((b >>> 4) & 0xF, 16));
+                hexRef.append(Character.forDigit(b & 0xF, 16));
             }
-            String params =
-                "?account=" + currentAccount +
-                "&id=" + document.id +
-                "&hash=" + document.access_hash +
-                "&dc=" + document.dc_id +
-                "&size=" + document.size +
-                "&mime=" + URLEncoder.encode(safeMime, "UTF-8") +
-                "&rid=" + FileLoader.getInstance(currentAccount).getFileReference(parent) +
-                "&name=" + URLEncoder.encode(safeName, "UTF-8") +
-                "&reference=" + Utilities.bytesToHex(document.file_reference != null ? document.file_reference : new byte[0]);
-            return Uri.parse("tg://" + attachFileName + params);
+            return "account=" + currentAccount +
+                    "&id=" + document.id +
+                    "&hash=" + document.access_hash +
+                    "&dc=" + document.dc_id +
+                    "&size=" + document.size +
+                    "&mime=" + URLEncoder.encode(safeMime, "UTF-8") +
+                    "&rid=" + fileReferenceId +
+                    "&name=" + URLEncoder.encode(safeName, "UTF-8") +
+                    "&reference=" + hexRef.toString().toUpperCase(java.util.Locale.US);
         } catch (UnsupportedEncodingException e) {
             FileLog.e(e);
+            return null;
         }
-        return null;
     }
 
 

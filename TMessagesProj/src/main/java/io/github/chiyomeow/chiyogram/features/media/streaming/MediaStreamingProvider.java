@@ -241,8 +241,8 @@ public class MediaStreamingProvider extends ContentProvider {
     }
 
     /**
-     * Builds the URL-encoded streaming query parameters for an uncached document after normalizing
-     * missing/blank MIME types and null file names before URL encoding.
+     * Delegates to the exact production query encoder in {@link FileStreamLoadOperation} so
+     * tests and runtime exercise a single shared implementation.
      */
     @NonNull
     public static String buildEncodedStreamQuery(
@@ -251,23 +251,9 @@ public class MediaStreamingProvider extends ContentProvider {
             int fileReferenceId,
             @Nullable String documentFileName
     ) {
-        String safeMime = resolveMimeType(document.mime_type);
-        String safeName = documentFileName != null ? documentFileName : "";
-        byte[] ref = document.file_reference != null ? document.file_reference : new byte[0];
-        StringBuilder hexRef = new StringBuilder(ref.length * 2);
-        for (byte b : ref) {
-            hexRef.append(Character.forDigit((b >>> 4) & 0xF, 16));
-            hexRef.append(Character.forDigit(b & 0xF, 16));
-        }
-        return "account=" + currentAccount
-                + "&id=" + document.id
-                + "&hash=" + document.access_hash
-                + "&dc=" + document.dc_id
-                + "&size=" + document.size
-                + "&mime=" + encodeQueryValue(safeMime)
-                + "&rid=" + fileReferenceId
-                + "&name=" + encodeQueryValue(safeName)
-                + "&reference=" + hexRef.toString().toUpperCase(java.util.Locale.US);
+        String encoded = FileStreamLoadOperation.buildEncodedStreamQuery(
+                currentAccount, document, fileReferenceId, documentFileName);
+        return encoded != null ? encoded : "";
     }
 
     @NonNull

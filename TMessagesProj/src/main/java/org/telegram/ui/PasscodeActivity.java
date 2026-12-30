@@ -1156,18 +1156,31 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
 
     private void commitMainPasscodeSetup(String passcode) {
         boolean isFirst = SharedConfig.passcodeHash.isEmpty();
+        byte[] newSalt;
+        String newHash;
         try {
-            SharedConfig.passcodeSalt = new byte[16];
-            Utilities.random.nextBytes(SharedConfig.passcodeSalt);
+            newSalt = new byte[16];
+            Utilities.random.nextBytes(newSalt);
             byte[] passcodeBytes = passcode.getBytes(StandardCharsets.UTF_8);
             byte[] bytes = new byte[32 + passcodeBytes.length];
-            System.arraycopy(SharedConfig.passcodeSalt, 0, bytes, 0, 16);
+            System.arraycopy(newSalt, 0, bytes, 0, 16);
             System.arraycopy(passcodeBytes, 0, bytes, 16, passcodeBytes.length);
-            System.arraycopy(SharedConfig.passcodeSalt, 0, bytes, passcodeBytes.length + 16, 16);
-            SharedConfig.passcodeHash = Utilities.bytesToHex(Utilities.computeSHA256(bytes, 0, bytes.length));
+            System.arraycopy(newSalt, 0, bytes, passcodeBytes.length + 16, 16);
+            newHash = Utilities.bytesToHex(Utilities.computeSHA256(bytes, 0, bytes.length));
         } catch (Exception e) {
             FileLog.e(e);
+            onPasscodeError();
+            if (getParentActivity() != null) {
+                Toast.makeText(getParentActivity(), LocaleController.getString(R.string.ErrorOccurred), Toast.LENGTH_SHORT).show();
+            }
+            return;
         }
+        if (TextUtils.isEmpty(newHash)) {
+            onPasscodeError();
+            return;
+        }
+        SharedConfig.passcodeSalt = newSalt;
+        SharedConfig.passcodeHash = newHash;
         SharedConfig.allowScreenCapture = true;
         SharedConfig.passcodeType = currentPasswordType;
         SharedConfig.saveConfig();

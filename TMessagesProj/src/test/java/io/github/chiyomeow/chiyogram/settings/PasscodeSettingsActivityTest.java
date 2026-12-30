@@ -180,4 +180,39 @@ public class PasscodeSettingsActivityTest {
         assertTrue(SettingsSearchIndex.isGuidVisible(passcodeGuid));
         assertEquals(cached.size(), SettingsSearchIndex.filterVisibleResults(cached).size());
     }
+
+    @Test
+    public void narrowerHiddenScreenOwnsItsExactGuid() {
+        SettingsSearchIndex.clearForTesting();
+        SettingsSearchIndex.register(
+                io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity.SEARCH_DESCRIPTOR);
+        SettingsSearchIndex.register(new SettingsSearchIndex.ScreenDescriptor(
+                "hiddenFixture", java.util.Collections.emptyList(), 19500, 1, 1, null,
+                java.util.Collections.singletonList(new SettingsSearchIndex.RowDescriptor("fixture", 1, 1)),
+                () -> null, () -> false, false));
+        assertFalse("Hidden guid 19501 was considered visible",
+                SettingsSearchIndex.isGuidVisible(19501));
+        assertTrue("BottomBar own guid must stay visible",
+                SettingsSearchIndex.isGuidVisible(
+                        io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity.BASE_GUID + 1));
+    }
+
+    @Test
+    public void duplicateSearchGuidAcrossDistinctScreensIsRejected() {
+        SettingsSearchIndex.clearForTesting();
+        SettingsSearchIndex.register(new SettingsSearchIndex.ScreenDescriptor(
+                "screenA", java.util.Collections.emptyList(), 25000, 1, 1, null,
+                java.util.Collections.singletonList(new SettingsSearchIndex.RowDescriptor("rowA", 1, 5)),
+                () -> null));
+        boolean threw = false;
+        try {
+            SettingsSearchIndex.register(new SettingsSearchIndex.ScreenDescriptor(
+                    "screenB", java.util.Collections.emptyList(), 25000, 1, 1, null,
+                    java.util.Collections.singletonList(new SettingsSearchIndex.RowDescriptor("rowB", 1, 5)),
+                    () -> null));
+        } catch (IllegalArgumentException expected) {
+            threw = true;
+        }
+        assertTrue("Registering two distinct screens claiming the same exact GUID must fail fast", threw);
+    }
 }
