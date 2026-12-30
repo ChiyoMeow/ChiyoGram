@@ -136,7 +136,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.features.messages.copy.CopyMediaCacheCoordinator;
+import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopyPolicy;
+import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopySender;
 import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
@@ -3136,10 +3138,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         ArrayList<MessageObject> missingMedia = deletedMessages.isEmpty()
                 ? null
-                : MessageHelper.getInstance(currentAccount).findMissingMediaForCopy(deletedMessages);
+                : MessageCopyPolicy.findMissingMediaForCopy(currentAccount, deletedMessages);
         if (missingMedia != null && !missingMedia.isEmpty()) {
             final int initialResult = sendResult;
-            MessageHelper.getInstance(currentAccount).ensureMediaCachedAndRun(missingMedia, new MessageHelper.MediaCacheCallback() {
+            CopyMediaCacheCoordinator.ensureMediaCachedAndRun(currentAccount, missingMedia, new CopyMediaCacheCoordinator.MediaCacheCallback() {
                 @Override
                 public void onReady(Map<MessageObject, String> resolvedPaths) {
                     int err = dispatchMessagesWithAyuDeleted(allowedMessages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, safeReplyToTop, video_timestamp, payStars, monoForumPeerId, suggestionParams, resolvedPaths);
@@ -3183,21 +3185,24 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 i++;
             }
             if (isDeletedBatch) {
-                boolean sent = MessageHelper.getInstance(currentAccount).sendMessagesAsCopy(
+                boolean sent = MessageCopySender.sendMessagesAsCopy(
+                    currentAccount,
                     batch,
-                    peer,
-                    null,
-                    safeReplyToTop,
-                    null,
-                    notify,
-                    scheduleDate,
-                    scheduleDate != 0 ? ChatActivity.MODE_SCHEDULED : 0,
-                    null,
-                    0,
-                    payStars,
-                    monoForumPeerId,
-                    suggestionParams,
-                    hideCaption,
+                    new MessageCopyPolicy.CopySendOptions(
+                        peer,
+                        null,
+                        safeReplyToTop,
+                        null,
+                        notify,
+                        scheduleDate,
+                        scheduleDate != 0 ? ChatActivity.MODE_SCHEDULED : 0,
+                        null,
+                        0,
+                        payStars,
+                        monoForumPeerId,
+                        suggestionParams,
+                        hideCaption
+                    ),
                     resolvedPaths
                 );
                 if (!sent && sendResult == 0) {

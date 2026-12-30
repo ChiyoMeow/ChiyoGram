@@ -139,7 +139,7 @@ import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslatedEntityMerger;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
 import xyz.nextalone.nagram.NaConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopyPolicy;
 import io.github.chiyomeow.chiyogram.utils.text.SyntaxHighlight;
 
 public class MessageObject {
@@ -12124,7 +12124,7 @@ public class MessageObject {
         if (!baseCanForward) {
             return false;
         }
-        return !isAyuDeleted() || MessageHelper.getInstance(currentAccount).canSendMessageAsCopy(this, null);
+        return !isAyuDeleted() || MessageCopyPolicy.canSendMessageAsCopy(this, null);
     }
 
     public boolean canEditMedia() {

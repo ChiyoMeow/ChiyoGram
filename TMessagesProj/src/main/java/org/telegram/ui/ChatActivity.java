@@ -418,12 +418,14 @@ import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
+import io.github.chiyomeow.chiyogram.features.messages.copy.CopyMediaCacheCoordinator;
+import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopyPolicy;
+import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopySender;
 import io.github.chiyomeow.chiyogram.features.messages.deletion.SelfHistoryDeletionDialog;
 import io.github.chiyomeow.chiyogram.features.stickers.StickerMediaActions;
 import io.github.chiyomeow.chiyogram.features.translator.messages.MessageLanguageDetector;
 import io.github.chiyomeow.chiyogram.utils.text.BinaryTextUtils;
 import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.features.messages.LinkPreviewRewriter;
@@ -2197,14 +2199,14 @@ public class ChatActivity extends BaseFragment implements
                     case DoubleTapAction.REPLY:
                         return message.getId() > 0 && allowChatActions && !isAyuDeleted;
                     case DoubleTapAction.SAVE:
-                        return !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16 && !noforwards && !UserObject.isUserSelf(currentUser) && (!isAyuDeleted || getMessageHelper().canSendMessageAsCopy(message, selectedObjectGroup));
+                        return !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16 && !noforwards && !UserObject.isUserSelf(currentUser) && (!isAyuDeleted || MessageCopyPolicy.canSendMessageAsCopy(message, selectedObjectGroup));
                     case DoubleTapAction.REPEAT:
                         allowRepeat = allowChatActions && (currentChat == null || ((!ChatObject.isNotInChat(currentChat) || isThreadChat()) && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && ChatObject.canSendMessages(currentChat))) && !isAyuDeleted &&
-                                (!isThreadChat() && !noforwards || getMessageHelper().getMessageForRepeat(message, selectedObjectGroup) != null);
+                                (!isThreadChat() && !noforwards || MessageCopyPolicy.getMessageForRepeat(message, selectedObjectGroup) != null);
                         return allowRepeat && !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16;
                     case DoubleTapAction.REPEAT_AS_COPY:
                         allowRepeat = allowChatActions && (currentChat == null || ((!ChatObject.isNotInChat(currentChat) || isThreadChat()) && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && ChatObject.canSendMessages(currentChat))) &&
-                                ((!noforwards && !isAyuDeleted) || getMessageHelper().canSendMessageAsCopy(message, selectedObjectGroup)) && (!isThreadChat() || getMessageHelper().getMessageForRepeat(message, selectedObjectGroup) != null);
+                                ((!noforwards && !isAyuDeleted) || MessageCopyPolicy.canSendMessageAsCopy(message, selectedObjectGroup)) && (!isThreadChat() || MessageCopyPolicy.getMessageForRepeat(message, selectedObjectGroup) != null);
                         return allowRepeat && !message.isSponsored() && chatMode != MODE_SCHEDULED && !message.needDrawBluredPreview() && !message.isLiveLocation() && message.type != 16;
                     case DoubleTapAction.EDIT:
                         return allowEdit && !isAyuDeleted;
@@ -13811,7 +13813,7 @@ public class ChatActivity extends BaseFragment implements
 
     private boolean canForwardAyuDeletedMessages() {
         if (forwardingMessage != null) {
-            return getMessageHelper().canSendMessageAsCopy(forwardingMessage, forwardingMessageGroup);
+            return MessageCopyPolicy.canSendMessageAsCopy(forwardingMessage, forwardingMessageGroup);
         }
         if (cantForwardMessagesCount != 0) {
             return false;
@@ -13819,7 +13821,7 @@ public class ChatActivity extends BaseFragment implements
         for (SparseArray<MessageObject> selectedMessagesId : selectedMessagesIds) {
             for (int j = 0; j < selectedMessagesId.size(); ++j) {
                 MessageObject msg = selectedMessagesId.valueAt(j);
-                if (msg != null && msg.isAyuDeleted() && !getMessageHelper().canSendMessageAsCopy(msg, null)) {
+                if (msg != null && msg.isAyuDeleted() && !MessageCopyPolicy.canSendMessageAsCopy(msg, null)) {
                     return false;
                 }
             }
@@ -21546,7 +21548,7 @@ public class ChatActivity extends BaseFragment implements
                     repeatItem.setVisibility(canForward && !hasSelectedAyuDeletedMessage && canSendMessage);
                 }
                 if (RepeatAsCopyItem != null) {
-                    RepeatAsCopyItem.setVisibility(canSendMessage && (!noforwards || getMessageHelper().canSendMessagesAsCopy(getSelectedMessages1())));
+                    RepeatAsCopyItem.setVisibility(canSendMessage && (!noforwards || MessageCopyPolicy.canSendMessagesAsCopy(getSelectedMessages1())));
                 }
                 if (reportItem != null) {
                     reportItem.setVisibility(canReport);
@@ -48614,7 +48616,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void doRepeatMessage(boolean isLongClick, ArrayList<MessageObject> messages, boolean isRepeatAsCopy) {
-        boolean noforwards = getMessageHelper().shouldRepeatMessagesAsCopy(messages, currentChat);
+        boolean noforwards = MessageCopyPolicy.shouldRepeatMessagesAsCopy(currentAccount, messages, currentChat);
         if (selectedObject == null && noforwards && messages.size() == 1) {
             selectedObject = messages.get(0);
         }
@@ -48633,16 +48635,19 @@ public class ChatActivity extends BaseFragment implements
                 final int shortcutId = getQuickReplyId();
                 final long monoForumPeerId = getSendMonoForumPeerId();
                 final MessageSuggestionParams suggestionParams = getSendMessageSuggestionParams();
+                final MessageCopyPolicy.CopySendOptions copyOptions = new MessageCopyPolicy.CopySendOptions(
+                        dialog_id, replyTo, threadMsg, quote, true, 0, mode,
+                        shortcut, shortcutId, 0, monoForumPeerId, suggestionParams, false);
                 ArrayList<MessageObject> toCache = new ArrayList<>();
                 if (targetGroup != null && !targetGroup.isDocuments && targetGroup.messages != null && !targetGroup.messages.isEmpty()) {
                     toCache.addAll(targetGroup.messages);
                 } else {
                     toCache.add(targetObj);
                 }
-                getMessageHelper().ensureMediaCachedAndRun(toCache, new MessageHelper.MediaCacheCallback() {
+                CopyMediaCacheCoordinator.ensureMediaCachedAndRun(currentAccount, toCache, new CopyMediaCacheCoordinator.MediaCacheCallback() {
                     @Override
                     public void onReady(Map<MessageObject, String> resolvedPaths) {
-                        if (!getMessageHelper().sendMessageAsCopy(targetObj, targetGroup, dialog_id, replyTo, threadMsg, quote, true, 0, mode, shortcut, shortcutId, 0, monoForumPeerId, suggestionParams, false, resolvedPaths)) {
+                        if (!MessageCopySender.sendMessageAsCopy(currentAccount, targetObj, targetGroup, copyOptions, resolvedPaths)) {
                             BulletinFactory.of(ChatActivity.this).createErrorBulletin(getString(R.string.PleaseDownload), themeDelegate).show();
                         }
                     }
@@ -48668,10 +48673,13 @@ public class ChatActivity extends BaseFragment implements
             final int shortcutId = getQuickReplyId();
             final long monoForumPeerId = getSendMonoForumPeerId();
             final MessageSuggestionParams suggestionParams = getSendMessageSuggestionParams();
-            getMessageHelper().ensureMediaCachedAndRun(targetMessages, new MessageHelper.MediaCacheCallback() {
+            final MessageCopyPolicy.CopySendOptions copyOptions = new MessageCopyPolicy.CopySendOptions(
+                    dialog_id, replyTo, replyTo, quote, true, 0, mode,
+                    shortcut, shortcutId, 0, monoForumPeerId, suggestionParams, false);
+            CopyMediaCacheCoordinator.ensureMediaCachedAndRun(currentAccount, targetMessages, new CopyMediaCacheCoordinator.MediaCacheCallback() {
                 @Override
                 public void onReady(Map<MessageObject, String> resolvedPaths) {
-                    if (!getMessageHelper().sendMessagesAsCopy(targetMessages, dialog_id, replyTo, replyTo, quote, true, 0, mode, shortcut, shortcutId, 0, monoForumPeerId, suggestionParams, false, resolvedPaths)) {
+                    if (!MessageCopySender.sendMessagesAsCopy(currentAccount, targetMessages, copyOptions, resolvedPaths)) {
                         BulletinFactory.of(ChatActivity.this).createErrorBulletin(getString(R.string.PleaseDownload), themeDelegate).show();
                     }
                 }
@@ -50283,7 +50291,7 @@ public class ChatActivity extends BaseFragment implements
             allowEdit = false;
             noforwards = true;
         }
-        boolean canForwardDeleted = isAyuDeleted && !realNoforwards && getMessageHelper().canSendMessageAsCopy(selectedObject, selectedObjectGroup);
+        boolean canForwardDeleted = isAyuDeleted && !realNoforwards && MessageCopyPolicy.canSendMessageAsCopy(selectedObject, selectedObjectGroup);
 
         boolean allowCopy = false;
         boolean allowCopyPhoto = false;
@@ -50961,7 +50969,7 @@ public class ChatActivity extends BaseFragment implements
                         options.add(nkbtn_repeat);
                         icons.add(R.drawable.msg_repeat);
                     }
-                    if (chatMode != MODE_WELCOME_MESSAGES && (NaConfig.INSTANCE.getShowRepeatAsCopy().Bool() || (NekoConfig.showRepeat.Bool() && noforwards)) && allowRepeat && !selectedObject.needDrawBluredPreview() && ((!noforwards && !isAyuDeleted) || getMessageHelper().canSendMessageAsCopy(selectedObject, selectedObjectGroup))){
+                    if (chatMode != MODE_WELCOME_MESSAGES && (NaConfig.INSTANCE.getShowRepeatAsCopy().Bool() || (NekoConfig.showRepeat.Bool() && noforwards)) && allowRepeat && !selectedObject.needDrawBluredPreview() && ((!noforwards && !isAyuDeleted) || MessageCopyPolicy.canSendMessageAsCopy(selectedObject, selectedObjectGroup))){
                         items.add(LocaleController.getString(R.string.RepeatAsCopy));
                         options.add(nkbtn_repeatascopy);
                         icons.add(R.drawable.msg_repeat);
