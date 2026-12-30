@@ -576,12 +576,88 @@ public class ChiyoDatabaseBackupAndRecoveryTest {
             manager.write(s -> s.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 12, "AfterStreamFailure-12")));
             assertEquals(12, manager.read(s -> s.deletedMessageDao().countAll(ACCOUNT_A)).intValue());
 
-            // 3) Valid exportToStream produces valid SQLite snapshot containing all 12 rows
+            // 3) Blocking exportToStream with concurrent WAL write: writer MUST block until stream
+            // finishes, streamed snapshot MUST contain exact 12 pre-export rows, and 13th row commits after!
+            CountDownLatch streamEntered = new CountDownLatch(1);
+            CountDownLatch allowStreamFinish = new CountDownLatch(1);
             ByteArrayOutputStream validOut = new ByteArrayOutputStream();
-            normalExporter.exportToStream(validOut);
+            OutputStream gatedOut = new OutputStream() {
+                private boolean gated = false;
+
+                @Override
+                public void write(int b) throws IOException {
+                    waitOnce();
+                    validOut.write(b);
+                }
+
+                @Override
+                public void write(byte[] b, int off, int len) throws IOException {
+                    waitOnce();
+                    validOut.write(b, off, len);
+                }
+
+                private void waitOnce() throws IOException {
+                    if (!gated) {
+                        gated = true;
+                        streamEntered.countDown();
+                        try {
+                            assertTrue(allowStreamFinish.await(5, TimeUnit.SECONDS));
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new IOException("interrupted", e);
+                        }
+                    }
+                }
+            };
+            AtomicReference<Throwable> streamExportErr = new AtomicReference<>();
+            CountDownLatch streamExportDone = new CountDownLatch(1);
+            pool.execute(() -> {
+                try {
+                    normalExporter.exportToStream(gatedOut);
+                } catch (Throwable t) {
+                    streamExportErr.set(t);
+                } finally {
+                    streamExportDone.countDown();
+                }
+            });
+            assertTrue("Streaming export must begin writing", streamEntered.await(5, TimeUnit.SECONDS));
+
+            CountDownLatch streamConcurrentWriteDone = new CountDownLatch(1);
+            AtomicReference<Throwable> streamWriteErr = new AtomicReference<>();
+            pool.execute(() -> {
+                try {
+                    manager.write(s -> s.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 13, "PostStreamExport-13")));
+                } catch (Throwable t) {
+                    streamWriteErr.set(t);
+                } finally {
+                    streamConcurrentWriteDone.countDown();
+                }
+            });
+            assertFalse("Concurrent WAL write must block while exportToStream holds exclusive lock",
+                    streamConcurrentWriteDone.await(200, TimeUnit.MILLISECONDS));
+
+            allowStreamFinish.countDown();
+            assertTrue(streamExportDone.await(10, TimeUnit.SECONDS));
+            assertTrue(streamConcurrentWriteDone.await(10, TimeUnit.SECONDS));
+            assertEquals(null, streamExportErr.get());
+            assertEquals(null, streamWriteErr.get());
+
             File streamDump = nextTempFile("stream-export-12.db");
             Files.write(streamDump.toPath(), validOut.toByteArray());
             ChiyoDatabaseBackupController.validateSqliteDatabaseFile(streamDump);
+            String streamVerifyName = nextDbName("stream-concurrent-verify");
+            File streamVerifyFile = targetContext.getDatabasePath(streamVerifyName);
+            streamVerifyFile.getParentFile().mkdirs();
+            Files.copy(streamDump.toPath(), streamVerifyFile.toPath());
+            RoomDatabaseHandle streamVerifyHandle = RoomDatabaseHandle.open(targetContext, streamVerifyName, false);
+            try {
+                assertEquals(12, streamVerifyHandle.deletedMessageDao().countAll(ACCOUNT_A));
+                assertEquals("AfterStreamFailure-12",
+                        streamVerifyHandle.deletedMessageDao().getMessage(ACCOUNT_A, DIALOG_ID, 12).message.text);
+            } finally {
+                streamVerifyHandle.close();
+            }
+            assertEquals(13, manager.read(s -> s.deletedMessageDao().countAll(ACCOUNT_A)).intValue());
         } finally {
             pool.shutdownNow();
             manager.close();
@@ -811,6 +887,167 @@ public class ChiyoDatabaseBackupAndRecoveryTest {
             assertEquals(2, recoveredManager.read(s -> s.deletedMessageDao().countAll(ACCOUNT_A)).intValue());
         } finally {
             recoveredManager.close();
+        }
+    }
+
+    @Test
+    public void androidSecondaryFaultRecoveryRemainsIdempotentAcrossCommittedAndRestoredWindows() throws Exception {
+        // Part A: Real Room COMMITTED import where deleting .rollback fails once ->
+        // COMMITTED marker stays intact, next startup cleans .rollback & marker and opens imported DB!
+        String srcName = nextDbName("android-sec-src");
+        File srcFile = targetContext.getDatabasePath(srcName);
+        RoomDatabaseHandle srcHandle = RoomDatabaseHandle.open(targetContext, srcName, false);
+        try {
+            srcHandle.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 901, "ImportedRealRoomRow"));
+            srcHandle.checkpointFull();
+        } finally {
+            srcHandle.close();
+        }
+        File importSource = nextTempFile("android-sec-import.db");
+        Files.copy(srcFile.toPath(), importSource.toPath());
+
+        String liveNameA = nextDbName("android-sec-commit-live");
+        String stageNameA = nextDbName("android-sec-commit-stage");
+        File liveFileA = targetContext.getDatabasePath(liveNameA);
+        File stageFileA = targetContext.getDatabasePath(stageNameA);
+        File rollbackFileA = ChiyoDatabaseBackupController.rollbackFileFor(liveFileA);
+        File markerFileA = ChiyoDatabaseBackupController.swapMarkerFileFor(liveFileA);
+
+        ChiyoDatabaseManager mgrA = ChiyoDatabaseManager.createForTesting(
+                () -> RoomDatabaseHandle.open(targetContext, liveNameA, false));
+        java.util.concurrent.atomic.AtomicBoolean injectedRollbackFail = new java.util.concurrent.atomic.AtomicBoolean(false);
+        ChiyoDatabaseBackupController.FileOperations failRollbackOnceOps = new ChiyoDatabaseBackupController.FileOperations() {
+            @Override
+            public void atomicMove(File source, File target) throws IOException {
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.atomicMove(source, target);
+            }
+
+            @Override
+            public void deleteIfExists(File file) throws IOException {
+                if (rollbackFileA.equals(file) && file.exists() && injectedRollbackFail.compareAndSet(false, true)) {
+                    throw new IOException("simulated Android rollback delete failure");
+                }
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.deleteIfExists(file);
+            }
+
+            @Override
+            public void copyStreamToFile(InputStream source, File target) throws IOException {
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.copyStreamToFile(source, target);
+            }
+
+            @Override
+            public void copyFileToStream(File source, OutputStream target) throws IOException {
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.copyFileToStream(source, target);
+            }
+        };
+        try {
+            mgrA.write(s -> s.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 900, "PreImportRow")));
+            ChiyoDatabaseBackupController controllerA = new ChiyoDatabaseBackupController(
+                    mgrA, liveFileA, stageFileA, stageNameA,
+                    ChiyoDatabaseBackupController::validateSqliteDatabaseFile,
+                    name -> RoomDatabaseHandle.open(targetContext, name, false),
+                    null,
+                    failRollbackOnceOps
+            );
+            controllerA.importFromFile(importSource);
+            assertTrue(injectedRollbackFail.get());
+            assertTrue("Rollback must still exist after injected failure", rollbackFileA.isFile());
+            assertTrue("COMMITTED marker must remain until rollback is deleted", markerFileA.isFile());
+        } finally {
+            mgrA.close();
+        }
+
+        ChiyoDatabaseManager restartedA = ChiyoDatabaseManager.createForTesting(
+                () -> RoomDatabaseHandle.open(targetContext, liveNameA, false),
+                () -> ChiyoDatabaseBackupController.recoverPendingSwap(
+                        liveFileA, stageFileA, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS));
+        try {
+            assertTrue(restartedA.isOpen());
+            assertFalse(rollbackFileA.exists());
+            assertFalse(markerFileA.exists());
+            DeletedMessageFull row = restartedA.read(
+                    s -> s.deletedMessageDao().getMessage(ACCOUNT_A, DIALOG_ID, 901));
+            assertNotNull(row);
+            assertEquals("ImportedRealRoomRow", row.message.text);
+        } finally {
+            restartedA.close();
+        }
+
+        // Part B: Real Room MOVED_LIVE_TO_ROLLBACK recovery where deleting marker fails once ->
+        // RESTORED marker allows second startup to finish cleanup and open intact original Room DB!
+        String liveNameB = nextDbName("android-sec-restore-live");
+        String stageNameB = nextDbName("android-sec-restore-stage");
+        File liveFileB = targetContext.getDatabasePath(liveNameB);
+        File stageFileB = targetContext.getDatabasePath(stageNameB);
+        File rollbackFileB = ChiyoDatabaseBackupController.rollbackFileFor(liveFileB);
+        File markerFileB = ChiyoDatabaseBackupController.swapMarkerFileFor(liveFileB);
+
+        RoomDatabaseHandle origHandle = RoomDatabaseHandle.open(targetContext, liveNameB, false);
+        try {
+            origHandle.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 950, "OriginalSurvivedDoubleFault"));
+            origHandle.checkpointFull();
+        } finally {
+            origHandle.close();
+        }
+        ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.atomicMove(liveFileB, rollbackFileB);
+        ChiyoDatabaseBackupController.writeSwapMarker(
+                markerFileB, ChiyoDatabaseBackupController.SwapPhase.MOVED_LIVE_TO_ROLLBACK, true,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+        writeFile(stageFileB.getParentFile(), stageFileB.getName(), "LEFTOVER-STAGE");
+
+        java.util.concurrent.atomic.AtomicBoolean injectedMarkerFail = new java.util.concurrent.atomic.AtomicBoolean(false);
+        ChiyoDatabaseBackupController.FileOperations failMarkerOnceOps = new ChiyoDatabaseBackupController.FileOperations() {
+            @Override
+            public void atomicMove(File source, File target) throws IOException {
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.atomicMove(source, target);
+            }
+
+            @Override
+            public void deleteIfExists(File file) throws IOException {
+                if (markerFileB.equals(file) && file.exists() && injectedMarkerFail.compareAndSet(false, true)) {
+                    throw new IOException("simulated Android marker delete failure");
+                }
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.deleteIfExists(file);
+            }
+
+            @Override
+            public void copyStreamToFile(InputStream source, File target) throws IOException {
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.copyStreamToFile(source, target);
+            }
+
+            @Override
+            public void copyFileToStream(File source, OutputStream target) throws IOException {
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.copyFileToStream(source, target);
+            }
+        };
+
+        try {
+            ChiyoDatabaseBackupController.recoverPendingSwap(liveFileB, stageFileB, failMarkerOnceOps);
+            fail("Expected simulated marker delete failure");
+        } catch (IOException expected) {
+            assertEquals("simulated Android marker delete failure", expected.getMessage());
+        }
+        assertTrue(injectedMarkerFail.get());
+        assertTrue(liveFileB.isFile());
+        assertFalse(rollbackFileB.exists());
+        assertTrue(markerFileB.isFile());
+
+        ChiyoDatabaseManager restartedB = ChiyoDatabaseManager.createForTesting(
+                () -> RoomDatabaseHandle.open(targetContext, liveNameB, false),
+                () -> ChiyoDatabaseBackupController.recoverPendingSwap(
+                        liveFileB, stageFileB, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS));
+        try {
+            assertTrue(restartedB.isOpen());
+            assertFalse(markerFileB.exists());
+            assertFalse(rollbackFileB.exists());
+            DeletedMessageFull row = restartedB.read(
+                    s -> s.deletedMessageDao().getMessage(ACCOUNT_A, DIALOG_ID, 950));
+            assertNotNull(row);
+            assertEquals("OriginalSurvivedDoubleFault", row.message.text);
+            restartedB.write(s -> s.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 951, "WritableAfterDoubleFault")));
+            assertEquals(2, restartedB.read(s -> s.deletedMessageDao().countAll(ACCOUNT_A)).intValue());
+        } finally {
+            restartedB.close();
         }
     }
 
