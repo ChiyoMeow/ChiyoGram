@@ -857,6 +857,9 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         if (expectedGeneration <= 0L) {
             return false;
         }
+        // Invalidate in-flight per-account queued writes BEFORE deleting rows so an overlapping
+        // write cannot commit after the delete transaction finishes (and invalidate again after commit).
+        notifyAccountRepositoriesInvalidated(userId);
         Set<String> candidatePaths = new LinkedHashSet<>();
         boolean committed;
         try {
@@ -881,19 +884,23 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             return false;
         }
         if (committed) {
-            MessageHistoryRepository historyRepo = MessageHistoryRepository.getDefaultOrNull();
-            if (historyRepo != null) {
-                historyRepo.invalidateAccount(userId);
-            }
-            LongConsumer listener = accountCleanedListener;
-            if (listener != null) {
-                listener.accept(userId);
-            }
+            notifyAccountRepositoriesInvalidated(userId);
             if (!candidatePaths.isEmpty()) {
                 deleteUnreferencedMediaPaths(candidatePaths, expectedGeneration);
             }
         }
         return committed;
+    }
+
+    private static void notifyAccountRepositoriesInvalidated(long userId) {
+        MessageHistoryRepository historyRepo = MessageHistoryRepository.getDefaultOrNull();
+        if (historyRepo != null) {
+            historyRepo.invalidateAccount(userId);
+        }
+        LongConsumer listener = accountCleanedListener;
+        if (listener != null) {
+            listener.accept(userId);
+        }
     }
 
     public boolean cleanAll() {

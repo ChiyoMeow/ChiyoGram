@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
@@ -61,7 +62,8 @@ public final class MessageHistoryRepository implements DeletedMessageReadStore {
 
     private final ChiyoDatabaseManager databaseManager;
     private final Consumer<Runnable> backgroundExecutor;
-    private final AtomicLong stateEpoch = new AtomicLong(1L);
+    private final AtomicLong globalEpoch = new AtomicLong(1L);
+    private final ConcurrentHashMap<Long, AtomicLong> accountEpochs = new ConcurrentHashMap<>();
     private final Object cacheLock = new Object();
     private final LinkedHashMap<DialogKey, Set<Integer>> editedIdsCache =
             new LinkedHashMap<>(32, 0.75f, true) {
@@ -87,8 +89,17 @@ public final class MessageHistoryRepository implements DeletedMessageReadStore {
         });
     }
 
+    private long currentAccountEpoch(long userId) {
+        AtomicLong counter = accountEpochs.get(userId);
+        return counter != null ? counter.get() : 0L;
+    }
+
+    private boolean isEpochStillValid(long userId, long expectedGlobalEpoch, long expectedAccountEpoch) {
+        return globalEpoch.get() == expectedGlobalEpoch && currentAccountEpoch(userId) == expectedAccountEpoch;
+    }
+
     public void invalidateAll() {
-        stateEpoch.incrementAndGet();
+        globalEpoch.incrementAndGet();
         synchronized (cacheLock) {
             editedIdsCache.clear();
             inflightPrefetches.clear();
@@ -96,10 +107,10 @@ public final class MessageHistoryRepository implements DeletedMessageReadStore {
     }
 
     public void invalidateAccount(long userId) {
-        stateEpoch.incrementAndGet();
         if (userId == 0L) {
             return;
         }
+        accountEpochs.computeIfAbsent(userId, ignored -> new AtomicLong(0L)).incrementAndGet();
         synchronized (cacheLock) {
             Iterator<DialogKey> it = editedIdsCache.keySet().iterator();
             while (it.hasNext()) {
@@ -195,7 +206,8 @@ public final class MessageHistoryRepository implements DeletedMessageReadStore {
             return;
         }
         DialogKey key = new DialogKey(userId, dialogId);
-        long expectedEpoch = stateEpoch.get();
+        long expectedGlobalEpoch = globalEpoch.get();
+        long expectedAccountEpoch = currentAccountEpoch(userId);
         synchronized (cacheLock) {
             if (editedIdsCache.containsKey(key) || !inflightPrefetches.add(key)) {
                 return;
@@ -203,7 +215,7 @@ public final class MessageHistoryRepository implements DeletedMessageReadStore {
         }
         backgroundExecutor.accept(() -> {
             try {
-                if (stateEpoch.get() != expectedEpoch) {
+                if (!isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
                     return;
                 }
                 List<Integer> loaded = databaseManager.readIfGeneration(
@@ -212,12 +224,12 @@ public final class MessageHistoryRepository implements DeletedMessageReadStore {
                         null
                 );
                 if (loaded == null
-                        || stateEpoch.get() != expectedEpoch
+                        || !isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)
                         || databaseManager.getGeneration() != expectedGeneration) {
                     return;
                 }
                 synchronized (cacheLock) {
-                    if (stateEpoch.get() == expectedEpoch) {
+                    if (isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
                         Set<Integer> existing = editedIdsCache.get(key);
                         if (existing != null) {
                             existing.addAll(loaded);
@@ -242,7 +254,8 @@ public final class MessageHistoryRepository implements DeletedMessageReadStore {
             return;
         }
         long expectedGeneration = databaseManager.getGeneration();
-        long expectedEpoch = stateEpoch.get();
+        long expectedGlobalEpoch = globalEpoch.get();
+        long expectedAccountEpoch = currentAccountEpoch(userId);
         if (expectedGeneration <= 0L) {
             callback.accept(false);
             return;
@@ -250,12 +263,15 @@ public final class MessageHistoryRepository implements DeletedMessageReadStore {
         backgroundExecutor.accept(() -> {
             boolean found = false;
             try {
-                Boolean res = databaseManager.readIfGeneration(
-                        expectedGeneration,
-                        session -> session.deletedMessageDao().getMessage(userId, dialogId, messageId) != null,
-                        Boolean.FALSE
-                );
-                found = Boolean.TRUE.equals(res) && stateEpoch.get() == expectedEpoch;
+                if (isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
+                    Boolean res = databaseManager.readIfGeneration(
+                            expectedGeneration,
+                            session -> session.deletedMessageDao().getMessage(userId, dialogId, messageId) != null,
+                            Boolean.FALSE
+                    );
+                    found = Boolean.TRUE.equals(res)
+                            && isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch);
+                }
             } catch (DatabaseUnavailableException ignored) {
             }
             callback.accept(found);
@@ -274,7 +290,8 @@ public final class MessageHistoryRepository implements DeletedMessageReadStore {
             return;
         }
         long expectedGeneration = databaseManager.getGeneration();
-        long expectedEpoch = stateEpoch.get();
+        long expectedGlobalEpoch = globalEpoch.get();
+        long expectedAccountEpoch = currentAccountEpoch(userId);
         if (expectedGeneration <= 0L) {
             callback.accept(Collections.emptyList());
             return;
@@ -282,13 +299,15 @@ public final class MessageHistoryRepository implements DeletedMessageReadStore {
         backgroundExecutor.accept(() -> {
             List<EditedMessage> result = Collections.emptyList();
             try {
-                List<EditedMessage> loaded = databaseManager.readIfGeneration(
-                        expectedGeneration,
-                        session -> session.editedMessageDao().getAllRevisions(userId, dialogId, messageId),
-                        null
-                );
-                if (loaded != null && stateEpoch.get() == expectedEpoch) {
-                    result = loaded;
+                if (isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
+                    List<EditedMessage> loaded = databaseManager.readIfGeneration(
+                            expectedGeneration,
+                            session -> session.editedMessageDao().getAllRevisions(userId, dialogId, messageId),
+                            null
+                    );
+                    if (loaded != null && isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
+                        result = loaded;
+                    }
                 }
             } catch (DatabaseUnavailableException ignored) {
             }

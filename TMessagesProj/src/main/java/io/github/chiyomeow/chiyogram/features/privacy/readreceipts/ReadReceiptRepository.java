@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -99,7 +100,9 @@ public final class ReadReceiptRepository {
     private final ChiyoDatabaseManager databaseManager;
     private final Consumer<Runnable> backgroundExecutor;
     private final BooleanSupplier enabledSupplier;
-    private final AtomicLong stateEpoch = new AtomicLong(1L);
+    private final AtomicLong globalEpoch = new AtomicLong(1L);
+    private final ConcurrentHashMap<Long, AtomicLong> accountEpochs = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, Object> accountLocks = new ConcurrentHashMap<>();
     private final Object cacheLock = new Object();
     private final LinkedHashMap<DialogKey, DialogCache> dialogCaches =
             new LinkedHashMap<>(32, 0.75f, true) {
@@ -134,8 +137,21 @@ public final class ReadReceiptRepository {
         });
     }
 
+    private long currentAccountEpoch(long userId) {
+        AtomicLong counter = accountEpochs.get(userId);
+        return counter != null ? counter.get() : 0L;
+    }
+
+    private Object accountLock(long userId) {
+        return accountLocks.computeIfAbsent(userId, ignored -> new Object());
+    }
+
+    private boolean isEpochStillValid(long userId, long expectedGlobalEpoch, long expectedAccountEpoch) {
+        return globalEpoch.get() == expectedGlobalEpoch && currentAccountEpoch(userId) == expectedAccountEpoch;
+    }
+
     public void invalidateAll() {
-        stateEpoch.incrementAndGet();
+        globalEpoch.incrementAndGet();
         synchronized (cacheLock) {
             dialogCaches.clear();
             inflightPrefetches.clear();
@@ -143,18 +159,20 @@ public final class ReadReceiptRepository {
     }
 
     public void invalidateAccount(long userId) {
-        stateEpoch.incrementAndGet();
         if (userId == 0L) {
             return;
         }
-        synchronized (cacheLock) {
-            Iterator<DialogKey> it = dialogCaches.keySet().iterator();
-            while (it.hasNext()) {
-                if (it.next().userId() == userId) {
-                    it.remove();
+        synchronized (accountLock(userId)) {
+            accountEpochs.computeIfAbsent(userId, ignored -> new AtomicLong(0L)).incrementAndGet();
+            synchronized (cacheLock) {
+                Iterator<DialogKey> it = dialogCaches.keySet().iterator();
+                while (it.hasNext()) {
+                    if (it.next().userId() == userId) {
+                        it.remove();
+                    }
                 }
+                inflightPrefetches.removeIf(k -> k.userId() == userId);
             }
-            inflightPrefetches.removeIf(k -> k.userId() == userId);
         }
     }
 
@@ -205,7 +223,8 @@ public final class ReadReceiptRepository {
             return;
         }
         DialogKey key = new DialogKey(userId, dialogId);
-        long expectedEpoch = stateEpoch.get();
+        long expectedGlobalEpoch = globalEpoch.get();
+        long expectedAccountEpoch = currentAccountEpoch(userId);
         synchronized (cacheLock) {
             DialogCache existing = dialogCaches.get(key);
             if ((existing != null && existing.fullyLoaded) || !inflightPrefetches.add(key)) {
@@ -214,7 +233,8 @@ public final class ReadReceiptRepository {
         }
         backgroundExecutor.accept(() -> {
             try {
-                if (!enabledSupplier.getAsBoolean() || stateEpoch.get() != expectedEpoch) {
+                if (!enabledSupplier.getAsBoolean()
+                        || !isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
                     return;
                 }
                 List<ReadReceiptEntity> loaded = databaseManager.readIfGeneration(
@@ -223,19 +243,24 @@ public final class ReadReceiptRepository {
                         null
                 );
                 if (loaded == null
-                        || stateEpoch.get() != expectedEpoch
+                        || !isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)
                         || databaseManager.getGeneration() != expectedGeneration) {
                     return;
                 }
-                synchronized (cacheLock) {
-                    if (stateEpoch.get() != expectedEpoch) {
+                synchronized (accountLock(userId)) {
+                    if (!isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
                         return;
                     }
-                    DialogCache cache = dialogCaches.computeIfAbsent(key, ignored -> new DialogCache());
-                    for (ReadReceiptEntity entity : loaded) {
-                        cache.addOrReplace(entity.minMessageId, entity.maxMessageId, entity.readDate);
+                    synchronized (cacheLock) {
+                        if (!isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
+                            return;
+                        }
+                        DialogCache cache = dialogCaches.computeIfAbsent(key, ignored -> new DialogCache());
+                        for (ReadReceiptEntity entity : loaded) {
+                            cache.addOrReplace(entity.minMessageId, entity.maxMessageId, entity.readDate);
+                        }
+                        cache.fullyLoaded = true;
                     }
-                    cache.fullyLoaded = true;
                 }
             } catch (DatabaseUnavailableException ignored) {
             } finally {
@@ -268,7 +293,8 @@ public final class ReadReceiptRepository {
             }
         }
         long expectedGeneration = databaseManager.getGeneration();
-        long expectedEpoch = stateEpoch.get();
+        long expectedGlobalEpoch = globalEpoch.get();
+        long expectedAccountEpoch = currentAccountEpoch(userId);
         if (expectedGeneration <= 0L) {
             callback.accept(0);
             return;
@@ -276,19 +302,25 @@ public final class ReadReceiptRepository {
         backgroundExecutor.accept(() -> {
             int date = 0;
             try {
-                if (enabledSupplier.getAsBoolean() && stateEpoch.get() == expectedEpoch) {
+                if (enabledSupplier.getAsBoolean()
+                        && isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
                     Integer res = databaseManager.readIfGeneration(
                             expectedGeneration,
                             session -> session.readReceiptDao().getReadDate(userId, dialogId, messageId),
                             null
                     );
-                    if (res != null && res > 0 && stateEpoch.get() == expectedEpoch
+                    if (res != null && res > 0
+                            && isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)
                             && databaseManager.getGeneration() == expectedGeneration) {
                         date = res;
-                        synchronized (cacheLock) {
-                            if (stateEpoch.get() == expectedEpoch) {
-                                DialogCache cache = dialogCaches.computeIfAbsent(key, ignored -> new DialogCache());
-                                cache.addOrReplace(messageId, messageId, date);
+                        synchronized (accountLock(userId)) {
+                            if (isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
+                                synchronized (cacheLock) {
+                                    if (isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
+                                        DialogCache cache = dialogCaches.computeIfAbsent(key, ignored -> new DialogCache());
+                                        cache.addOrReplace(messageId, messageId, date);
+                                    }
+                                }
                             }
                         }
                     }
@@ -305,36 +337,41 @@ public final class ReadReceiptRepository {
             return;
         }
         long expectedGeneration = databaseManager.getGeneration();
-        long expectedEpoch = stateEpoch.get();
+        long expectedGlobalEpoch = globalEpoch.get();
+        long expectedAccountEpoch = currentAccountEpoch(userId);
         if (expectedGeneration <= 0L) {
             return;
         }
         backgroundExecutor.accept(() -> {
-            if (!enabledSupplier.getAsBoolean() || stateEpoch.get() != expectedEpoch) {
-                return;
-            }
-            ReadReceiptEntity entity = new ReadReceiptEntity();
-            entity.userId = userId;
-            entity.dialogId = dialogId;
-            entity.minMessageId = minMessageId;
-            entity.maxMessageId = maxMessageId;
-            entity.readDate = readDate;
-            try {
-                boolean written = databaseManager.writeIfGeneration(
-                        expectedGeneration,
-                        session -> session.readReceiptDao().upsert(entity)
-                );
-                if (written && stateEpoch.get() == expectedEpoch
-                        && databaseManager.getGeneration() == expectedGeneration) {
-                    DialogKey key = new DialogKey(userId, dialogId);
-                    synchronized (cacheLock) {
-                        if (stateEpoch.get() == expectedEpoch) {
-                            DialogCache cache = dialogCaches.computeIfAbsent(key, ignored -> new DialogCache());
-                            cache.addOrReplace(minMessageId, maxMessageId, readDate);
+            synchronized (accountLock(userId)) {
+                if (!enabledSupplier.getAsBoolean()
+                        || !isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
+                    return;
+                }
+                ReadReceiptEntity entity = new ReadReceiptEntity();
+                entity.userId = userId;
+                entity.dialogId = dialogId;
+                entity.minMessageId = minMessageId;
+                entity.maxMessageId = maxMessageId;
+                entity.readDate = readDate;
+                try {
+                    boolean written = databaseManager.writeIfGeneration(
+                            expectedGeneration,
+                            session -> session.readReceiptDao().upsert(entity)
+                    );
+                    if (written
+                            && isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)
+                            && databaseManager.getGeneration() == expectedGeneration) {
+                        DialogKey key = new DialogKey(userId, dialogId);
+                        synchronized (cacheLock) {
+                            if (isEpochStillValid(userId, expectedGlobalEpoch, expectedAccountEpoch)) {
+                                DialogCache cache = dialogCaches.computeIfAbsent(key, ignored -> new DialogCache());
+                                cache.addOrReplace(minMessageId, maxMessageId, readDate);
+                            }
                         }
                     }
+                } catch (DatabaseUnavailableException ignored) {
                 }
-            } catch (DatabaseUnavailableException ignored) {
             }
         });
     }

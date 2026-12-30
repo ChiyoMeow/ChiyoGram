@@ -10,6 +10,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -203,6 +207,104 @@ public class DomainDataRepositoriesTest {
         assertFalse("DB replace must invalidate Account B cache too", repo.isEditedDialogWarmed(acctB, dialogId));
     }
 
+    @Test
+    public void clearingOneAccountKeepsOtherAccountsQueuedReceipt() {
+        InMemoryReadReceiptDao dao = new InMemoryReadReceiptDao();
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> new RepoTestHandle(null, null, null, dao));
+        List<Runnable> pending = new ArrayList<>();
+        ReadReceiptRepository repo = new ReadReceiptRepository(manager, pending::add, () -> true);
+        repo.saveReadRangeAsync(1001L, 5555L, 10, 20, 1700001111);
+        repo.saveReadRangeAsync(2002L, 5555L, 10, 20, 1700002222);
+        repo.invalidateAccount(1001L);
+        pending.forEach(Runnable::run);
+        assertEquals(null, dao.getReadDate(1001L, 5555L, 15));
+        assertEquals(Integer.valueOf(1700002222), dao.getReadDate(2002L, 5555L, 15));
+    }
+
+    @Test
+    public void invalidatingOneAccountIsolatesHistoryPrefetchesAndSerializesInFlightWrites() throws Exception {
+        // 1) MessageHistoryRepository: invalidating Account A must NOT drop Account B's queued prefetch on shared dialogId!
+        InMemoryEditedDao editedDao = new InMemoryEditedDao();
+        long acctA = 1001L;
+        long acctB = 2002L;
+        long sharedDialog = -1009988L;
+        editedDao.insert(edited(acctA, sharedDialog, 11));
+        editedDao.insert(edited(acctB, sharedDialog, 22));
+
+        ChiyoDatabaseManager historyMgr = ChiyoDatabaseManager.createForTesting(
+                () -> new RepoTestHandle(null, editedDao, null, null));
+        List<Runnable> historyQueue = new ArrayList<>();
+        MessageHistoryRepository historyRepo = new MessageHistoryRepository(historyMgr, historyQueue::add);
+        historyRepo.prefetchEditedMessageIdsAsync(acctA, sharedDialog);
+        historyRepo.prefetchEditedMessageIdsAsync(acctB, sharedDialog);
+        historyRepo.invalidateAccount(acctA);
+        historyQueue.forEach(Runnable::run);
+
+        assertFalse("Account A queued prefetch must be discarded on Account A invalidation",
+                historyRepo.isEditedDialogWarmed(acctA, sharedDialog));
+        assertTrue("Account B queued prefetch MUST survive Account A invalidation",
+                historyRepo.isEditedDialogWarmed(acctB, sharedDialog));
+        assertTrue(historyRepo.hasAnyRevisionsCached(acctB, sharedDialog, 22));
+
+        // 2) Interleaved in-flight ReadReceipt write for Account A vs concurrent invalidateAccount(A) + delete:
+        // per-account serialization ensures invalidation waits for in-flight write to finish before clearing,
+        // and any queued post-logout write is strictly dropped (including slot reuse by Account C)!
+        CountDownLatch writeEnteredDao = new CountDownLatch(1);
+        CountDownLatch allowDaoWriteFinish = new CountDownLatch(1);
+        InMemoryReadReceiptDao blockingDao = new InMemoryReadReceiptDao() {
+            @Override
+            public void upsert(ReadReceiptEntity entity) {
+                if (entity.userId == acctA) {
+                    writeEnteredDao.countDown();
+                    try {
+                        allowDaoWriteFinish.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                super.upsert(entity);
+            }
+        };
+        ChiyoDatabaseManager rrMgr = ChiyoDatabaseManager.createForTesting(
+                () -> new RepoTestHandle(null, null, null, blockingDao));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            ReadReceiptRepository rrRepo = new ReadReceiptRepository(rrMgr, pool::execute, () -> true);
+            rrRepo.saveReadRangeAsync(acctA, 5555L, 1, 5, 1700005555);
+            assertTrue("In-flight write should enter DAO", writeEnteredDao.await(5, TimeUnit.SECONDS));
+
+            CountDownLatch invalidationDone = new CountDownLatch(1);
+            pool.execute(() -> {
+                rrRepo.invalidateAccount(acctA);
+                blockingDao.deleteByUser(acctA);
+                invalidationDone.countDown();
+            });
+            // Invalidation MUST wait for the in-flight Account A write to exit its per-account lock!
+            assertFalse("invalidateAccount must serialize with in-flight same-account write",
+                    invalidationDone.await(150, TimeUnit.MILLISECONDS));
+            allowDaoWriteFinish.countDown();
+            assertTrue("invalidateAccount finishes cleanly once in-flight write exits",
+                    invalidationDone.await(5, TimeUnit.SECONDS));
+
+            assertEquals("Cleaned account DB must have zero resurrected rows", 0, blockingDao.countAll(acctA));
+            assertEquals("Cleaned account cache must have zero stale entries", 0, rrRepo.getCachedReadDate(acctA, 5555L, 3));
+
+            // Slot reuse by Account C works immediately and cleanly on the same dialogId!
+            long acctC = 3003L;
+            CountDownLatch writeC = new CountDownLatch(1);
+            ReadReceiptRepository rrRepoSync = new ReadReceiptRepository(rrMgr, r -> {
+                r.run();
+                writeC.countDown();
+            }, () -> true);
+            rrRepoSync.saveReadRangeAsync(acctC, 5555L, 1, 5, 1700009999);
+            assertTrue(writeC.await(5, TimeUnit.SECONDS));
+            assertEquals(Integer.valueOf(1700009999), blockingDao.getReadDate(acctC, 5555L, 3));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     private static ReadReceiptEntity receipt(long userId, long dialogId, int min, int max, int date) {
         ReadReceiptEntity r = new ReadReceiptEntity();
         r.userId = userId;
@@ -282,7 +384,7 @@ public class DomainDataRepositoriesTest {
         }
     }
 
-    private static final class InMemoryReadReceiptDao implements ReadReceiptDao {
+    private static class InMemoryReadReceiptDao implements ReadReceiptDao {
         final List<ReadReceiptEntity> rows = new CopyOnWriteArrayList<>();
         final AtomicInteger queryCalls = new AtomicInteger(0);
 
