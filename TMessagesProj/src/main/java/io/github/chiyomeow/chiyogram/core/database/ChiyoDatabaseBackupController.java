@@ -507,8 +507,7 @@ public final class ChiyoDatabaseBackupController {
                             if (!rollbackFile.exists()) {
                                 throw new IOException("Rollback copy missing after first move; refusing destructive cleanup");
                             }
-                            restoreFromRollbackAndCleanup(
-                                    liveDatabaseFile, rollbackFile, stagingDatabaseFile, markerFile, fileOps);
+                            recoverPendingSwap(liveDatabaseFile, stagingDatabaseFile, fileOps);
                             return;
                         }
 

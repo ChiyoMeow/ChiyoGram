@@ -993,6 +993,50 @@ public class ChiyoDatabaseBackupControllerTest {
     }
 
     @Test
+    public void failedMoveMarkerThenInterruptedRestoreMustBeReplayable() throws Exception {
+        File dir = tempFolder.newFolder("two-marker-failures");
+        File live = new File(dir, "ayu-data");
+        File stage = new File(dir, "ayu-data-import");
+        File marker = ChiyoDatabaseBackupController.swapMarkerFileFor(live);
+        File rollback = ChiyoDatabaseBackupController.rollbackFileFor(live);
+        byte[] original = new byte[]{1};
+        Files.write(live.toPath(), original);
+        AtomicInteger injected = new AtomicInteger();
+        DelegatingFileOps ops = new DelegatingFileOps() {
+            @Override
+            public void atomicMove(File src, File dst) throws IOException {
+                if (marker.equals(dst) && rollback.exists() && injected.get() < 2) {
+                    injected.incrementAndGet();
+                    throw new IOException("marker write failed");
+                }
+                super.atomicMove(src, dst);
+            }
+        };
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live, new AtomicInteger(), false),
+                () -> ChiyoDatabaseBackupController.recoverPendingSwap(live, stage, ops));
+        ChiyoDatabaseBackupController backup = new ChiyoDatabaseBackupController(
+                manager, live, stage, stage.getName(),
+                f -> {
+                },
+                n -> new FileBackedHandle(stage, new AtomicInteger(), false),
+                null,
+                ops);
+        try {
+            backup.importFromStream(new ByteArrayInputStream(new byte[]{2}));
+            fail("import should fail");
+        } catch (IOException expected) {
+            assertEquals("marker write failed", expected.getMessage());
+        }
+        assertEquals(2, injected.get());
+        manager.close();
+        manager.open();
+        assertArrayEquals(original, Files.readAllBytes(live.toPath()));
+        assertFalse(marker.exists());
+        assertFalse(rollback.exists());
+    }
+
+    @Test
     public void cleanAllPreservesAttachmentsWhenSidecarDeleteOrReopenFailsAndCleanAccountFailsClosed() throws Exception {
         // 1) Sidecar deletion failure during cleanAllDatabaseFiles -> cleanAll() returns false & preserves attachments!
         File dir1 = tempFolder.newFolder("clean-sidecar-fail");
