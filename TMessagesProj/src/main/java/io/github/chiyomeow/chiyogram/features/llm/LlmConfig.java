@@ -471,7 +471,7 @@ public final class LlmConfig {
         return captureRequestConfig(
                 null,
                 rotator,
-                LocaleController.getString(R.string.LlmApiUrlDefault),
+                resolveLocalizedCustomDefaultUrlSafe(),
                 null
         );
     }
@@ -579,7 +579,7 @@ public final class LlmConfig {
             return false;
         }
         String customDefault = session.getPresetId() == LlmPresetRegistry.CUSTOM
-                ? LocaleController.getString(R.string.LlmApiUrlDefault)
+                ? resolveLocalizedCustomDefaultUrlSafe()
                 : "";
         return isSnapshotStillValid(session, attemptOffset, customDefault);
     }
@@ -687,6 +687,15 @@ public final class LlmConfig {
     private static String resolveLocalizedDefaultModelSafe(int preset) {
         try {
             String value = getDefaultModelName(preset);
+            return value != null ? value : "";
+        } catch (Throwable ignore) {
+            return "";
+        }
+    }
+
+    private static String resolveLocalizedCustomDefaultUrlSafe() {
+        try {
+            String value = LocaleController.getString(R.string.LlmApiUrlDefault);
             return value != null ? value : "";
         } catch (Throwable ignore) {
             return "";

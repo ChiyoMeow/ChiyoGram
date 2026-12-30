@@ -443,6 +443,81 @@ public class MessageTranslationControllerTest {
         }
     }
 
+    @Test
+    public void queuedMessageTranslationPinsProviderAndLlmSessionBeforeWorkersExecute() {
+        List<Integer> observedProviders = new ArrayList<>();
+        List<LlmProviderConfig> observedSessions = new ArrayList<>();
+
+        LlmProviderConfig initialLlm = new LlmProviderConfig(
+                LlmPresetRegistry.OPENAI,
+                "https://api.openai.com/v1",
+                "sk-initial",
+                "gpt-4o-mini",
+                0.2f,
+                "",
+                "",
+                false,
+                0
+        );
+        LlmProviderConfig laterLlm = new LlmProviderConfig(
+                LlmPresetRegistry.DEEPSEEK,
+                "https://api.deepseek.com/v1",
+                "sk-later",
+                "deepseek-chat",
+                0.2f,
+                "",
+                "",
+                false,
+                0
+        );
+        AtomicReference<LlmProviderConfig> activeSession = new AtomicReference<>(initialLlm);
+
+        MessageTranslationController controller = new MessageTranslationController(
+                new ChiyoTranslator(
+                        providerId -> new SimpleEngine(providerId, req -> {
+                            observedProviders.add(providerId);
+                            observedSessions.add(req.getTaskContext().getPinnedLlmSession());
+                            return new TranslationResult("P" + providerId + ":" + req.getText(), null, providerId);
+                        }),
+                        EntityTranslationCodec.getDefault(),
+                        dispatcher,
+                        activeSession::get
+                ),
+                richCoordinator,
+                activeSession::get,
+                Runnable::run,
+                5
+        );
+
+        // 1) Submit AUTO while default is GOOGLE, then switch to YANDEX before workerQueue drains
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.GOOGLE);
+        FakeMessage plain = FakeMessage.plain(-100L, 80, "Queued text");
+        FakeHost host = new FakeHost(0, 1001L, -100L, "chat:0:pin-1");
+        controller.translateMessages(host, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(plain));
+
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.YANDEX);
+        drainAll();
+
+        assertEquals(Collections.singletonList(TranslationProviderId.GOOGLE), observedProviders);
+        assertTrue(plain.owner.translated);
+        assertEquals("P" + TranslationProviderId.GOOGLE + ":Queued text", plain.owner.translatedText.text);
+
+        // 2) Submit AUTO while default is LLM, then swap both default provider and LLM config before worker runs
+        observedProviders.clear();
+        observedSessions.clear();
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.LLM);
+        FakeMessage llmMsg = FakeMessage.plain(-100L, 81, "Queued LLM text");
+        controller.translateMessages(host, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(llmMsg));
+
+        activeSession.set(laterLlm);
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.MICROSOFT);
+        drainAll();
+
+        assertEquals(Collections.singletonList(TranslationProviderId.LLM), observedProviders);
+        assertEquals("Queued LLM message must use submission-time session snapshot",
+                Collections.singletonList(initialLlm), observedSessions);
+    }
+
     private MessageTranslationController createController(EngineFunction fn) {
         ChiyoTranslator chiyoTranslator = new ChiyoTranslator(
                 providerId -> new SimpleEngine(providerId, fn),

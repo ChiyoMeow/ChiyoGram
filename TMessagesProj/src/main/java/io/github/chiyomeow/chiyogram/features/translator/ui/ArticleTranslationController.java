@@ -22,7 +22,9 @@ import io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClient;
 import io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslator;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationException;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskContext;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 
 /**
@@ -319,6 +321,25 @@ public final class ArticleTranslationController {
         }
     }
 
+    /**
+     * Captures the article translation provider, target locale, and config epoch ONCE at batch
+     * start so subsequent segments can never silently re-route to a different provider if the user
+     * switches settings mid-article.
+     */
+    public static SegmentTranslator createPinnedArticleSegmentTranslator(
+            ChiyoTranslator translator,
+            Locale targetLocale,
+            TranslationTaskContext baseContext
+    ) {
+        Locale pinnedLocale = targetLocale != null ? targetLocale : ChiyoTranslator.resolveDefaultTargetLocale();
+        int pinnedProvider = TranslatorConfig.resolveBulkTranslateProvider(TranslatorConfig.resolveArticleProvider());
+        TranslationTaskContext pinnedContext = translator.pinContextForProvider(
+                baseContext, pinnedProvider, pinnedLocale, null);
+        return (segment, cancelToken) -> translator
+                .translatePlainSync(pinnedLocale, segment, pinnedProvider, pinnedContext, cancelToken)
+                .translatedText();
+    }
+
     public static TranslationCancellationToken translateArticle(ArticleViewer viewer) {
         return translateArticle(viewer, -1);
     }
@@ -340,13 +361,14 @@ public final class ArticleTranslationController {
         TranslationTaskContext taskContext = accountSlot >= 0
                 ? ChiyoTranslator.captureAccountContext(accountSlot)
                 : ChiyoTranslator.captureSelectedAccountContext();
+        SegmentTranslator pinnedTranslator = createPinnedArticleSegmentTranslator(
+                ChiyoTranslator.getDefault(), targetLocale, taskContext
+        );
 
         TranslationCancellationToken token = translateArticleSegments(
                 textsToTranslate,
                 initialCached,
-                (segment, cancelToken) -> ChiyoTranslator.getDefault()
-                        .translateArticleSync(targetLocale, segment, taskContext, cancelToken)
-                        .translatedText(),
+                pinnedTranslator,
                 ChiyoHttpClient.defaultClient().dispatcher().executorService(),
                 AndroidUtilities::runOnUIThread,
                 DEFAULT_MAX_PARALLELISM,

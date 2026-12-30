@@ -15,6 +15,7 @@ public final class TranslationTaskContext {
 
     public static final int UNBOUND_ACCOUNT = -1;
     public static final long UNBOUND_USER_ID = 0L;
+    public static final long UNBOUND_CONFIG_EPOCH = -1L;
 
     public static final TranslationTaskContext EMPTY = builder().build();
 
@@ -24,6 +25,9 @@ public final class TranslationTaskContext {
     private final int messageId;
     private final String scopeId;
     private final String chatContext;
+    private final int resolvedProviderId;
+    private final String targetLanguage;
+    private final long configEpoch;
     private final LlmProviderConfig pinnedLlmSession;
 
     private TranslationTaskContext(Builder builder) {
@@ -33,6 +37,9 @@ public final class TranslationTaskContext {
         this.messageId = builder.messageId;
         this.scopeId = normalizeNullable(builder.scopeId);
         this.chatContext = normalizeContext(builder.chatContext);
+        this.resolvedProviderId = builder.resolvedProviderId;
+        this.targetLanguage = normalizeNullable(builder.targetLanguage);
+        this.configEpoch = builder.configEpoch;
         this.pinnedLlmSession = builder.pinnedLlmSession;
     }
 
@@ -48,6 +55,9 @@ public final class TranslationTaskContext {
                 .messageId(messageId)
                 .scopeId(scopeId)
                 .chatContext(chatContext)
+                .resolvedProviderId(resolvedProviderId)
+                .targetLanguage(targetLanguage)
+                .configEpoch(configEpoch)
                 .pinnedLlmSession(pinnedLlmSession);
     }
 
@@ -87,6 +97,22 @@ public final class TranslationTaskContext {
         return chatContext != null && !chatContext.isEmpty();
     }
 
+    public int getResolvedProviderId() {
+        return resolvedProviderId;
+    }
+
+    public boolean hasResolvedProvider() {
+        return TranslationProviderId.isSupportedProvider(resolvedProviderId);
+    }
+
+    public String getTargetLanguage() {
+        return targetLanguage;
+    }
+
+    public long getConfigEpoch() {
+        return configEpoch;
+    }
+
     public LlmProviderConfig getPinnedLlmSession() {
         return pinnedLlmSession;
     }
@@ -97,6 +123,20 @@ public final class TranslationTaskContext {
 
     public TranslationTaskContext withPinnedLlmSession(LlmProviderConfig pinnedLlmSession) {
         return toBuilder().pinnedLlmSession(pinnedLlmSession).build();
+    }
+
+    public TranslationTaskContext withPinnedExecution(
+            int resolvedProviderId,
+            String targetLanguage,
+            long configEpoch,
+            LlmProviderConfig pinnedLlmSession
+    ) {
+        return toBuilder()
+                .resolvedProviderId(resolvedProviderId)
+                .targetLanguage(targetLanguage)
+                .configEpoch(configEpoch)
+                .pinnedLlmSession(pinnedLlmSession)
+                .build();
     }
 
     private static String normalizeNullable(String value) {
@@ -121,6 +161,9 @@ public final class TranslationTaskContext {
         private int messageId = 0;
         private String scopeId;
         private String chatContext;
+        private int resolvedProviderId = TranslationProviderId.AUTO;
+        private String targetLanguage;
+        private long configEpoch = UNBOUND_CONFIG_EPOCH;
         private LlmProviderConfig pinnedLlmSession;
 
         public Builder account(int accountSlot, long accountUserId) {
@@ -156,6 +199,21 @@ public final class TranslationTaskContext {
 
         public Builder chatContext(String chatContext) {
             this.chatContext = chatContext;
+            return this;
+        }
+
+        public Builder resolvedProviderId(int resolvedProviderId) {
+            this.resolvedProviderId = resolvedProviderId;
+            return this;
+        }
+
+        public Builder targetLanguage(String targetLanguage) {
+            this.targetLanguage = targetLanguage;
+            return this;
+        }
+
+        public Builder configEpoch(long configEpoch) {
+            this.configEpoch = configEpoch;
             return this;
         }
 

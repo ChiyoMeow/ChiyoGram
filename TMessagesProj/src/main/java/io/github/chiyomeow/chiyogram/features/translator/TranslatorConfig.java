@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
@@ -43,13 +44,24 @@ public final class TranslatorConfig {
 
     public static final String PREFIX_TRANSLATE_INPUT_LANG = "translateInputLang_";
 
+    private static final AtomicLong CONFIG_EPOCH = new AtomicLong(1L);
+
+    public static long getConfigEpoch() {
+        return CONFIG_EPOCH.get();
+    }
+
+    public static long bumpConfigEpoch() {
+        return CONFIG_EPOCH.incrementAndGet();
+    }
+
     public static final ConfigKey.IntKey TRANSLATION_PROVIDER = ConfigKey.intKey(
             ConfigStores.STORE_MAIN,
             KEY_TRANSLATION_PROVIDER,
             TranslationProviderId.GOOGLE,
             BackupPolicy.NORMAL,
             ConfigScope.GLOBAL,
-            TranslationProviderId::isSupportedProvider
+            TranslationProviderId::isSupportedProvider,
+            TranslatorConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.BooleanKey ENABLE_SEPARATE_ARTICLE_TRANSLATOR = ConfigKey.booleanKey(
@@ -57,7 +69,8 @@ public final class TranslatorConfig {
             KEY_ENABLE_SEPARATE_ARTICLE_TRANSLATOR,
             false,
             BackupPolicy.NORMAL,
-            ConfigScope.GLOBAL
+            ConfigScope.GLOBAL,
+            TranslatorConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.IntKey ARTICLE_TRANSLATION_PROVIDER = ConfigKey.intKey(
@@ -66,7 +79,8 @@ public final class TranslatorConfig {
             TranslationProviderId.GOOGLE,
             BackupPolicy.NORMAL,
             ConfigScope.GLOBAL,
-            TranslationProviderId::isValidArticleProvider
+            TranslationProviderId::isValidArticleProvider,
+            TranslatorConfig::bumpConfigEpoch
     );
 
     /**
@@ -81,7 +95,8 @@ public final class TranslatorConfig {
             KEY_ALLOW_CROSS_PROVIDER_FALLBACK,
             false,
             BackupPolicy.DEVICE_ONLY,
-            ConfigScope.DEVICE
+            ConfigScope.DEVICE,
+            TranslatorConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.StringKey TRANSLATE_TO_LANG = ConfigKey.stringKey(
@@ -90,7 +105,8 @@ public final class TranslatorConfig {
             "",
             BackupPolicy.NORMAL,
             ConfigScope.GLOBAL,
-            null
+            null,
+            TranslatorConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.StringKey TRANSLATE_INPUT_LANG = ConfigKey.stringKey(
@@ -99,7 +115,8 @@ public final class TranslatorConfig {
             "en",
             BackupPolicy.NORMAL,
             ConfigScope.GLOBAL,
-            null
+            null,
+            TranslatorConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.StringKey GOOGLE_CLOUD_TRANSLATE_KEY = ConfigKey.stringKey(
@@ -108,7 +125,8 @@ public final class TranslatorConfig {
             "",
             BackupPolicy.EXPLICIT_OPT_IN,
             ConfigScope.GLOBAL,
-            null
+            null,
+            TranslatorConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.StringKey DEEPL_TRANSLATE_KEY = ConfigKey.stringKey(
@@ -117,7 +135,8 @@ public final class TranslatorConfig {
             "",
             BackupPolicy.EXPLICIT_OPT_IN,
             ConfigScope.GLOBAL,
-            null
+            null,
+            TranslatorConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.StringKey PREFERRED_TRANSLATE_TARGET_LANG = ConfigKey.stringKey(
@@ -161,7 +180,8 @@ public final class TranslatorConfig {
             KEY_TRANSLATOR_KEEP_MARKDOWN,
             true,
             BackupPolicy.NORMAL,
-            ConfigScope.GLOBAL
+            ConfigScope.GLOBAL,
+            TranslatorConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.BooleanKey ENABLE_LANGUAGE_DETECTION = ConfigKey.booleanKey(
@@ -177,7 +197,8 @@ public final class TranslatorConfig {
             KEY_GOOGLE_TRANSLATE_EXP,
             true,
             BackupPolicy.NORMAL,
-            ConfigScope.GLOBAL
+            ConfigScope.GLOBAL,
+            TranslatorConfig::bumpConfigEpoch
     );
 
     public static final ConfigKey.BooleanKey KEEP_TRANSLATOR_PREFERENCES = ConfigKey.booleanKey(

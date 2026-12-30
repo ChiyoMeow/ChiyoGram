@@ -231,14 +231,20 @@ public final class MessageTranslationController {
         String normalizedLocaleCode = TranslationLocaleUtils.formatLocaleCode(resolvedLocale).toLowerCase(Locale.ROOT);
         int translatorMode = TranslatorConfig.TRANSLATOR_MODE.get();
         boolean canReuseCache = provider == TranslationProviderId.AUTO;
+        int pinnedStandardProvider = TranslatorConfig.resolveEffectiveProvider(provider);
         int effectiveRichProvider = TranslatorConfig.resolveRichMessageProvider(provider);
+        long pinnedConfigEpoch = TranslatorConfig.getConfigEpoch();
         long accountScopeId = RichMessageTranslationCoordinator.resolveAccountScopeId(
                 host.getAccountSlot(), host.getAccountUserId()
         );
         boolean canPreApplyRichCache = effectiveRichProvider != TranslationProviderId.LLM
                 || !LlmConfig.LLM_USE_CONTEXT.get();
+        LlmProviderConfig pinnedLlmSession = (pinnedStandardProvider == TranslationProviderId.LLM
+                || effectiveRichProvider == TranslationProviderId.LLM)
+                ? llmSessionCapturer.get()
+                : null;
         String preflightRichVariant = (effectiveRichProvider == TranslationProviderId.LLM && canPreApplyRichCache)
-                ? RichMessageTranslationCache.buildLlmVariantKey(llmSessionCapturer.get(), null)
+                ? RichMessageTranslationCache.buildLlmVariantKey(pinnedLlmSession, null)
                 : "";
 
         // Toggle-to-hide if every message in the selection is already actively translated.
@@ -316,7 +322,7 @@ public final class MessageTranslationController {
 
             int effectiveContextProvider = isRich
                     ? effectiveRichProvider
-                    : TranslatorConfig.resolveEffectiveProvider(provider);
+                    : pinnedStandardProvider;
             String llmContext = MessageTranslationContextBuilder.shouldUseManualLlmContext(effectiveContextProvider)
                     ? host.buildLlmContext(msg)
                     : null;
@@ -377,12 +383,17 @@ public final class MessageTranslationController {
         List<TranslationTaskHandle> handles = new ArrayList<>(prepared.size());
 
         for (PreparedMessageTask<M> task : prepared) {
+            int taskPinnedProvider = task.snapshot.rich() ? effectiveRichProvider : pinnedStandardProvider;
             TranslationTaskContext taskContext = TranslationTaskContext.builder()
                     .account(host.getAccountSlot(), host.getAccountUserId())
                     .dialogId(task.snapshot.dialogId())
                     .messageId(task.snapshot.messageId())
                     .scopeId(host.getScopeId())
                     .chatContext(task.llmContext)
+                    .resolvedProviderId(taskPinnedProvider)
+                    .targetLanguage(normalizedLocaleCode)
+                    .configEpoch(pinnedConfigEpoch)
+                    .pinnedLlmSession(taskPinnedProvider == TranslationProviderId.LLM ? pinnedLlmSession : null)
                     .build();
 
             TranslationTaskHandle handle = dispatcher.submit(
@@ -391,7 +402,7 @@ public final class MessageTranslationController {
                             task,
                             resolvedLocale,
                             normalizedLocaleCode,
-                            provider,
+                            pinnedStandardProvider,
                             accountScopeId,
                             effectiveRichProvider,
                             canReuseCache,
@@ -573,7 +584,9 @@ public final class MessageTranslationController {
         token.throwIfCancelled();
 
         boolean isLlm = effectiveProvider == TranslationProviderId.LLM;
-        LlmProviderConfig pinnedSession = isLlm ? llmSessionCapturer.get() : null;
+        LlmProviderConfig pinnedSession = isLlm
+                ? (baseContext.getPinnedLlmSession() != null ? baseContext.getPinnedLlmSession() : llmSessionCapturer.get())
+                : null;
         String variantKey = isLlm
                 ? RichMessageTranslationCache.buildLlmVariantKey(pinnedSession, llmContext)
                 : "";

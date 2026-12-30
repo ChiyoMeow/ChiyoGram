@@ -29,6 +29,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
+import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.EntityTranslationCodec;
 import io.github.chiyomeow.chiyogram.features.translator.ui.ArticleTranslationController;
 import io.github.chiyomeow.chiyogram.features.translator.ui.TranslateItemIds;
@@ -673,5 +676,212 @@ public class ChiyoTranslatorFacadeTest {
         assertEquals(0, lateDelivered.get());
         assertEquals(0, lateCompleted.get());
         assertEquals(1, lateCancelled.get());
+    }
+
+    @Test
+    public void queuedAsyncFacadeAndArticleTasksPinProviderLocaleEpochAndLlmSessionAtSubmission() throws Exception {
+        LlmConfig.registerAll();
+        Queue<Runnable> workerQueue = new ArrayDeque<>();
+        Queue<Runnable> uiQueue = new ArrayDeque<>();
+        TranslationDispatcher delayedDispatcher = new TranslationDispatcher(
+                workerQueue::add,
+                uiQueue::add,
+                (ms, r) -> () -> {},
+                slot -> 100L
+        );
+
+        List<Integer> observedProviders = new ArrayList<>();
+        List<TranslationTaskContext> observedContexts = new ArrayList<>();
+        AtomicInteger llmCaptures = new AtomicInteger();
+        LlmProviderConfig firstLlmSnapshot = new LlmProviderConfig(
+                LlmPresetRegistry.OPENAI,
+                "https://api.openai.com/v1",
+                "sk-first",
+                "gpt-4o-mini",
+                0.3f,
+                "",
+                "",
+                false,
+                0
+        );
+        LlmProviderConfig secondLlmSnapshot = new LlmProviderConfig(
+                LlmPresetRegistry.DEEPSEEK,
+                "https://api.deepseek.com/v1",
+                "sk-second",
+                "deepseek-chat",
+                0.3f,
+                "",
+                "",
+                false,
+                0
+        );
+        AtomicReference<LlmProviderConfig> currentLlmSnapshot = new AtomicReference<>(firstLlmSnapshot);
+
+        ChiyoTranslator translator = new ChiyoTranslator(
+                id -> new TranslationEngine() {
+                    @Override
+                    public int getProviderId() {
+                        return id;
+                    }
+
+                    @Override
+                    public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                        return true;
+                    }
+
+                    @Override
+                    public TranslationResult translate(TranslationRequest request) {
+                        observedProviders.add(id);
+                        observedContexts.add(request.getTaskContext());
+                        return new TranslationResult("P" + id + ":" + request.getText(), "en", id);
+                    }
+
+                    @Override
+                    public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                        callback.onSuccess(translate(request));
+                    }
+                },
+                fakeCodec(),
+                delayedDispatcher,
+                () -> {
+                    llmCaptures.incrementAndGet();
+                    return currentLlmSnapshot.get();
+                }
+        );
+
+        // 1) Submit translateText, translateEntities, translateWithContext, translatePoll while GOOGLE is default
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.GOOGLE);
+        long epochAtSubmit = TranslatorConfig.getConfigEpoch();
+        AtomicReference<String> textOut = new AtomicReference<>();
+        AtomicReference<TLRPC.TL_textWithEntities> entitiesOut = new AtomicReference<>();
+        AtomicReference<TLRPC.TL_textWithEntities> ctxOut = new AtomicReference<>();
+        AtomicReference<TranslateController.PollText> pollOut = new AtomicReference<>();
+
+        translator.translateText(Locale.ENGLISH, "Hello", TranslationProviderId.AUTO,
+                TranslationTaskContext.EMPTY, new ChiyoTranslator.TextCallback() {
+                    @Override
+                    public void onSuccess(String translatedText) {
+                        textOut.set(translatedText);
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        fail("Unexpected failure: " + message);
+                    }
+                });
+        translator.translateEntities(Locale.ENGLISH, "World", new ArrayList<>(), TranslationProviderId.AUTO,
+                TranslationTaskContext.EMPTY, new ChiyoTranslator.EntitiesCallback() {
+                    @Override
+                    public void onSuccess(TLRPC.TL_textWithEntities finalText) {
+                        entitiesOut.set(finalText);
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        fail("Unexpected failure: " + message);
+                    }
+                });
+        translator.translateWithContext(Locale.ENGLISH, "Contextual", new ArrayList<>(), "prev",
+                TranslationTaskContext.EMPTY, new ChiyoTranslator.EntitiesCallback() {
+                    @Override
+                    public void onSuccess(TLRPC.TL_textWithEntities finalText) {
+                        ctxOut.set(finalText);
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        fail("Unexpected failure: " + message);
+                    }
+                });
+        TranslateController.PollText poll = new TranslateController.PollText();
+        poll.question = new TLRPC.TL_textWithEntities();
+        poll.question.text = "Vote?";
+        translator.translatePoll(Locale.ENGLISH, poll, TranslationTaskContext.EMPTY, new ChiyoTranslator.PollCallback() {
+            @Override
+            public void onSuccess(TranslateController.PollText translatedPoll) {
+                pollOut.set(translatedPoll);
+            }
+
+            @Override
+            public void onFailed(boolean unsupported, String message) {
+                fail("Unexpected failure: " + message);
+            }
+        });
+
+        // Switch global default provider & target locale BEFORE any queued worker executes!
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.YANDEX);
+        TranslatorConfig.TRANSLATE_TO_LANG.set("ja");
+        assertTrue("Switching settings must advance TranslatorConfig epoch",
+                TranslatorConfig.getConfigEpoch() > epochAtSubmit);
+
+        while (!workerQueue.isEmpty()) {
+            workerQueue.poll().run();
+        }
+        while (!uiQueue.isEmpty()) {
+            uiQueue.poll().run();
+        }
+
+        assertEquals(4, observedProviders.size());
+        for (int i = 0; i < observedProviders.size(); i++) {
+            assertEquals("Queued task #" + i + " must stay pinned to GOOGLE",
+                    Integer.valueOf(TranslationProviderId.GOOGLE), observedProviders.get(i));
+            assertEquals(TranslationProviderId.GOOGLE, observedContexts.get(i).getResolvedProviderId());
+            assertEquals("en", observedContexts.get(i).getTargetLanguage());
+            assertEquals(epochAtSubmit, observedContexts.get(i).getConfigEpoch());
+        }
+        assertEquals("P" + TranslationProviderId.GOOGLE + ":Hello", textOut.get());
+        assertNotNull(entitiesOut.get());
+        assertNotNull(ctxOut.get());
+        assertNotNull(pollOut.get());
+
+        // 2) LLM submission pins session snapshot BEFORE worker runs (switching snapshot while queued cannot leak!)
+        observedProviders.clear();
+        observedContexts.clear();
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.LLM);
+        translator.translateText(Locale.ENGLISH, "Secret", TranslationProviderId.AUTO,
+                TranslationTaskContext.EMPTY, new ChiyoTranslator.TextCallback() {
+                    @Override
+                    public void onSuccess(String translatedText) {
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        fail("Unexpected failure: " + message);
+                    }
+                });
+        // Mutate live LLM config + switch provider while task is queued
+        currentLlmSnapshot.set(secondLlmSnapshot);
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.MICROSOFT);
+
+        while (!workerQueue.isEmpty()) {
+            workerQueue.poll().run();
+        }
+        while (!uiQueue.isEmpty()) {
+            uiQueue.poll().run();
+        }
+        assertEquals(1, observedProviders.size());
+        assertEquals(Integer.valueOf(TranslationProviderId.LLM), observedProviders.get(0));
+        assertEquals("Queued LLM task must retain submission-time session snapshot",
+                firstLlmSnapshot, observedContexts.get(0).getPinnedLlmSession());
+
+        // 3) Pinned article segment translator freezes provider & LLM session across segments even if settings change mid-article
+        observedProviders.clear();
+        observedContexts.clear();
+        TranslatorConfig.setSeparateArticleTranslatorEnabled(false);
+        TranslatorConfig.setDefaultProvider(TranslationProviderId.GOOGLE);
+        ArticleTranslationController.SegmentTranslator pinnedArticle =
+                ArticleTranslationController.createPinnedArticleSegmentTranslator(
+                        translator, Locale.SIMPLIFIED_CHINESE, TranslationTaskContext.EMPTY);
+
+        assertEquals("P" + TranslationProviderId.GOOGLE + ":Para1",
+                pinnedArticle.translate("Para1", TranslationCancellationToken.NONE));
+
+        // User toggles separate article translator to YANDEX mid-article
+        TranslatorConfig.setSeparateArticleTranslatorEnabled(true);
+        TranslatorConfig.setArticleTranslationProvider(TranslationProviderId.YANDEX);
+
+        assertEquals("P" + TranslationProviderId.GOOGLE + ":Para2",
+                pinnedArticle.translate("Para2", TranslationCancellationToken.NONE));
+        assertEquals(Arrays.asList(TranslationProviderId.GOOGLE, TranslationProviderId.GOOGLE), observedProviders);
     }
 }
