@@ -3332,6 +3332,21 @@ public class ChatActivity extends BaseFragment implements
             .addGlobal(NotificationCenter.didApplyNewTheme)
             .addGlobal(NotificationCenter.goingToPreviewTheme);
 
+        if (dialog_id != 0) {
+            long selfUserId = getUserConfig().getClientUserId();
+            if (selfUserId != 0) {
+                io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository.getInstance()
+                        .prefetchEditedMessageIdsAsync(selfUserId, dialog_id);
+                if (mergeDialogId != 0 && mergeDialogId != dialog_id) {
+                    io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository.getInstance()
+                            .prefetchEditedMessageIdsAsync(selfUserId, mergeDialogId);
+                }
+                if (dialog_id > 0) {
+                    ReadReceiptHelper.prefetchDialogAsync(currentAccount, dialog_id);
+                }
+            }
+        }
+
         if (chatMode == MODE_EDIT_BUSINESS_LINK) {
             observersGroup.add(NotificationCenter.businessLinksUpdated);
         }
@@ -23963,9 +23978,17 @@ public class ChatActivity extends BaseFragment implements
                     highlightPollOptionId = pollOptionId;
                 }
                 if (showScrollToMessageError && messageId != startLoadFromMessageId) {
-                    if (!AyuMessagesController.getInstance().isAyuDeletedMessageId(currentUserId, dialog_id, startLoadFromMessageId)) {
-                            BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(R.string.MessageNotFound), themeDelegate).show();
-                        }
+                    final int missingMessageId = startLoadFromMessageId;
+                    io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository.getInstance()
+                            .isDeletedMessageAsync(currentUserId, dialog_id, missingMessageId, isAyuDeleted -> {
+                                if (!isAyuDeleted) {
+                                    AndroidUtilities.runOnUIThread(() -> {
+                                        if (!isFinishing() && getParentActivity() != null) {
+                                            BulletinFactory.of(ChatActivity.this).createErrorBulletin(LocaleController.getString(R.string.MessageNotFound), themeDelegate).show();
+                                        }
+                                    });
+                                }
+                            });
                 }
                 scrollToMessage = obj;
                 if (postponedScroll) {
@@ -34188,11 +34211,12 @@ public class ChatActivity extends BaseFragment implements
             }
 
             // AyuMoments menu start
-            if (NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool()
+            if (io.github.chiyomeow.chiyogram.features.history.HistoryConfig.ENABLE_SAVE_EDITS_HISTORY.get()
                     && message.messageOwner.from_id != null
                     && message.messageOwner.from_id.user_id != getAccountInstance().getUserConfig().getClientUserId()
                     && !(AyuMessageUtils.isExpiredDocument(message) && (message.messageOwner.media.voice || message.messageOwner.media.round))
-                    && AyuMessagesController.getInstance().hasAnyRevisions(getAccountInstance().getUserConfig().getClientUserId(), dialog_id, message.messageOwner.id)
+                    && io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository.getInstance()
+                            .hasAnyRevisionsCached(getAccountInstance().getUserConfig().getClientUserId(), dialog_id, message.messageOwner.id)
             ) {
                 int idx = options.isEmpty() ? 0 : options.size() - 1;
                 items.add(idx, getString(R.string.EditsHistoryMenuText));
@@ -34293,7 +34317,7 @@ public class ChatActivity extends BaseFragment implements
             final boolean showMessageSeen = !isBotAccount && !suggestEdit && !isEphemeral && !isReactionsViewAvailable && !isInScheduleMode() && currentChat != null && message.isOutOwner() && message.isSent() && !message.isEditing() && !message.isSending() && !message.isSendError() && !message.isContentUnread() && !message.isUnread() && (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - message.messageOwner.date < getMessagesController().config.chatReadMarkExpirePeriod.get()) && (ChatObject.isMegagroup(currentChat) || !ChatObject.isChannel(currentChat)) && chatInfo != null && chatInfo.participants_count <= getMessagesController().config.chatReadMarkSizeThreshold.get() && !(message.messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedByRequest) && chatMode != MODE_SAVED && message.canSetReaction() && !ChatObject.isMonoForum(currentChat);
             final boolean showMessageAuthor = !suggestEdit && !isEphemeral && currentChat != null && !message.isOut() && ChatObject.isMonoForum(currentChat) && ChatObject.canManageMonoForum(currentAccount, currentChat) && -currentChat.linked_monoforum_id == message.getFromChatId();
             final boolean canShowPrivateSeenBase = !isBotAccount && !suggestEdit && !isEphemeral && !isReactionsViewAvailable && currentChat == null && currentEncryptedChat == null && (currentUser != null && !UserObject.isUserSelf(currentUser) && !UserObject.isReplyUser(currentUser) && !UserObject.isAnonymous(currentUser) && !currentUser.bot && !UserObject.isService(currentUser.id)) && !isInScheduleMode() && message.isOutOwner() && message.isSent() && !message.isEditing() && !message.isSending() && !message.isSendError() && !message.isContentUnread() && !message.isUnread() && !(message.messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedByRequest) && !isAyuDeleted;
-            final boolean showPrivateMessageSeen = canShowPrivateSeenBase && (((userInfo == null || !userInfo.read_dates_private) && (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - message.messageOwner.date < getMessagesController().config.pmReadDateExpirePeriod.get())) || ReadReceiptHelper.getReadDate(currentAccount, dialog_id, message.getId()) > 0);
+            final boolean showPrivateMessageSeen = canShowPrivateSeenBase && (((userInfo == null || !userInfo.read_dates_private) && (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - message.messageOwner.date < getMessagesController().config.pmReadDateExpirePeriod.get())) || ReadReceiptHelper.getCachedReadDate(currentAccount, dialog_id, message.getId()) > 0);
             final boolean showPrivateMessageEdit = !suggestEdit && !isEphemeral && (currentUser == null || !UserObject.isReplyUser(currentUser) && !UserObject.isAnonymous(currentUser)) && !isInScheduleMode() && message.isEdited() && !(message.messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedByRequest);
             final boolean showPrivateMessageFwdOriginal = !suggestEdit && !isEphemeral && false && (currentUser == null || !UserObject.isReplyUser(currentUser) && !UserObject.isAnonymous(currentUser)) && !isInScheduleMode() && message.isForwarded() && !(message.messageOwner.action instanceof TLRPC.TL_messageActionChatJoinedByRequest);
             final boolean showSponsorInfo = !suggestEdit && !isEphemeral && selectedObject != null && selectedObject.isSponsored() && (selectedObject.sponsoredInfo != null || selectedObject.sponsoredAdditionalInfo != null || selectedObject.sponsoredUrl != null && !selectedObject.sponsoredUrl.startsWith("https://" + getMessagesController().linkPrefix));

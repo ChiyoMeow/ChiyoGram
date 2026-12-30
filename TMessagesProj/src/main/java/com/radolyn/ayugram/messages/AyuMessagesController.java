@@ -14,6 +14,8 @@ import android.text.TextUtils;
 
 import com.radolyn.ayugram.AyuConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository;
+import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository;
 import com.radolyn.ayugram.database.AyuData;
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
 import io.github.chiyomeow.chiyogram.core.database.DatabaseHandle;
@@ -347,6 +349,10 @@ public class AyuMessagesController {
         });
 
         if (written) {
+            MessageHistoryRepository historyRepo = MessageHistoryRepository.getDefaultOrNull();
+            if (historyRepo != null) {
+                historyRepo.recordEditedMessage(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
+            }
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(prefs.getAccountId())
                     .postNotificationName(AyuConstants.MESSAGE_EDITED_NOTIFICATION, prefs.getDialogId(), prefs.getMessageId()));
         }
@@ -597,8 +603,14 @@ public class AyuMessagesController {
             }
         });
 
-        if (committed && !candidatePaths.isEmpty()) {
-            deleteUnreferencedMediaPaths(candidatePaths, expectedGeneration);
+        if (committed) {
+            MessageHistoryRepository historyRepo = MessageHistoryRepository.getDefaultOrNull();
+            if (historyRepo != null) {
+                historyRepo.recordEditedMessagesRemoved(userId, dialogId, messageIds);
+            }
+            if (!candidatePaths.isEmpty()) {
+                deleteUnreferencedMediaPaths(candidatePaths, expectedGeneration);
+            }
         }
     }
 
@@ -621,8 +633,14 @@ public class AyuMessagesController {
                 addNonEmptyPath(candidates, hqThumbPath);
             }
         });
-        if (committed && !candidates.isEmpty()) {
-            deleteUnreferencedMediaPaths(candidates, expectedGeneration);
+        if (committed) {
+            MessageHistoryRepository historyRepo = MessageHistoryRepository.getDefaultOrNull();
+            if (historyRepo != null) {
+                historyRepo.invalidateAccount(userId);
+            }
+            if (!candidates.isEmpty()) {
+                deleteUnreferencedMediaPaths(candidates, expectedGeneration);
+            }
         }
     }
 
@@ -669,6 +687,16 @@ public class AyuMessagesController {
                         editedDao.deleteByDialog(userId, mergeDialogId);
                     }
                 });
+
+                if (dbDeleted) {
+                    MessageHistoryRepository historyRepo = MessageHistoryRepository.getDefaultOrNull();
+                    if (historyRepo != null) {
+                        historyRepo.invalidateDialog(userId, dialogId);
+                        if (mergeDialogId != 0L && mergeDialogId != dialogId) {
+                            historyRepo.invalidateDialog(userId, mergeDialogId);
+                        }
+                    }
+                }
 
                 // Clean up owned attachment & thumbnail copies ONLY when committed on the matching
                 // generation and no other account, row, or column still references them.
@@ -852,8 +880,18 @@ public class AyuMessagesController {
                 readReceiptDao.deleteByUser(userId);
             }
         });
-        if (committed && !candidatePaths.isEmpty()) {
-            deleteUnreferencedMediaPaths(candidatePaths, expectedGeneration);
+        if (committed) {
+            MessageHistoryRepository historyRepo = MessageHistoryRepository.getDefaultOrNull();
+            if (historyRepo != null) {
+                historyRepo.invalidateAccount(userId);
+            }
+            ReadReceiptRepository receiptRepo = ReadReceiptRepository.getDefaultOrNull();
+            if (receiptRepo != null) {
+                receiptRepo.invalidateAccount(userId);
+            }
+            if (!candidatePaths.isEmpty()) {
+                deleteUnreferencedMediaPaths(candidatePaths, expectedGeneration);
+            }
         }
         return committed;
     }

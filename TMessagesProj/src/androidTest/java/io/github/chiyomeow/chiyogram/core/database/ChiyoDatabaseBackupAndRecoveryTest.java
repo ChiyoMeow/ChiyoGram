@@ -34,6 +34,15 @@ import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReacti
 import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
 import io.github.chiyomeow.chiyogram.core.database.entities.LastSeenEntity;
 import io.github.chiyomeow.chiyogram.core.database.entities.ReadReceiptEntity;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository;
+import io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenRepository;
+import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -346,6 +355,73 @@ public class ChiyoDatabaseBackupAndRecoveryTest {
             assertTrue("Shared attachment still referenced by Account B must survive", sharedAB.exists());
         } finally {
             manager.close();
+        }
+    }
+
+    @Test
+    public void repositoriesServeMainThreadWithoutAllowMainThreadQueriesEnabled() throws Exception {
+        String dbName = nextDbName("no-main-thread-queries");
+        ChiyoDatabaseManager strictManager = ChiyoDatabaseManager.createForTesting(
+                () -> RoomDatabaseHandle.open(targetContext, dbName, false));
+        ExecutorService bg = Executors.newSingleThreadExecutor();
+        try {
+            // Seed data on background thread (strict Room rejects main-thread queries!)
+            bg.submit(() -> strictManager.runInTransaction(session -> {
+                EditedMessage em = new EditedMessage();
+                em.userId = ACCOUNT_A;
+                em.dialogId = DIALOG_ID;
+                em.messageId = 77;
+                em.entityCreateDate = 1700000100;
+                em.text = "strict-edit";
+                session.editedMessageDao().insert(em);
+
+                ReadReceiptEntity rr = new ReadReceiptEntity();
+                rr.userId = ACCOUNT_A;
+                rr.dialogId = 555L;
+                rr.minMessageId = 1;
+                rr.maxMessageId = 100;
+                rr.readDate = 1700009999;
+                session.readReceiptDao().upsert(rr);
+
+                LastSeenEntity ls = new LastSeenEntity();
+                ls.userId = 555L;
+                ls.lastSeen = (int) (System.currentTimeMillis() / 1000L) - 120;
+                session.lastSeenDao().upsertAll(Collections.singletonList(ls));
+            })).get(5, TimeUnit.SECONDS);
+
+            MessageHistoryRepository historyRepo = new MessageHistoryRepository(strictManager, bg::execute);
+            ReadReceiptRepository receiptRepo = new ReadReceiptRepository(strictManager, bg::execute, () -> true);
+            LastSeenRepository lastSeenRepo = new LastSeenRepository(
+                    strictManager, bg::execute, (r, d) -> bg.execute(r), () -> true, System::currentTimeMillis);
+
+            // Calling main-thread lookup APIs directly on the REAL Android UI thread must NEVER throw!
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+                assertFalse(historyRepo.hasAnyRevisionsCached(ACCOUNT_A, DIALOG_ID, 77));
+                assertEquals(0, receiptRepo.getCachedReadDate(ACCOUNT_A, 555L, 50));
+                assertEquals(0, lastSeenRepo.getLastSeen(555L));
+                lastSeenRepo.preload();
+            });
+
+            // Wait for background prefetches to drain
+            bg.submit(() -> {}).get(5, TimeUnit.SECONDS);
+
+            // Now main-thread lookups hit warm in-memory caches cleanly with ZERO Room queries!
+            AtomicInteger asyncReadDate = new AtomicInteger(0);
+            CountDownLatch asyncDone = new CountDownLatch(1);
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+                assertTrue(historyRepo.hasAnyRevisionsCached(ACCOUNT_A, DIALOG_ID, 77));
+                assertEquals(1700009999, receiptRepo.getCachedReadDate(ACCOUNT_A, 555L, 50));
+                assertTrue(lastSeenRepo.getLastSeen(555L) > 0);
+                receiptRepo.getReadDateAsync(ACCOUNT_A, 555L, 50, d -> {
+                    asyncReadDate.set(d);
+                    asyncDone.countDown();
+                });
+            });
+            assertTrue(asyncDone.await(5, TimeUnit.SECONDS));
+            assertEquals(1700009999, asyncReadDate.get());
+        } finally {
+            bg.shutdownNow();
+            strictManager.close();
         }
     }
 

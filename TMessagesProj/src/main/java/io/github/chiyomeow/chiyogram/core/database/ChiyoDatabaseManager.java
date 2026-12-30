@@ -95,7 +95,7 @@ public final class ChiyoDatabaseManager {
     public static ChiyoDatabaseManager createProduction(@NonNull Context context) {
         Context appContext = context.getApplicationContext();
         ChiyoDatabaseManager manager = new ChiyoDatabaseManager(
-                () -> RoomDatabaseHandle.open(appContext, ChiyoDatabaseConstants.DATABASE_NAME, true)
+                () -> RoomDatabaseHandle.open(appContext, ChiyoDatabaseConstants.DATABASE_NAME, false)
         );
         manager.open();
         return manager;

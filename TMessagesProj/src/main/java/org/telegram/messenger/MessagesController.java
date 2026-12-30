@@ -14616,6 +14616,21 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         long logoutUserId = getUserConfig().getClientUserId();
         BookmarkRepository.onAccountLogout(currentAccount, logoutUserId);
+        io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenRepository lastSeenRepo =
+                io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenRepository.getDefaultOrNull();
+        if (lastSeenRepo != null) {
+            lastSeenRepo.invalidatePendingAndCache();
+        }
+        io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository receiptRepo =
+                io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository.getDefaultOrNull();
+        if (receiptRepo != null) {
+            receiptRepo.invalidateAccount(logoutUserId);
+        }
+        io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository historyRepo =
+                io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository.getDefaultOrNull();
+        if (historyRepo != null) {
+            historyRepo.invalidateAccount(logoutUserId);
+        }
         getUserConfig().clearConfig();
         FeedReports.loggedOut(currentAccount);
         SharedPrefsHelper.cleanupAccount(currentAccount);

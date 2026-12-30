@@ -1,5 +1,6 @@
 package com.radolyn.ayugram.proprietary;
 
+import android.os.Looper;
 import android.text.TextUtils;
 
 import androidx.core.util.Pair;
@@ -758,7 +759,7 @@ public abstract class AyuMessageUtils {
             FileLog.d("Decrypted file already exists: " + outputFile.getAbsolutePath());
             return outputFile;
         }
-        if (messageObject != null) {
+        if (messageObject != null && Looper.myLooper() != Looper.getMainLooper()) {
             long userId = UserConfig.getInstance(messageObject.currentAccount).getClientUserId();
             String savedMediaPath = AyuMessagesController.getInstance().getMediaPath(userId, dialogId, messageId);
             if (!TextUtils.isEmpty(savedMediaPath)) {

@@ -1,24 +1,20 @@
 package com.radolyn.ayugram.utils;
 
-import com.radolyn.ayugram.database.AyuData;
-import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
-import io.github.chiyomeow.chiyogram.core.database.DatabaseUnavailableException;
-import io.github.chiyomeow.chiyogram.core.database.entities.ReadReceiptEntity;
-
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 
-import io.github.chiyomeow.chiyogram.core.ChiyoQueues;
+import java.util.function.IntConsumer;
+
+import io.github.chiyomeow.chiyogram.features.privacy.SpyPrivacyConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository;
 
 public class ReadReceiptHelper {
 
     public static void onOutboxRead(int account, long dialogId, int prevMaxId, int newMaxId, int readDate) {
-        if (!NaConfig.INSTANCE.getSaveReadReceipts().Bool()) {
+        if (!SpyPrivacyConfig.SAVE_READ_RECEIPTS.get()) {
             return;
         }
         if (UserConfig.isBot(account) || dialogId <= 0 || newMaxId <= 0 || readDate <= 0) {
@@ -38,30 +34,12 @@ public class ReadReceiptHelper {
         if (peerUser != null && (peerUser.bot || peerUser.support || UserObject.isReplyUser(peerUser) || UserObject.isService(peerUser.id))) {
             return;
         }
-
-        ChiyoDatabaseManager manager = AyuData.getDatabaseManager();
-        long expectedGeneration = manager.getGeneration();
-        if (expectedGeneration <= 0L) {
-            return;
-        }
         int minMsgId = prevMaxId > 0 ? (prevMaxId + 1) : newMaxId;
-        ChiyoQueues.lastSeenQueue.postRunnable(() -> {
-            try {
-                ReadReceiptEntity entity = new ReadReceiptEntity();
-                entity.userId = selfUserId;
-                entity.dialogId = dialogId;
-                entity.minMessageId = minMsgId;
-                entity.maxMessageId = newMaxId;
-                entity.readDate = readDate;
-                manager.writeIfGeneration(expectedGeneration, session -> session.readReceiptDao().upsert(entity));
-            } catch (Exception e) {
-                FileLog.e("ReadReceiptHelper.onOutboxRead", e);
-            }
-        });
+        ReadReceiptRepository.getInstance().saveReadRangeAsync(selfUserId, dialogId, minMsgId, newMaxId, readDate);
     }
 
     public static void saveExactReadDate(int account, long dialogId, int messageId, int readDate) {
-        if (!NaConfig.INSTANCE.getSaveReadReceipts().Bool()) {
+        if (!SpyPrivacyConfig.SAVE_READ_RECEIPTS.get()) {
             return;
         }
         if (UserConfig.isBot(account) || dialogId <= 0 || messageId <= 0 || readDate <= 0) {
@@ -74,46 +52,54 @@ public class ReadReceiptHelper {
         if (SaveDeletedPreferences.isExcludedForUser(selfUserId, dialogId)) {
             return;
         }
-        ChiyoDatabaseManager manager = AyuData.getDatabaseManager();
-        long expectedGeneration = manager.getGeneration();
-        if (expectedGeneration <= 0L) {
-            return;
-        }
-        ChiyoQueues.lastSeenQueue.postRunnable(() -> {
-            try {
-                ReadReceiptEntity entity = new ReadReceiptEntity();
-                entity.userId = selfUserId;
-                entity.dialogId = dialogId;
-                entity.minMessageId = messageId;
-                entity.maxMessageId = messageId;
-                entity.readDate = readDate;
-                manager.writeIfGeneration(expectedGeneration, session -> session.readReceiptDao().upsert(entity));
-            } catch (Exception e) {
-                FileLog.e("ReadReceiptHelper.saveExactReadDate", e);
-            }
-        });
+        ReadReceiptRepository.getInstance().saveReadRangeAsync(selfUserId, dialogId, messageId, messageId, readDate);
     }
 
-    public static int getReadDate(int account, long dialogId, int messageId) {
-        if (!NaConfig.INSTANCE.getSaveReadReceipts().Bool()) {
-            return 0;
+    public static void prefetchDialogAsync(int account, long dialogId) {
+        if (!SpyPrivacyConfig.SAVE_READ_RECEIPTS.get() || UserConfig.isBot(account) || dialogId <= 0) {
+            return;
         }
-        if (UserConfig.isBot(account) || dialogId <= 0 || messageId <= 0) {
+        long selfUserId = UserConfig.getInstance(account).getClientUserId();
+        if (selfUserId == 0 || dialogId == selfUserId) {
+            return;
+        }
+        ReadReceiptRepository.getInstance().prefetchDialogAsync(selfUserId, dialogId);
+    }
+
+    /**
+     * Pure in-memory lookup safe on the main thread (never touches SQLite).
+     */
+    public static int getCachedReadDate(int account, long dialogId, int messageId) {
+        if (!SpyPrivacyConfig.SAVE_READ_RECEIPTS.get() || UserConfig.isBot(account) || dialogId <= 0 || messageId <= 0) {
             return 0;
         }
         long selfUserId = UserConfig.getInstance(account).getClientUserId();
         if (selfUserId == 0 || dialogId == selfUserId) {
             return 0;
         }
-        try {
-            Integer result = AyuData.getDatabaseManager().read(
-                    session -> session.readReceiptDao().getReadDate(selfUserId, dialogId, messageId));
-            return result != null ? result : 0;
-        } catch (DatabaseUnavailableException e) {
-            return 0;
-        } catch (Exception e) {
-            FileLog.e("ReadReceiptHelper.getReadDate", e);
-            return 0;
+        return ReadReceiptRepository.getInstance().getCachedReadDate(selfUserId, dialogId, messageId);
+    }
+
+    public static void getReadDateAsync(int account, long dialogId, int messageId, IntConsumer callback) {
+        if (callback == null) {
+            return;
         }
+        if (!SpyPrivacyConfig.SAVE_READ_RECEIPTS.get() || UserConfig.isBot(account) || dialogId <= 0 || messageId <= 0) {
+            callback.accept(0);
+            return;
+        }
+        long selfUserId = UserConfig.getInstance(account).getClientUserId();
+        if (selfUserId == 0 || dialogId == selfUserId) {
+            callback.accept(0);
+            return;
+        }
+        ReadReceiptRepository.getInstance().getReadDateAsync(selfUserId, dialogId, messageId, callback);
+    }
+
+    /**
+     * Compatibility alias: returns the cached read timestamp without blocking the main thread.
+     */
+    public static int getReadDate(int account, long dialogId, int messageId) {
+        return getCachedReadDate(account, dialogId, messageId);
     }
 }

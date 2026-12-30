@@ -97,7 +97,7 @@ public final class ChiyoDatabaseBackupController {
                 appContext.getDatabasePath(ChiyoDatabaseConstants.IMPORT_DATABASE_NAME),
                 ChiyoDatabaseConstants.IMPORT_DATABASE_NAME,
                 ChiyoDatabaseBackupController::validateSqliteDatabaseFile,
-                name -> RoomDatabaseHandle.open(appContext, name, true),
+                name -> RoomDatabaseHandle.open(appContext, name, false),
                 ChiyoDatabaseBackupController::defaultVerifyReopened,
                 DEFAULT_FILE_OPERATIONS
         );

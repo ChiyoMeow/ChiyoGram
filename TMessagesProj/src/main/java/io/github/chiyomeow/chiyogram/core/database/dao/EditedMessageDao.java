@@ -22,6 +22,9 @@ public interface EditedMessageDao {
     @Query("SELECT EXISTS(SELECT * FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId = :messageId)")
     boolean hasAnyRevisions(long userId, long dialogId, long messageId);
 
+    @Query("SELECT DISTINCT messageId FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId")
+    List<Integer> getEditedMessageIdsByDialog(long userId, long dialogId);
+
     @Query("SELECT mediaPath FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId AND mediaPath IS NOT NULL AND mediaPath != ''")
     List<String> getMediaPathsByDialog(long userId, long dialogId);
 

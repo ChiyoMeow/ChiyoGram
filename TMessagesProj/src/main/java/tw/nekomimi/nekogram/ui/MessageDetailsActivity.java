@@ -162,7 +162,22 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
             fromUser = getMessagesController().getUser(messageObject.messageOwner.from_id.user_id);
         }
         if (messageObject.isOutOwner() && messageObject.getDialogId() > 0) {
-            localReadDate = ReadReceiptHelper.getReadDate(messageObject.currentAccount, messageObject.getDialogId(), messageObject.getId());
+            localReadDate = ReadReceiptHelper.getCachedReadDate(messageObject.currentAccount, messageObject.getDialogId(), messageObject.getId());
+            if (localReadDate <= 0) {
+                ReadReceiptHelper.getReadDateAsync(messageObject.currentAccount, messageObject.getDialogId(), messageObject.getId(), date -> {
+                    if (date > 0) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (fragmentDestroyed || isFinishing() || getParentActivity() == null) {
+                                return;
+                            }
+                            if (localReadDate != date) {
+                                localReadDate = date;
+                                updateRows();
+                            }
+                        });
+                    }
+                });
+            }
         }
         var media = MessageObject.getMedia(messageObject.messageOwner);
         if (media != null) {

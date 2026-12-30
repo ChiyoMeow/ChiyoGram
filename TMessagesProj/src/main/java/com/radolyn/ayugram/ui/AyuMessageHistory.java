@@ -29,6 +29,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.radolyn.ayugram.AyuConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository;
 import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
@@ -93,9 +94,11 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     private ActionBarMenuItem searchItem;
     private String searchQuery = "";
     private final ArrayList<EditedMessage> filteredMessages = new ArrayList<>();
+    private final java.util.concurrent.atomic.AtomicLong historyLoadSeq = new java.util.concurrent.atomic.AtomicLong(0L);
 
     public AyuMessageHistory(MessageObject messageObject) {
         this.messageObject = messageObject;
+        this.messages = new ArrayList<>();
         updateHistory();
     }
 
@@ -110,22 +113,32 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         return windowInsetsStateHolder.getCurrentNavigationBarInset();
     }
 
+    @SuppressLint("NotifyDataSetChanged")
     private void updateHistory() {
-        messages = AyuMessagesController.getInstance().getRevisions(getUserConfig().clientUserId, messageObject.messageOwner.dialog_id, messageObject.messageOwner.id);
-        if (messages == null) {
-            messages = new ArrayList<>();
-        }
-        cacheAttachmentFileNames();
-        applySearchFilter();
-    }
-
-    private void cacheAttachmentFileNames() {
-        File attachmentsDir = AyuMessagesController.getAttachmentsPath();
-        if (attachmentsDir.exists()) {
-            cachedAttachmentFileNames = attachmentsDir.list();
-        } else {
-            cachedAttachmentFileNames = null;
-        }
+        final long seq = historyLoadSeq.incrementAndGet();
+        final long userId = getUserConfig().clientUserId;
+        final long dialogId = messageObject.messageOwner.dialog_id;
+        final int msgId = messageObject.messageOwner.id;
+        MessageHistoryRepository.getInstance().getRevisionsAsync(userId, dialogId, msgId, loaded -> {
+            String[] fileNames = null;
+            File attachmentsDir = AyuMessagesController.getAttachmentsPath();
+            if (attachmentsDir.exists()) {
+                fileNames = attachmentsDir.list();
+            }
+            final String[] resolvedFileNames = fileNames;
+            final List<EditedMessage> resolvedMessages = loaded != null ? loaded : new ArrayList<>();
+            AndroidUtilities.runOnUIThread(() -> {
+                if (seq != historyLoadSeq.get() || isFinishing()) {
+                    return;
+                }
+                messages = resolvedMessages;
+                cachedAttachmentFileNames = resolvedFileNames;
+                applySearchFilter();
+                if (listView != null && listView.getAdapter() != null) {
+                    listView.getAdapter().notifyDataSetChanged();
+                }
+            });
+        });
     }
 
     @Override

@@ -17,6 +17,7 @@ import io.github.chiyomeow.chiyogram.features.filters.FilterConfig
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig
 import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator
 import io.github.chiyomeow.chiyogram.features.gestures.GestureConfig
+import io.github.chiyomeow.chiyogram.features.history.HistoryConfig
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig
 import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig
@@ -35,6 +36,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationCo
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig
 import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer
+import io.github.chiyomeow.chiyogram.features.privacy.SpyPrivacyConfig
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
@@ -265,53 +267,21 @@ object NaConfig {
     val enableSaveDeletedMessages =
         addConfig(LegacyConfigItemAdapter.forBoolean(SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES))
     val enableSaveEditsHistory =
-        addConfig(
-            "EnableSaveEditsHistory",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(HistoryConfig.ENABLE_SAVE_EDITS_HISTORY))
     val saveLocalLastSeen =
-        addConfig(
-            "SaveLocalLastSeen",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(SpyPrivacyConfig.SAVE_LOCAL_LAST_SEEN))
     val messageSavingSaveMedia =
-        addConfig(
-            "MessageSavingSaveMedia",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(HistoryConfig.MESSAGE_SAVING_SAVE_MEDIA))
     val saveMediaInPrivateChats =
-        addConfig(
-            "SaveMediaInPrivateChats",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(HistoryConfig.SAVE_MEDIA_IN_PRIVATE_CHATS))
     val saveMediaInPublicChannels =
-        addConfig(
-            "SaveMediaInPublicChannels",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(HistoryConfig.SAVE_MEDIA_IN_PUBLIC_CHANNELS))
     val saveMediaInPrivateChannels =
-        addConfig(
-            "SaveMediaInPrivateChannels",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(HistoryConfig.SAVE_MEDIA_IN_PRIVATE_CHANNELS))
     val saveMediaInPublicGroups =
-        addConfig(
-            "SaveMediaInPublicGroups",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(HistoryConfig.SAVE_MEDIA_IN_PUBLIC_GROUPS))
     val saveMediaInPrivateGroups =
-        addConfig(
-            "SaveMediaInPrivateGroups",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(HistoryConfig.SAVE_MEDIA_IN_PRIVATE_GROUPS))
     val saveDeletedMessageForBot =
         addConfig(LegacyConfigItemAdapter.forBoolean(SaveDeletedConfig.SAVE_DELETED_MESSAGE_FOR_BOT))
     val saveDeletedMessageForBotUser =
@@ -350,11 +320,7 @@ object NaConfig {
     val llmContextSize = addConfig(LegacyConfigItemAdapter.forInt(LlmConfig.LLM_CONTEXT_SIZE))
     val llmUseContextInAutoTranslate = addConfig(LegacyConfigItemAdapter.forBoolean(LlmConfig.LLM_USE_CONTEXT_IN_AUTO_TRANSLATE))
     val translucentDeletedMessages =
-        addConfig(
-            "TranslucentDeletedMessages",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(HistoryConfig.TRANSLUCENT_DELETED_MESSAGES))
     val enableSeparateArticleTranslator =
         addConfig(LegacyConfigItemAdapter.forBoolean(TranslatorConfig.ENABLE_SEPARATE_ARTICLE_TRANSLATOR))
     val articleTranslationProvider =
@@ -537,36 +503,16 @@ object NaConfig {
     val deepLTranslateKey =
         addConfig(LegacyConfigItemAdapter.forString(TranslatorConfig.DEEPL_TRANSLATE_KEY))
     val disableAds =
-        addConfig(
-            "DisableAds",
-            ConfigItem.configTypeBool,
-            true
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(HistoryConfig.DISABLE_ADS))
     val deletedMarkColor = addConfig(LegacyConfigItemAdapter.forInt(MessageBehaviorConfig.DELETED_MARK_COLOR))
     val saveLocalLastSeenRelative =
-        addConfig(
-            "SaveLocalLastSeenRelative",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(SpyPrivacyConfig.SAVE_LOCAL_LAST_SEEN_RELATIVE))
     val ayuAttachmentsSubfolder =
-        addConfig(
-            "AyuAttachmentsSubfolder",
-            ConfigItem.configTypeString,
-            "Saved Attachments"
-        )
+        addConfig(LegacyConfigItemAdapter.forString(HistoryConfig.AYU_ATTACHMENTS_SUBFOLDER))
     val ayuAttachmentsMaxSizeMb =
-        addConfig(
-            "AyuAttachmentsMaxSizeMb",
-            ConfigItem.configTypeInt,
-            5120
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(HistoryConfig.AYU_ATTACHMENTS_MAX_SIZE_MB))
     val ayuSaveMediaMaxFileMb =
-        addConfig(
-            "AyuSaveMediaMaxFileMb",
-            ConfigItem.configTypeInt,
-            0
-        )
+        addConfig(LegacyConfigItemAdapter.forInt(HistoryConfig.AYU_SAVE_MEDIA_MAX_FILE_MB))
     val silentMessageByDefaultMode =
         addConfig(LegacyConfigItemAdapter.forInt(GhostConfig.SILENT_MESSAGE_BY_DEFAULT_MODE))
     val useScheduledMessages =
@@ -574,11 +520,7 @@ object NaConfig {
     val promptGhostBeforeStory =
         addConfig(LegacyConfigItemAdapter.forBoolean(GhostConfig.PROMPT_GHOST_BEFORE_STORY))
     val saveReadReceipts =
-        addConfig(
-            "SaveReadReceipts",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(SpyPrivacyConfig.SAVE_READ_RECEIPTS))
     val avatarRadius = addConfig(LegacyConfigItemAdapter.forInt(AvatarConfig.AVATAR_RADIUS))
     val unifiedAvatarRadius = addConfig(LegacyConfigItemAdapter.forBoolean(AvatarConfig.UNIFIED_AVATAR_RADIUS))
     val adaptiveTitleGlassWidth = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.ADAPTIVE_TITLE_GLASS_WIDTH))
@@ -617,6 +559,8 @@ object NaConfig {
         ExperimentalConfig.migrateLegacy()
         GhostConfig.registerAll()
         GhostConfig.migrateLegacy()
+        HistoryConfig.registerAll()
+        SpyPrivacyConfig.registerAll()
 
         val mainPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
         if (!mainPreferences.contains("photoHighQualityDefault") && getPreferences().contains("SendHighQualityPhoto")) {

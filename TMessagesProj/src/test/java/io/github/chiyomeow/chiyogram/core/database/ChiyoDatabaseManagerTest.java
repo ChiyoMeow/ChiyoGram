@@ -499,6 +499,7 @@ public class ChiyoDatabaseManagerTest {
         @Override public void updateAttachmentForRevisionsBetweenDates(long u, long d, long m, String o, String n) {}
         @Override public EditedMessage getLastRevision(long u, long d, long m) { return null; }
         @Override public boolean hasAnyRevisions(long u, long d, long m) { return false; }
+        @Override public List<Integer> getEditedMessageIdsByDialog(long u, long d) { return Collections.emptyList(); }
         @Override public List<String> getMediaPathsByDialog(long u, long d) { return Collections.emptyList(); }
         @Override public List<String> getHqThumbPathsByDialog(long u, long d) { return Collections.emptyList(); }
         @Override public List<String> getMediaPathsByUser(long u) { return Collections.emptyList(); }

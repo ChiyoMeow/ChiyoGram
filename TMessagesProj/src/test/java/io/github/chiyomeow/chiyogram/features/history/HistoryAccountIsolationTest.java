@@ -1054,6 +1054,17 @@ public class HistoryAccountIsolationTest {
         }
 
         @Override
+        public List<Integer> getEditedMessageIdsByDialog(long userId, long dialogId) {
+            Set<Integer> ids = new HashSet<>();
+            for (EditedMessage e : rows) {
+                if (e.userId == userId && e.dialogId == dialogId) {
+                    ids.add(e.messageId);
+                }
+            }
+            return new ArrayList<>(ids);
+        }
+
+        @Override
         public List<String> getMediaPathsByDialog(long userId, long dialogId) {
             List<String> out = new ArrayList<>();
             for (EditedMessage e : rows) {

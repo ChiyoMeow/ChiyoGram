@@ -561,6 +561,7 @@ public class ChiyoDatabaseBackupControllerTest {
             for (EditedMessage e : rows) if (e.userId == u && e.dialogId == d && e.messageId == m) return true;
             return false;
         }
+        @Override public List<Integer> getEditedMessageIdsByDialog(long u, long d) { return Collections.emptyList(); }
         @Override public List<String> getMediaPathsByDialog(long u, long d) { return Collections.emptyList(); }
         @Override public List<String> getHqThumbPathsByDialog(long u, long d) { return Collections.emptyList(); }
         @Override public List<String> getMediaPathsByUser(long u) {
@@ -601,6 +602,7 @@ public class ChiyoDatabaseBackupControllerTest {
         private final List<ReadReceiptEntity> rows = new ArrayList<>();
         @Override public void upsert(ReadReceiptEntity entity) { rows.add(entity); }
         @Override public Integer getReadDate(long u, long d, int m) { return null; }
+        @Override public List<ReadReceiptEntity> getByDialog(long u, long d) { return Collections.emptyList(); }
         @Override public int countAll(long u) {
             int c = 0;
             for (ReadReceiptEntity r : rows) if (r.userId == u) c++;

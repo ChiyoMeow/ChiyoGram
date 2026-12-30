@@ -482,6 +482,24 @@ public class UserConfig extends BaseController {
         } catch (Throwable ignore) {
         }
         try {
+            io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenRepository lastSeenRepo =
+                    io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenRepository.getDefaultOrNull();
+            if (lastSeenRepo != null) {
+                lastSeenRepo.invalidatePendingAndCache();
+            }
+            io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository receiptRepo =
+                    io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository.getDefaultOrNull();
+            if (receiptRepo != null) {
+                receiptRepo.invalidateAccount(previousUserId);
+            }
+            io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository historyRepo =
+                    io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository.getDefaultOrNull();
+            if (historyRepo != null) {
+                historyRepo.invalidateAccount(previousUserId);
+            }
+        } catch (Throwable ignore) {
+        }
+        try {
             TranslationDispatcher.getDefault().cancelAccount(currentAccount);
         } catch (Throwable ignore) {
         }
