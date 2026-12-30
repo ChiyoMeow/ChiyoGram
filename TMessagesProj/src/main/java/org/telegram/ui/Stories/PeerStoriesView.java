@@ -221,6 +221,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 
+import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.translator.PinnedTranslationTracker;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
@@ -8534,7 +8535,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         }
         File file = currentStory.getPath();
         if (file != null && file.exists()) {
-            MessageHelper.addFileToClipboard(file, () -> BulletinFactory.of(storyContainer, resourcesProvider).createCopyBulletin(getString(R.string.PhotoCopied)).show());
+            MessageClipboardHelper.copyFileToClipboard(file, () -> BulletinFactory.of(storyContainer, resourcesProvider).createCopyBulletin(getString(R.string.PhotoCopied)).show());
         } else {
             showDownloadAlert();
         }

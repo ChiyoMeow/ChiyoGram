@@ -53,7 +53,8 @@ import java.util.Locale;
 import java.util.Objects;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
+import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeClient;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
@@ -925,7 +926,7 @@ public class TranscribeButton {
                     if (BuildVars.LOGS_ENABLED) {
                         FileLog.d("sending Transcription request, msg_id=" + messageId + " dialog_id=" + dialogId);
                     }
-                    var path = MessageHelper.getPathToMessage(messageObject);
+                    var path = MessageMediaPathResolver.resolvePath(messageObject);
                     if (path == null) {
                         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
                         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
@@ -1102,7 +1103,7 @@ public class TranscribeButton {
             } else if (decision != TranscribeRoutingPolicy.Route.THIRD_PARTY_AI) {
                 return;
             }
-            var path = MessageHelper.getPathToMessage(messageObject);
+            var path = MessageMediaPathResolver.resolvePath(messageObject);
             if (path == null) {
                 NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
                 NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
@@ -1113,7 +1114,7 @@ public class TranscribeButton {
             return;
         }
 
-        var path = MessageHelper.getPathToMessage(messageObject);
+        var path = MessageMediaPathResolver.resolvePath(messageObject);
         if (path == null) {
             NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
             NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateTranscriptionLock);
@@ -1130,7 +1131,7 @@ public class TranscribeButton {
         }
         transcribeOperationsByDialogPosition.put(transKey, messageObject);
 
-        String textToTranslate = MessageHelper.getMessagePlainText(messageObject, null);
+        String textToTranslate = MessagePlainTextExtractor.getMessagePlainText(messageObject, null);
         locale = locale != null ? locale : TranslationLocaleUtils.parseLocaleCode(TranslatorConfig.TRANSLATE_TO_LANG.get());
         final TranslationTaskContext transTaskContext = TranslationTaskContext.builder()
                 .account(account, transExpectedUserId)

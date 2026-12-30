@@ -112,9 +112,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Locale;
 
+import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
 import io.github.chiyomeow.chiyogram.features.translator.PinnedTranslationTracker;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 
 import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
 
@@ -1531,7 +1531,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                             file = encryptedFile;
                         }
                     } else if (file == null || !file.exists() || file.length() <= 0) {
-                        String filePath = MessageHelper.getPathToMessage(messageObject);
+                        String filePath = MessageMediaPathResolver.resolvePath(messageObject);
                         if (!TextUtils.isEmpty(filePath)) {
                             file = new File(filePath);
                         }
@@ -1555,7 +1555,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                     centerImage.setImage(decryptedFile.getAbsolutePath(), null, currentThumb != null ? new BitmapDrawable(currentThumb.bitmap) : null, "jpg", 0);
                 }
             } else {
-                String filePath = MessageHelper.getPathToMessage(messageObject);
+                String filePath = MessageMediaPathResolver.resolvePath(messageObject);
                 if (!TextUtils.isEmpty(filePath)) {
                     photoFile = new File(filePath);
                     if (photoFile.exists() && photoFile.length() > 0) {

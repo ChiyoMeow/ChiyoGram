@@ -95,14 +95,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
-import io.github.chiyomeow.chiyogram.features.messages.MessageTimeHintFormatter;
-import io.github.chiyomeow.chiyogram.utils.text.BinaryTextUtils;
-import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
+import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 
 public class MessageHelper extends BaseController {
@@ -125,10 +121,6 @@ public class MessageHelper extends BaseController {
             }
         }
         return localInstance;
-    }
-
-    public static String getPathToMessage(MessageObject messageObject) {
-        return MessageMediaPathResolver.resolvePath(messageObject);
     }
 
     private static String getPathToMessage(MessageObject messageObject, int accountId) {
@@ -418,7 +410,7 @@ public class MessageHelper extends BaseController {
         }
         File file = new File(path);
         if (file.exists()) {
-            addFileToClipboard(file, callback);
+            MessageClipboardHelper.copyFileToClipboard(file, callback);
         }
     }
 
@@ -727,10 +719,6 @@ public class MessageHelper extends BaseController {
         return acc;
     }
 
-    public static String getTextOrBase64(byte[] data) {
-        return BinaryTextUtils.getTextOrBase64(data);
-    }
-
     public void clearMessageFiles(MessageObject messageObject, Runnable done) {
         Utilities.globalQueue.postRunnable(() -> {
             try {
@@ -767,10 +755,6 @@ public class MessageHelper extends BaseController {
         return files;
     }
 
-    public static boolean shouldSkipTranslation(String message) {
-        return TranslationDisplayPolicy.shouldSkipTranslation(message);
-    }
-
     public void detectLanguageNow(MessageObject messageObject) {
         final long dialogId = messageObject.getDialogId();
         LanguageDetector.detectLanguage(messageObject.messageOwner.message, lng -> AndroidUtilities.runOnUIThread(() -> {
@@ -784,14 +768,6 @@ public class MessageHelper extends BaseController {
             messageObject.messageOwner.originalLanguage = UNKNOWN_LANGUAGE;
             getMessagesStorage().updateMessageCustomParams(dialogId, messageObject.messageOwner);
         }));
-    }
-
-    public static String getMessagePlainText(MessageObject messageObject, MessageObject.GroupedMessages messageGroup) {
-        return MessagePlainTextExtractor.getMessagePlainText(messageObject, messageGroup);
-    }
-
-    public static CharSequence getMessagePlainTextFull(MessageObject messageObject, MessageObject.GroupedMessages messageGroup) {
-        return MessagePlainTextExtractor.getMessagePlainTextFull(messageObject, messageGroup);
     }
 
     public static boolean messageObjectIsFile(int type, MessageObject messageObject) {
@@ -813,21 +789,8 @@ public class MessageHelper extends BaseController {
 
     // Merged from xyz.nextalone.nagram.helper.MessageHelper.kt
 
-    private static final SpannableStringBuilder[] spannedStrings = new SpannableStringBuilder[5];
     private static final Pattern ZALGO_PATTERN = Pattern.compile("\\p{M}{4}");
     private static final Pattern ZALGO_CLEANUP = Pattern.compile("\\p{M}+");
-
-    public static void addMessageToClipboard(MessageObject selectedObject, Runnable callback) {
-        MessageClipboardHelper.copyPhotoToClipboard(selectedObject, callback);
-    }
-
-    public static void addMessageToClipboardAsSticker(MessageObject selectedObject, Runnable callback) {
-        MessageClipboardHelper.copyPhotoAsStickerToClipboard(selectedObject, callback);
-    }
-
-    public static void addFileToClipboard(File file, Runnable callback) {
-        MessageClipboardHelper.copyFileToClipboard(file, callback);
-    }
 
     public static String showForwardDate(MessageObject obj, String orig) {
         long date = obj.messageOwner != null && obj.messageOwner.fwd_from != null ? obj.messageOwner.fwd_from.date : 0;
@@ -891,10 +854,6 @@ public class MessageHelper extends BaseController {
         }
         // noinspection UnnecessaryUnicodeEscape
         return canSendGames && parentFragment.getMessagesController().diceEmojies.contains(text.replace("\ufe0f", ""));
-    }
-
-    public static CharSequence getTimeHintText(MessageObject messageObject) {
-        return MessageTimeHintFormatter.getTimeHintText(messageObject);
     }
 
     public boolean isBlockedUser(long senderId) {
@@ -993,7 +952,7 @@ public class MessageHelper extends BaseController {
                 if (bulletinContainer instanceof FrameLayout container) {
                     callback = () -> BulletinFactory.of(container, resourcesProvider).createCopyBulletin(getString(R.string.PhotoCopied)).show();
                 }
-                addFileToClipboard(finalTempFile, callback);
+                MessageClipboardHelper.copyFileToClipboard(finalTempFile, callback);
             });
         });
     }
@@ -1118,22 +1077,6 @@ public class MessageHelper extends BaseController {
             }
         }
         return null;
-    }
-
-    public static boolean shouldKeepOriginalForManualTranslation(int translatorMode) {
-        return TranslationDisplayPolicy.shouldKeepOriginalForManualTranslation(translatorMode);
-    }
-
-    public static boolean shouldKeepOriginalForDisplay(int translatorMode, boolean manualTranslated, boolean autoTranslated) {
-        return TranslationDisplayPolicy.shouldKeepOriginalForDisplay(translatorMode, manualTranslated, autoTranslated);
-    }
-
-    public static String buildTranslatedDisplayText(CharSequence originalText, TLRPC.TL_textWithEntities translatedText, boolean keepOriginal) {
-        return TranslationDisplayPolicy.buildTranslatedDisplayText(originalText, translatedText, keepOriginal);
-    }
-
-    public static String buildTranslatedDisplayText(CharSequence originalText, String translatedText, boolean keepOriginal) {
-        return TranslationDisplayPolicy.buildTranslatedDisplayText(originalText, translatedText, keepOriginal);
     }
 
     public boolean sendMessageAsCopy(MessageObject messageObject, MessageObject.GroupedMessages messageGroup, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {

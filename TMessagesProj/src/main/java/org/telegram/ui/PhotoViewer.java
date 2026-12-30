@@ -358,6 +358,8 @@ import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.media.streaming.MediaStreamingProvider;
 
@@ -5914,7 +5916,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
 
                     if (f != null && f.exists()) {
-                        MessageHelper.addFileToClipboard(f, () -> BulletinFactory.of(containerView, null).createCopyBulletin(LocaleController.getString("PhotoCopied", R.string.PhotoCopied)).show());
+                        MessageClipboardHelper.copyFileToClipboard(f, () -> BulletinFactory.of(containerView, null).createCopyBulletin(LocaleController.getString("PhotoCopied", R.string.PhotoCopied)).show());
                     } else {
                         showDownloadAlert();
                     }
@@ -5924,7 +5926,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                     final long currentPosition = videoPlayer.getCurrentPosition();
                     final MessageObject messageObject = currentMessageObject;
-                    final String videoPath = messageObject != null ? MessageHelper.getPathToMessage(messageObject) : null;
+                    final String videoPath = messageObject != null ? MessageMediaPathResolver.resolvePath(messageObject) : null;
                     final File videoFile = !TextUtils.isEmpty(videoPath) ? new File(videoPath) : null;
                     MessageHelper.copyVideoFrameToClipboard(videoFile, currentPosition, containerView, resourcesProvider, () -> {
                         if (captureCurrentVideoFrameToClipboard()) {
@@ -21287,7 +21289,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                 }
                 if ((file == null || !file.exists()) && (hasSingleSource || currentMessageObject.isAyuDeleted() || !currentMessageObject.hasVideoQualities())) {
-                    String p = MessageHelper.getPathToMessage(currentMessageObject);
+                    String p = MessageMediaPathResolver.resolvePath(currentMessageObject);
                     if (!TextUtils.isEmpty(p)) {
                         File f = new File(p);
                         if (f.exists()) {
@@ -21305,7 +21307,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         isStreaming = true;
                         checkProgress(0, false, false);
                     } else {
-                        String p = MessageHelper.getPathToMessage(currentMessageObject);
+                        String p = MessageMediaPathResolver.resolvePath(currentMessageObject);
                         if (!TextUtils.isEmpty(p)) {
                             File f = new File(p);
                             if (f.exists()) {

@@ -414,6 +414,10 @@ import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexFilterEditActivity;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
+import io.github.chiyomeow.chiyogram.utils.text.BinaryTextUtils;
+import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
@@ -37868,7 +37872,7 @@ public class ChatActivity extends BaseFragment implements
             }
             case OPTION_COPY_PHOTO: {
                 boolean isSticker = selectedObject.isAnyKindOfSticker();
-                MessageHelper.addMessageToClipboard(selectedObject, () -> {
+                MessageClipboardHelper.copyPhotoToClipboard(selectedObject, () -> {
                     if (BulletinFactory.canShowBulletin(ChatActivity.this)) {
                         BulletinFactory.of(this).createCopyBulletin(isSticker
                                 ? getString(R.string.StickerCopied)
@@ -37879,7 +37883,7 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
             case OPTION_COPY_PHOTO_AS_STICKER: {
-                MessageHelper.addMessageToClipboardAsSticker(selectedObject, () -> {
+                MessageClipboardHelper.copyPhotoAsStickerToClipboard(selectedObject, () -> {
                     if (BulletinFactory.canShowBulletin(ChatActivity.this)) {
                         BulletinFactory.of(this).createCopyBulletin(getString(R.string.StickerCopied)).show();
                     }
@@ -37897,7 +37901,7 @@ public class ChatActivity extends BaseFragment implements
                     break;
                 }
                 final long positionMs = animation.getCurrentProgressMs();
-                final String videoPath = MessageHelper.getPathToMessage(messageObject);
+                final String videoPath = MessageMediaPathResolver.resolvePath(messageObject);
                 final File videoFile = !TextUtils.isEmpty(videoPath) ? new File(videoPath) : null;
                 if (videoFile == null || !videoFile.exists()) {
                     if (BulletinFactory.canShowBulletin(ChatActivity.this)) {
@@ -44139,7 +44143,7 @@ public class ChatActivity extends BaseFragment implements
                     if (which == 0) {
                         AndroidUtilities.addToClipboard(button.getText());
                     } else if (which == 1) {
-                        AndroidUtilities.addToClipboard(getMessageHelper().getTextOrBase64(data));
+                        AndroidUtilities.addToClipboard(BinaryTextUtils.getTextOrBase64(data));
                     } else if (which == 2) {
                         AndroidUtilities.addToClipboard(query);
                     } else if (which == 3) {
@@ -45582,7 +45586,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (locFile == null) {
-                    var path = MessageHelper.getPathToMessage(message);
+                    var path = MessageMediaPathResolver.resolvePath(message);
                     if (!TextUtils.isEmpty(path)) {
                         locFile = new File(path);
                     }
@@ -51386,7 +51390,7 @@ public class ChatActivity extends BaseFragment implements
         if (selectedObject.messageOwner.summarizedOpen && selectedObject.messageOwner.summaryText != null && !TextUtils.isEmpty(selectedObject.messageOwner.summaryText.text)) {
             text = selectedObject.messageOwner.summaryText.text;
         } else {
-            text = getMessageHelper().getMessagePlainText(selectedObject, selectedObjectGroup);
+            text = MessagePlainTextExtractor.getMessagePlainText(selectedObject, selectedObjectGroup);
         }
         if (TextUtils.isEmpty(text)) {
             return false;

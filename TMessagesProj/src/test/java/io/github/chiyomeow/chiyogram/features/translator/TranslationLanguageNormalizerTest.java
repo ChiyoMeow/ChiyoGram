@@ -12,7 +12,6 @@ import java.util.Collections;
 import java.util.Locale;
 
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 
 public class TranslationLanguageNormalizerTest {
 
@@ -81,8 +80,6 @@ public class TranslationLanguageNormalizerTest {
 
         assertEquals("Original\n\n--------\n\nTranslated",
                 TranslationDisplayPolicy.buildTranslatedDisplayText("Original", "Translated", true));
-        assertEquals("Original\n\n--------\n\nTranslated",
-                MessageHelper.buildTranslatedDisplayText("Original", "Translated", true));
         assertEquals("Translated",
                 TranslationDisplayPolicy.buildTranslatedDisplayText("Original", "Translated", false));
         assertEquals("Original",

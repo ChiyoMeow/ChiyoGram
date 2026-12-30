@@ -135,6 +135,7 @@ import me.vkryl.core.BitwiseUtils;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
+import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
 import xyz.nextalone.nagram.NaConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.utils.text.SyntaxHighlight;
@@ -3849,7 +3850,7 @@ public class MessageObject {
         final boolean manualTranslated = translateController.isManualTranslated(this);
         final boolean autoTranslated = TranslateController.isTranslatable(this) && translateController.isTranslatingDialog(getDialogId());
         final int translatorMode = NaConfig.INSTANCE.getTranslatorMode().Int();
-        final boolean keepOriginal = MessageHelper.shouldKeepOriginalForDisplay(translatorMode, manualTranslated, autoTranslated);
+        final boolean keepOriginal = TranslationDisplayPolicy.shouldKeepOriginalForDisplay(translatorMode, manualTranslated, autoTranslated);
         final TLRPC.TL_textWithEntities translatedText = messageOwner != null ? (voiceTranscriptionOpen ? messageOwner.translatedVoiceTranscription : messageOwner.translatedText) : null;
         final TLRPC.TL_textWithEntities summarizedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.summaryText : null;
         final TLRPC.TL_textWithEntities summarizeTranslatedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.translatedSummaryText : null;
@@ -3869,7 +3870,7 @@ public class MessageObject {
                 )
             );
         if (showSummarizedTranslated) {
-            final String translatedSummaryText = MessageHelper.buildTranslatedDisplayText(
+            final String translatedSummaryText = TranslationDisplayPolicy.buildTranslatedDisplayText(
                 summarizedText != null ? summarizedText.text : null,
                 summarizeTranslatedText,
                 keepOriginal
@@ -3906,7 +3907,7 @@ public class MessageObject {
         ) {
             if (messageOwner.translatedText != null && messageOwner.translatedText == translateController.newsTranslationText(messageOwner)) android.util.Log.d("NEWSTR", "show " + getDialogId() + "_" + getId() + " translated=" + translated + " type=" + type + " obj=" + System.identityHashCode(this));
             final boolean shouldKeepOriginalText = keepOriginal && !voiceTranscriptionOpen && messageOwner.translatedPoll == null;
-            final String translatedDisplayText = translatedText != null ? MessageHelper.buildTranslatedDisplayText(messageOwner.message, translatedText, shouldKeepOriginalText) : null;
+            final String translatedDisplayText = translatedText != null ? TranslationDisplayPolicy.buildTranslatedDisplayText(messageOwner.message, translatedText, shouldKeepOriginalText) : null;
             if (translated && !summarized && (translatedDisplayText == null || TextUtils.equals(messageText, translatedDisplayText))) {
                 return replyUpdated || false;
             }

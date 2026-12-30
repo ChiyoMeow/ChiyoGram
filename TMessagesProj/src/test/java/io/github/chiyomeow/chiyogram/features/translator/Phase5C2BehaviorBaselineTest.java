@@ -25,7 +25,6 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 
 /**
  * Phase 5C.2 Step 01 offline JVM behavior baseline freezing translator provider catalog,
@@ -89,20 +88,20 @@ public class Phase5C2BehaviorBaselineTest {
         assertEquals("\n\n--------\n\n", TranslationDisplayPolicy.TRANSLATION_SEPARATOR);
 
         // Mode 0 (off): never keep original.
-        assertFalse(MessageHelper.shouldKeepOriginalForManualTranslation(0));
-        assertFalse(MessageHelper.shouldKeepOriginalForDisplay(0, true, false));
-        assertFalse(MessageHelper.shouldKeepOriginalForDisplay(0, false, true));
+        assertFalse(TranslationDisplayPolicy.shouldKeepOriginalForManualTranslation(0));
+        assertFalse(TranslationDisplayPolicy.shouldKeepOriginalForDisplay(0, true, false));
+        assertFalse(TranslationDisplayPolicy.shouldKeepOriginalForDisplay(0, false, true));
 
         // Mode 1 (manual only): keep original for manual translations only.
-        assertTrue(MessageHelper.shouldKeepOriginalForManualTranslation(1));
-        assertTrue(MessageHelper.shouldKeepOriginalForDisplay(1, true, false));
-        assertFalse(MessageHelper.shouldKeepOriginalForDisplay(1, false, true));
+        assertTrue(TranslationDisplayPolicy.shouldKeepOriginalForManualTranslation(1));
+        assertTrue(TranslationDisplayPolicy.shouldKeepOriginalForDisplay(1, true, false));
+        assertFalse(TranslationDisplayPolicy.shouldKeepOriginalForDisplay(1, false, true));
 
         // Mode 2 (all): keep original for both manual and auto translations.
-        assertTrue(MessageHelper.shouldKeepOriginalForManualTranslation(2));
-        assertTrue(MessageHelper.shouldKeepOriginalForDisplay(2, true, false));
-        assertTrue(MessageHelper.shouldKeepOriginalForDisplay(2, false, true));
-        assertFalse(MessageHelper.shouldKeepOriginalForDisplay(2, false, false));
+        assertTrue(TranslationDisplayPolicy.shouldKeepOriginalForManualTranslation(2));
+        assertTrue(TranslationDisplayPolicy.shouldKeepOriginalForDisplay(2, true, false));
+        assertTrue(TranslationDisplayPolicy.shouldKeepOriginalForDisplay(2, false, true));
+        assertFalse(TranslationDisplayPolicy.shouldKeepOriginalForDisplay(2, false, false));
     }
 
     @Test
