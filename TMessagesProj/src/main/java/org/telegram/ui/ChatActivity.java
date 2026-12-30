@@ -418,6 +418,7 @@ import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
+import io.github.chiyomeow.chiyogram.features.messages.deletion.SelfHistoryDeletionDialog;
 import io.github.chiyomeow.chiyogram.features.stickers.StickerMediaActions;
 import io.github.chiyomeow.chiyogram.features.translator.messages.MessageLanguageDetector;
 import io.github.chiyomeow.chiyogram.utils.text.BinaryTextUtils;
@@ -48187,7 +48188,7 @@ public class ChatActivity extends BaseFragment implements
         } else if (id == nkactionbarbtn_selectBetween) {
             performSelectBetweenMessages();
         } else if (id == nkheaderbtn_zibi) {
-            getMessageHelper().createDeleteHistoryAlert(ChatActivity.this, currentChat, forumTopic, mergeDialogId, themeDelegate);
+            SelfHistoryDeletionDialog.showDeleteHistoryAlert(ChatActivity.this, currentAccount, currentChat, forumTopic, mergeDialogId, themeDelegate);
         } else if (id == nkbtn_clearDeleted) {
             AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
             builder.setTitle(LocaleController.getString(R.string.ClearDeleted));
