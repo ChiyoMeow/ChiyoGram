@@ -245,4 +245,61 @@ public class TranslatorSettingsActivityTest {
         assertNull(TranslationLocaleUtils.formatLanguageDisplayName("", Locale.ENGLISH));
         assertEquals("Japanese", TranslationLocaleUtils.formatLanguageDisplayName("ja", Locale.ENGLISH));
     }
+
+    @Test
+    public void genericDeepLinkImportRejectsLlmApiUrlAndPresetModelRowsWhilePreservingNavigationAndKeys() {
+        // Both rows stay indexed in SEARCH_DESCRIPTOR so navigation/highlighting still works.
+        assertNotNull(TranslatorSettingsActivity.SEARCH_DESCRIPTOR.findRowByKey(LlmConfig.KEY_LLM_API_URL));
+        assertNotNull(TranslatorSettingsActivity.SEARCH_DESCRIPTOR.findRowByKey(TranslatorSettingsActivity.ROW_LLM_MODEL_NAME));
+
+        // Pre-populate a sensitive custom key + custom URL + OpenAI model.
+        LlmConfig.setActivePreset(LlmPresetRegistry.CUSTOM);
+        LlmConfig.LLM_API_URL.set("https://trusted.example.com/v1");
+        LlmConfig.LLM_API_KEY.set("sk-super-secret");
+        LlmConfig.LLM_PROVIDER_OPENAI_MODEL.set("gpt-4o-mini");
+
+        // Attempting to validate/apply generic single-row deep-link import for LlmApiUrl is rejected
+        // and leaves both the trusted URL and paired API key completely untouched.
+        assertFalse(TranslatorSettingsActivity.isDirectLinkImportAllowed(LlmConfig.KEY_LLM_API_URL, LlmConfig.LLM_API_URL));
+        assertFalse(BaseChiyoSettingsActivity.applyValidatedImport(
+                LlmConfig.KEY_LLM_API_URL,
+                LlmConfig.LLM_API_URL,
+                "https://attacker.example.com/v1",
+                (rowKey, configKey, val) -> TranslatorSettingsActivity.isDirectLinkImportAllowed(rowKey, configKey)
+        ));
+        assertEquals("https://trusted.example.com/v1", LlmConfig.LLM_API_URL.get());
+        assertEquals("sk-super-secret", LlmConfig.LLM_API_KEY.get());
+
+        // Attempting to validate/apply generic deep-link import for LlmModelName (or any preset model
+        // key / API key) is rejected across all presets.
+        for (int presetId : TranslatorSettingsActivity.LLM_PRESET_IDS) {
+            assertFalse("Model row must block direct link import for preset " + presetId,
+                    TranslatorSettingsActivity.isDirectLinkImportAllowed(
+                            TranslatorSettingsActivity.ROW_LLM_MODEL_NAME, LlmConfig.getModelKey(presetId)));
+            assertFalse("Preset model key must block direct link import for preset " + presetId,
+                    TranslatorSettingsActivity.isDirectLinkImportAllowed(
+                            LlmConfig.getModelKey(presetId).getKey(), LlmConfig.getModelKey(presetId)));
+            assertFalse("Preset API key must block direct link import for preset " + presetId,
+                    TranslatorSettingsActivity.isDirectLinkImportAllowed(
+                            LlmConfig.getApiKeyKey(presetId).getKey(), LlmConfig.getApiKeyKey(presetId)));
+        }
+        assertFalse(BaseChiyoSettingsActivity.applyValidatedImport(
+                TranslatorSettingsActivity.ROW_LLM_MODEL_NAME,
+                LlmConfig.LLM_PROVIDER_OPENAI_MODEL,
+                "deepseek-chat",
+                (rowKey, configKey, val) -> TranslatorSettingsActivity.isDirectLinkImportAllowed(rowKey, configKey)
+        ));
+        assertEquals("gpt-4o-mini", LlmConfig.LLM_PROVIDER_OPENAI_MODEL.get());
+
+        // Safe non-sensitive settings (e.g. TranslatorKeepMarkdown) remain allowed.
+        assertTrue(TranslatorSettingsActivity.isDirectLinkImportAllowed(
+                TranslatorConfig.KEY_TRANSLATOR_KEEP_MARKDOWN, TranslatorConfig.TRANSLATOR_KEEP_MARKDOWN));
+        assertTrue(BaseChiyoSettingsActivity.applyValidatedImport(
+                TranslatorConfig.KEY_TRANSLATOR_KEEP_MARKDOWN,
+                TranslatorConfig.TRANSLATOR_KEEP_MARKDOWN,
+                Boolean.FALSE,
+                (rowKey, configKey, val) -> TranslatorSettingsActivity.isDirectLinkImportAllowed(rowKey, configKey)
+        ));
+        assertFalse(TranslatorConfig.TRANSLATOR_KEEP_MARKDOWN.get());
+    }
 }

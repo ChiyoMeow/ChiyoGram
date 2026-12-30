@@ -332,8 +332,41 @@ public class TranslatorSettingsActivity extends BaseChiyoSettingsActivity {
         return desc != null ? desc.fallbackRowKey : null;
     }
 
+    /**
+     * Defense-in-depth policy governing whether a row on {@link TranslatorSettingsActivity} may be
+     * mutated via generic single-row deep-link {@code ?r=...&v=...} import.
+     *
+     * <p>Blocks {@link LlmConfig#LLM_API_URL} (which requires the dedicated clear-key security
+     * confirmation flow in {@link TranslatorConfigDialogs}), {@link #ROW_LLM_MODEL_NAME} and all
+     * per-preset model keys (since the single virtual row depends on the currently active preset),
+     * and all per-preset LLM API keys.
+     */
+    public static boolean isDirectLinkImportAllowed(
+            @Nullable String rowKey,
+            @Nullable ConfigKey<?> configKey
+    ) {
+        if (configKey == null) {
+            return false;
+        }
+        if (configKey == LlmConfig.LLM_API_URL
+                || LlmConfig.KEY_LLM_API_URL.equals(rowKey)
+                || ROW_LLM_MODEL_NAME.equals(rowKey)) {
+            return false;
+        }
+        for (int presetId : LLM_PRESET_IDS) {
+            if (configKey == LlmConfig.getModelKey(presetId)
+                    || configKey == LlmConfig.getApiKeyKey(presetId)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     @Override
     protected boolean canImportConfig(String rowKey, ConfigKey<?> configKey, Object parsedValue) {
+        if (!isDirectLinkImportAllowed(rowKey, configKey)) {
+            return false;
+        }
         if (configKey == TranslatorConfig.TELEGRAM_UI_AUTO_TRANSLATE
                 && Boolean.TRUE.equals(parsedValue)
                 && TranslatorConfig.getDefaultProvider() == TranslationProviderId.TELEGRAM
@@ -448,10 +481,12 @@ public class TranslatorSettingsActivity extends BaseChiyoSettingsActivity {
                 SettingsItems.select(ID_LLM_PROVIDER_PRESET, getString(R.string.LlmProviderPreset), getPresetDisplayName(preset)),
                 LlmConfig.LLM_PROVIDER_PRESET.getKey(),
                 LlmConfig.LLM_PROVIDER_PRESET);
+        // Pass configKey=null so ROW_LLM_MODEL_NAME remains deep-linkable for navigation/search
+        // without exporting or importing a preset-specific model ID into the wrong active preset.
         addRow(items,
                 SettingsItems.textValue(ID_LLM_MODEL_NAME, getString(R.string.LlmModelName), resolveEffectiveModelSafe(preset)),
                 ROW_LLM_MODEL_NAME,
-                LlmConfig.getModelKey(preset));
+                null);
 
         ConfigKey.StringKey activeApiKey = LlmConfig.getApiKeyKey(preset);
         addRow(items,
@@ -467,10 +502,12 @@ public class TranslatorSettingsActivity extends BaseChiyoSettingsActivity {
             String urlDisplay = (rawUrl == null || rawUrl.trim().isEmpty())
                     ? getString(R.string.LlmApiUrlDefault)
                     : rawUrl;
+            // Pass configKey=null so LlmApiUrl remains navigable via deep link while never allowing
+            // generic ?v= import to overwrite the endpoint without clearing the paired LlmApiKey.
             addRow(items,
                     SettingsItems.textValue(ID_LLM_API_URL, getString(R.string.LlmApiUrl), urlDisplay),
                     LlmConfig.KEY_LLM_API_URL,
-                    LlmConfig.LLM_API_URL);
+                    null);
         }
 
         String sysPrompt = LlmConfig.LLM_SYSTEM_PROMPT.get();
