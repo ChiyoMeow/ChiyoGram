@@ -13,6 +13,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.ui.ChatActivity;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -388,6 +389,7 @@ public final class MessageTranslationController {
 
         // Launch bounded-concurrency workers via TranslationDispatcher.
         Semaphore batchPermits = new Semaphore(maxParallelism);
+        AsyncSlidingWindow plainWindow = new AsyncSlidingWindow(maxParallelism);
         TranslationDispatcher dispatcher = translator.getDispatcher();
         List<TranslationTaskHandle> handles = new ArrayList<>(prepared.size());
 
@@ -458,38 +460,49 @@ public final class MessageTranslationController {
                     && !task.snapshot.rich()
                     && !task.snapshot.poll();
             if (isSinglePlainOrEntities) {
-                // Route standard manual chat messages through non-blocking engine async dispatch so
-                // slow/hung Telegram RPCs NEVER tie up blocking bridge threads!
-                handle = translator.submitEntitiesWithResult(
-                        resolvedLocale,
-                        task.snapshot.originalText(),
-                        task.originalEntities,
-                        pinnedStandardProvider,
+                // Route standard manual chat messages through non-blocking engine async dispatch
+                // gated by an AsyncSlidingWindow(maxParallelism) so slow/hung Telegram RPCs NEVER
+                // tie up blocking bridge threads while bulk selections still respect maxParallelism!
+                handle = dispatcher.submitAsync(
                         taskContext,
-                        new TranslationTaskCallback<ChiyoTranslator.TranslatedEntitiesResult>() {
-                            @Override
-                            public void onSuccess(ChiyoTranslator.TranslatedEntitiesResult res) {
-                                taskCallback.onSuccess(new MessageWorkOutcome(
-                                        false,
-                                        null,
-                                        true,
-                                        res != null ? res.textWithEntities() : null,
-                                        null,
-                                        null,
-                                        normalizedLocaleCode
-                                ));
-                            }
+                        (ctx, token, asyncCb) -> plainWindow.submit(token, releaseSlot ->
+                                translator.executeEntitiesAsync(
+                                        resolvedLocale,
+                                        task.snapshot.originalText(),
+                                        task.originalEntities,
+                                        pinnedStandardProvider,
+                                        ctx,
+                                        token,
+                                        new TranslationDispatcher.AsyncWorkCallback<ChiyoTranslator.TranslatedEntitiesResult>() {
+                                            @Override
+                                            public void onSuccess(ChiyoTranslator.TranslatedEntitiesResult res) {
+                                                try {
+                                                    asyncCb.onSuccess(new MessageWorkOutcome(
+                                                            false,
+                                                            null,
+                                                            true,
+                                                            res != null ? res.textWithEntities() : null,
+                                                            null,
+                                                            null,
+                                                            normalizedLocaleCode
+                                                    ));
+                                                } finally {
+                                                    releaseSlot.run();
+                                                }
+                                            }
 
-                            @Override
-                            public void onError(TranslationException error) {
-                                taskCallback.onError(error);
-                            }
-
-                            @Override
-                            public void onCancelled() {
-                                taskCallback.onCancelled();
-                            }
-                        }
+                                            @Override
+                                            public void onError(TranslationException error) {
+                                                try {
+                                                    asyncCb.onError(error);
+                                                } finally {
+                                                    releaseSlot.run();
+                                                }
+                                            }
+                                        }
+                                )
+                        ),
+                        taskCallback
                 );
             } else {
                 handle = dispatcher.submit(
@@ -989,6 +1002,130 @@ public final class MessageTranslationController {
     private static void acquirePermitCancellable(Semaphore semaphore, TranslationCancellationToken token)
             throws TranslationException {
         RichMessageSegmentRunner.acquirePermitCancellable(semaphore, token);
+    }
+
+    /**
+     * Non-blocking concurrency window capping in-flight asynchronous requests to
+     * {@code maxParallelism} without parking any worker thread on a {@link Semaphore}.
+     *
+     * <p>Queued items whose {@link TranslationCancellationToken} is cancelled are skipped/removed
+     * before ever consuming a slot; in-flight items release their slot atomically once on success,
+     * error, timeout, rejection, or cancellation to pump the next non-cancelled queued item.
+     */
+    private static final class AsyncSlidingWindow {
+        private final Object lock = new Object();
+        private final int maxParallelism;
+        private final ArrayDeque<PendingItem> queue = new ArrayDeque<>();
+        private int inFlight = 0;
+        private boolean draining = false;
+
+        AsyncSlidingWindow(int maxParallelism) {
+            this.maxParallelism = Math.max(1, maxParallelism);
+        }
+
+        void submit(TranslationCancellationToken token, Consumer<Runnable> starter) {
+            if (token.isCancelled()) {
+                return;
+            }
+            PendingItem item = new PendingItem(token, starter);
+            synchronized (lock) {
+                if (token.isCancelled()) {
+                    return;
+                }
+                queue.addLast(item);
+            }
+            token.registerOnCancel(() -> {
+                boolean wasQueued;
+                synchronized (lock) {
+                    wasQueued = queue.remove(item);
+                }
+                if (!wasQueued) {
+                    releaseSlot(item);
+                }
+            });
+            drain();
+        }
+
+        private void releaseSlot(PendingItem item) {
+            if (!item.markReleasedIfStarted()) {
+                return;
+            }
+            boolean shouldDrain;
+            synchronized (lock) {
+                inFlight = Math.max(0, inFlight - 1);
+                shouldDrain = !draining && !queue.isEmpty();
+            }
+            if (shouldDrain) {
+                drain();
+            }
+        }
+
+        private void drain() {
+            synchronized (lock) {
+                if (draining) {
+                    return;
+                }
+                draining = true;
+            }
+            boolean exitedCleanly = false;
+            try {
+                while (true) {
+                    PendingItem next = null;
+                    synchronized (lock) {
+                        while (inFlight < maxParallelism && !queue.isEmpty()) {
+                            PendingItem candidate = queue.pollFirst();
+                            if (!candidate.token.isCancelled() && candidate.markStarted()) {
+                                inFlight++;
+                                next = candidate;
+                                break;
+                            }
+                        }
+                        if (next == null) {
+                            draining = false;
+                            exitedCleanly = true;
+                            return;
+                        }
+                    }
+                    final PendingItem current = next;
+                    Runnable releaseAction = () -> releaseSlot(current);
+                    if (current.token.isCancelled()) {
+                        releaseAction.run();
+                        continue;
+                    }
+                    try {
+                        current.starter.accept(releaseAction);
+                    } catch (Throwable t) {
+                        releaseAction.run();
+                    }
+                }
+            } finally {
+                if (!exitedCleanly) {
+                    synchronized (lock) {
+                        draining = false;
+                    }
+                }
+            }
+        }
+
+        private static final class PendingItem {
+            final TranslationCancellationToken token;
+            final Consumer<Runnable> starter;
+            private final AtomicBoolean started = new AtomicBoolean(false);
+            private final AtomicBoolean released = new AtomicBoolean(false);
+
+            PendingItem(TranslationCancellationToken token, Consumer<Runnable> starter) {
+                this.token = token;
+                this.starter = starter;
+            }
+
+            boolean markStarted() {
+                return started.compareAndSet(false, true);
+            }
+
+            boolean markReleasedIfStarted() {
+                return started.get() && released.compareAndSet(false, true);
+            }
+        }
     }
 
     private record PollInput(String question, List<String> answers) {

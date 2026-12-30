@@ -32,21 +32,35 @@ public final class TranslationCancellationToken {
     }
 
     public void cancel() {
+        invokeCancelListeners(markCancelledAndDrainListeners());
+    }
+
+    /**
+     * Atomically transitions this token to cancelled and drains its registered listeners without
+     * invoking them yet. Used by {@link TranslationDispatcher} bulk cancellation so every token in
+     * a cancelled scope/account is marked cancelled BEFORE any listener runs (preventing a
+     * cancelled task's slot-release listener from starting a sibling task in the same scope).
+     */
+    List<Runnable> markCancelledAndDrainListeners() {
         if (!cancellable || !cancelled.compareAndSet(false, true)) {
+            return null;
+        }
+        synchronized (lock) {
+            List<Runnable> toRun = listeners;
+            listeners = null;
+            return toRun;
+        }
+    }
+
+    static void invokeCancelListeners(List<Runnable> toRun) {
+        if (toRun == null) {
             return;
         }
-        List<Runnable> toRun;
-        synchronized (lock) {
-            toRun = listeners;
-            listeners = null;
-        }
-        if (toRun != null) {
-            for (Runnable listener : toRun) {
-                try {
-                    listener.run();
-                } catch (Throwable ignore) {
-                    // Best-effort cancellation cleanup must never mask cancellation itself.
-                }
+        for (Runnable listener : toRun) {
+            try {
+                listener.run();
+            } catch (Throwable ignore) {
+                // Best-effort cancellation cleanup must never mask cancellation itself.
             }
         }
     }

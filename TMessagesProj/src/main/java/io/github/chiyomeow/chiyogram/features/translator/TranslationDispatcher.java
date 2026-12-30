@@ -434,9 +434,7 @@ public final class TranslationDispatcher {
                 toCancel.add(handle);
             }
         }
-        for (TranslationTaskHandle handle : toCancel) {
-            handle.cancel();
-        }
+        cancelHandles(toCancel);
         return toCancel.size();
     }
 
@@ -450,18 +448,30 @@ public final class TranslationDispatcher {
                 toCancel.add(handle);
             }
         }
-        for (TranslationTaskHandle handle : toCancel) {
-            handle.cancel();
-        }
+        cancelHandles(toCancel);
         return toCancel.size();
     }
 
     public int cancelAll() {
         List<TranslationTaskHandle> toCancel = new ArrayList<>(activeTasks.values());
-        for (TranslationTaskHandle handle : toCancel) {
-            handle.cancel();
-        }
+        cancelHandles(toCancel);
         return toCancel.size();
+    }
+
+    private static void cancelHandles(List<TranslationTaskHandle> toCancel) {
+        if (toCancel.isEmpty()) {
+            return;
+        }
+        // Two-phase bulk cancellation: mark EVERY handle and token cancelled before firing any
+        // cancel listeners so slot-releasing listeners on in-flight tasks never start sibling tasks
+        // queued in the exact same cancelled scope/account.
+        List<TranslationTaskHandle.CancelEffects> effects = new ArrayList<>(toCancel.size());
+        for (TranslationTaskHandle handle : toCancel) {
+            effects.add(handle.prepareCancel());
+        }
+        for (int i = 0; i < toCancel.size(); i++) {
+            toCancel.get(i).finishCancel(effects.get(i));
+        }
     }
 
     private <T> void runEngineAttempt(

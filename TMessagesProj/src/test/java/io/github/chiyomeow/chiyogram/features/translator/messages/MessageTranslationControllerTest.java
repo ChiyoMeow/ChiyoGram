@@ -1046,6 +1046,180 @@ public class MessageTranslationControllerTest {
         }
     }
 
+    @Test
+    public void bulkPlainMessagesRespectMaxParallelismSlidingWindowAcrossSuccessErrorTimeoutAndCancel() throws Exception {
+        // Use a 1-thread async dispatch pool so FIFO ordering is deterministic AND proving 20
+        // bulk messages with 5 hung RPCs never block the async dispatch thread!
+        ExecutorService singleAsyncPool = Executors.newSingleThreadExecutor();
+        ThreadPoolExecutor blockingPool = TranslationDispatcher.createNamedBoundedPool("window-sync-", 2, 4, 32);
+        try {
+            TranslationDispatcher windowDispatcher = new TranslationDispatcher(
+                    singleAsyncPool, blockingPool, Runnable::run, (d, a) -> () -> {}, slot -> 1001L
+            );
+
+            record SentRpc(int reqId, String text, TelegramTranslationProvider.TelegramTranslateRpc.RpcCallback callback) {
+            }
+
+            AtomicInteger nextReqId = new AtomicInteger(1);
+            List<SentRpc> sentRpcs = new CopyOnWriteArrayList<>();
+            List<Integer> cancelledReqIds = new CopyOnWriteArrayList<>();
+            AtomicReference<CountDownLatch> sentTargetLatch = new AtomicReference<>(new CountDownLatch(5));
+
+            TelegramTranslationProvider controlledTelegram = new TelegramTranslationProvider(
+                    new TelegramTranslationProvider.TelegramTranslateRpc() {
+                        @Override
+                        public int sendTranslateRequest(int accountSlot, String text, String targetLang, RpcCallback callback) {
+                            int id = nextReqId.getAndIncrement();
+                            sentRpcs.add(new SentRpc(id, text, callback));
+                            CountDownLatch latch = sentTargetLatch.get();
+                            if (latch != null) {
+                                latch.countDown();
+                            }
+                            return id;
+                        }
+
+                        @Override
+                        public void cancelRequest(int accountSlot, int reqId) {
+                            cancelledReqIds.add(reqId);
+                        }
+                    },
+                    new TelegramTranslationProvider.AccountResolver() {
+                        @Override
+                        public int getSelectedAccount() {
+                            return 0;
+                        }
+
+                        @Override
+                        public long getUserId(int accountSlot) {
+                            return 1001L;
+                        }
+                    },
+                    30_000L
+            );
+
+            ChiyoTranslator translator = new ChiyoTranslator(
+                    id -> controlledTelegram,
+                    EntityTranslationCodec.getDefault(),
+                    windowDispatcher
+            );
+            MessageTranslationController controller = new MessageTranslationController(
+                    translator, richCoordinator, () -> null, Runnable::run, 5
+            );
+
+            FakeHost host = new FakeHost(0, 1001L, -888L, "chat:0:bulk-window");
+            List<FakeMessage> batch = new ArrayList<>();
+            for (int i = 1; i <= 20; i++) {
+                batch.add(FakeMessage.plain(-888L, 500 + i, "BulkMsg#" + i));
+            }
+
+            List<TranslationTaskHandle> handles = controller.translateMessages(
+                    host, Locale.ENGLISH, TranslationProviderId.TELEGRAM, batch
+            );
+            assertEquals(20, handles.size());
+            assertTrue("Initial window must dispatch 5 RPCs", sentTargetLatch.get().await(5, TimeUnit.SECONDS));
+            // Single-thread FIFO barrier proves all 20 async submissions ran without blocking!
+            CountDownLatch dispatchBarrier = new CountDownLatch(1);
+            singleAsyncPool.execute(dispatchBarrier::countDown);
+            assertTrue("Single async dispatch thread must remain completely non-blocking",
+                    dispatchBarrier.await(5, TimeUnit.SECONDS));
+            assertEquals("Exactly maxParallelism=5 RPCs may be in flight initially", 5, sentRpcs.size());
+            assertEquals("All 20 tasks must remain registered in dispatcher", 20, windowDispatcher.getActiveTaskCount());
+
+            // 1) Complete RPC #1 -> strictly +1 slot advances (total sent = 6)
+            CountDownLatch sixthSent = new CountDownLatch(1);
+            sentTargetLatch.set(sixthSent);
+            sentRpcs.get(0).callback().onSuccess("TR:BulkMsg#1");
+            assertTrue("Success must reclaim slot and dispatch item #6", sixthSent.await(5, TimeUnit.SECONDS));
+            assertEquals(6, sentRpcs.size());
+
+            // 2) Fail RPC #2 with server error -> strictly +1 slot advances (total sent = 7)
+            CountDownLatch seventhSent = new CountDownLatch(1);
+            sentTargetLatch.set(seventhSent);
+            sentRpcs.get(1).callback().onError(400, "BAD_REQUEST");
+            assertTrue("Error must reclaim slot and dispatch item #7", seventhSent.await(5, TimeUnit.SECONDS));
+            assertEquals(7, sentRpcs.size());
+
+            // 3) Cancel a SINGLE active handle (#4) -> strictly +1 slot advances (total sent = 8)
+            CountDownLatch eighthSent = new CountDownLatch(1);
+            sentTargetLatch.set(eighthSent);
+            handles.get(3).cancel();
+            assertTrue("Single-handle cancel must reclaim slot and dispatch item #8", eighthSent.await(5, TimeUnit.SECONDS));
+            assertEquals(8, sentRpcs.size());
+            assertEquals("Cancelled single handle must cancel its underlying RPC", 1, cancelledReqIds.size());
+
+            // 4) Cancel the entire chat scope -> queued items #9..#20 MUST NEVER dispatch,
+            //    all 5 remaining active RPCs receive cancelRequest, and active tasks drop to 0!
+            sentTargetLatch.set(null);
+            windowDispatcher.cancelScope("chat:0:bulk-window");
+            assertEquals("Scope cancel must not dispatch any remaining queued messages (#9..#20)",
+                    8, sentRpcs.size());
+            assertEquals("Active task count must return to 0 after scope cancel",
+                    0, windowDispatcher.getActiveTaskCount());
+            assertEquals("All 1 individual + 5 remaining in-flight RPCs must receive cancelRequest",
+                    6, cancelledReqIds.size());
+
+            // 5) Real TelegramTranslationProvider timeout reclaims sliding-window slot cleanly!
+            List<SentRpc> timeoutRpcs = new CopyOnWriteArrayList<>();
+            CountDownLatch sixthAfterTimeout = new CountDownLatch(1);
+            AtomicInteger timeoutSeq = new AtomicInteger(100);
+            TelegramTranslationProvider shortTimeoutTelegram = new TelegramTranslationProvider(
+                    new TelegramTranslationProvider.TelegramTranslateRpc() {
+                        @Override
+                        public int sendTranslateRequest(int accountSlot, String text, String targetLang, RpcCallback callback) {
+                            int id = timeoutSeq.getAndIncrement();
+                            timeoutRpcs.add(new SentRpc(id, text, callback));
+                            if ("TimeoutMsg#6".equals(text)) {
+                                callback.onSuccess("TR:TimeoutMsg#6");
+                                sixthAfterTimeout.countDown();
+                            }
+                            return id; // Items #1..#5 never reply -> hit 80ms provider timeout!
+                        }
+
+                        @Override
+                        public void cancelRequest(int accountSlot, int reqId) {
+                        }
+                    },
+                    new TelegramTranslationProvider.AccountResolver() {
+                        @Override
+                        public int getSelectedAccount() {
+                            return 0;
+                        }
+
+                        @Override
+                        public long getUserId(int accountSlot) {
+                            return 1001L;
+                        }
+                    },
+                    80L
+            );
+            ChiyoTranslator timeoutTranslator = new ChiyoTranslator(
+                    id -> shortTimeoutTelegram,
+                    EntityTranslationCodec.getDefault(),
+                    windowDispatcher
+            );
+            MessageTranslationController timeoutController = new MessageTranslationController(
+                    timeoutTranslator, richCoordinator, () -> null, Runnable::run, 5
+            );
+            FakeHost timeoutHost = new FakeHost(0, 1001L, -889L, "chat:0:timeout-window");
+            List<FakeMessage> timeoutBatch = new ArrayList<>();
+            for (int i = 1; i <= 6; i++) {
+                timeoutBatch.add(FakeMessage.plain(-889L, 700 + i, "TimeoutMsg#" + i));
+            }
+            List<TranslationTaskHandle> timeoutHandles = timeoutController.translateMessages(
+                    timeoutHost, Locale.ENGLISH, TranslationProviderId.TELEGRAM, timeoutBatch
+            );
+            assertTrue("Timeout on in-flight RPC must reclaim slot and dispatch item #6",
+                    sixthAfterTimeout.await(5, TimeUnit.SECONDS));
+            assertEquals("TR:TimeoutMsg#6", timeoutBatch.get(5).owner.translatedText.text);
+            assertEquals(TranslationTaskHandle.State.SUCCEEDED, timeoutHandles.get(5).getState());
+            windowDispatcher.cancelScope("chat:0:timeout-window");
+            assertEquals(0, windowDispatcher.getActiveTaskCount());
+        } finally {
+            singleAsyncPool.shutdownNow();
+            blockingPool.shutdownNow();
+        }
+    }
+
     private MessageTranslationController createController(EngineFunction fn) {
         ChiyoTranslator chiyoTranslator = new ChiyoTranslator(
                 providerId -> new SimpleEngine(providerId, fn),

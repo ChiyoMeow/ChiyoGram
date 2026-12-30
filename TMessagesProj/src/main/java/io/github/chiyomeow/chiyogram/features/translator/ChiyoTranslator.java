@@ -8,6 +8,8 @@ import org.telegram.tgnet.TLRPC;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
@@ -544,6 +546,118 @@ public final class ChiyoTranslator {
                     return new TranslatedEntitiesResult(restored, actualProvider);
                 },
                 callback
+        );
+    }
+
+    /**
+     * Executes a single non-blocking entity translation directly against the resolved
+     * {@link TranslationEngine#translateAsync} using an already-pinned context and cancellation
+     * token (e.g. from {@link TranslationDispatcher#submitAsync} inside a bounded sliding window).
+     * Guarantees single-shot delivery on {@code callback} including when {@code translateAsync}
+     * throws synchronously.
+     */
+    public void executeEntitiesAsync(
+            Locale to,
+            String query,
+            ArrayList<TLRPC.MessageEntity> entities,
+            int provider,
+            TranslationTaskContext pinnedContext,
+            TranslationCancellationToken token,
+            TranslationDispatcher.AsyncWorkCallback<TranslatedEntitiesResult> callback
+    ) {
+        if (callback == null) {
+            return;
+        }
+        TranslationCancellationToken safeToken = token != null ? token : TranslationCancellationToken.NONE;
+        if (safeToken.isCancelled()) {
+            return;
+        }
+        final AtomicBoolean settled = new AtomicBoolean(false);
+        try {
+            Locale pinnedLocale = to != null ? to : resolveDefaultTargetLocale();
+            int pinnedProvider = resolveSubmissionProvider(provider, pinnedContext);
+            TranslationTaskContext effectiveContext = pinnedContext != null
+                    ? pinnedContext
+                    : pinContextForSubmission(TranslationTaskContext.EMPTY, pinnedProvider, pinnedLocale, null);
+            TranslationEngine engine = resolveEngineOrThrow(pinnedProvider);
+            ArrayList<TLRPC.MessageEntity> entitiesSnapshot = (entities != null && !entities.isEmpty())
+                    ? new ArrayList<>(entities)
+                    : null;
+            boolean hasEntities = entitiesSnapshot != null && !entitiesSnapshot.isEmpty();
+            String payload = entityCodec.preparePayload(query, entitiesSnapshot);
+            String targetCode = TranslationLocaleUtils.resolveProviderTargetCode(pinnedProvider, pinnedLocale);
+            TranslationRequest request = new TranslationRequest(
+                    payload,
+                    TranslationLanguageNormalizer.AUTO,
+                    targetCode,
+                    hasEntities,
+                    safeToken,
+                    effectiveContext
+            );
+            engine.translateAsync(request, new TranslationCallback() {
+                @Override
+                public void onSuccess(TranslationResult rawResult) {
+                    if (!settled.compareAndSet(false, true)) {
+                        return;
+                    }
+                    if (safeToken.isCancelled()) {
+                        return;
+                    }
+                    try {
+                        String translatedPayload = rawResult != null ? rawResult.translatedText() : "";
+                        int actualProvider = rawResult != null ? rawResult.providerId() : pinnedProvider;
+                        TLRPC.TL_textWithEntities restored = entityCodec.restoreResult(translatedPayload, query, entitiesSnapshot);
+                        if (safeToken.isCancelled()) {
+                            return;
+                        }
+                        callback.onSuccess(new TranslatedEntitiesResult(restored, actualProvider));
+                    } catch (Throwable t) {
+                        callback.onError(wrapUnexpectedThrowable(t));
+                    }
+                }
+
+                @Override
+                public void onError(TranslationException error) {
+                    if (!settled.compareAndSet(false, true)) {
+                        return;
+                    }
+                    if (error != null && error.isCancelled()) {
+                        safeToken.cancel();
+                        callback.onError(error);
+                    } else {
+                        callback.onError(error != null
+                                ? error
+                                : new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Translation failed"));
+                    }
+                }
+            });
+        } catch (TranslationException e) {
+            if (settled.compareAndSet(false, true)) {
+                if (e.isCancelled()) {
+                    safeToken.cancel();
+                }
+                callback.onError(e);
+            }
+        } catch (Throwable t) {
+            if (settled.compareAndSet(false, true)) {
+                callback.onError(wrapUnexpectedThrowable(t));
+            }
+        }
+    }
+
+    private static TranslationException wrapUnexpectedThrowable(Throwable t) {
+        if (t instanceof TranslationException te) {
+            return te;
+        }
+        if (t instanceof RejectedExecutionException) {
+            return TranslationException.serviceUnavailable("Translation worker queue is full", 0, false);
+        }
+        return new TranslationException(
+                TranslationException.ErrorCode.UNKNOWN,
+                formatErrorMessage(t),
+                0,
+                false,
+                t
         );
     }
 

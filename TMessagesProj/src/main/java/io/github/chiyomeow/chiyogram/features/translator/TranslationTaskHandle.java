@@ -1,5 +1,6 @@
 package io.github.chiyomeow.chiyogram.features.translator;
 
+import java.util.List;
 import java.util.concurrent.Executor;
 
 /**
@@ -104,12 +105,24 @@ public final class TranslationTaskHandle {
         return !isCancelled() && !isDone() && isOwnerValid();
     }
 
+    record CancelEffects(
+            boolean shouldUnregister,
+            boolean shouldScheduleDelivery,
+            List<Runnable> tokenListeners
+    ) {
+        static final CancelEffects NONE = new CancelEffects(false, false, null);
+    }
+
     public void cancel() {
+        finishCancel(prepareCancel());
+    }
+
+    CancelEffects prepareCancel() {
         boolean shouldScheduleDelivery = false;
         boolean shouldUnregister = false;
         synchronized (stateLock) {
             if (terminated) {
-                return;
+                return CancelEffects.NONE;
             }
             cancelRequested = true;
             if (!unregistered) {
@@ -121,11 +134,19 @@ public final class TranslationTaskHandle {
                 shouldScheduleDelivery = true;
             }
         }
-        if (shouldUnregister && onUnregister != null) {
+        List<Runnable> tokenListeners = cancellationToken.markCancelledAndDrainListeners();
+        return new CancelEffects(shouldUnregister, shouldScheduleDelivery, tokenListeners);
+    }
+
+    void finishCancel(CancelEffects effects) {
+        if (effects == null) {
+            return;
+        }
+        if (effects.shouldUnregister() && onUnregister != null) {
             onUnregister.run();
         }
-        cancellationToken.cancel();
-        if (shouldScheduleDelivery) {
+        TranslationCancellationToken.invokeCancelListeners(effects.tokenListeners());
+        if (effects.shouldScheduleDelivery()) {
             resultExecutor.execute(this::deliverCancelledOnResultThread);
         }
     }
