@@ -72,7 +72,7 @@ import java.util.Map;
 import java.util.HashMap;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 
 @SuppressWarnings("FieldCanBeLocal")
 // @Deprecated // use Bulletin instead
@@ -626,7 +626,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
             undoImageView.setVisibility(GONE);
 
             undoTextView.setText(LocaleController.getString(R.string.ApplyTheme));
-            currentCancelRunnable = () -> AppRestartHelper.triggerRebirth(getContext(), new Intent(getContext(), LaunchActivity.class));
+            currentCancelRunnable = () -> AppRestartActivity.triggerRebirth(getContext(), new Intent(getContext(), LaunchActivity.class));
 
         } else if (isTooltipAction()) {
             CharSequence infoText;

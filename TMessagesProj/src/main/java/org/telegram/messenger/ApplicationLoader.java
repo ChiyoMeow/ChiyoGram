@@ -67,7 +67,7 @@ import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateLayout;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import org.telegram.ui.LaunchActivity;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 import xyz.nextalone.nagram.NaConfig;
 
 import static android.os.Build.VERSION.SDK_INT;
@@ -283,7 +283,7 @@ public class ApplicationLoader extends Application {
         NekoConfig.init();
         NaConfig.init();
         AppRestartBridge.setHandler(ctx ->
-                AppRestartHelper.triggerRebirth(ctx, new Intent(ctx, LaunchActivity.class)));
+                AppRestartActivity.triggerRebirth(ctx, new Intent(ctx, LaunchActivity.class)));
         ChiyoFeatureWiring.initialize();
         SharedPrefsHelper.init(applicationContext);
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account

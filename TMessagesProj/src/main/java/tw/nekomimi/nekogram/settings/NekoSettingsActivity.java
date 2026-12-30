@@ -56,6 +56,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.UUID;
 
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.settings.screens.AboutSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
@@ -65,7 +66,6 @@ import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.history.AyuSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.privacy.PasscodeSettingsActivity;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
 import io.github.chiyomeow.chiyogram.settings.screens.TranslatorSettingsActivity;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
@@ -139,7 +139,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         if (id == MENU_SEARCH) {
             showSettingsSearchDialog();
         } else if (id == MENU_RESTART) {
-            AppRestartHelper.triggerRebirth(getParentActivity(), new Intent(getParentActivity(), LaunchActivity.class));
+            AppRestartActivity.triggerRebirth(getParentActivity(), new Intent(getParentActivity(), LaunchActivity.class));
         } else if (id == MENU_IMPORT) {
             if (Build.VERSION.SDK_INT >= 33) {
                 openFilePicker();
@@ -161,7 +161,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
                         ApplicationLoader.applicationContext.getSharedPreferences("nekocloud", Activity.MODE_PRIVATE).edit().clear().commit();
                         ApplicationLoader.applicationContext.getSharedPreferences("nekox_config", Activity.MODE_PRIVATE).edit().clear().commit();
                         NekoConfig.getPreferences().edit().clear().commit();
-                        AppRestartHelper.triggerRebirth(getParentActivity(), new Intent(getParentActivity(), LaunchActivity.class));
+                        AppRestartActivity.triggerRebirth(getParentActivity(), new Intent(getParentActivity(), LaunchActivity.class));
                     });
         }
     }

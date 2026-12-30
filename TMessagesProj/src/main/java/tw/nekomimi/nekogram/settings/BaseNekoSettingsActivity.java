@@ -58,7 +58,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 import io.github.chiyomeow.chiyogram.ui.cells.AccountCell;
 import io.github.chiyomeow.chiyogram.settings.components.EmojiSetCell;
 
@@ -209,7 +209,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                 getString(R.string.RestartAppToTakeEffect),
                 getString(R.string.RestartApp),
                 Bulletin.DURATION_PROLONG,
-                () -> AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class))
+                () -> AppRestartActivity.triggerRebirth(context, new Intent(context, LaunchActivity.class))
         ).show();
     }
 

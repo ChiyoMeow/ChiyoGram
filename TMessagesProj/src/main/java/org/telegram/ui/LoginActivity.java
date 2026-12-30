@@ -237,7 +237,6 @@ import io.github.chiyomeow.chiyogram.features.messages.BackButtonMenuRecent;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.core.config.CustomApiConfig;
 import io.github.chiyomeow.chiyogram.features.general.ui.CustomApiSheet;
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.ui.components.EditTextAutoFill;
 import io.github.chiyomeow.chiyogram.ui.components.QrView;
@@ -837,12 +836,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 setPage(VIEW_QR_LOGIN, true, null, false);
             } else if (id == 2) {
                 try {
-                    CustomApiSheet.show(this, () -> {
-                        Context ctx = getParentActivity();
-                        if (ctx != null) {
-                            AppRestartHelper.triggerRebirth(ctx, new Intent(ctx, LaunchActivity.class));
-                        }
-                    });
+                    CustomApiSheet.show(this);
                 } catch (Exception e) {
                     FileLog.e(e);
                 }

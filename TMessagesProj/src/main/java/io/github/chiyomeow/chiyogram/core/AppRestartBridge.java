@@ -7,10 +7,12 @@ import androidx.annotation.Nullable;
 
 import org.telegram.ui.LaunchActivity;
 
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
+
 /**
- * Decouples modern ChiyoGram layers (such as {@code settings/*}) from legacy
- * {@code tw.nekomimi.nekogram.helpers.AppRestartHelper} while keeping the
- * {@code AndroidManifest.xml} {@code :nagramx} restart process untouched until Phase 6.
+ * Coordinates cold process restarts for ChiyoGram settings and features, defaulting directly to
+ * {@link AppRestartActivity} on the isolated {@code :chiyogram_restart} process while remaining
+ * overrideable for tests.
  */
 public final class AppRestartBridge {
 
@@ -37,8 +39,6 @@ public final class AppRestartBridge {
             current.restart(context);
             return;
         }
-        Intent intent = new Intent(context, LaunchActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        context.startActivity(intent);
+        AppRestartActivity.triggerRebirth(context, new Intent(context, LaunchActivity.class));
     }
 }

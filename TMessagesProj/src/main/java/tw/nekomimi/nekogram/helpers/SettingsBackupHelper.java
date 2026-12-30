@@ -34,6 +34,7 @@ import java.util.Set;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.core.config.CustomApiConfig;
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiConfig;
@@ -181,7 +182,7 @@ public final class SettingsBackupHelper {
                 message.append("\n\n").append(getString(R.string.BookmarksBackupSkippedLegacyV1Notice));
             }
             restart.setMessage(message.toString());
-            restart.setPositiveButton(getString(R.string.OK), (__, ___) -> AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class)));
+            restart.setPositiveButton(getString(R.string.OK), (__, ___) -> AppRestartActivity.triggerRebirth(context, new Intent(context, LaunchActivity.class)));
             restart.show();
         } catch (Exception e) {
             AlertHelper.showSimpleAlert(context, e);

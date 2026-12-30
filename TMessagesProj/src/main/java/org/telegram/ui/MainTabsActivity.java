@@ -95,7 +95,7 @@ import java.util.Collections;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 import io.github.chiyomeow.chiyogram.features.messages.BackButtonMenuRecent;
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
@@ -1567,7 +1567,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             o.add(R.drawable.web_browser, getString(R.string.InappBrowser), () -> presentFragment(new WebBrowserSettings(null)), () -> BrowserUtils.openBrowserHome(currentAccount, null, true));
             o.addGap();
             o.add(R.drawable.msg_retry_solar, getString(R.string.RestartApp), () ->
-                AppRestartHelper.triggerRebirth(
+                AppRestartActivity.triggerRebirth(
                     ApplicationLoader.applicationContext,
                     new Intent(ApplicationLoader.applicationContext, LaunchActivity.class)
                 )

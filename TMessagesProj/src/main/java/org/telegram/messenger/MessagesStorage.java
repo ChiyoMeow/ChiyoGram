@@ -87,7 +87,7 @@ import me.vkryl.core.BitwiseUtils;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
@@ -2362,7 +2362,7 @@ public class MessagesStorage extends BaseController {
                 // NagramX
                 if (restart) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        AppRestartHelper.triggerRebirth(ApplicationLoader.applicationContext, new Intent(ApplicationLoader.applicationContext, LaunchActivity.class));
+                        AppRestartActivity.triggerRebirth(ApplicationLoader.applicationContext, new Intent(ApplicationLoader.applicationContext, LaunchActivity.class));
                     });
                 }
             }

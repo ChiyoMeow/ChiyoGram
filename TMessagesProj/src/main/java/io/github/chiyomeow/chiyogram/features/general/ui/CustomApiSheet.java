@@ -20,6 +20,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.chiyomeow.chiyogram.core.config.CustomApiConfig;
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
@@ -31,6 +32,10 @@ import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 public final class CustomApiSheet {
 
     private CustomApiSheet() {
+    }
+
+    public static void show(@NonNull BaseFragment fragment) {
+        show(fragment, () -> AppRestartActivity.triggerRebirth(fragment.getContext()));
     }
 
     public static void show(@NonNull BaseFragment fragment, @Nullable Runnable onRestartRequested) {
