@@ -69,6 +69,7 @@ public class SpySettingsActivity extends BaseChiyoSettingsActivity {
     public static final String ROW_STATS_READ_RECEIPTS = "AyuStatsReadReceipts";
     public static final String ROW_STATS_LAST_SEEN = "AyuStatsLastSeenRecords";
     public static final String ROW_CLEAR_DB = "ClearMessageDatabase";
+    public static final String ROW_RETRY_CLEAN_ATTACHMENTS = "RetryCleanLeftoverAttachments";
 
     private static final int REQUEST_EXPORT_AYU_DB = 2401;
     private static final int REQUEST_IMPORT_AYU_DB = 2402;
@@ -94,6 +95,7 @@ public class SpySettingsActivity extends BaseChiyoSettingsActivity {
     private static final int ID_STATS_READ_RECEIPTS = 16;
     private static final int ID_STATS_LAST_SEEN = 17;
     private static final int ID_CLEAR_DB = 18;
+    private static final int ID_RETRY_CLEAN_ATTACHMENTS = 19;
 
     public static final SettingsSearchIndex.ScreenDescriptor SEARCH_DESCRIPTOR =
             new SettingsSearchIndex.ScreenDescriptor(
@@ -202,6 +204,7 @@ public class SpySettingsActivity extends BaseChiyoSettingsActivity {
     @Nullable
     private HistoryDatabaseActions.DatabaseStats currentStats;
     private SlideChooseView sizeLimitSlider;
+    private boolean hasRetryablePendingAttachments;
     private volatile boolean fragmentDestroyed;
 
     @Override
@@ -300,6 +303,18 @@ public class SpySettingsActivity extends BaseChiyoSettingsActivity {
             }
             currentStats = stats;
             updateItems(false);
+        });
+        Utilities.globalQueue.postRunnable(() -> {
+            boolean retryable = MessageHistoryController.getInstance().hasRetryablePendingAttachments();
+            AndroidUtilities.runOnUIThread(() -> {
+                if (fragmentDestroyed || isFinishing()) {
+                    return;
+                }
+                if (hasRetryablePendingAttachments != retryable) {
+                    hasRetryablePendingAttachments = retryable;
+                    updateItems(false);
+                }
+            });
         });
     }
 
@@ -448,6 +463,16 @@ public class SpySettingsActivity extends BaseChiyoSettingsActivity {
                 ).red(),
                 ROW_CLEAR_DB,
                 null);
+        if (hasRetryablePendingAttachments) {
+            addRow(items,
+                    UItem.asButton(
+                            ID_RETRY_CLEAN_ATTACHMENTS,
+                            R.drawable.msg_retry_solar,
+                            getString(R.string.RetryCleanLeftoverAttachments)
+                    ),
+                    ROW_RETRY_CLEAN_ATTACHMENTS,
+                    null);
+        }
     }
 
     @Override
@@ -525,6 +550,9 @@ public class SpySettingsActivity extends BaseChiyoSettingsActivity {
                 break;
             case ID_CLEAR_DB:
                 confirmClearDatabase();
+                break;
+            case ID_RETRY_CLEAN_ATTACHMENTS:
+                runRetryCleanAttachmentsOnly();
                 break;
             default:
                 break;

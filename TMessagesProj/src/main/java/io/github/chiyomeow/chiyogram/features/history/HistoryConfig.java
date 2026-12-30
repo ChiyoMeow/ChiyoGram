@@ -55,7 +55,12 @@ public final class HistoryConfig {
             ConfigStores.STORE_MAIN, KEY_TRANSLUCENT_DELETED_MESSAGES, true, BackupPolicy.NORMAL, ConfigScope.GLOBAL);
     public static final ConfigKey.BooleanKey DISABLE_ADS = ConfigKey.booleanKey(
             ConfigStores.STORE_MAIN, KEY_DISABLE_ADS, true, BackupPolicy.NORMAL, ConfigScope.GLOBAL);
+    /** Durable device-only maintenance record stored outside resettable {@code nkmrcfg}. */
     public static final ConfigKey.StringKey PENDING_ATTACHMENT_QUARANTINES = ConfigKey.stringKey(
+            ConfigStores.STORE_MAINTENANCE, KEY_PENDING_ATTACHMENT_QUARANTINES, "",
+            BackupPolicy.DEVICE_ONLY, ConfigScope.GLOBAL, null);
+    /** Legacy Phase 6B.1 key location in {@code nkmrcfg}; kept DEVICE_ONLY for backup exclusion & one-time migration. */
+    public static final ConfigKey.StringKey LEGACY_PENDING_ATTACHMENT_QUARANTINES = ConfigKey.stringKey(
             ConfigStores.STORE_MAIN, KEY_PENDING_ATTACHMENT_QUARANTINES, "",
             BackupPolicy.DEVICE_ONLY, ConfigScope.GLOBAL, null);
 
@@ -96,5 +101,6 @@ public final class HistoryConfig {
         ConfigRegistry.register(TRANSLUCENT_DELETED_MESSAGES);
         ConfigRegistry.register(DISABLE_ADS);
         ConfigRegistry.register(PENDING_ATTACHMENT_QUARANTINES);
+        ConfigRegistry.register(LEGACY_PENDING_ATTACHMENT_QUARANTINES);
     }
 }

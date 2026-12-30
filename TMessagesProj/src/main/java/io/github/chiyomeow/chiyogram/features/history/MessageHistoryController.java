@@ -40,6 +40,8 @@ import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
 import io.github.chiyomeow.chiyogram.core.database.DatabaseHandle;
 import io.github.chiyomeow.chiyogram.core.database.DatabaseUnavailableException;
@@ -130,13 +132,69 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         @NonNull
         @Override
         public List<QuarantineRecord> load() {
-            String raw = HistoryConfig.PENDING_ATTACHMENT_QUARANTINES.get();
-            return decodeQuarantineRecords(raw);
+            ConfigStore maintenance = ConfigStores.get(ConfigStores.STORE_MAINTENANCE);
+            List<QuarantineRecord> primary = decodeQuarantineRecords(
+                    maintenance.getString(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES, ""));
+
+            // Seamlessly migrate any legacy Phase 6B.1 records that were written to nkmrcfg.
+            ConfigStore legacyMain = ConfigStores.get(ConfigStores.STORE_MAIN);
+            String legacyRaw = legacyMain.getString(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES, "");
+            if (legacyRaw != null && !legacyRaw.trim().isEmpty()) {
+                List<QuarantineRecord> legacy = decodeQuarantineRecords(legacyRaw);
+                if (!legacy.isEmpty()) {
+                    Set<String> seen = new LinkedHashSet<>();
+                    List<QuarantineRecord> merged = new ArrayList<>(primary.size() + legacy.size());
+                    for (QuarantineRecord r : primary) {
+                        if (seen.add(r.quarantinePath)) {
+                            merged.add(r);
+                        }
+                    }
+                    for (QuarantineRecord r : legacy) {
+                        if (seen.add(r.quarantinePath)) {
+                            merged.add(r);
+                        }
+                    }
+                    if (!maintenance.putStringCommit(
+                            HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES,
+                            encodeQuarantineRecords(merged))) {
+                        throw new IllegalStateException("Failed to migrate legacy quarantine records");
+                    }
+                    legacyMain.removeCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
+                    return merged;
+                }
+                legacyMain.removeCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
+            }
+            return primary;
         }
 
         @Override
         public void save(@NonNull List<QuarantineRecord> records) {
-            HistoryConfig.PENDING_ATTACHMENT_QUARANTINES.set(encodeQuarantineRecords(records));
+            ConfigStore maintenance = ConfigStores.get(ConfigStores.STORE_MAINTENANCE);
+            String encoded = encodeQuarantineRecords(records);
+            boolean committed = encoded.isEmpty()
+                    ? maintenance.removeCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES)
+                    : maintenance.putStringCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES, encoded);
+            if (!committed) {
+                throw new IllegalStateException("Failed to commit pending attachment quarantines");
+            }
+        }
+    }
+
+    private static final class QuarantineLoadResult {
+        final boolean ok;
+        final List<QuarantineRecord> records;
+
+        private QuarantineLoadResult(boolean ok, @NonNull List<QuarantineRecord> records) {
+            this.ok = ok;
+            this.records = records;
+        }
+
+        static QuarantineLoadResult success(@NonNull List<QuarantineRecord> records) {
+            return new QuarantineLoadResult(true, records);
+        }
+
+        static QuarantineLoadResult failed() {
+            return new QuarantineLoadResult(false, Collections.emptyList());
         }
     }
 
@@ -1225,8 +1283,19 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     public boolean hasRetryablePendingAttachments() {
         attachmentIoLock.readLock().lock();
         try {
-            if (!loadQuarantineRecordsSafe().isEmpty()) {
+            QuarantineLoadResult loaded = loadQuarantineRecordsChecked();
+            if (!loaded.ok) {
+                // Fail closed: if quarantine records cannot be read, keep retry available!
                 return true;
+            }
+            File activeDir = attachmentsDirSupplier != null ? attachmentsDirSupplier.get() : null;
+            for (QuarantineRecord record : loaded.records) {
+                if (record != null && !record.quarantinePath.isEmpty()) {
+                    File qDir = new File(record.quarantinePath);
+                    if (qDir.exists() && isOwnedQuarantineDir(record, activeDir)) {
+                        return true;
+                    }
+                }
             }
             for (PendingAttachmentCleanup pending : pendingSnapshots) {
                 if (pending.mode == PendingCleanupMode.BOUNDED_SNAPSHOT) {
@@ -1332,13 +1401,17 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     }
 
     private boolean tryCleanPersistedQuarantinesLocked(@Nullable File activeDir) {
-        List<QuarantineRecord> existing = loadQuarantineRecordsSafe();
-        if (existing.isEmpty()) {
+        QuarantineLoadResult loaded = loadQuarantineRecordsChecked();
+        if (!loaded.ok) {
+            // Read failure MUST fail closed without overwriting or falsely succeeding!
+            return false;
+        }
+        if (loaded.records.isEmpty()) {
             return true;
         }
         List<QuarantineRecord> surviving = new ArrayList<>();
         Set<String> seenPaths = new LinkedHashSet<>();
-        for (QuarantineRecord record : existing) {
+        for (QuarantineRecord record : loaded.records) {
             if (record == null || record.quarantinePath.isEmpty()) {
                 continue;
             }
@@ -1359,39 +1432,49 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
                 surviving.add(record);
             }
         }
-        saveQuarantineRecordsSafe(surviving);
+        if (!saveQuarantineRecordsChecked(surviving)) {
+            return false;
+        }
         return surviving.isEmpty();
     }
 
-    private void addPersistedQuarantineLocked(@NonNull File quarantineDir, @NonNull File expectedParent) {
-        List<QuarantineRecord> current = loadQuarantineRecordsSafe();
+    private boolean addPersistedQuarantineLocked(@NonNull File quarantineDir, @NonNull File expectedParent) {
+        QuarantineLoadResult loaded = loadQuarantineRecordsChecked();
+        if (!loaded.ok) {
+            return false;
+        }
+        List<QuarantineRecord> current = new ArrayList<>(loaded.records);
         String qPath = canonicalOrAbsolutePath(quarantineDir);
         String pPath = canonicalOrAbsolutePath(expectedParent);
         for (QuarantineRecord r : current) {
             if (qPath.equals(r.quarantinePath)) {
-                return;
+                return true;
             }
         }
         current.add(new QuarantineRecord(qPath, pPath));
-        saveQuarantineRecordsSafe(current);
+        return saveQuarantineRecordsChecked(current);
     }
 
-    private void removePersistedQuarantineLocked(@NonNull File quarantineDir) {
-        List<QuarantineRecord> current = loadQuarantineRecordsSafe();
-        if (current.isEmpty()) {
-            return;
+    private boolean removePersistedQuarantineLocked(@NonNull File quarantineDir) {
+        QuarantineLoadResult loaded = loadQuarantineRecordsChecked();
+        if (!loaded.ok) {
+            return false;
+        }
+        if (loaded.records.isEmpty()) {
+            return true;
         }
         String qPath = canonicalOrAbsolutePath(quarantineDir);
         String absPath = quarantineDir.getAbsolutePath();
-        List<QuarantineRecord> updated = new ArrayList<>(current.size());
-        for (QuarantineRecord r : current) {
+        List<QuarantineRecord> updated = new ArrayList<>(loaded.records.size());
+        for (QuarantineRecord r : loaded.records) {
             if (!qPath.equals(r.quarantinePath) && !absPath.equals(r.quarantinePath)) {
                 updated.add(r);
             }
         }
-        if (updated.size() != current.size()) {
-            saveQuarantineRecordsSafe(updated);
+        if (updated.size() != loaded.records.size()) {
+            return saveQuarantineRecordsChecked(updated);
         }
+        return true;
     }
 
     private boolean isOwnedQuarantineDir(@NonNull QuarantineRecord record, @Nullable File activeDir) {
@@ -1430,21 +1513,23 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     }
 
     @NonNull
-    private List<QuarantineRecord> loadQuarantineRecordsSafe() {
+    private QuarantineLoadResult loadQuarantineRecordsChecked() {
         try {
             List<QuarantineRecord> loaded = quarantineStore.load();
-            return loaded != null ? new ArrayList<>(loaded) : new ArrayList<>();
+            return QuarantineLoadResult.success(loaded != null ? new ArrayList<>(loaded) : new ArrayList<>());
         } catch (RuntimeException e) {
             FileLog.e("loadQuarantineRecords", e);
-            return new ArrayList<>();
+            return QuarantineLoadResult.failed();
         }
     }
 
-    private void saveQuarantineRecordsSafe(@NonNull List<QuarantineRecord> records) {
+    private boolean saveQuarantineRecordsChecked(@NonNull List<QuarantineRecord> records) {
         try {
             quarantineStore.save(records);
+            return true;
         } catch (RuntimeException e) {
             FileLog.e("saveQuarantineRecords", e);
+            return false;
         }
     }
 
@@ -1536,31 +1621,36 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             activeCleared = cleanReadableAttachmentsDirLocked(dir);
         }
 
+        QuarantineLoadResult finalCheck = loadQuarantineRecordsChecked();
         return priorQuarantinesCleared
                 && otherSnapshotsCleared
                 && activeCleared
-                && loadQuarantineRecordsSafe().isEmpty()
+                && finalCheck.ok
+                && finalCheck.records.isEmpty()
                 && pendingSnapshots.isEmpty();
     }
 
     private boolean cleanReadableAttachmentsDirLocked(@NonNull File dir) {
-        // Strategy 1: Atomically quarantine the old directory to a sibling trash path, immediately
-        // persist its ownership record, recreate a clean live directory with .nomedia, and delete
-        // the quarantine tree.
+        // Strategy 1: Write-ahead persist the quarantine ownership record BEFORE atomically
+        // renaming the live directory, so a crash immediately after rename is always recoverable!
         File parent = dir.getParentFile();
         if (parent != null) {
             File quarantineDir = new File(
                     parent,
                     "." + dir.getName() + ".cleanup." + UUID.randomUUID().toString().replace("-", ""));
-            if (attachmentFileOps.renameDirectory(dir, quarantineDir)) {
-                addPersistedQuarantineLocked(quarantineDir, parent);
-                initializeAttachmentsFolder(dir);
-                deleteTreeWithOps(quarantineDir, attachmentFileOps);
+            if (addPersistedQuarantineLocked(quarantineDir, parent)) {
+                if (attachmentFileOps.renameDirectory(dir, quarantineDir)) {
+                    initializeAttachmentsFolder(dir);
+                    deleteTreeWithOps(quarantineDir, attachmentFileOps);
+                    if (!quarantineDir.exists()) {
+                        return removePersistedQuarantineLocked(quarantineDir)
+                                && hasNoRemainingBusinessEntries(dir, Collections.emptySet());
+                    }
+                    return false;
+                }
                 if (!quarantineDir.exists()) {
                     removePersistedQuarantineLocked(quarantineDir);
-                    return hasNoRemainingBusinessEntries(dir, Collections.emptySet());
                 }
-                return false;
             }
         }
 

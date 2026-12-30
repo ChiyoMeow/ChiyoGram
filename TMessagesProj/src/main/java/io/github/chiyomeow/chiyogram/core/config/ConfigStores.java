@@ -30,6 +30,8 @@ public final class ConfigStores {
     public static final String STORE_UPDATER = "chiyo_updater";
     /** Device-local custom emoji font selection store (legacy file name preserved). */
     public static final String STORE_EMOJI_PACKS = "nekoemojis";
+    /** Device-local maintenance state (e.g. pending attachment quarantines), never reset or backed up. */
+    public static final String STORE_MAINTENANCE = "chiyogram_maintenance";
     /** Telegram core user config store (legacy typo preserved for compatibility). */
     public static final String STORE_TG_USER = "userconfing";
     /** Telegram core main config store. */
@@ -64,6 +66,10 @@ public final class ConfigStores {
 
     public static ConfigStore emojiPacks() {
         return get(STORE_EMOJI_PACKS);
+    }
+
+    public static ConfigStore maintenance() {
+        return get(STORE_MAINTENANCE);
     }
 
     /**
@@ -347,8 +353,21 @@ public final class ConfigStores {
         }
 
         @Override
+        public boolean putStringCommit(String key, String value) {
+            if (value == null) {
+                return prefs().edit().remove(key).commit();
+            }
+            return prefs().edit().putString(key, value).commit();
+        }
+
+        @Override
         public void remove(String key) {
             prefs().edit().remove(key).apply();
+        }
+
+        @Override
+        public boolean removeCommit(String key) {
+            return prefs().edit().remove(key).commit();
         }
 
         @Override

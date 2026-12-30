@@ -1605,12 +1605,18 @@ public class ChiyoDatabaseBackupControllerTest {
                 () -> new FileBackedHandle(live, new AtomicInteger(), false));
         Files.write(new File(dir, "secret.jpg").toPath(), new byte[]{7, 8});
 
-        var backingStore = new io.github.chiyomeow.chiyogram.core.config.ConfigStores.InMemoryConfigStore(
+        var mainStore = new io.github.chiyomeow.chiyogram.core.config.ConfigStores.InMemoryConfigStore(
                 io.github.chiyomeow.chiyogram.core.config.ConfigStores.STORE_MAIN);
-        io.github.chiyomeow.chiyogram.core.config.ConfigStores.setFactoryForTesting(name -> backingStore);
+        var maintenanceStore = new io.github.chiyomeow.chiyogram.core.config.ConfigStores.InMemoryConfigStore(
+                io.github.chiyomeow.chiyogram.core.config.ConfigStores.STORE_MAINTENANCE);
+        io.github.chiyomeow.chiyogram.core.config.ConfigStores.setFactoryForTesting(name ->
+                io.github.chiyomeow.chiyogram.core.config.ConfigStores.STORE_MAINTENANCE.equals(name)
+                        ? maintenanceStore : mainStore);
         try {
             assertEquals(io.github.chiyomeow.chiyogram.core.config.BackupPolicy.DEVICE_ONLY,
                     io.github.chiyomeow.chiyogram.features.history.HistoryConfig.PENDING_ATTACHMENT_QUARANTINES.getBackupPolicy());
+            assertEquals(io.github.chiyomeow.chiyogram.core.config.ConfigStores.STORE_MAINTENANCE,
+                    io.github.chiyomeow.chiyogram.features.history.HistoryConfig.PENDING_ATTACHMENT_QUARANTINES.getStoreName());
 
             var blocked = new AtomicBoolean(true);
             var quarantinedFile = new java.util.concurrent.atomic.AtomicReference<File>();
@@ -1630,7 +1636,7 @@ public class ChiyoDatabaseBackupControllerTest {
                 }
             };
 
-            // Process 1: quarantine succeeds, delete fails -> persisted to ConfigStore.
+            // Process 1: quarantine succeeds, delete fails -> persisted to STORE_MAINTENANCE.
             var process1 = MessageHistoryController.createForTesting(
                     manager, () -> dir, Runnable::run, () -> true, ops,
                     new MessageHistoryController.ConfigBackedQuarantineStore());
@@ -1638,6 +1644,14 @@ public class ChiyoDatabaseBackupControllerTest {
                     process1.cleanAllDetailed());
             assertTrue(quarantinedFile.get().isFile());
             assertTrue(process1.hasRetryablePendingAttachments());
+
+            // Simulate user clicking "Reset Settings" (wipes STORE_MAIN / nkmrcfg):
+            // maintenance quarantine records MUST survive intact!
+            mainStore.removeAll(new ArrayList<>(mainStore.getAll().keySet()));
+            assertFalse("Maintenance store must survive clearing nkmrcfg",
+                    maintenanceStore.getString(
+                            io.github.chiyomeow.chiyogram.features.history.HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES,
+                            "").isEmpty());
 
             // Inject a tampered record pointing to an unrelated non-quarantine folder alongside the real one.
             var persisted = new ArrayList<>(
@@ -1664,6 +1678,107 @@ public class ChiyoDatabaseBackupControllerTest {
         } finally {
             io.github.chiyomeow.chiyogram.core.config.ConfigStores.resetForTesting();
         }
+    }
+
+    @Test
+    public void interruptedAfterRenameCanStillRetry() throws Exception {
+        File dir = tempFolder.newFolder("after-rename");
+        File live = tempFolder.newFile("data-after-rename");
+        var manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live, new AtomicInteger(), false));
+        Files.write(new File(dir, "retained.jpg").toPath(), new byte[]{1});
+        var store = new MessageHistoryController.InMemoryQuarantineStore();
+        var old = new java.util.concurrent.atomic.AtomicReference<File>();
+        class SimulatedExit extends Error {}
+        var ops = new MessageHistoryController.AttachmentCleanupFileOps() {
+            @Override
+            public boolean renameDirectory(File from, File to) {
+                if (!from.renameTo(to)) return false;
+                old.set(new File(to, "retained.jpg"));
+                throw new SimulatedExit();
+            }
+
+            @Override
+            public boolean deleteEntry(File entry) {
+                return entry.delete();
+            }
+        };
+        var first = MessageHistoryController.createForTesting(
+                manager, () -> dir, Runnable::run, () -> true, ops, store);
+        org.junit.Assert.assertThrows(SimulatedExit.class, first::cleanAllDetailed);
+        assertTrue(old.get().isFile());
+
+        // Simulated restart with fresh controller sharing durable store:
+        var second = MessageHistoryController.createForTesting(
+                manager, () -> dir, Runnable::run, () -> true, ops, store);
+        assertTrue("Post-rename crash must still report retryable pending attachments",
+                second.hasRetryablePendingAttachments());
+        assertTrue("Retry after post-rename crash must delete quarantined directory",
+                second.cleanAttachmentsOnly());
+        assertFalse("Old quarantined file must be deleted after retry", old.get().isFile());
+        assertFalse(second.hasRetryablePendingAttachments());
+    }
+
+    @Test
+    public void retryMustReportFailedStoreReadAndPreserveRecordsUntilReadable() throws Exception {
+        File dir = tempFolder.newFolder("store-read-fail");
+        File live = tempFolder.newFile("data-store-read-fail");
+        var manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live, new AtomicInteger(), false));
+        Files.write(new File(dir, "retained.jpg").toPath(), new byte[]{1});
+        var blocked = new AtomicBoolean(true);
+        var oldCopy = new java.util.concurrent.atomic.AtomicReference<File>();
+        var ops = new MessageHistoryController.AttachmentCleanupFileOps() {
+            @Override
+            public boolean renameDirectory(File from, File to) {
+                return from.renameTo(to);
+            }
+
+            @Override
+            public boolean deleteEntry(File entry) {
+                if ("retained.jpg".equals(entry.getName()) && blocked.get()) {
+                    oldCopy.set(entry);
+                    return false;
+                }
+                return entry.delete();
+            }
+        };
+        var fail = new AtomicBoolean(false);
+        var backing = new MessageHistoryController.InMemoryQuarantineStore();
+        var store = new MessageHistoryController.PendingQuarantineStore() {
+            @Override
+            public List<MessageHistoryController.QuarantineRecord> load() {
+                if (fail.get()) {
+                    throw new IllegalStateException("simulated unavailable store");
+                }
+                return backing.load();
+            }
+
+            @Override
+            public void save(List<MessageHistoryController.QuarantineRecord> entries) {
+                backing.save(entries);
+            }
+        };
+        var history = MessageHistoryController.createForTesting(
+                manager, () -> dir, Runnable::run, () -> true, ops, store);
+        assertEquals(MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING,
+                history.cleanAllDetailed());
+        assertTrue(oldCopy.get().isFile());
+
+        // While store read fails, retry MUST fail closed (false), keep retryable=true, and keep backing record!
+        fail.set(true);
+        assertTrue("Store read failure must fail closed on hasRetryablePendingAttachments",
+                history.hasRetryablePendingAttachments());
+        assertFalse("Store read failure must NOT falsely succeed", history.cleanAttachmentsOnly());
+        assertTrue(oldCopy.get().isFile());
+        assertEquals("Store read failure must NOT wipe persisted records", 1, backing.load().size());
+
+        // Once both store read and file deletion recover, retry succeeds and removes old file!
+        fail.set(false);
+        blocked.set(false);
+        assertTrue(history.cleanAttachmentsOnly());
+        assertFalse(oldCopy.get().isFile());
+        assertFalse(history.hasRetryablePendingAttachments());
     }
 
     private static class DelegatingFileOps implements ChiyoDatabaseBackupController.FileOperations {

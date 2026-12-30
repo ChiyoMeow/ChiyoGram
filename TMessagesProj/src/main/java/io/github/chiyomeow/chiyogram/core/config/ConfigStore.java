@@ -53,7 +53,25 @@ public interface ConfigStore {
 
     void putString(String key, String value);
 
+    /**
+     * Synchronously persists {@code value} for {@code key} and returns whether the commit
+     * succeeded. Implementations backed by {@code SharedPreferences} use {@code Editor.commit()}
+     * instead of asynchronous {@code apply()}.
+     */
+    default boolean putStringCommit(String key, String value) {
+        putString(key, value);
+        return true;
+    }
+
     void remove(String key);
+
+    /**
+     * Synchronously removes {@code key} and returns whether the commit succeeded.
+     */
+    default boolean removeCommit(String key) {
+        remove(key);
+        return true;
+    }
 
     void removeAll(Collection<String> keys);
 
