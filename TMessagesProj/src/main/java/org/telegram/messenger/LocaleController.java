@@ -72,7 +72,7 @@ import java.util.TimeZone;
 
 import io.github.chiyomeow.chiyogram.utils.time.PersianDate;
 import tw.nekomimi.nekogram.NekoConfig;
-import com.radolyn.ayugram.utils.LastSeenHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenController;
 import xyz.nextalone.nagram.NaConfig;
 
 public class LocaleController {
@@ -2678,7 +2678,7 @@ public class LocaleController {
 
     public static String formatDateOnline(long date, boolean[] madeShorter) {
         if (NaConfig.INSTANCE.getSaveLocalLastSeenRelative().Bool()) {
-            return LastSeenHelper.formatRelativeLastSeen(date);
+            return LastSeenController.formatRelativeLastSeen(date);
         }
         try {
             date *= 1000;
@@ -3055,13 +3055,13 @@ public class LocaleController {
                 if (user.status.expires == -1) {
                     return getString("Invisible", R.string.Invisible);
                 } else if (user.status.expires == -100 || user.status.expires == -1000) {
-                    return LastSeenHelper.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.Lately));
+                    return LastSeenController.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.Lately));
                     // return getString("Lately", R.string.Lately);
                 } else if (user.status.expires == -101 || user.status.expires == -1001) {
-                    return LastSeenHelper.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.WithinAWeek));
+                    return LastSeenController.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.WithinAWeek));
                     // return getString("WithinAWeek", R.string.WithinAWeek);
                 } else if (user.status.expires == -102 || user.status.expires == -1002) {
-                    return LastSeenHelper.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.WithinAMonth));
+                    return LastSeenController.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.WithinAMonth));
                     // return getString("WithinAMonth", R.string.WithinAMonth);
                 } else {
                     return formatDateOnline(user.status.expires, madeShorter);

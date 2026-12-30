@@ -155,13 +155,13 @@ import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPremiumStatusHelper;
 
-import com.radolyn.ayugram.AyuConstants;
-import com.radolyn.ayugram.messages.AyuSavePreferences;
-import com.radolyn.ayugram.messages.AyuMessagesController;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
+import io.github.chiyomeow.chiyogram.features.history.HistorySavePreferences;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
-import com.radolyn.ayugram.utils.LastSeenHelper;
-import com.radolyn.ayugram.utils.ReadReceiptHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenController;
+import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptController;
 
 public class MessagesController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
 
@@ -4861,7 +4861,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (NaConfig.INSTANCE.getSaveLocalLastSeen().Bool() && user.id != getUserConfig().getClientUserId() && user.status instanceof TLRPC.TL_userStatusOffline) {
             int lastSeen = user.status.expires;
             if (lastSeen > 0) {
-                LastSeenHelper.saveLastSeen(user.id, lastSeen);
+                LastSeenController.saveLastSeen(user.id, lastSeen);
             }
         }
         if (oldUser == user && !force) {
@@ -7594,7 +7594,7 @@ public class MessagesController extends BaseController implements NotificationCe
         // --- AyuGram hook
         int ayuDeletedMessagesCount = 0;
         if (!scheduled && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
-            var ayuMessagesController = AyuMessagesController.getInstance();
+            var ayuMessagesController = MessageHistoryController.getInstance();
             if (DialogObject.isEncryptedDialog(dialogId) && messages != null && !messages.isEmpty()) { // process TTL messages from secrets
                 final ArrayList<Integer> messagesCopy = new ArrayList<>(messages);
                 final long dialogIdFinal = dialogId;
@@ -7613,13 +7613,13 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                         }
                         if (obj != null) {
-                            var prefs = new AyuSavePreferences(obj.messageOwner, currentAccount);
+                            var prefs = new HistorySavePreferences(obj.messageOwner, currentAccount);
                             prefs.setDialogId(dialogIdFinal);
                             ayuMessagesController.onMessageDeleted(prefs);
                         }
                     }
                     AndroidUtilities.runOnUIThread(() -> {
-                        getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogIdFinal, messagesCopy);
+                        getNotificationCenter().postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, dialogIdFinal, messagesCopy);
                     });
                 });
             } else if (messages != null && !messages.isEmpty() && (taskId != 0 || cacheOnly)) { // process TTL messages
@@ -7636,14 +7636,14 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (msg != null) {
                             if (msg.ttl > 0 || msg.ttl_period > 0) {
                                 invalidate.add(msgId);
-                                var prefs = new AyuSavePreferences(msg, currentAccount);
+                                var prefs = new HistorySavePreferences(msg, currentAccount);
                                 prefs.setDialogId(dialogIdFinal);
                                 ayuMessagesController.onMessageDeleted(prefs);
                             }
                         }
                     }
                     AndroidUtilities.runOnUIThread(() -> {
-                        getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogIdFinal, invalidate);
+                        getNotificationCenter().postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, dialogIdFinal, invalidate);
                     });
                 });
             } else if ((messages != null && !messages.isEmpty())) { // process manual deletion of deleted messages
@@ -16504,7 +16504,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             if (!updates.out && user != null && user.status != null && user.status.expires <= 0 && Math.abs(getConnectionsManager().getCurrentTime() - updates.date) < 30) {
                 onlinePrivacy.put(user.id, updates.date);
-                LastSeenHelper.saveLastSeen(user.id, updates.date);
+                LastSeenController.saveLastSeen(user.id, updates.date);
                 updateStatus = true;
             }
 
@@ -17124,7 +17124,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                             if (!message.out && a == 1 && user.status != null && user.status.expires <= 0 && Math.abs(getConnectionsManager().getCurrentTime() - message.date) < 30) {
                                 onlinePrivacy.put(userId, message.date);
-                                LastSeenHelper.saveLastSeen(userId, message.date);
+                                LastSeenController.saveLastSeen(userId, message.date);
                                 interfaceUpdateMask |= UPDATE_MASK_STATUS;
                             }
                         }
@@ -17363,7 +17363,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     TLRPC.User user = getUser(update.peer.user_id);
                     if (user != null && user.status != null && user.status.expires <= 0 && Math.abs(getConnectionsManager().getCurrentTime() - date) < 30) {
                         onlinePrivacy.put(update.peer.user_id, date);
-                        LastSeenHelper.saveLastSeen(update.peer.user_id, date);
+                        LastSeenController.saveLastSeen(update.peer.user_id, date);
                         interfaceUpdateMask |= UPDATE_MASK_STATUS;
                     }
                 }
@@ -17374,7 +17374,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (update.peer.user_id != 0 && update.max_id > value) {
                     int nowTime = getConnectionsManager().getCurrentTime();
                     int readTime = (date > 0 && Math.abs(nowTime - date) < 86400) ? date : nowTime;
-                    ReadReceiptHelper.onOutboxRead(currentAccount, dialogId, value, update.max_id, readTime);
+                    ReadReceiptController.onOutboxRead(currentAccount, dialogId, value, update.max_id, readTime);
                 }
                 dialogs_read_outbox_max.put(dialogId, Math.max(value, update.max_id));
             } else if (baseUpdate instanceof TL_update.TL_updateDeleteMessages) {
@@ -17555,7 +17555,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     if (Math.abs(getConnectionsManager().getCurrentTime() - date) < 30) {
                         onlinePrivacy.put(userId, date);
-                        LastSeenHelper.saveLastSeen(userId, date);
+                        LastSeenController.saveLastSeen(userId, date);
                     }
                 }
             } else if (baseUpdate instanceof TL_update.TL_updateChatParticipants) {
@@ -17719,7 +17719,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     if (Math.abs(getConnectionsManager().getCurrentTime() - date) < 30) {
                         onlinePrivacy.put(encryptedChat.user_id, date);
-                        LastSeenHelper.saveLastSeen(encryptedChat.user_id, date);
+                        LastSeenController.saveLastSeen(encryptedChat.user_id, date);
                     }
                 }
             } else if (baseUpdate instanceof TL_update.TL_updateEncryptedMessagesRead) {
@@ -18149,7 +18149,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
                 getMessagesStorage().updateMessageReactions(dialogId, update.msg_id, update.reactions);
                 if (NaConfig.INSTANCE.getSaveLocalLastSeen().Bool()) {
-                    LastSeenHelper.saveLastSeenFromMessageReactions(update.reactions, getUserConfig().getClientUserId());
+                    LastSeenController.saveLastSeenFromMessageReactions(update.reactions, getUserConfig().getClientUserId());
                 }
 
                 if (update.updateUnreadState) {
@@ -18333,7 +18333,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
         // --- AyuGram request hook
         if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && deletedMessages != null) {
-            var ayuMessagesController = AyuMessagesController.getInstance();
+            var ayuMessagesController = MessageHistoryController.getInstance();
             var deletedMessagesFinal = deletedMessages.clone();
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
                 var notificationsToSend = new LongSparseArray<ArrayList<Integer>>();
@@ -18359,7 +18359,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (messagesToSave != null && !messagesToSave.isEmpty()) {
                             for (var msg : messagesToSave) {
                                 var topicId = MessageObject.getTopicId(currentAccount, msg, isForum(dialogId));
-                                var prefs = new AyuSavePreferences(msg, currentAccount, dialogId, topicId, msg.id, (int)(currentTime / 1000));
+                                var prefs = new HistorySavePreferences(msg, currentAccount, dialogId, topicId, msg.id, (int)(currentTime / 1000));
                                 ayuMessagesController.onMessageDeleted(prefs);
                             }
                         }
@@ -18371,7 +18371,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         for (int i = 0, n = notificationsToSend.size(); i < n; i++) {
                             long dialogId = notificationsToSend.keyAt(i);
                             ArrayList<Integer> messageIds = notificationsToSend.valueAt(i);
-                            getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, messageIds);
+                            getNotificationCenter().postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, messageIds);
                         }
                     });
                 }
@@ -18580,7 +18580,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (NaConfig.INSTANCE.getSaveLocalLastSeen().Bool() && update.status instanceof TLRPC.TL_userStatusOffline) {
                             int lastSeen = update.status.expires;
                             if (lastSeen > 0) {
-                                LastSeenHelper.saveLastSeen(update.user_id, lastSeen);
+                                LastSeenController.saveLastSeen(update.user_id, lastSeen);
                             }
                         }
                         if (currentUser != null) {

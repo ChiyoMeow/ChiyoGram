@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
-import com.radolyn.ayugram.database.AyuData;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseBackupController;
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabase;
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseConstants;
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseMigrations;
@@ -516,7 +516,7 @@ public class AyuDatabaseMigrationBaselineTest {
             assertImportValidationFails("version 28 > max 27", tooNew);
 
             // 6) Valid v27 snapshot passes validation
-            AyuData.validateImportDatabaseFile(validSnapshot);
+            ChiyoDatabaseBackupController.validateSqliteDatabaseFile(validSnapshot);
 
             // Live synthetic DB must remain 100% readable AND writable after all failed checks!
             assertEquals("Live baseline",
@@ -577,7 +577,7 @@ public class AyuDatabaseMigrationBaselineTest {
             }
             boolean replacementFailed = false;
             try {
-                AyuData.validateImportDatabaseFile(brokenCandidate);
+                ChiyoDatabaseBackupController.validateSqliteDatabaseFile(brokenCandidate);
             } catch (Exception expected) {
                 replacementFailed = true;
             }
@@ -787,7 +787,7 @@ public class AyuDatabaseMigrationBaselineTest {
 
     private static void assertImportValidationFails(String label, File file) {
         try {
-            AyuData.validateImportDatabaseFile(file);
+            ChiyoDatabaseBackupController.validateSqliteDatabaseFile(file);
             fail("Expected import validation to reject " + label);
         } catch (Exception expected) {
             // Expected fail-closed rejection (IOException or SQLiteException)

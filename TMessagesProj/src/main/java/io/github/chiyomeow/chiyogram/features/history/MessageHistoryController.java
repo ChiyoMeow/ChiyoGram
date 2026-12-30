@@ -1,34 +1,9 @@
-/*
- * This is the source code of AyuGram for Android.
- *
- * We do not and cannot prevent the use of our code,
- * but be respectful and credit the original author.
- *
- * Copyright @Radolyn, 2023
- */
-
-package com.radolyn.ayugram.messages;
+package io.github.chiyomeow.chiyogram.features.history;
 
 import android.os.Environment;
 import android.text.TextUtils;
 
-import com.radolyn.ayugram.AyuConstants;
-import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
-import io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository;
-import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository;
-import com.radolyn.ayugram.database.AyuData;
-import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
-import io.github.chiyomeow.chiyogram.core.database.DatabaseHandle;
-import io.github.chiyomeow.chiyogram.core.database.DatabaseUnavailableException;
-import io.github.chiyomeow.chiyogram.core.database.dao.DeletedMessageDao;
-import io.github.chiyomeow.chiyogram.core.database.dao.EditedMessageDao;
-import io.github.chiyomeow.chiyogram.core.database.dao.LastSeenDao;
-import io.github.chiyomeow.chiyogram.core.database.dao.ReadReceiptDao;
-import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
-import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
-import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
-import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
-import com.radolyn.ayugram.proprietary.AyuMessageUtils;
+import androidx.annotation.Nullable;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -46,39 +21,52 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 
-import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
+import io.github.chiyomeow.chiyogram.core.database.DatabaseHandle;
+import io.github.chiyomeow.chiyogram.core.database.DatabaseUnavailableException;
+import io.github.chiyomeow.chiyogram.core.database.dao.DeletedMessageDao;
+import io.github.chiyomeow.chiyogram.core.database.dao.EditedMessageDao;
+import io.github.chiyomeow.chiyogram.core.database.dao.LastSeenDao;
+import io.github.chiyomeow.chiyogram.core.database.dao.ReadReceiptDao;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
+import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
-import xyz.nextalone.nagram.NaConfig;
 
-public class AyuMessagesController {
-    public static final String DEFAULT_ATTACHMENTS_SUBFOLDER = "Saved Attachments";
+/**
+ * Coordinates deleted-message and edit-revision capture, transactional cleanup, attachment
+ * lifecycle management, and per-account / all-accounts resets via {@link ChiyoDatabaseManager}.
+ */
+public final class MessageHistoryController implements DeletedMessageReadStore {
+    public static final String DEFAULT_ATTACHMENTS_SUBFOLDER = HistoryConfig.DEFAULT_ATTACHMENTS_SUBFOLDER;
     public static final int MEDIA_PATH_QUERY_BATCH_SIZE = 400;
+
     private static volatile boolean lruCleanupScheduled;
-    private static volatile AyuMessagesController instance;
+    private static volatile MessageHistoryController instance;
+    private static volatile LongConsumer accountCleanedListener;
+
     private final ChiyoDatabaseManager databaseManager;
     private final Supplier<File> attachmentsDirSupplier;
     private final Consumer<Runnable> cleanupExecutor;
 
+    public static void setAccountCleanedListener(@Nullable LongConsumer listener) {
+        accountCleanedListener = listener;
+    }
+
     public static String sanitizeAttachmentsSubfolder(String raw) {
-        if (TextUtils.isEmpty(raw)) {
-            return DEFAULT_ATTACHMENTS_SUBFOLDER;
-        }
-        String trimmed = raw.trim();
-        if (trimmed.isEmpty() || trimmed.equals(".") || trimmed.equals("..")
-                || trimmed.contains("/") || trimmed.contains("\\") || trimmed.contains("\0")) {
-            return DEFAULT_ATTACHMENTS_SUBFOLDER;
-        }
-        return trimmed;
+        return HistoryConfig.sanitizeAttachmentsSubfolder(raw);
     }
 
     public static String getAttachmentsSubfolder() {
-        return sanitizeAttachmentsSubfolder(NaConfig.INSTANCE.getAyuAttachmentsSubfolder().String());
+        return HistoryConfig.sanitizeAttachmentsSubfolder(HistoryConfig.AYU_ATTACHMENTS_SUBFOLDER.get());
     }
 
     public static File getAttachmentsPath() {
-        String appFolder = TextUtils.isEmpty(AyuConstants.APP_NAME) ? "ChiyoGram" : AyuConstants.APP_NAME;
+        String appFolder = HistoryConstants.getAppSaveFolderName();
         return new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), appFolder), getAttachmentsSubfolder());
     }
 
@@ -94,7 +82,7 @@ public class AyuMessagesController {
     }
 
     public static void enforceAttachmentsSizeLimit() {
-        int maxMb = NaConfig.INSTANCE.getAyuAttachmentsMaxSizeMb().Int();
+        int maxMb = HistoryConfig.AYU_ATTACHMENTS_MAX_SIZE_MB.get();
         if (maxMb <= 0) {
             return;
         }
@@ -144,16 +132,16 @@ public class AyuMessagesController {
         return total;
     }
 
-    private AyuMessagesController() {
-        this.databaseManager = AyuData.getDatabaseManager();
-        this.attachmentsDirSupplier = AyuMessagesController::getAttachmentsPath;
+    private MessageHistoryController() {
+        this.databaseManager = HistoryDatabaseActions.getDatabaseManager();
+        this.attachmentsDirSupplier = MessageHistoryController::getAttachmentsPath;
         this.cleanupExecutor = Utilities.globalQueue::postRunnable;
         initializeAttachmentsFolder();
-        AyuSavePreferences.loadAllExclusions();
+        HistoryExclusionPolicy.Holder.get().preloadAsync();
         enforceAttachmentsSizeLimitAsync();
     }
 
-    private AyuMessagesController(
+    private MessageHistoryController(
             ChiyoDatabaseManager databaseManager,
             Supplier<File> attachmentsDirSupplier,
             Consumer<Runnable> cleanupExecutor
@@ -163,22 +151,22 @@ public class AyuMessagesController {
         this.cleanupExecutor = cleanupExecutor != null ? cleanupExecutor : Runnable::run;
     }
 
-    public static AyuMessagesController createForTesting(
+    public static MessageHistoryController createForTesting(
             ChiyoDatabaseManager databaseManager,
             Supplier<File> attachmentsDirSupplier,
             Consumer<Runnable> cleanupExecutor
     ) {
-        return new AyuMessagesController(databaseManager, attachmentsDirSupplier, cleanupExecutor);
+        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor);
     }
 
-    public static AyuMessagesController createForTesting(
+    public static MessageHistoryController createForTesting(
             DeletedMessageDao deletedMessageDao,
             EditedMessageDao editedMessageDao
     ) {
         return createForTesting(deletedMessageDao, editedMessageDao, () -> null, Runnable::run, Runnable::run);
     }
 
-    public static AyuMessagesController createForTesting(
+    public static MessageHistoryController createForTesting(
             DeletedMessageDao deletedMessageDao,
             EditedMessageDao editedMessageDao,
             Supplier<File> attachmentsDirSupplier
@@ -186,7 +174,7 @@ public class AyuMessagesController {
         return createForTesting(deletedMessageDao, editedMessageDao, attachmentsDirSupplier, Runnable::run, Runnable::run);
     }
 
-    public static AyuMessagesController createForTesting(
+    public static MessageHistoryController createForTesting(
             DeletedMessageDao deletedMessageDao,
             EditedMessageDao editedMessageDao,
             Supplier<File> attachmentsDirSupplier,
@@ -232,11 +220,7 @@ public class AyuMessagesController {
             public void close() {
             }
         });
-        return new AyuMessagesController(testManager, attachmentsDirSupplier, cleanupExecutor);
-    }
-
-    public void refreshDaos() {
-        // No-op: DAOs are owned exclusively by ChiyoDatabaseManager per active session.
+        return new MessageHistoryController(testManager, attachmentsDirSupplier, cleanupExecutor);
     }
 
     public static void initializeAttachmentsFolder() {
@@ -265,13 +249,13 @@ public class AyuMessagesController {
         }
     }
 
-    public static AyuMessagesController getInstance() {
-        AyuMessagesController current = instance;
+    public static MessageHistoryController getInstance() {
+        MessageHistoryController current = instance;
         if (current == null) {
-            synchronized (AyuMessagesController.class) {
+            synchronized (MessageHistoryController.class) {
                 current = instance;
                 if (current == null) {
-                    current = new AyuMessagesController();
+                    current = new MessageHistoryController();
                     instance = current;
                 }
             }
@@ -279,7 +263,7 @@ public class AyuMessagesController {
         return current;
     }
 
-    public void onMessageEdited(AyuSavePreferences prefs, TLRPC.Message newMessage) {
+    public void onMessageEdited(HistorySavePreferences prefs, TLRPC.Message newMessage) {
         long expectedGeneration = databaseManager.getGeneration();
         if (expectedGeneration <= 0L) {
             return;
@@ -293,7 +277,7 @@ public class AyuMessagesController {
         });
     }
 
-    public void onMessageEditedForce(AyuSavePreferences prefs) {
+    public void onMessageEditedForce(HistorySavePreferences prefs) {
         long expectedGeneration = databaseManager.getGeneration();
         if (expectedGeneration <= 0L) {
             return;
@@ -308,14 +292,15 @@ public class AyuMessagesController {
     }
 
     private void onMessageEditedInner(
-            AyuSavePreferences prefs,
+            HistorySavePreferences prefs,
             TLRPC.Message newMessage,
             boolean force,
             long expectedGeneration
     ) {
         if (!force) {
-            if (SaveDeletedPreferences.isExcludedForDialog(prefs.getAccountId(), prefs.getUserId(), prefs.getDialogId())
-                    || (prefs.getFromUserId() != 0 && SaveDeletedPreferences.isExcludedForUser(prefs.getUserId(), prefs.getFromUserId()))) {
+            HistoryExclusionPolicy policy = HistoryExclusionPolicy.Holder.get();
+            if (policy.isExcludedForDialog(prefs.getAccountId(), prefs.getUserId(), prefs.getDialogId())
+                    || (prefs.getFromUserId() != 0 && policy.isExcludedForUser(prefs.getUserId(), prefs.getFromUserId()))) {
                 return;
             }
         }
@@ -328,8 +313,8 @@ public class AyuMessagesController {
         }
 
         var revision = new EditedMessage();
-        AyuMessageUtils.map(prefs, revision);
-        AyuMessageUtils.mapMedia(prefs, revision, !sameMedia);
+        HistoryMessageMapper.map(prefs, revision);
+        HistoryMessageMapper.mapMedia(prefs, revision, !sameMedia);
 
         boolean written = databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
             EditedMessageDao dao = session.editedMessageDao();
@@ -354,7 +339,7 @@ public class AyuMessagesController {
                 historyRepo.recordEditedMessage(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
             }
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(prefs.getAccountId())
-                    .postNotificationName(AyuConstants.MESSAGE_EDITED_NOTIFICATION, prefs.getDialogId(), prefs.getMessageId()));
+                    .postNotificationName(HistoryConstants.MESSAGE_EDITED_NOTIFICATION, prefs.getDialogId(), prefs.getMessageId()));
         }
     }
 
@@ -373,11 +358,11 @@ public class AyuMessagesController {
         return sameMedia;
     }
 
-    public void onMessageDeleted(AyuSavePreferences prefs) {
+    public void onMessageDeleted(HistorySavePreferences prefs) {
         onMessageDeleted(prefs, true);
     }
 
-    public void onMessageDeleted(AyuSavePreferences prefs, boolean useQueue) {
+    public void onMessageDeleted(HistorySavePreferences prefs, boolean useQueue) {
         if (prefs.getMessage() == null) {
             return;
         }
@@ -396,8 +381,8 @@ public class AyuMessagesController {
         }
     }
 
-    private void onMessageDeletedInner(AyuSavePreferences prefs, long expectedGeneration) {
-        if (!AyuSavePreferences.saveDeletedMessageFor(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())) {
+    private void onMessageDeletedInner(HistorySavePreferences prefs, long expectedGeneration) {
+        if (!HistoryExclusionPolicy.Holder.get().shouldSaveDeletedMessage(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())) {
             return;
         }
 
@@ -421,8 +406,8 @@ public class AyuMessagesController {
 
         FileLog.d("saving message " + prefs.getMessageId() + " for " + prefs.getDialogId() + " with topic " + prefs.getTopicId());
 
-        AyuMessageUtils.map(prefs, deletedMessage);
-        AyuMessageUtils.mapMedia(prefs, deletedMessage, true);
+        HistoryMessageMapper.map(prefs, deletedMessage);
+        HistoryMessageMapper.mapMedia(prefs, deletedMessage, true);
 
         List<DeletedMessageReaction> reactions = extractDeletedReactions(msg != null ? msg.reactions : null);
         try {
@@ -478,6 +463,12 @@ public class AyuMessagesController {
         } catch (DatabaseUnavailableException e) {
             return Collections.emptyList();
         }
+    }
+
+    @Override
+    @Nullable
+    public DeletedMessageFull getDeletedMessage(long userId, long dialogId, int messageId) {
+        return getMessage(userId, dialogId, messageId);
     }
 
     public DeletedMessageFull getMessage(long userId, long dialogId, int messageId) {
@@ -584,8 +575,6 @@ public class AyuMessagesController {
             return;
         }
 
-        // Collect all candidate attachment & thumbnail paths BEFORE deleting database rows inside
-        // one transaction so cleanup finds every path while respecting cross-account / cross-row references.
         Set<String> candidatePaths = new LinkedHashSet<>();
         boolean committed = databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
             DeletedMessageDao deletedDao = session.deletedMessageDao();
@@ -678,7 +667,6 @@ public class AyuMessagesController {
                         addNonEmptyPaths(candidatePaths, editedDao.getHqThumbPathsByDialog(userId, mergeDialogId));
                     }
 
-                    // Delete ONLY this account's messages and edit history from database
                     deletedDao.deleteByDialog(userId, dialogId);
                     editedDao.deleteByDialog(userId, dialogId);
 
@@ -698,8 +686,6 @@ public class AyuMessagesController {
                     }
                 }
 
-                // Clean up owned attachment & thumbnail copies ONLY when committed on the matching
-                // generation and no other account, row, or column still references them.
                 if (dbDeleted && !candidatePaths.isEmpty()) {
                     try {
                         deleteUnreferencedMediaPaths(candidatePaths, expectedGeneration);
@@ -812,13 +798,6 @@ public class AyuMessagesController {
         }
     }
 
-    public boolean isAyuDeletedMessageId(long userId, long dialogId, int messageId) {
-        if (userId == 0 || dialogId == 0 || messageId == 0) {
-            return false;
-        }
-        return getMessage(userId, dialogId, messageId) != null;
-    }
-
     public int getDeletedCount(long userId, long dialogId) {
         try {
             return databaseManager.read(session -> session.deletedMessageDao().countByDialog(userId, dialogId));
@@ -850,11 +829,6 @@ public class AyuMessagesController {
         }
     }
 
-    /**
-     * Clears ONLY the specified account's deleted messages (with reactions), edit revisions, and
-     * read receipts inside a single transaction, then cleans up owned attachment and thumbnail
-     * files that are no longer referenced by any remaining account or row.
-     */
     public boolean cleanAccount(long userId) {
         if (userId == 0L) {
             return false;
@@ -885,9 +859,9 @@ public class AyuMessagesController {
             if (historyRepo != null) {
                 historyRepo.invalidateAccount(userId);
             }
-            ReadReceiptRepository receiptRepo = ReadReceiptRepository.getDefaultOrNull();
-            if (receiptRepo != null) {
-                receiptRepo.invalidateAccount(userId);
+            LongConsumer listener = accountCleanedListener;
+            if (listener != null) {
+                listener.accept(userId);
             }
             if (!candidatePaths.isEmpty()) {
                 deleteUnreferencedMediaPaths(candidatePaths, expectedGeneration);
@@ -896,16 +870,9 @@ public class AyuMessagesController {
         return committed;
     }
 
-    /**
-     * Resets the shared database and attachments directory across ALL accounts.
-     */
     public void cleanAll() {
-        AyuData.clean();
+        HistoryDatabaseActions.cleanAllDatabaseFiles();
         cleanAttachmentsFolder();
-    }
-
-    public void clean() {
-        cleanAll();
     }
 
     private void cleanAttachmentsFolder() {

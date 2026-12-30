@@ -29,7 +29,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.core.content.FileProvider;
 
-import com.radolyn.ayugram.proprietary.AyuMessageUtils;
+import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
 import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
@@ -157,10 +157,10 @@ public class MessageHelper extends BaseController {
             if (TextUtils.isEmpty(path) && f != null && (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() || NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool())) {
                 String fileName = f.getName();
                 if (!TextUtils.isEmpty(fileName)) {
-                    File found = AyuMessageUtils.findExistingFileByBaseNameFast(fileName);
+                    File found = HistoryMessageMapper.findExistingFileByBaseNameFast(fileName);
                     if (found == null || !found.isFile()) {
                         fileName = "ttl_" + messageObject.getDialogId() + "_" + messageObject.getId() + "_" + fileName;
-                        found = AyuMessageUtils.findExistingFileByBaseNameFast(fileName);
+                        found = HistoryMessageMapper.findExistingFileByBaseNameFast(fileName);
                     }
                     if (found != null && found.isFile() && found.length() > 0) {
                         path = found.getAbsolutePath();

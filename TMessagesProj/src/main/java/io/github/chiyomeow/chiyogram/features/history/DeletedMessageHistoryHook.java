@@ -1,14 +1,10 @@
-package com.radolyn.ayugram.proprietary;
+package io.github.chiyomeow.chiyogram.features.history;
 
 import android.text.TextUtils;
 import android.util.Pair;
 import android.util.SparseArray;
 
 import androidx.collection.LongSparseArray;
-
-import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
-import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
-import com.radolyn.ayugram.messages.AyuMessagesController;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -27,25 +23,45 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-public abstract class AyuHistoryHook {
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
 
-    public static void doHookAsync(int currentAccount, long startId, long endId, long dialogId, int limit, long topicId, int loadType, boolean isChannelComment, long threadMessageId, boolean isTopic) {
+/**
+ * Re-injects archived deleted messages into loaded chat timelines on the storage queue.
+ */
+public final class DeletedMessageHistoryHook {
+
+    private DeletedMessageHistoryHook() {
+    }
+
+    public static void doHookAsync(
+            int currentAccount,
+            long startId,
+            long endId,
+            long dialogId,
+            int limit,
+            long topicId,
+            int loadType,
+            boolean isChannelComment,
+            long threadMessageId,
+            boolean isTopic
+    ) {
         MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
         storage.getStorageQueue().postRunnable(() -> {
             long clientUserId = UserConfig.getInstance(currentAccount).clientUserId;
-            AyuMessagesController ayuController = AyuMessagesController.getInstance();
+            MessageHistoryController historyController = MessageHistoryController.getInstance();
             LongSparseArray<TLRPC.TL_message> messagesById = new LongSparseArray<>();
             Set<Long> groupIds = new HashSet<>();
             Set<Integer> replyIds = new HashSet<>();
             List<DeletedMessageFull> deletedMessages;
 
             if (isChannelComment) {
-                deletedMessages = ayuController.getThreadMessages(clientUserId, dialogId, threadMessageId, startId, endId, limit);
+                deletedMessages = historyController.getThreadMessages(clientUserId, dialogId, threadMessageId, startId, endId, limit);
             } else if (isTopic && topicId != 0) {
-                deletedMessages = ayuController.getTopicMessages(clientUserId, dialogId, topicId, startId, endId, limit);
+                deletedMessages = historyController.getTopicMessages(clientUserId, dialogId, topicId, startId, endId, limit);
             } else {
-                deletedMessages = ayuController.getMessages(clientUserId, dialogId, startId, endId, limit);
+                deletedMessages = historyController.getMessages(clientUserId, dialogId, startId, endId, limit);
             }
 
             if (deletedMessages.isEmpty()) {
@@ -72,7 +88,7 @@ public abstract class AyuHistoryHook {
             }
 
             ArrayList<Long> uniqueGroupIds = new ArrayList<>(groupIds);
-            for (DeletedMessageFull groupedMessageFull : ayuController.getMessagesGroupedIn(clientUserId, dialogId, uniqueGroupIds)) {
+            for (DeletedMessageFull groupedMessageFull : historyController.getMessagesGroupedIn(clientUserId, dialogId, uniqueGroupIds)) {
                 if (hasContent(groupedMessageFull)) {
                     if (!messagesById.containsKey(groupedMessageFull.message.messageId)) {
                         TLRPC.TL_message mappedMessage = map(groupedMessageFull, currentAccount);
@@ -87,7 +103,7 @@ public abstract class AyuHistoryHook {
             }
 
             ArrayList<Integer> uniqueReplyIds = new ArrayList<>(replyIds);
-            for (DeletedMessageFull replyMessageFull : ayuController.getMessagesByIds(clientUserId, dialogId, uniqueReplyIds)) {
+            for (DeletedMessageFull replyMessageFull : historyController.getMessagesByIds(clientUserId, dialogId, uniqueReplyIds)) {
                 if (hasContent(replyMessageFull)) {
                     if (!messagesById.containsKey(replyMessageFull.message.messageId)) {
                         TLRPC.TL_message mappedMessage = map(replyMessageFull, currentAccount);
@@ -145,14 +161,14 @@ public abstract class AyuHistoryHook {
                 chatsById.put(chat.id, chat);
             }
 
-            Comparator<MessageObject> messageComparator = AyuHistoryHook::doHook_compareMessages;
+            Comparator<MessageObject> messageComparator = DeletedMessageHistoryHook::compareMessages;
             if (loadType == 1) {
                 messageComparator = messageComparator.reversed();
             }
 
             final ArrayList<MessageObject> messageObjects = new ArrayList<>();
             for (int i = 0; i < messagesById.size(); i++) {
-                messageObjects.add(createMessageObject(currentAccount, messagesById.get(messagesById.keyAt(i)), usersById, chatsById, messagesController));
+                messageObjects.add(createMessageObject(currentAccount, messagesById.get(messagesById.keyAt(i)), usersById, chatsById));
             }
 
             SparseArray<MessageObject> indexById = new SparseArray<>(messageObjects.size());
@@ -174,7 +190,6 @@ public abstract class AyuHistoryHook {
             messageObjects.sort(messageComparator);
 
             AndroidUtilities.runOnUIThread(() -> {
-                // MessagesController.getInstance(currentAccount).updateInterfaceWithMessages(dialogId, messageObjects, 0);
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.didReceiveNewMessages, dialogId, messageObjects, false, 0);
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.replyMessagesDidLoad, dialogId, messageObjects, null);
             });
@@ -198,7 +213,7 @@ public abstract class AyuHistoryHook {
         return new Pair<>(minId, maxId);
     }
 
-    private static int doHook_compareMessages(MessageObject a, MessageObject b) {
+    private static int compareMessages(MessageObject a, MessageObject b) {
         int aId = a.getId();
         int bId = b.getId();
         int aDate = a.messageOwner.date;
@@ -216,10 +231,10 @@ public abstract class AyuHistoryHook {
         }
     }
 
-    private static TLRPC.TL_message map(DeletedMessageFull deletedMessageFull, int accountId) {
+    public static TLRPC.TL_message map(DeletedMessageFull deletedMessageFull, int accountId) {
         TLRPC.Reaction reaction;
         TLRPC.TL_message tlMessage = new TLRPC.TL_message();
-        AyuMessageUtils.map(deletedMessageFull.message, tlMessage, accountId);
+        HistoryMessageMapper.map(deletedMessageFull.message, tlMessage, accountId);
         List<DeletedMessageReaction> reactionsList = deletedMessageFull.reactions;
         if (reactionsList != null && !reactionsList.isEmpty()) {
             tlMessage.reactions = new TLRPC.TL_messageReactions();
@@ -244,18 +259,26 @@ public abstract class AyuHistoryHook {
             }
         }
         tlMessage.ayuDeleted = true;
-        AyuMessageUtils.mapMedia(deletedMessageFull.message, tlMessage, accountId);
+        HistoryMessageMapper.mapMedia(deletedMessageFull.message, tlMessage, accountId);
         return tlMessage;
     }
 
-    private static MessageObject createMessageObject(int currentAccount, TLRPC.TL_message message, LongSparseArray<TLRPC.User> usersById, LongSparseArray<TLRPC.Chat> chatsById, MessagesController messagesController) {
+    private static MessageObject createMessageObject(
+            int currentAccount,
+            TLRPC.TL_message message,
+            LongSparseArray<TLRPC.User> usersById,
+            LongSparseArray<TLRPC.Chat> chatsById
+    ) {
         MessageObject messageObj = new MessageObject(currentAccount, message, usersById, chatsById, false, true);
         messageObj.setIsRead();
         messageObj.setContentIsRead();
         return messageObj;
     }
 
-    private static boolean hasContent(DeletedMessageFull messageFull) {
-        return messageFull != null && messageFull.message != null && (!TextUtils.isEmpty(messageFull.message.text) || !TextUtils.isEmpty(messageFull.message.mediaPath) || messageFull.message.documentSerialized != null);
+    public static boolean hasContent(DeletedMessageFull messageFull) {
+        return messageFull != null && messageFull.message != null
+                && (!TextUtils.isEmpty(messageFull.message.text)
+                || !TextUtils.isEmpty(messageFull.message.mediaPath)
+                || messageFull.message.documentSerialized != null);
     }
 }

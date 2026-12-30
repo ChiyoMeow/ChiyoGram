@@ -18,10 +18,10 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.radolyn.ayugram.AyuConstants;
-import com.radolyn.ayugram.database.AyuData;
-import com.radolyn.ayugram.messages.AyuMessagesController;
-import com.radolyn.ayugram.messages.AyuSavePreferences;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
+import io.github.chiyomeow.chiyogram.features.history.HistoryDatabaseActions;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -71,7 +71,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
     private static final int[] MAX_FILE_SIZE_MB = new int[]{0, 10, 50, 100, 500};
 
     private ListAdapter listAdapter;
-    private AyuData.AyuStats currentStats;
+    private HistoryDatabaseActions.DatabaseStats currentStats;
 
     @Override
     protected RecyclerListView.SelectionAdapter getListAdapter() {
@@ -113,7 +113,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
             NaConfig.INSTANCE.getAyuAttachmentsSubfolder(),
             getString(R.string.AyuAttachmentsFolderHint),
             null,
-            AyuMessagesController::sanitizeAttachmentsSubfolder));
+            MessageHistoryController::sanitizeAttachmentsSubfolder));
     private final AbstractConfigCell headerSizeLimit = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.AyuAttachmentsSizeLimit)));
     private final AbstractConfigCell sizeLimitSliderRow = cellGroup.appendCell(new ConfigCellCustom("AyuAttachmentsSizeLimit", CUSTOM_ITEM_SIZE_LIMIT_SLIDER, false));
     private final AbstractConfigCell sizeLimitInfoRow = cellGroup.appendCell(new ConfigCellCustom(null, CellGroup.ITEM_TYPE_TEXT, false));
@@ -141,7 +141,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
-        AyuSavePreferences.loadAllExclusions();
+        SaveDeletedPreferences.preloadAsync();
         refreshStats();
         return true;
     }
@@ -154,7 +154,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
 
     private void refreshStats() {
         long userId = getUserConfig().getClientUserId();
-        AyuData.loadStats(userId, stats -> {
+        HistoryDatabaseActions.loadStats(userId, stats -> {
             currentStats = stats;
             if (listAdapter == null) {
                 return;
@@ -202,7 +202,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
             } else if (key.equals(NaConfig.INSTANCE.getSaveLocalLastSeenRelative().getKey())) {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
             } else if (key.equals(NaConfig.INSTANCE.getAyuAttachmentsSubfolder().getKey())) {
-                AyuMessagesController.initializeAttachmentsFolder();
+                MessageHistoryController.initializeAttachmentsFolder();
                 refreshStats();
             }
         };
@@ -270,9 +270,9 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
         progressDialog.show();
         Utilities.globalQueue.postRunnable(() -> {
             if (clearAllAccounts) {
-                AyuMessagesController.getInstance().cleanAll();
+                MessageHistoryController.getInstance().cleanAll();
             } else {
-                AyuMessagesController.getInstance().cleanAccount(userId);
+                MessageHistoryController.getInstance().cleanAccount(userId);
             }
             AndroidUtilities.runOnUIThread(() -> {
                 progressDialog.dismiss();
@@ -291,7 +291,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("application/octet-stream");
-        intent.putExtra(Intent.EXTRA_TITLE, AyuConstants.AYU_DATABASE_EXPORT);
+        intent.putExtra(Intent.EXTRA_TITLE, HistoryConstants.DATABASE_EXPORT_FILE_NAME);
         try {
             startActivityForResult(intent, REQUEST_EXPORT_AYU_DB);
         } catch (Exception e) {
@@ -308,8 +308,8 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
         progressDialog.show();
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                File exportFile = new File(AndroidUtilities.getCacheDir(), AyuConstants.AYU_DATABASE_EXPORT);
-                AyuData.exportAyuDatabaseToFile(exportFile);
+                File exportFile = new File(AndroidUtilities.getCacheDir(), HistoryConstants.DATABASE_EXPORT_FILE_NAME);
+                HistoryDatabaseActions.exportDatabaseToFile(exportFile);
                 AndroidUtilities.runOnUIThread(() -> {
                     Context parentActivity = getParentActivity();
                     progressDialog.dismiss();
@@ -362,9 +362,9 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
             return;
         }
         if (requestCode == REQUEST_EXPORT_AYU_DB) {
-            AyuData.exportAyuDatabase(this, uri);
+            HistoryDatabaseActions.exportDatabase(this, uri);
         } else if (requestCode == REQUEST_IMPORT_AYU_DB) {
-            AyuData.importAyuDatabase(this, uri);
+            HistoryDatabaseActions.importDatabase(this, uri);
         }
     }
 
@@ -528,7 +528,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
                 slider.setCallback(index -> {
                     if (index >= 0 && index < FOLDER_LIMIT_MB.length) {
                         NaConfig.INSTANCE.getAyuAttachmentsMaxSizeMb().setConfigInt(FOLDER_LIMIT_MB[index]);
-                        AyuMessagesController.enforceAttachmentsSizeLimitAsync();
+                        MessageHistoryController.enforceAttachmentsSizeLimitAsync();
                         AndroidUtilities.runOnUIThread(NekoSpySettingsActivity.this::refreshStats, 1500);
                     }
                 });
@@ -561,7 +561,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
                 settingsCell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
                 boolean divider = cellGroup.needSetDivider(row);
                 if (row == saveExclusionsRow) {
-                    int excludedCount = AyuSavePreferences.getExcludedCount(currentAccount);
+                    int excludedCount = SaveDeletedPreferences.getExcludedCount(currentAccount);
                     String val = excludedCount == 0
                             ? getString(R.string.SaveExclusionsAll)
                             : LocaleController.formatString(R.string.SaveExclusionsCount, excludedCount);
@@ -582,7 +582,7 @@ public class NekoSpySettingsActivity extends BaseNekoXSettingsActivity {
             } else if (holder.itemView instanceof TextCell textCell && row == clearDbRow) {
                 String sizeText = currentStats != null
                         ? AndroidUtilities.formatFileSize(currentStats.totalSize)
-                        : (AyuData.totalSize > 0 ? AndroidUtilities.formatFileSize(AyuData.totalSize) : "...");
+                        : (HistoryDatabaseActions.getLastKnownTotalSize() > 0 ? AndroidUtilities.formatFileSize(HistoryDatabaseActions.getLastKnownTotalSize()) : "...");
                 textCell.setColors(Theme.key_text_RedRegular, Theme.key_text_RedRegular);
                 textCell.setTextAndIcon(
                         LocaleController.formatString(R.string.AyuStatsClearFormat, sizeText),

@@ -100,7 +100,7 @@ import org.telegram.ui.recyclerview.LinearSmoothScrollerCustom;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager.widget.ViewPager;
 
-import com.radolyn.ayugram.utils.LastSeenHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenController;
 
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
@@ -2934,7 +2934,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         additionNavigationBarHeight = hasMainTabs && !NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? dp(MainTabsHelper.getMainTabsHeightWithMargins()) : 0;
         additionFloatingButtonOffset = hasMainTabs && !NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()) : 0;
 
-        LastSeenHelper.preload();
+        LastSeenController.preload();
 
         return true;
     }

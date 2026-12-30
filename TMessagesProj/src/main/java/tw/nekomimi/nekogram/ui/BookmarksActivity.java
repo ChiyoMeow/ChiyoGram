@@ -32,8 +32,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
-import com.radolyn.ayugram.messages.AyuMessagesController;
-import com.radolyn.ayugram.proprietary.AyuMessageUtils;
+import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
@@ -225,12 +225,12 @@ public class BookmarksActivity extends NekoDelegateFragment {
                         messageObject.messageOwner.media.ttl_seconds = 0;
                     }
                 } else if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
-                    DeletedMessageFull deleted = AyuMessagesController.getInstance().getMessage(userId, dialogId, messageId);
+                    DeletedMessageFull deleted = MessageHistoryController.getInstance().getMessage(userId, dialogId, messageId);
                     if (hasAyuDeletedContent(deleted)) {
                         var base = deleted.message;
                         var tl = new TLRPC.TL_message();
-                        AyuMessageUtils.map(base, tl, accountId);
-                        AyuMessageUtils.mapMedia(base, tl, accountId);
+                        HistoryMessageMapper.map(base, tl, accountId);
+                        HistoryMessageMapper.mapMedia(base, tl, accountId);
                         tl.ayuDeleted = true;
                         messageObject = new MessageObject(accountId, tl, false, true);
                     }

@@ -40,7 +40,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 
-import com.radolyn.ayugram.AyuConstants;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -1745,7 +1745,7 @@ public class ImageLoader {
                     if (messageObject.isAyuDeleted()) {
                         String fileName = cacheImage.finalFilePath.getName();
                         if (fileName.endsWith(".jpg") || fileName.endsWith(".mp4")) {
-                            NotificationCenter.getInstance(cacheImage.currentAccount).postNotificationName(AyuConstants.DELETED_MEDIA_LOADED_NOTIFICATION, fileName, cacheImage.finalFilePath);
+                            NotificationCenter.getInstance(cacheImage.currentAccount).postNotificationName(HistoryConstants.DELETED_MEDIA_LOADED_NOTIFICATION, fileName, cacheImage.finalFilePath);
                         }
                     }
                 }
@@ -2304,7 +2304,7 @@ public class ImageLoader {
                         }
                         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.fileLoaded, location, finalFile);
                         if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && ayuDeleted) {
-                            NotificationCenter.getInstance(currentAccount).postNotificationName(AyuConstants.DELETED_MEDIA_LOADED_NOTIFICATION, location, finalFile);
+                            NotificationCenter.getInstance(currentAccount).postNotificationName(HistoryConstants.DELETED_MEDIA_LOADED_NOTIFICATION, location, finalFile);
                         }
                         ImageLoader.this.fileDidLoaded(location, finalFile, type);
                     });

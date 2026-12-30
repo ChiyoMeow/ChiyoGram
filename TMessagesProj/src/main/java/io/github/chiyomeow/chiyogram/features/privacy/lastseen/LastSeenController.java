@@ -1,4 +1,4 @@
-package com.radolyn.ayugram.utils;
+package io.github.chiyomeow.chiyogram.features.privacy.lastseen;
 
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
@@ -10,9 +10,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.chiyomeow.chiyogram.features.privacy.SpyPrivacyConfig;
-import io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenRepository;
 
-public class LastSeenHelper {
+/**
+ * Facade for local last-seen observation and formatting, delegating storage to
+ * {@link LastSeenRepository}.
+ */
+public final class LastSeenController {
+
+    private LastSeenController() {
+    }
 
     public static void invalidatePendingAndCache() {
         LastSeenRepository existing = LastSeenRepository.getDefaultOrNull();
@@ -121,7 +127,12 @@ public class LastSeenHelper {
         return lastReactionDate;
     }
 
-    public static void saveLastSeenFromLoadedMessages(long userId, long selfUserId, ArrayList<MessageObject> messages, ChatActivity.ChatActivityAdapter chatAdapter) {
+    public static void saveLastSeenFromLoadedMessages(
+            long userId,
+            long selfUserId,
+            ArrayList<MessageObject> messages,
+            ChatActivity.ChatActivityAdapter chatAdapter
+    ) {
         if (!SpyPrivacyConfig.SAVE_LOCAL_LAST_SEEN.get()) {
             return;
         }
@@ -134,11 +145,11 @@ public class LastSeenHelper {
         }
         int lastMessageDate = getLastMessageDate(userId, messageObjects);
         if (lastMessageDate > 0) {
-            LastSeenHelper.saveLastSeen(userId, lastMessageDate);
+            saveLastSeen(userId, lastMessageDate);
         }
         int lastReactionDate = getLastReactionDate(userId, messageObjects);
         if (lastReactionDate > 0) {
-            LastSeenHelper.saveLastSeen(userId, lastReactionDate);
+            saveLastSeen(userId, lastReactionDate);
         }
     }
 

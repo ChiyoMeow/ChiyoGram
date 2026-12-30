@@ -183,9 +183,9 @@ import io.github.chiyomeow.chiyogram.features.messages.ScheduleTimeHelper;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 
-import com.radolyn.ayugram.AyuConstants;
-import com.radolyn.ayugram.messages.AyuMessagesController;
-import com.radolyn.ayugram.messages.AyuSavePreferences;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
+import io.github.chiyomeow.chiyogram.features.history.HistorySavePreferences;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
 public class AlertsCreator {
@@ -8175,9 +8175,9 @@ public class AlertsCreator {
                         if (!keepLocally[0]) {
                             GhostState.permitDeleteMessage(currentAccount, msgTargetDialogId, messageObject.getId());
                         } else {
-                            var prefs = new AyuSavePreferences(messageObject.messageOwner, currentAccount);
+                            var prefs = new HistorySavePreferences(messageObject.messageOwner, currentAccount);
                             prefs.setDialogId(msgTargetDialogId);
-                            AyuMessagesController.getInstance().onMessageDeleted(prefs);
+                            MessageHistoryController.getInstance().onMessageDeleted(prefs);
                         }
                         // --- AyuGram hook
                         if (encryptedChat != null && messageObject.messageOwner.random_id != 0 && messageObject.type != 10) {
@@ -8196,9 +8196,9 @@ public class AlertsCreator {
                     if (!keepLocally[0]) {
                         GhostState.permitDeleteMessage(currentAccount, thisDialogId, selectedMessage.getId());
                     } else {
-                        var prefs = new AyuSavePreferences(selectedMessage.messageOwner, currentAccount);
+                        var prefs = new HistorySavePreferences(selectedMessage.messageOwner, currentAccount);
                         prefs.setDialogId(thisDialogId);
-                        AyuMessagesController.getInstance().onMessageDeleted(prefs);
+                        MessageHistoryController.getInstance().onMessageDeleted(prefs);
                     }
 
                     if (encryptedChat != null && selectedMessage.messageOwner.random_id != 0 && selectedMessage.type != 10) {
@@ -8212,7 +8212,7 @@ public class AlertsCreator {
                     long finalNotifyDialogId = thisDialogId;
                     AndroidUtilities.runOnUIThread(() -> {
                         // invalidating views
-                        NotificationCenter.getInstance(currentAccount).postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, finalNotifyDialogId, finalIds);
+                        NotificationCenter.getInstance(currentAccount).postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, finalNotifyDialogId, finalIds);
                     });
                 }
                 // --- AyuGram hook
@@ -8232,9 +8232,9 @@ public class AlertsCreator {
                         if (!keepLocally[0]) {
                             GhostState.permitDeleteMessage(currentAccount, targetDialogId, selectedMessages[a].keyAt(b));
                         } else {
-                            var prefs = new AyuSavePreferences(selectedMessages[a].valueAt(b).messageOwner, currentAccount);
+                            var prefs = new HistorySavePreferences(selectedMessages[a].valueAt(b).messageOwner, currentAccount);
                             prefs.setDialogId(targetDialogId);
-                            AyuMessagesController.getInstance().onMessageDeleted(prefs);
+                            MessageHistoryController.getInstance().onMessageDeleted(prefs);
                         }
                         // --- AyuGram hook
                     }
@@ -8254,7 +8254,7 @@ public class AlertsCreator {
                         long finalNotifyDialogId = targetDialogId;
                         AndroidUtilities.runOnUIThread(() -> {
                             // invalidating views
-                            NotificationCenter.getInstance(currentAccount).postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, finalNotifyDialogId, finalIds);
+                            NotificationCenter.getInstance(currentAccount).postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, finalNotifyDialogId, finalIds);
                         });
                     }
                     // --- AyuGram hook

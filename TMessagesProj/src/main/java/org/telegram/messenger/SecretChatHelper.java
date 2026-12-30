@@ -37,9 +37,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import xyz.nextalone.nagram.NaConfig;
-import com.radolyn.ayugram.AyuConstants;
-import com.radolyn.ayugram.messages.AyuMessagesController;
-import com.radolyn.ayugram.messages.AyuSavePreferences;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
+import io.github.chiyomeow.chiyogram.features.history.HistorySavePreferences;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
 public class SecretChatHelper extends BaseController {
 
@@ -2076,7 +2076,7 @@ public class SecretChatHelper extends BaseController {
         SQLiteCursor cursor = null;
         NativeByteBuffer data = null;
         try {
-            var ayuMessagesController = AyuMessagesController.getInstance();
+            var ayuMessagesController = MessageHistoryController.getInstance();
             cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT data FROM messages_v2 WHERE uid = " + dialogId);
             ArrayList<Integer> savedMessageIds = new ArrayList<>();
             while (cursor.next()) {
@@ -2086,7 +2086,7 @@ public class SecretChatHelper extends BaseController {
                     if (message != null) {
                         message.readAttachPath(data, getUserConfig().clientUserId);
                         message.dialog_id = dialogId;
-                        var prefs = new AyuSavePreferences(message, currentAccount);
+                        var prefs = new HistorySavePreferences(message, currentAccount);
                         prefs.setDialogId(dialogId);
                         ayuMessagesController.onMessageDeleted(prefs, false);
                         savedMessageIds.add(message.id);
@@ -2096,7 +2096,7 @@ public class SecretChatHelper extends BaseController {
             }
             if (!savedMessageIds.isEmpty()) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, savedMessageIds);
+                    getNotificationCenter().postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, savedMessageIds);
                 });
             }
         } catch (Exception e) {

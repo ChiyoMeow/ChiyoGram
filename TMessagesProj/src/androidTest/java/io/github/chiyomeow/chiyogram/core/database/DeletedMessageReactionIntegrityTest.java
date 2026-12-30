@@ -13,7 +13,7 @@ import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
 import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
-import com.radolyn.ayugram.messages.AyuMessagesController;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
 import org.junit.After;
 import org.junit.Before;
@@ -89,8 +89,8 @@ public class DeletedMessageReactionIntegrityTest {
         return dir;
     }
 
-    private AyuMessagesController newController(ChiyoDatabase db, File ownedDir) {
-        return AyuMessagesController.createForTesting(
+    private MessageHistoryController newController(ChiyoDatabase db, File ownedDir) {
+        return MessageHistoryController.createForTesting(
                 db.deletedMessageDao(),
                 db.editedMessageDao(),
                 () -> ownedDir,
@@ -103,7 +103,7 @@ public class DeletedMessageReactionIntegrityTest {
     public void singleMessageDeleteRemovesOwnReactionsWithoutTouchingOtherAccountOrDialog() throws Exception {
         ChiyoDatabase db = openFreshDb("single-del");
         File ownedDir = newOwnedAttachmentsDir("single-del");
-        AyuMessagesController controller = newController(db, ownedDir);
+        MessageHistoryController controller = newController(db, ownedDir);
         try {
             File exclusiveA = writeTempFile(ownedDir, "a_only.jpg", "a");
             File sharedAB = writeTempFile(ownedDir, "shared_ab.jpg", "ab");
@@ -142,7 +142,7 @@ public class DeletedMessageReactionIntegrityTest {
     public void dialogAndMergeDialogDeleteRemovesOwnReactionsAndPreservesOtherAccountAndSharedMedia() throws Exception {
         ChiyoDatabase db = openFreshDb("dialog-merge-del");
         File ownedDir = newOwnedAttachmentsDir("dialog-merge-del");
-        AyuMessagesController controller = newController(db, ownedDir);
+        MessageHistoryController controller = newController(db, ownedDir);
         try {
             File exclusivePrimary = writeTempFile(ownedDir, "a_primary.jpg", "p");
             File exclusiveMerge = writeTempFile(ownedDir, "a_merge.jpg", "m");
@@ -193,7 +193,7 @@ public class DeletedMessageReactionIntegrityTest {
     public void batchDeleteMessagesRemovesOnlyTargetedReactionsWithinAccountScope() throws Exception {
         ChiyoDatabase db = openFreshDb("batch-del");
         File ownedDir = newOwnedAttachmentsDir("batch-del");
-        AyuMessagesController controller = newController(db, ownedDir);
+        MessageHistoryController controller = newController(db, ownedDir);
         try {
             long a10 = insertParentWithReactions(db, ACCOUNT_A, PRIMARY_DIALOG, 10, null, "\uD83D\uDC4D");
             long a11 = insertParentWithReactions(db, ACCOUNT_A, PRIMARY_DIALOG, 11, null, "\u2764\uFE0F", "\uD83D\uDD25");
@@ -224,7 +224,7 @@ public class DeletedMessageReactionIntegrityTest {
     public void midTransactionDeleteFailureRollsBackReactionsParentRowsAndPreservesFiles() throws Exception {
         ChiyoDatabase db = openFreshDb("tx-rollback-del");
         File ownedDir = newOwnedAttachmentsDir("tx-rollback-del");
-        AyuMessagesController controller = newController(db, ownedDir);
+        MessageHistoryController controller = newController(db, ownedDir);
         try {
             File ownedFile = writeTempFile(ownedDir, "rollback_keep.jpg", "keep");
             long parentFakeId = insertParentWithReactions(db, ACCOUNT_A, PRIMARY_DIALOG, 55,
@@ -367,7 +367,7 @@ public class DeletedMessageReactionIntegrityTest {
     public void largeBatchDeleteAcrossChunkBoundaryCleansAllReactionsWithinAccountScope() {
         ChiyoDatabase db = openFreshDb("large-batch-del");
         File ownedDir = newOwnedAttachmentsDir("large-batch-del");
-        AyuMessagesController controller = newController(db, ownedDir);
+        MessageHistoryController controller = newController(db, ownedDir);
         try {
             List<Integer> idsToDelete = new ArrayList<>();
             db.runInTransaction(() -> {

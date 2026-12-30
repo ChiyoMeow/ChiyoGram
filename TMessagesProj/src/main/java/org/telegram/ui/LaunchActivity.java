@@ -1271,7 +1271,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         UserConfig.getInstance(0).saveConfig(false);
 
         checkCurrentAccount();
-        com.radolyn.ayugram.utils.LastSeenHelper.invalidatePendingAndCache();
+        io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenController.invalidatePendingAndCache();
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.activeAccountChanged, account);
         if (AndroidUtilities.isTablet()) {
             layersActionBarLayout.removeAllFragments();

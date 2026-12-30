@@ -27,12 +27,12 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.radolyn.ayugram.AyuConstants;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
+import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 import io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository;
 import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
-import com.radolyn.ayugram.messages.AyuMessagesController;
-import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -121,7 +121,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         final int msgId = messageObject.messageOwner.id;
         MessageHistoryRepository.getInstance().getRevisionsAsync(userId, dialogId, msgId, loaded -> {
             String[] fileNames = null;
-            File attachmentsDir = AyuMessagesController.getAttachmentsPath();
+            File attachmentsDir = MessageHistoryController.getAttachmentsPath();
             if (attachmentsDir.exists()) {
                 fileNames = attachmentsDir.list();
             }
@@ -328,7 +328,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
 
-        NotificationCenter.getInstance(UserConfig.selectedAccount).addObserver(this, AyuConstants.MESSAGE_EDITED_NOTIFICATION);
+        NotificationCenter.getInstance(UserConfig.selectedAccount).addObserver(this, HistoryConstants.MESSAGE_EDITED_NOTIFICATION);
         NotificationCenter.getInstance(UserConfig.selectedAccount).addObserver(this, NotificationCenter.voiceTranscriptionUpdate);
 
         return true;
@@ -338,7 +338,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
 
-        NotificationCenter.getInstance(UserConfig.selectedAccount).removeObserver(this, AyuConstants.MESSAGE_EDITED_NOTIFICATION);
+        NotificationCenter.getInstance(UserConfig.selectedAccount).removeObserver(this, HistoryConstants.MESSAGE_EDITED_NOTIFICATION);
         NotificationCenter.getInstance(UserConfig.selectedAccount).removeObserver(this, NotificationCenter.voiceTranscriptionUpdate);
         if (scrimPopupWindow != null) {
             scrimPopupWindow.dismiss();
@@ -364,7 +364,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     @SuppressLint("NotifyDataSetChanged")
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == AyuConstants.MESSAGE_EDITED_NOTIFICATION) {
+        if (id == HistoryConstants.MESSAGE_EDITED_NOTIFICATION) {
             var dialogId = (long) args[0];
             var messageId = (int) args[1];
 
@@ -480,7 +480,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
                 if (option == OPTION_DELETE) {
                     EditedMessage edited = filteredMessages.get(pos);
                     long accountUserId = getUserConfig().getClientUserId();
-                    Utilities.globalQueue.postRunnable(() -> AyuMessagesController.getInstance().deleteRevision(accountUserId, edited.fakeId));
+                    Utilities.globalQueue.postRunnable(() -> MessageHistoryController.getInstance().deleteRevision(accountUserId, edited.fakeId));
                     if (pos >= 0 && pos < filteredMessages.size()) {
                         filteredMessages.remove(pos);
                         messages.remove(edited);
@@ -712,8 +712,8 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     private MessageObject createMessageObject(EditedMessage editedMessage) {
         int currentAccount = getCurrentAccount();
         var msg = new TLRPC.TL_message();
-        AyuMessageUtils.map(editedMessage, msg, currentAccount);
-        AyuMessageUtils.mapMedia(editedMessage, msg, currentAccount);
+        HistoryMessageMapper.map(editedMessage, msg, currentAccount);
+        HistoryMessageMapper.mapMedia(editedMessage, msg, currentAccount);
 
         msg.ayuDeleted = true;
         msg.date = editedMessage.entityCreateDate;
@@ -734,7 +734,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         boolean localFileFound = false;
         if (messageObject.isVoice()) {
             msg.media = messageObject.messageOwner.media;
-        } else if (editedMessage.documentType == AyuConstants.DOCUMENT_TYPE_FILE) {
+        } else if (editedMessage.documentType == HistoryConstants.DOCUMENT_TYPE_FILE) {
             File originalPath = FileLoader.getInstance(currentAccount).getPathToMessage(messageObject.messageOwner);
             if (!messageObject.isAyuDeleted() && originalPath.exists() && Objects.equals(editedMessage.mediaPath, originalPath.getAbsolutePath())) {
                 msg.media.document = messageObject.messageOwner.media.document;
@@ -746,13 +746,13 @@ public class AyuMessageHistory extends NekoDelegateFragment {
                     localFileFound = true;
                 }
             }
-        } else if (editedMessage.documentType == AyuConstants.DOCUMENT_TYPE_STORY) {
+        } else if (editedMessage.documentType == HistoryConstants.DOCUMENT_TYPE_STORY) {
             File localFile = findSavedMedia(editedMessage);
             if (localFile != null) {
                 updateStoryMediaWithLocalFile(msg, localFile);
                 localFileFound = true;
             }
-        } else if (editedMessage.documentType == AyuConstants.DOCUMENT_TYPE_PHOTO) {
+        } else if (editedMessage.documentType == HistoryConstants.DOCUMENT_TYPE_PHOTO) {
             File localFile = findSavedMedia(editedMessage);
             if (localFile != null) {
                 updatePhotoMediaWithLocalFile(msg, localFile);
@@ -767,7 +767,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     }
 
     private File findSavedMedia(EditedMessage editedMessage) {
-        File attachmentsDir = AyuMessagesController.getAttachmentsPath();
+        File attachmentsDir = MessageHistoryController.getAttachmentsPath();
         if (!attachmentsDir.exists() && !attachmentsDir.mkdirs()) {
             return null;
         }
@@ -783,7 +783,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
             }
         }
         if (!ttlMatches.isEmpty()) {
-            File ttlMatch = AyuMessageUtils.getLargestNonEmpty(ttlMatches.toArray(new File[0]));
+            File ttlMatch = HistoryMessageMapper.getLargestNonEmpty(ttlMatches.toArray(new File[0]));
             if (ttlMatch != null) {
                 return ttlMatch;
             }
@@ -828,7 +828,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         if (matchingFiles.isEmpty()) {
             return null;
         }
-        return AyuMessageUtils.getLargestNonEmpty(matchingFiles.toArray(new File[0]));
+        return HistoryMessageMapper.getLargestNonEmpty(matchingFiles.toArray(new File[0]));
     }
 
     private void updatePhotoMediaWithLocalFile(TLRPC.Message msg, File localFile) {
@@ -907,7 +907,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         mediaDocument.document.mime_type = editedMessage.mimeType != null ? editedMessage.mimeType : "video/mp4";
         // restore document attributes from serialized data
         if (editedMessage.documentAttributesSerialized != null && editedMessage.documentAttributesSerialized.length > 0) {
-            mediaDocument.document.attributes = AyuMessageUtils.deserializeMultiple(editedMessage.documentAttributesSerialized, nativeByteBuffer -> TLRPC.DocumentAttribute.TLdeserialize(nativeByteBuffer, nativeByteBuffer.readInt32(false), false));
+            mediaDocument.document.attributes = HistoryMessageMapper.deserializeMultiple(editedMessage.documentAttributesSerialized, nativeByteBuffer -> TLRPC.DocumentAttribute.TLdeserialize(nativeByteBuffer, nativeByteBuffer.readInt32(false), false));
         }
         // if mime_type indicates video but no video attribute exists, create one
         String mimeType = mediaDocument.document.mime_type;
@@ -945,7 +945,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         }
         // restore thumbnails from serialized data
         if (editedMessage.thumbsSerialized != null && editedMessage.thumbsSerialized.length > 0) {
-            ArrayList<TLRPC.PhotoSize> thumbs = AyuMessageUtils.deserializeMultiple(editedMessage.thumbsSerialized, nativeByteBuffer -> TLRPC.PhotoSize.TLdeserialize(0L, 0L, 0L, nativeByteBuffer, nativeByteBuffer.readInt32(false), false));
+            ArrayList<TLRPC.PhotoSize> thumbs = HistoryMessageMapper.deserializeMultiple(editedMessage.thumbsSerialized, nativeByteBuffer -> TLRPC.PhotoSize.TLdeserialize(0L, 0L, 0L, nativeByteBuffer, nativeByteBuffer.readInt32(false), false));
             for (TLRPC.PhotoSize photoSize : thumbs) {
                 if (photoSize != null) {
                     mediaDocument.document.thumbs.add(photoSize);

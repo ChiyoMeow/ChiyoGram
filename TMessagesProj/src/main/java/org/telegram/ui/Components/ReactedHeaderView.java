@@ -16,7 +16,7 @@ import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.core.util.Consumer;
 
-import com.radolyn.ayugram.utils.LastSeenHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenController;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
@@ -256,7 +256,7 @@ public class ReactedHeaderView extends FrameLayout {
                     boolean useServerVisibleCount = visibleReactionsCount == 0 && (message.messageOwner.reactions == null || message.messageOwner.reactions.results == null || message.messageOwner.reactions.results.isEmpty());
                     c = useServerVisibleCount ? Math.max(0, list.count - hiddenCount) : visibleReactionsCount;
                 }
-                LastSeenHelper.saveLastSeenFromPeerReactions(list.reactions, UserConfig.getInstance(currentAccount).getClientUserId());
+                LastSeenController.saveLastSeenFromPeerReactions(list.reactions, UserConfig.getInstance(currentAccount).getClientUserId());
                 post(() -> {
                     String str;
                     if (seenUsers.isEmpty() || seenUsers.size() < c) {

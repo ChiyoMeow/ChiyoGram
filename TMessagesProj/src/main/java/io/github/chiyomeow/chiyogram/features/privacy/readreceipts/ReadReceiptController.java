@@ -1,4 +1,4 @@
-package com.radolyn.ayugram.utils;
+package io.github.chiyomeow.chiyogram.features.privacy.readreceipts;
 
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
@@ -9,9 +9,15 @@ import java.util.function.IntConsumer;
 
 import io.github.chiyomeow.chiyogram.features.privacy.SpyPrivacyConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
-import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository;
 
-public class ReadReceiptHelper {
+/**
+ * Facade for local private-chat read-receipt recording and non-blocking reads, delegating storage
+ * to {@link ReadReceiptRepository}.
+ */
+public final class ReadReceiptController {
+
+    private ReadReceiptController() {
+    }
 
     public static void onOutboxRead(int account, long dialogId, int prevMaxId, int newMaxId, int readDate) {
         if (!SpyPrivacyConfig.SAVE_READ_RECEIPTS.get()) {
@@ -66,9 +72,6 @@ public class ReadReceiptHelper {
         ReadReceiptRepository.getInstance().prefetchDialogAsync(selfUserId, dialogId);
     }
 
-    /**
-     * Pure in-memory lookup safe on the main thread (never touches SQLite).
-     */
     public static int getCachedReadDate(int account, long dialogId, int messageId) {
         if (!SpyPrivacyConfig.SAVE_READ_RECEIPTS.get() || UserConfig.isBot(account) || dialogId <= 0 || messageId <= 0) {
             return 0;
@@ -94,12 +97,5 @@ public class ReadReceiptHelper {
             return;
         }
         ReadReceiptRepository.getInstance().getReadDateAsync(selfUserId, dialogId, messageId, callback);
-    }
-
-    /**
-     * Compatibility alias: returns the cached read timestamp without blocking the main thread.
-     */
-    public static int getReadDate(int account, long dialogId, int messageId) {
-        return getCachedReadDate(account, dialogId, messageId);
     }
 }

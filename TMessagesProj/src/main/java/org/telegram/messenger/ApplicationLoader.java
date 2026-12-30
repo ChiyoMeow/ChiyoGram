@@ -60,6 +60,7 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
 import io.github.chiyomeow.chiyogram.core.AppRestartBridge;
+import io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoFeatureWiring;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateBottomSheet;
 import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateLayout;
@@ -283,6 +284,7 @@ public class ApplicationLoader extends Application {
         NaConfig.init();
         AppRestartBridge.setHandler(ctx ->
                 AppRestartHelper.triggerRebirth(ctx, new Intent(ctx, LaunchActivity.class)));
+        ChiyoFeatureWiring.initialize();
         SharedPrefsHelper.init(applicationContext);
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();

@@ -5,7 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import com.radolyn.ayugram.messages.AyuMessagesController;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -347,7 +347,7 @@ public class ChiyoDatabaseManagerTest {
         });
 
         List<Runnable> pendingQueue = new ArrayList<>();
-        AyuMessagesController controller = AyuMessagesController.createForTesting(
+        MessageHistoryController controller = MessageHistoryController.createForTesting(
                 manager,
                 () -> ownedDir,
                 pendingQueue::add

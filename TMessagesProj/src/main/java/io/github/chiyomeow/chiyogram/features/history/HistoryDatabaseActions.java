@@ -1,28 +1,9 @@
-/*
- * This is the source code of AyuGram for Android.
- *
- * We do not and cannot prevent the use of our code,
- * but be respectful and credit the original author.
- *
- * Copyright @Radolyn, 2023
- */
-
-package com.radolyn.ayugram.database;
+package io.github.chiyomeow.chiyogram.features.history;
 
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
-import android.content.Intent;
 import android.net.Uri;
-
-import androidx.room.migration.Migration;
-
-import com.radolyn.ayugram.messages.AyuMessagesController;
-
-import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseBackupController;
-import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
-import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseMigrations;
-import io.github.chiyomeow.chiyogram.core.database.DatabaseUnavailableException;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -32,41 +13,70 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
-import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
+import io.github.chiyomeow.chiyogram.core.AppRestartBridge;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseBackupController;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
+import io.github.chiyomeow.chiyogram.core.database.DatabaseUnavailableException;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 
 /**
- * Legacy-side facade bridging UI backup/export/stats actions to {@link ChiyoDatabaseManager} and
+ * High-level UI/settings coordinator for database export, import, reset, and storage statistics,
+ * delegating all physical database operations to {@link ChiyoDatabaseManager} and
  * {@link ChiyoDatabaseBackupController}.
  */
-public class AyuData {
-    public static long dbSize, attachmentsSize, totalSize;
+public final class HistoryDatabaseActions {
+
+    public static final class DatabaseStats {
+        public final int deletedMessagesCount;
+        public final int deletedDialogsCount;
+        public final int readReceiptsCount;
+        public final int lastSeenCount;
+        public final long dbSize;
+        public final long attachmentsSize;
+        public final long totalSize;
+
+        public DatabaseStats(
+                int deletedMessagesCount,
+                int deletedDialogsCount,
+                int readReceiptsCount,
+                int lastSeenCount,
+                long dbSize,
+                long attachmentsSize
+        ) {
+            this.deletedMessagesCount = deletedMessagesCount;
+            this.deletedDialogsCount = deletedDialogsCount;
+            this.readReceiptsCount = readReceiptsCount;
+            this.lastSeenCount = lastSeenCount;
+            this.dbSize = dbSize;
+            this.attachmentsSize = attachmentsSize;
+            this.totalSize = dbSize + attachmentsSize;
+        }
+    }
 
     private static volatile ChiyoDatabaseBackupController backupController;
+    private static volatile long lastKnownTotalSize;
 
-    private static ChiyoDatabaseManager getOrInitManager() {
-        return ChiyoDatabaseManager.initializeDefault(ApplicationLoader.applicationContext);
+    private HistoryDatabaseActions() {
     }
 
     public static ChiyoDatabaseManager getDatabaseManager() {
-        return getOrInitManager();
+        return ChiyoDatabaseManager.initializeDefault(ApplicationLoader.applicationContext);
     }
 
     public static ChiyoDatabaseBackupController getBackupController() {
         ChiyoDatabaseBackupController current = backupController;
         if (current == null) {
-            synchronized (AyuData.class) {
+            synchronized (HistoryDatabaseActions.class) {
                 current = backupController;
                 if (current == null) {
                     current = ChiyoDatabaseBackupController.createProduction(
-                            ApplicationLoader.applicationContext, getOrInitManager());
+                            ApplicationLoader.applicationContext, getDatabaseManager());
                     backupController = current;
                 }
             }
@@ -74,23 +84,23 @@ public class AyuData {
         return current;
     }
 
-    public static void create() {
-        getOrInitManager().open();
+    public static long getLastKnownTotalSize() {
+        return lastKnownTotalSize;
     }
 
-    public static Migration[] getMigrations() {
-        return ChiyoDatabaseMigrations.all();
-    }
-
-    public static void clean() {
+    public static void cleanAllDatabaseFiles() {
         try {
             getBackupController().cleanAllDatabaseFiles();
         } catch (IOException e) {
-            FileLog.e("AyuData.clean", e);
+            FileLog.e("HistoryDatabaseActions.cleanAllDatabaseFiles", e);
         }
     }
 
-    public static void importAyuDatabase(BaseFragment fragment, File importFile) {
+    public static void exportDatabaseToFile(File destinationFile) throws IOException {
+        getBackupController().exportToFile(destinationFile);
+    }
+
+    public static void importDatabase(BaseFragment fragment, File importFile) {
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
@@ -101,13 +111,14 @@ public class AyuData {
             try {
                 getBackupController().importFromFile(importFile);
                 AndroidUtilities.runOnUIThread(() -> {
+                    dismissQuietly(progressDialog);
                     Context context = ApplicationLoader.applicationContext;
-                    AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class));
+                    AppRestartBridge.requestRestart(context);
                 });
             } catch (Exception e) {
                 FileLog.e(e);
                 AndroidUtilities.runOnUIThread(() -> {
-                    progressDialog.dismiss();
+                    dismissQuietly(progressDialog);
                     if (fragment.getParentActivity() != null) {
                         BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, getString(R.string.ErrorOccurred)).show();
                     }
@@ -116,7 +127,7 @@ public class AyuData {
         });
     }
 
-    public static void importAyuDatabase(BaseFragment fragment, Uri sourceUri) {
+    public static void importDatabase(BaseFragment fragment, Uri sourceUri) {
         if (fragment == null || fragment.getParentActivity() == null || sourceUri == null) {
             return;
         }
@@ -126,17 +137,18 @@ public class AyuData {
         Utilities.globalQueue.postRunnable(() -> {
             try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(sourceUri)) {
                 if (in == null) {
-                    throw new IOException("Unable to open input stream for Ayu database");
+                    throw new IOException("Unable to open input stream for database");
                 }
                 getBackupController().importFromStream(in);
                 AndroidUtilities.runOnUIThread(() -> {
+                    dismissQuietly(progressDialog);
                     Context context = ApplicationLoader.applicationContext;
-                    AppRestartHelper.triggerRebirth(context, new Intent(context, LaunchActivity.class));
+                    AppRestartBridge.requestRestart(context);
                 });
             } catch (Exception e) {
                 FileLog.e(e);
                 AndroidUtilities.runOnUIThread(() -> {
-                    progressDialog.dismiss();
+                    dismissQuietly(progressDialog);
                     if (fragment.getParentActivity() != null) {
                         BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, getString(R.string.ErrorOccurred)).show();
                     }
@@ -145,11 +157,7 @@ public class AyuData {
         });
     }
 
-    public static void exportAyuDatabaseToFile(File destinationFile) throws IOException {
-        getBackupController().exportToFile(destinationFile);
-    }
-
-    public static void exportAyuDatabase(BaseFragment fragment, Uri destinationUri) {
+    public static void exportDatabase(BaseFragment fragment, Uri destinationUri) {
         if (fragment == null || fragment.getParentActivity() == null || destinationUri == null) {
             return;
         }
@@ -159,11 +167,11 @@ public class AyuData {
         Utilities.globalQueue.postRunnable(() -> {
             try (OutputStream out = ApplicationLoader.applicationContext.getContentResolver().openOutputStream(destinationUri)) {
                 if (out == null) {
-                    throw new IOException("Unable to open output stream for Ayu database");
+                    throw new IOException("Unable to open output stream for database");
                 }
                 getBackupController().exportToStream(out);
                 AndroidUtilities.runOnUIThread(() -> {
-                    progressDialog.dismiss();
+                    dismissQuietly(progressDialog);
                     if (fragment.getParentActivity() != null) {
                         BulletinFactory.of(fragment).createSimpleBulletin(R.raw.done, getString(R.string.ExportAyuDBSuccess)).show();
                     }
@@ -171,21 +179,13 @@ public class AyuData {
             } catch (Exception e) {
                 FileLog.e(e);
                 AndroidUtilities.runOnUIThread(() -> {
-                    progressDialog.dismiss();
+                    dismissQuietly(progressDialog);
                     if (fragment.getParentActivity() != null) {
                         BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, getString(R.string.ErrorOccurred)).show();
                     }
                 });
             }
         });
-    }
-
-    public static void validateImportDatabaseFile(File importFile) throws IOException {
-        ChiyoDatabaseBackupController.validateSqliteDatabaseFile(importFile);
-    }
-
-    public static void checkpointDatabase() throws IOException {
-        getOrInitManager().withExclusiveAccess((activeHandle, activeGeneration) -> activeHandle.checkpointFull());
     }
 
     public static long getDatabaseSize() {
@@ -200,7 +200,7 @@ public class AyuData {
     public static long getAttachmentsDirSize() {
         long size = 0;
         try {
-            File attachmentsPath = AyuMessagesController.getAttachmentsPath();
+            File attachmentsPath = MessageHistoryController.getAttachmentsPath();
             if (attachmentsPath.exists()) {
                 size = FileUtils.getDirectorySize(attachmentsPath);
             }
@@ -210,34 +210,14 @@ public class AyuData {
         return size;
     }
 
-    public static class AyuStats {
-        public final int deletedMessagesCount;
-        public final int deletedDialogsCount;
-        public final int readReceiptsCount;
-        public final int lastSeenCount;
-        public final long dbSize;
-        public final long attachmentsSize;
-        public final long totalSize;
-
-        public AyuStats(int deletedMessagesCount, int deletedDialogsCount, int readReceiptsCount, int lastSeenCount, long dbSize, long attachmentsSize) {
-            this.deletedMessagesCount = deletedMessagesCount;
-            this.deletedDialogsCount = deletedDialogsCount;
-            this.readReceiptsCount = readReceiptsCount;
-            this.lastSeenCount = lastSeenCount;
-            this.dbSize = dbSize;
-            this.attachmentsSize = attachmentsSize;
-            this.totalSize = dbSize + attachmentsSize;
-        }
-    }
-
-    public static void loadStats(long userId, Utilities.Callback<AyuStats> callback) {
+    public static void loadStats(long userId, Utilities.Callback<DatabaseStats> callback) {
         Utilities.globalQueue.postRunnable(() -> {
             int deletedMessagesCount = 0;
             int deletedDialogsCount = 0;
             int readReceiptsCount = 0;
             int lastSeenCount = 0;
             try {
-                int[] counts = getOrInitManager().read(session -> new int[]{
+                int[] counts = getDatabaseManager().read(session -> new int[]{
                         session.deletedMessageDao().countAll(userId),
                         session.deletedMessageDao().countDialogs(userId),
                         session.readReceiptDao().countAll(userId),
@@ -251,13 +231,26 @@ public class AyuData {
             } catch (Exception e) {
                 FileLog.e(e);
             }
-            dbSize = getDatabaseSize();
-            attachmentsSize = getAttachmentsDirSize();
-            totalSize = dbSize + attachmentsSize;
-            AyuStats stats = new AyuStats(deletedMessagesCount, deletedDialogsCount, readReceiptsCount, lastSeenCount, dbSize, attachmentsSize);
+            long dbSize = getDatabaseSize();
+            long attachmentsSize = getAttachmentsDirSize();
+            lastKnownTotalSize = dbSize + attachmentsSize;
+            DatabaseStats stats = new DatabaseStats(
+                    deletedMessagesCount, deletedDialogsCount, readReceiptsCount, lastSeenCount,
+                    dbSize, attachmentsSize
+            );
             if (callback != null) {
                 AndroidUtilities.runOnUIThread(() -> callback.run(stats));
             }
         });
+    }
+
+    private static void dismissQuietly(AlertDialog dialog) {
+        if (dialog == null) {
+            return;
+        }
+        try {
+            dialog.dismiss();
+        } catch (Throwable ignore) {
+        }
     }
 }

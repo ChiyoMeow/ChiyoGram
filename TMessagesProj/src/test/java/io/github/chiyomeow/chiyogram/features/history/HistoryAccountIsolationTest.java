@@ -13,7 +13,7 @@ import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
 import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
-import com.radolyn.ayugram.messages.AyuMessagesController;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -47,7 +47,7 @@ import io.github.chiyomeow.chiyogram.utils.FileUtils;
 
 /**
  * Regression tests for Step 5B.pre (P0): verifies that all destructive history DAO queries and
- * {@link AyuMessagesController} deletion paths strictly isolate by {@code userId}, include
+ * {@link MessageHistoryController} deletion paths strictly isolate by {@code userId}, include
  * {@code mergeDialogId} under the same account boundary, gather attachment paths before DB
  * deletion, and never unlink attachment files still referenced by another account or revision.
  */
@@ -131,7 +131,7 @@ public class HistoryAccountIsolationTest {
         File ownedDir = tempFolder.newFolder("Saved Attachments");
         InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
         InMemoryEditedDao editedDao = new InMemoryEditedDao();
-        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao, () -> ownedDir);
+        MessageHistoryController controller = MessageHistoryController.createForTesting(deletedDao, editedDao, () -> ownedDir);
 
         long accountA = 1001L;
         long accountB = 2002L;
@@ -191,7 +191,7 @@ public class HistoryAccountIsolationTest {
         File ownedDir = tempFolder.newFolder("Saved Attachments");
         InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
         InMemoryEditedDao editedDao = new InMemoryEditedDao();
-        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao, () -> ownedDir);
+        MessageHistoryController controller = MessageHistoryController.createForTesting(deletedDao, editedDao, () -> ownedDir);
 
         long accountA = 1001L;
         long accountB = 2002L;
@@ -230,7 +230,7 @@ public class HistoryAccountIsolationTest {
         File ownedDir = tempFolder.newFolder("Saved Attachments");
         InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
         InMemoryEditedDao editedDao = new InMemoryEditedDao();
-        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao, () -> ownedDir);
+        MessageHistoryController controller = MessageHistoryController.createForTesting(deletedDao, editedDao, () -> ownedDir);
 
         long accountA = 1001L;
         long accountB = 2002L;
@@ -296,7 +296,7 @@ public class HistoryAccountIsolationTest {
 
         InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
         InMemoryEditedDao editedDao = new InMemoryEditedDao();
-        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao, () -> ownedDir);
+        MessageHistoryController controller = MessageHistoryController.createForTesting(deletedDao, editedDao, () -> ownedDir);
 
         long userId = 3003L;
         long dialogId = -100555L;
@@ -323,7 +323,7 @@ public class HistoryAccountIsolationTest {
         File failClosedFile = new File(ownedDir, "fail_closed@111111.jpg");
         FileUtils.writeUtf8String("keep", failClosedFile);
         deletedDao.insert(deletedRow(userId, dialogId, 105, failClosedFile.getAbsolutePath()));
-        AyuMessagesController failClosedController = AyuMessagesController.createForTesting(deletedDao, editedDao);
+        MessageHistoryController failClosedController = MessageHistoryController.createForTesting(deletedDao, editedDao);
         failClosedController.delete(userId, dialogId, 105);
         assertEquals(0, deletedDao.countByDialog(userId, dialogId));
         assertTrue("Fail-closed controller without attachments root must not unlink files", failClosedFile.exists());
@@ -338,7 +338,7 @@ public class HistoryAccountIsolationTest {
         AtomicReference<Thread> executionThread = new AtomicReference<>();
         ExecutorService backgroundExecutor = Executors.newSingleThreadExecutor();
         try {
-            AyuMessagesController controller = AyuMessagesController.createForTesting(
+            MessageHistoryController controller = MessageHistoryController.createForTesting(
                     deletedDao,
                     editedDao,
                     () -> ownedDir,
@@ -388,8 +388,8 @@ public class HistoryAccountIsolationTest {
                     0, deletedDao.perPathCountCalls.get());
             assertEquals("Per-path count queries must NOT be used during cleanup",
                     0, editedDao.perPathCountCalls.get());
-            int expectedBatches = (1000 + AyuMessagesController.MEDIA_PATH_QUERY_BATCH_SIZE - 1)
-                    / AyuMessagesController.MEDIA_PATH_QUERY_BATCH_SIZE;
+            int expectedBatches = (1000 + MessageHistoryController.MEDIA_PATH_QUERY_BATCH_SIZE - 1)
+                    / MessageHistoryController.MEDIA_PATH_QUERY_BATCH_SIZE;
             assertEquals("1,000 paths must be checked in ceil(1000/400)=3 batches per table",
                     expectedBatches, deletedDao.batchRefCalls.get());
             assertEquals("1,000 paths must be checked in ceil(1000/400)=3 batches per table",
@@ -414,7 +414,7 @@ public class HistoryAccountIsolationTest {
         File externalDir = tempFolder.newFolder("External Thumbs");
         InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
         InMemoryEditedDao editedDao = new InMemoryEditedDao();
-        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao, () -> ownedDir);
+        MessageHistoryController controller = MessageHistoryController.createForTesting(deletedDao, editedDao, () -> ownedDir);
 
         long accountA = 5001L;
         long accountB = 5002L;
@@ -481,7 +481,7 @@ public class HistoryAccountIsolationTest {
         deletedDao.insert(deletedRow(userId, dialogId, 1, ownedFile.getAbsolutePath()));
 
         // Simulate DB transaction throwing RuntimeException (e.g., disk full / SQLite failure).
-        AyuMessagesController failingController = AyuMessagesController.createForTesting(
+        MessageHistoryController failingController = MessageHistoryController.createForTesting(
                 deletedDao,
                 editedDao,
                 () -> ownedDir,
@@ -591,7 +591,7 @@ public class HistoryAccountIsolationTest {
     public void deletedMessageReactionsAreRemovedAcrossSingleBatchAndMergeDeletesWithinAccountScope() {
         InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
         InMemoryEditedDao editedDao = new InMemoryEditedDao();
-        AyuMessagesController controller = AyuMessagesController.createForTesting(deletedDao, editedDao);
+        MessageHistoryController controller = MessageHistoryController.createForTesting(deletedDao, editedDao);
 
         long accountA = 7001L;
         long accountB = 7002L;

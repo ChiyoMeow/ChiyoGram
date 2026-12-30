@@ -1,16 +1,11 @@
-package com.radolyn.ayugram.proprietary;
+package io.github.chiyomeow.chiyogram.features.history;
 
 import android.os.Looper;
 import android.text.TextUtils;
 
 import androidx.core.util.Pair;
 
-import com.radolyn.ayugram.AyuConstants;
-import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
 import io.github.chiyomeow.chiyogram.core.database.entities.MessageRecordBase;
-import com.radolyn.ayugram.messages.AyuMessagesController;
-import com.radolyn.ayugram.messages.AyuSavePreferences;
-import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
 
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
@@ -33,9 +28,8 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.function.Function;
 
-import xyz.nextalone.nagram.NaConfig;
 
-public abstract class AyuMessageUtils {
+public abstract class HistoryMessageMapper {
     public static <T extends TLObject> ArrayList<T> deserializeMultiple(byte[] serializedData, Function<NativeByteBuffer, T> deserializer) {
         ArrayList<T> deserializedList = new ArrayList<>();
         if (serializedData == null || serializedData.length == 0) {
@@ -169,7 +163,7 @@ public abstract class AyuMessageUtils {
         }
     }
 
-    public static void map(AyuSavePreferences prefs, MessageRecordBase out) {
+    public static void map(HistorySavePreferences prefs, MessageRecordBase out) {
         TLRPC.Message message = prefs.getMessage();
         out.userId = prefs.getUserId();
         out.dialogId = prefs.getDialogId();
@@ -256,9 +250,9 @@ public abstract class AyuMessageUtils {
         byte[] serializedDocument = base.documentSerialized;
         String mediaPath = base.mediaPath;
         int messageDate = base.date;
-        if (documentType != AyuConstants.DOCUMENT_TYPE_NONE) {
+        if (documentType != HistoryConstants.DOCUMENT_TYPE_NONE) {
             // handle WebPage
-            if (documentType == AyuConstants.DOCUMENT_TYPE_WEBPAGE && serializedDocument != null && serializedDocument.length > 0) {
+            if (documentType == HistoryConstants.DOCUMENT_TYPE_WEBPAGE && serializedDocument != null && serializedDocument.length > 0) {
                 NativeByteBuffer data = null;
                 try {
                     data = new NativeByteBuffer(serializedDocument.length);
@@ -276,7 +270,7 @@ public abstract class AyuMessageUtils {
                 return;
             }
             // handle Story
-            if (documentType == AyuConstants.DOCUMENT_TYPE_STORY && serializedDocument != null && serializedDocument.length > 0) {
+            if (documentType == HistoryConstants.DOCUMENT_TYPE_STORY && serializedDocument != null && serializedDocument.length > 0) {
                 NativeByteBuffer data = null;
                 try {
                     data = new NativeByteBuffer(serializedDocument.length);
@@ -319,7 +313,7 @@ public abstract class AyuMessageUtils {
             }
             // If we have serialized media data (and no file path), deserialize it directly
             // This handles cases where the file wasn't downloaded when the message was deleted
-            if (documentType != AyuConstants.DOCUMENT_TYPE_STICKER && serializedDocument != null && serializedDocument.length > 0 && TextUtils.isEmpty(mediaPath)) {
+            if (documentType != HistoryConstants.DOCUMENT_TYPE_STICKER && serializedDocument != null && serializedDocument.length > 0 && TextUtils.isEmpty(mediaPath)) {
                 NativeByteBuffer data = null;
                 try {
                     data = new NativeByteBuffer(serializedDocument.length);
@@ -349,8 +343,8 @@ public abstract class AyuMessageUtils {
                 }
             }
 
-            if (documentType == AyuConstants.DOCUMENT_TYPE_STICKER || !TextUtils.isEmpty(mediaPath)) {
-                if (documentType == AyuConstants.DOCUMENT_TYPE_STICKER && serializedDocument != null && serializedDocument.length > 0) {
+            if (documentType == HistoryConstants.DOCUMENT_TYPE_STICKER || !TextUtils.isEmpty(mediaPath)) {
+                if (documentType == HistoryConstants.DOCUMENT_TYPE_STICKER && serializedDocument != null && serializedDocument.length > 0) {
                     NativeByteBuffer data = null;
                     try {
                         data = new NativeByteBuffer(serializedDocument.length);
@@ -372,7 +366,7 @@ public abstract class AyuMessageUtils {
                 }
                 target.attachPath = mediaPath;
                 File file = new File(mediaPath);
-                if (documentType == AyuConstants.DOCUMENT_TYPE_PHOTO) {
+                if (documentType == HistoryConstants.DOCUMENT_TYPE_PHOTO) {
                     Pair<Integer, Integer> sizePair = HistoryMediaUtils.extractImageSizeFromName(file.getName());
                     if (sizePair == null) {
                         sizePair = HistoryMediaUtils.extractImageSizeFromFile(file.getAbsolutePath());
@@ -394,7 +388,7 @@ public abstract class AyuMessageUtils {
                     photoSize.type = "y";
                     photoSize.location = new LocalFileLocation(mediaPath);
                     target.media.photo.sizes.add(photoSize);
-                } else if (documentType == AyuConstants.DOCUMENT_TYPE_FILE) {
+                } else if (documentType == HistoryConstants.DOCUMENT_TYPE_FILE) {
                     TLRPC.TL_messageMediaDocument mediaDocument = new TLRPC.TL_messageMediaDocument();
                     target.media = mediaDocument;
                     mediaDocument.flags = 1;
@@ -442,19 +436,19 @@ public abstract class AyuMessageUtils {
         }
     }
 
-    public static void mapMedia(AyuSavePreferences prefs, MessageRecordBase out, boolean copyFileToAttachments) {
+    public static void mapMedia(HistorySavePreferences prefs, MessageRecordBase out, boolean copyFileToAttachments) {
         File processedAttachment;
         TLRPC.Message message = prefs.getMessage();
         if (shouldSaveMedia(prefs)) {
             TLRPC.MessageMedia media = message.media;
             if (media == null) {
-                out.documentType = AyuConstants.DOCUMENT_TYPE_NONE;
+                out.documentType = HistoryConstants.DOCUMENT_TYPE_NONE;
             } else if ((media instanceof TLRPC.TL_messageMediaPhoto) && media.photo != null) {
-                out.documentType = AyuConstants.DOCUMENT_TYPE_PHOTO;
+                out.documentType = HistoryConstants.DOCUMENT_TYPE_PHOTO;
             } else if (media instanceof TLRPC.TL_messageMediaStory) {
-                out.documentType = AyuConstants.DOCUMENT_TYPE_STORY;
+                out.documentType = HistoryConstants.DOCUMENT_TYPE_STORY;
             } else if ((media instanceof TLRPC.TL_messageMediaDocument) && media.document != null && (MessageObject.isStickerMessage(message) || (media.document.mime_type != null && media.document.mime_type.equals("application/x-tgsticker")))) {
-                out.documentType = AyuConstants.DOCUMENT_TYPE_STICKER;
+                out.documentType = HistoryConstants.DOCUMENT_TYPE_STICKER;
                 out.mimeType = message.media.document.mime_type;
                 NativeByteBuffer data = null;
                 try {
@@ -472,7 +466,7 @@ public abstract class AyuMessageUtils {
                     }
                 }
             } else if (media instanceof TLRPC.TL_messageMediaWebPage && media.webpage != null) {
-                out.documentType = AyuConstants.DOCUMENT_TYPE_WEBPAGE;
+                out.documentType = HistoryConstants.DOCUMENT_TYPE_WEBPAGE;
                 NativeByteBuffer data = null;
                 try {
                     data = new NativeByteBuffer(message.media.getObjectSize());
@@ -491,10 +485,10 @@ public abstract class AyuMessageUtils {
                 }
                 return; // webPage doesn't need file processing
             } else {
-                out.documentType = AyuConstants.DOCUMENT_TYPE_FILE;
+                out.documentType = HistoryConstants.DOCUMENT_TYPE_FILE;
             }
             int docType = out.documentType;
-            if (docType == AyuConstants.DOCUMENT_TYPE_PHOTO || docType == AyuConstants.DOCUMENT_TYPE_FILE || docType == AyuConstants.DOCUMENT_TYPE_STORY) {
+            if (docType == HistoryConstants.DOCUMENT_TYPE_PHOTO || docType == HistoryConstants.DOCUMENT_TYPE_FILE || docType == HistoryConstants.DOCUMENT_TYPE_STORY) {
                 File finalFile = new File("/");
                 try {
                     if (copyFileToAttachments) {
@@ -533,7 +527,7 @@ public abstract class AyuMessageUtils {
 
                 // Serialize media object to preserve metadata even if file doesn't exist
                 // This allows showing file info, thumbnails, and attributes even without the actual file
-                if ((out.mediaPath == null || docType == AyuConstants.DOCUMENT_TYPE_STORY) && message.media != null) {
+                if ((out.mediaPath == null || docType == HistoryConstants.DOCUMENT_TYPE_STORY) && message.media != null) {
                     NativeByteBuffer data = null;
                     try {
                         int size = message.media.getObjectSize();
@@ -566,10 +560,10 @@ public abstract class AyuMessageUtils {
                 pathToAttach = pathToAttach2;
             }
         }
-        return processAttachment(pathToAttach, new File(AyuMessagesController.getAttachmentsPath(), HistoryMediaUtils.getFilename(object, pathToAttach)));
+        return processAttachment(pathToAttach, new File(MessageHistoryController.getAttachmentsPath(), HistoryMediaUtils.getFilename(object, pathToAttach)));
     }
 
-    private static File processAttachment(AyuSavePreferences prefs) {
+    private static File processAttachment(HistorySavePreferences prefs) {
         TLRPC.Message message = prefs.getMessage();
         if (message == null) return new File("/");
         if (message.media instanceof TLRPC.TL_messageMediaStory story && story.storyItem != null && story.storyItem.media != null) {
@@ -586,7 +580,7 @@ public abstract class AyuMessageUtils {
         }
         if (pathToMessage.exists() || message.media.document == null) {
             if (pathToMessage.exists() || message.media.photo == null) {
-                return processAttachment(pathToMessage, new File(AyuMessagesController.getAttachmentsPath(), HistoryMediaUtils.getFilename(message, pathToMessage)));
+                return processAttachment(pathToMessage, new File(MessageHistoryController.getAttachmentsPath(), HistoryMediaUtils.getFilename(message, pathToMessage)));
             }
             return processAttachment(prefs.getAccountId(), message.media.photo);
         }
@@ -594,7 +588,7 @@ public abstract class AyuMessageUtils {
     }
 
     private static File processAttachment(File source, File target) {
-        int maxFileMb = NaConfig.INSTANCE.getAyuSaveMediaMaxFileMb().Int();
+        int maxFileMb = HistoryConfig.AYU_SAVE_MEDIA_MAX_FILE_MB.get();
         long maxFileBytes = maxFileMb > 0 ? maxFileMb * 1024L * 1024L : 0L;
         if (source.exists()) {
             if (maxFileBytes > 0 && source.length() > maxFileBytes) {
@@ -603,13 +597,13 @@ public abstract class AyuMessageUtils {
             }
             File parent = target.getParentFile();
             if (parent != null && !parent.exists()) {
-                AyuMessagesController.initializeAttachmentsFolder();
+                MessageHistoryController.initializeAttachmentsFolder();
             }
             boolean success = HistoryMediaUtils.moveOrCopyFile(source, target);
             if (!success) {
                 FileLog.e("Failed to move/copy media file from " + source.getAbsolutePath() + " to " + target.getAbsolutePath());
             } else {
-                AyuMessagesController.enforceAttachmentsSizeLimitAsync();
+                MessageHistoryController.enforceAttachmentsSizeLimitAsync();
             }
             return success ? new File(target.getAbsolutePath()) : new File("/");
         }
@@ -627,7 +621,7 @@ public abstract class AyuMessageUtils {
             if (keyFile.exists()) {
                 File parent = target.getParentFile();
                 if (parent != null && !parent.exists()) {
-                    AyuMessagesController.initializeAttachmentsFolder();
+                    MessageHistoryController.initializeAttachmentsFolder();
                 }
                 try (EncryptedFileInputStream inputStream = new EncryptedFileInputStream(encryptedFile, keyFile); FileOutputStream outputStream = new FileOutputStream(target)) {
                     byte[] buffer = new byte[4 * 1024];
@@ -636,7 +630,7 @@ public abstract class AyuMessageUtils {
                         outputStream.write(buffer, 0, read);
                     }
                     FileLog.d("Successfully decrypted and saved media to " + target.getAbsolutePath());
-                    AyuMessagesController.enforceAttachmentsSizeLimitAsync();
+                    MessageHistoryController.enforceAttachmentsSizeLimitAsync();
                     return target;
                 } catch (Exception e) {
                     FileLog.e("encrypted media copy failed", e);
@@ -684,10 +678,10 @@ public abstract class AyuMessageUtils {
         }
     }
 
-    private static boolean shouldSaveMedia(AyuSavePreferences prefs) {
-        if (NaConfig.INSTANCE.getMessageSavingSaveMedia().Bool() && prefs.getMessage().media != null) {
+    private static boolean shouldSaveMedia(HistorySavePreferences prefs) {
+        if (HistoryConfig.MESSAGE_SAVING_SAVE_MEDIA.get() && prefs.getMessage().media != null) {
             if (DialogObject.isUserDialog(prefs.getDialogId())) {
-                return NaConfig.INSTANCE.getSaveMediaInPrivateChats().Bool();
+                return HistoryConfig.SAVE_MEDIA_IN_PRIVATE_CHATS.get();
             }
             TLRPC.Chat chat = MessagesController.getInstance(prefs.getAccountId()).getChat(Math.abs(prefs.getDialogId()));
             if (chat == null) {
@@ -696,23 +690,23 @@ public abstract class AyuMessageUtils {
             }
             boolean isPublic = ChatObject.isPublic(chat);
             if (ChatObject.isChannelAndNotMegaGroup(chat)) {
-                if (isPublic && NaConfig.INSTANCE.getSaveMediaInPublicChannels().Bool()) {
+                if (isPublic && HistoryConfig.SAVE_MEDIA_IN_PUBLIC_CHANNELS.get()) {
                     return true;
                 }
-                return !isPublic && NaConfig.INSTANCE.getSaveMediaInPrivateChannels().Bool();
-            } else if (isPublic && NaConfig.INSTANCE.getSaveMediaInPublicGroups().Bool()) {
+                return !isPublic && HistoryConfig.SAVE_MEDIA_IN_PRIVATE_CHANNELS.get();
+            } else if (isPublic && HistoryConfig.SAVE_MEDIA_IN_PUBLIC_GROUPS.get()) {
                 return true;
             } else {
-                return !isPublic && NaConfig.INSTANCE.getSaveMediaInPrivateGroups().Bool();
+                return !isPublic && HistoryConfig.SAVE_MEDIA_IN_PRIVATE_GROUPS.get();
             }
         }
         return false;
     }
 
     public static boolean shouldSaveMedia(int accountId, long dialogId) {
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && NaConfig.INSTANCE.getMessageSavingSaveMedia().Bool()) {
+        if (HistoryExclusionPolicy.Holder.get().isSaveDeletedEnabled() && HistoryConfig.MESSAGE_SAVING_SAVE_MEDIA.get()) {
             if (DialogObject.isUserDialog(dialogId)) {
-                return NaConfig.INSTANCE.getSaveMediaInPrivateChats().Bool();
+                return HistoryConfig.SAVE_MEDIA_IN_PRIVATE_CHATS.get();
             }
             TLRPC.Chat chat = MessagesController.getInstance(accountId).getChat(Math.abs(dialogId));
             if (chat == null) {
@@ -720,24 +714,24 @@ public abstract class AyuMessageUtils {
             }
             boolean isPublic = ChatObject.isPublic(chat);
             if (ChatObject.isChannelAndNotMegaGroup(chat)) {
-                if (isPublic && NaConfig.INSTANCE.getSaveMediaInPublicChannels().Bool()) {
+                if (isPublic && HistoryConfig.SAVE_MEDIA_IN_PUBLIC_CHANNELS.get()) {
                     return true;
                 }
-                return !isPublic && NaConfig.INSTANCE.getSaveMediaInPrivateChannels().Bool();
-            } else if (isPublic && NaConfig.INSTANCE.getSaveMediaInPublicGroups().Bool()) {
+                return !isPublic && HistoryConfig.SAVE_MEDIA_IN_PRIVATE_CHANNELS.get();
+            } else if (isPublic && HistoryConfig.SAVE_MEDIA_IN_PUBLIC_GROUPS.get()) {
                 return true;
             } else {
-                return !isPublic && NaConfig.INSTANCE.getSaveMediaInPrivateGroups().Bool();
+                return !isPublic && HistoryConfig.SAVE_MEDIA_IN_PRIVATE_GROUPS.get();
             }
         }
         return false;
     }
 
     public static File decryptAndSaveMedia(String fileName, File encryptedFile, MessageObject messageObject) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!HistoryExclusionPolicy.Holder.get().isSaveDeletedEnabled()) {
             return null;
         }
-        File AttachmentsDir = AyuMessagesController.getAttachmentsPath();
+        File AttachmentsDir = MessageHistoryController.getAttachmentsPath();
         if (!AttachmentsDir.exists() && !AttachmentsDir.mkdirs()) {
             return null;
         }
@@ -761,7 +755,7 @@ public abstract class AyuMessageUtils {
         }
         if (messageObject != null && Looper.myLooper() != Looper.getMainLooper()) {
             long userId = UserConfig.getInstance(messageObject.currentAccount).getClientUserId();
-            String savedMediaPath = AyuMessagesController.getInstance().getMediaPath(userId, dialogId, messageId);
+            String savedMediaPath = MessageHistoryController.getInstance().getMediaPath(userId, dialogId, messageId);
             if (!TextUtils.isEmpty(savedMediaPath)) {
                 File savedMedia = new File(savedMediaPath);
                 if (savedMedia.exists() && savedMedia.length() > 0) {
@@ -794,7 +788,7 @@ public abstract class AyuMessageUtils {
     }
 
     public static File findExistingFileByBaseNameFast(String baseName) {
-        File attachmentsDir = AyuMessagesController.getAttachmentsPath();
+        File attachmentsDir = MessageHistoryController.getAttachmentsPath();
         if (!attachmentsDir.exists() && !attachmentsDir.mkdirs()) {
             return null;
         }
@@ -822,14 +816,14 @@ public abstract class AyuMessageUtils {
     }
 
     public static File saveDownloadedMedia(File downloadedFile) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!HistoryExclusionPolicy.Holder.get().isSaveDeletedEnabled()) {
             return null;
         }
         if (downloadedFile == null) {
             return null;
         }
         String filename = downloadedFile.getName();
-        File outputFile = new File(AyuMessagesController.getAttachmentsPath(), filename);
+        File outputFile = new File(MessageHistoryController.getAttachmentsPath(), filename);
         if (outputFile.exists()) {
             return outputFile;
         }
@@ -859,7 +853,7 @@ public abstract class AyuMessageUtils {
             // check if the file exists in the telegram cache folder (successfully downloaded after deserialization and saved by DELETED_MEDIA_LOADED_NOTIFICATION)
             if (!TextUtils.isEmpty(filePath)) {
                 File from = new File(filePath);
-                String attachmentsPath = AyuMessagesController.getAttachmentsPath().getAbsolutePath();
+                String attachmentsPath = MessageHistoryController.getAttachmentsPath().getAbsolutePath();
                 if (from.exists() && !from.getAbsolutePath().startsWith(attachmentsPath)) {
                     File to = new File(attachmentsPath, baseName);
                     Utilities.globalQueue.postRunnable(() -> {
@@ -872,7 +866,7 @@ public abstract class AyuMessageUtils {
                         }
                         if (resolved != null && resolved.exists() && resolved.length() > 0) {
                             String newPath = resolved.getAbsolutePath();
-                            AyuMessagesController.getInstance().updateMediaPath(userId, dialogId, messageId, newPath);
+                            MessageHistoryController.getInstance().updateMediaPath(userId, dialogId, messageId, newPath);
                         }
                     });
                     File found = findExistingFileByBaseNameFast(baseName);
@@ -886,7 +880,7 @@ public abstract class AyuMessageUtils {
             if (found != null) {
                 // update mediaPath in db when we discover an attachments copy
                 final String newPath = found.getAbsolutePath();
-                Utilities.globalQueue.postRunnable(() -> AyuMessagesController.getInstance().updateMediaPath(userId, dialogId, messageId, newPath));
+                Utilities.globalQueue.postRunnable(() -> MessageHistoryController.getInstance().updateMediaPath(userId, dialogId, messageId, newPath));
                 return newPath;
             }
         } catch (Exception e) {

@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
-import com.radolyn.ayugram.messages.AyuMessagesController;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
 import org.junit.After;
 import org.junit.Before;
@@ -336,7 +336,7 @@ public class ChiyoDatabaseBackupAndRecoveryTest {
                 session.lastSeenDao().upsertAll(Collections.singletonList(ls));
             });
 
-            AyuMessagesController controller = AyuMessagesController.createForTesting(manager, () -> ownedDir, Runnable::run);
+            MessageHistoryController controller = MessageHistoryController.createForTesting(manager, () -> ownedDir, Runnable::run);
             assertTrue(controller.cleanAccount(ACCOUNT_A));
 
             assertEquals(0, manager.read(s -> s.deletedMessageDao().countAll(ACCOUNT_A)).intValue());

@@ -6,7 +6,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import com.radolyn.ayugram.messages.AyuMessagesController;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -388,7 +388,7 @@ public class ChiyoDatabaseBackupControllerTest {
         rrB.readDate = 1700000200;
         receiptDao.upsert(rrB);
 
-        AyuMessagesController msgController = AyuMessagesController.createForTesting(acctManager, () -> ownedDir, Runnable::run);
+        MessageHistoryController msgController = MessageHistoryController.createForTesting(acctManager, () -> ownedDir, Runnable::run);
         assertTrue(msgController.cleanAccount(acctA));
 
         assertEquals(0, deletedDao.countAll(acctA));

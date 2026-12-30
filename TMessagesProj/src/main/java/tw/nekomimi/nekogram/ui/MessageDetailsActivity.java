@@ -86,7 +86,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.Locale;
 
-import com.radolyn.ayugram.utils.ReadReceiptHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptController;
 
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 
@@ -162,9 +162,9 @@ public class MessageDetailsActivity extends BaseFragment implements Notification
             fromUser = getMessagesController().getUser(messageObject.messageOwner.from_id.user_id);
         }
         if (messageObject.isOutOwner() && messageObject.getDialogId() > 0) {
-            localReadDate = ReadReceiptHelper.getCachedReadDate(messageObject.currentAccount, messageObject.getDialogId(), messageObject.getId());
+            localReadDate = ReadReceiptController.getCachedReadDate(messageObject.currentAccount, messageObject.getDialogId(), messageObject.getId());
             if (localReadDate <= 0) {
-                ReadReceiptHelper.getReadDateAsync(messageObject.currentAccount, messageObject.getDialogId(), messageObject.getId(), date -> {
+                ReadReceiptController.getReadDateAsync(messageObject.currentAccount, messageObject.getDialogId(), messageObject.getId(), date -> {
                     if (date > 0) {
                         AndroidUtilities.runOnUIThread(() -> {
                             if (fragmentDestroyed || isFinishing() || getParentActivity() == null) {

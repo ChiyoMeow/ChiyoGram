@@ -45,7 +45,7 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
-import com.radolyn.ayugram.utils.ReadReceiptHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptController;
 
 import java.util.Date;
 
@@ -158,7 +158,7 @@ public class MessagePrivateSeenView extends FrameLayout {
         loadingView.setAlpha(1f);
         premiumTextView.setVisibility(View.VISIBLE);
 
-        ReadReceiptHelper.getReadDateAsync(currentAccount, dialogId, messageId, localReadDate -> AndroidUtilities.runOnUIThread(() -> {
+        ReadReceiptController.getReadDateAsync(currentAccount, dialogId, messageId, localReadDate -> AndroidUtilities.runOnUIThread(() -> {
             if (reqGen != requestGeneration) {
                 return;
             }
@@ -183,7 +183,7 @@ public class MessagePrivateSeenView extends FrameLayout {
                 if (err != null) {
                     int fallbackReadDate = localReadDate > 0
                             ? localReadDate
-                            : ReadReceiptHelper.getCachedReadDate(currentAccount, dialogId, messageId);
+                            : ReadReceiptController.getCachedReadDate(currentAccount, dialogId, messageId);
                     if (fallbackReadDate > 0) {
                         isPremiumLocked = false;
                         valueTextView.setText(LocaleController.formatPmSeenDate(fallbackReadDate));
@@ -202,7 +202,7 @@ public class MessagePrivateSeenView extends FrameLayout {
                     }
                 } else if (res instanceof TLRPC.TL_outboxReadDate) {
                     TLRPC.TL_outboxReadDate r = (TLRPC.TL_outboxReadDate) res;
-                    ReadReceiptHelper.saveExactReadDate(currentAccount, dialogId, messageId, r.date);
+                    ReadReceiptController.saveExactReadDate(currentAccount, dialogId, messageId, r.date);
                     valueTextView.setText(LocaleController.formatPmSeenDate(r.date));
                     premiumTextView.setVisibility(View.GONE);
                 }
