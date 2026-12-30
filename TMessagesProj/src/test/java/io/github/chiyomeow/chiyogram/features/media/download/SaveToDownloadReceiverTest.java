@@ -271,6 +271,85 @@ public class SaveToDownloadReceiverTest {
     }
 
     @Test
+    public void cancellableWaiterDrainsMultiFileLatchOnCancelAndHandlesSingleCompletionAndPreCancel() throws Exception {
+        // Case 1: Live photo missing both photo + video (needCount = 2), neither completed before cancel.
+        var dualWaiter = new CancellableFileCopier.CancellableWaiter(2);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch exited = new CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            entered.countDown();
+            try {
+                dualWaiter.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                exited.countDown();
+            }
+        });
+        worker.start();
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+        dualWaiter.cancelAndReleaseAll();
+        assertTrue("Worker waiting on 2 live-photo files must exit promptly on cancel",
+                exited.await(5, TimeUnit.SECONDS));
+        assertEquals(0L, dualWaiter.getRemainingCount());
+        assertTrue(dualWaiter.isCancelled());
+
+        // Case 2: 1 of 2 files completed before cancel.
+        var partialWaiter = new CancellableFileCopier.CancellableWaiter(2);
+        partialWaiter.countDownOne();
+        assertEquals(1L, partialWaiter.getRemainingCount());
+        partialWaiter.cancelAndReleaseAll();
+        assertEquals(0L, partialWaiter.getRemainingCount());
+        partialWaiter.await();
+
+        // Case 3: Cancelled BEFORE await() is entered.
+        var preCancelled = new CancellableFileCopier.CancellableWaiter(2);
+        preCancelled.cancelAndReleaseAll();
+        assertEquals(0L, preCancelled.getRemainingCount());
+        preCancelled.await();
+    }
+
+    @Test
+    public void cancellableFileCopierDeletesTargetOnWriteExceptionAndZeroRowCommitFailure() throws Exception {
+        AtomicInteger commitCalls = new AtomicInteger(0);
+        AtomicReference<String> deletedOnWriteError = new AtomicReference<>();
+        boolean threw = false;
+        try {
+            CancellableFileCopier.saveToManagedTarget(
+                    () -> false,
+                    () -> "content://media/downloads/write-err",
+                    target -> {
+                        throw new IOException("disk full during motion photo write");
+                    },
+                    target -> {
+                        commitCalls.incrementAndGet();
+                        return true;
+                    },
+                    deletedOnWriteError::set
+            );
+        } catch (IOException expected) {
+            threw = true;
+        }
+        assertTrue(threw);
+        assertEquals(0, commitCalls.get());
+        assertEquals("Write exception must still delete newly inserted MediaStore row",
+                "content://media/downloads/write-err", deletedOnWriteError.get());
+
+        // Zero-row IS_PENDING publish (resolver.update() == 0 -> commit returns false) must delete target & return null!
+        AtomicReference<String> deletedOnZeroRow = new AtomicReference<>();
+        String zeroRowResult = CancellableFileCopier.saveToManagedTarget(
+                () -> false,
+                () -> "content://media/downloads/zero-row",
+                target -> true,
+                target -> false,
+                deletedOnZeroRow::set
+        );
+        assertNull("Zero-row MediaStore publish must fail cleanly", zeroRowResult);
+        assertEquals("Zero-row MediaStore publish must delete pending row",
+                "content://media/downloads/zero-row", deletedOnZeroRow.get());
+    }
+
+    @Test
     public void manifestDeclaresMigratedSaveToDownloadReceiverNonExported() throws Exception {
         File manifestFile = new File("TMessagesProj/src/main/AndroidManifest.xml");
         if (!manifestFile.isFile()) {

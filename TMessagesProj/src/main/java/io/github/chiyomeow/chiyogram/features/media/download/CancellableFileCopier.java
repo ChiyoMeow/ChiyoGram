@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -37,6 +39,49 @@ public final class CancellableFileCopier {
     @FunctionalInterface
     public interface TargetCommitter<T> {
         boolean commit(@NonNull T target) throws Exception;
+    }
+
+    /**
+     * Multi-permit waiting barrier whose {@link #cancelAndReleaseAll()} drains every remaining
+     * permit immediately so a worker waiting on {@code N >= 2} files (such as live photo cover +
+     * video) can never hang permanently after cancellation.
+     */
+    public static final class CancellableWaiter {
+        private final CountDownLatch latch;
+        private final AtomicBoolean cancelled = new AtomicBoolean(false);
+
+        public CancellableWaiter(int count) {
+            if (count < 0) {
+                throw new IllegalArgumentException("count must be non-negative: " + count);
+            }
+            this.latch = new CountDownLatch(count);
+        }
+
+        public void countDownOne() {
+            latch.countDown();
+        }
+
+        public void cancelAndReleaseAll() {
+            cancelled.set(true);
+            while (latch.getCount() > 0L) {
+                latch.countDown();
+            }
+        }
+
+        public void await() throws InterruptedException {
+            if (cancelled.get()) {
+                return;
+            }
+            latch.await();
+        }
+
+        public long getRemainingCount() {
+            return latch.getCount();
+        }
+
+        public boolean isCancelled() {
+            return cancelled.get();
+        }
     }
 
     private CancellableFileCopier() {
