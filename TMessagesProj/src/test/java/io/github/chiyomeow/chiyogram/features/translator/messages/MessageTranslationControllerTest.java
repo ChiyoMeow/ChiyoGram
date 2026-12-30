@@ -586,6 +586,125 @@ public class MessageTranslationControllerTest {
         assertEquals(0, crossDialogHost.persistCount.get());
     }
 
+    @Test
+    public void richSegmentRunnerPreservesFirstBusinessErrorOverSiblingCancelAndHonorsCancelFirstOrder() throws Exception {
+        ExecutorService workerPool = Executors.newFixedThreadPool(2);
+        ExecutorService segmentPool = Executors.newFixedThreadPool(2);
+        try {
+            // Order A: Segment 1 throws HTTP 400 FIRST while Segment 2 blocks on subToken and
+            // reacts with TranslationException.cancelled() -> MUST preserve HTTP 400 + retry UI
+            // and MUST NOT mark parent handle cancelled!
+            CountDownLatch siblingWaiting = new CountDownLatch(1);
+            CountDownLatch siblingCancelled = new CountDownLatch(1);
+            CountDownLatch uiDoneA = new CountDownLatch(1);
+            TranslationDispatcher asyncDispA = new TranslationDispatcher(
+                    workerPool,
+                    r -> {
+                        r.run();
+                        uiDoneA.countDown();
+                    },
+                    (d, a) -> () -> {},
+                    slot -> 1001L
+            );
+            MessageTranslationController controllerA = new MessageTranslationController(
+                    new ChiyoTranslator(
+                            providerId -> new SimpleEngine(providerId, req -> {
+                                if ("Sibling".equals(req.getText())) {
+                                    req.getCancellationToken().registerOnCancel(siblingCancelled::countDown);
+                                    siblingWaiting.countDown();
+                                    try {
+                                        siblingCancelled.await(5, TimeUnit.SECONDS);
+                                    } catch (InterruptedException ignored) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    throw TranslationException.cancelled();
+                                }
+                                try {
+                                    siblingWaiting.await(5, TimeUnit.SECONDS);
+                                } catch (InterruptedException ignored) {
+                                    Thread.currentThread().interrupt();
+                                }
+                                throw TranslationException.clientError("HTTP 400 Bad Request", 400);
+                            }),
+                            EntityTranslationCodec.getDefault(),
+                            asyncDispA
+                    ),
+                    richCoordinator,
+                    () -> null,
+                    segmentPool,
+                    5
+            );
+            FakeMessage richA = FakeMessage.rich(-100L, 95, "Sibling", "BadRequestSeg");
+            FakeHost hostA = new FakeHost(0, 1001L, -100L, "chat:0:r2-fail-first");
+            List<TranslationTaskHandle> handlesA = controllerA.translateMessages(
+                    hostA, Locale.ENGLISH, TranslationProviderId.GOOGLE, Collections.singletonList(richA));
+            assertEquals(1, handlesA.size());
+            assertTrue("Sibling must be cancelled promptly after HTTP 400",
+                    siblingCancelled.await(5, TimeUnit.SECONDS));
+            assertTrue("UI failure callback must run promptly", uiDoneA.await(5, TimeUnit.SECONDS));
+            assertEquals("Parent handle must end FAILED, not CANCELLED",
+                    TranslationTaskHandle.State.FAILED, handlesA.get(0).getState());
+            assertFalse("Parent handle must not be marked cancelled", handlesA.get(0).isCancelled());
+            assertEquals("Real HTTP 400 must be surfaced with retry action", 1, hostA.failures.size());
+            assertTrue(hostA.failures.get(0).error.contains("HTTP 400"));
+            assertNotNull(hostA.failures.get(0).retryAction);
+
+            // Order B: Segment 1 throws provider-initiated CANCELLED FIRST while Segment 2 throws
+            // HTTP 400 afterward -> MUST terminate silently as CANCELLED (0 failure dialogs)!
+            CountDownLatch errSegWaiting = new CountDownLatch(1);
+            CountDownLatch cancelDone = new CountDownLatch(1);
+            CountDownLatch uiDoneB = new CountDownLatch(1);
+            TranslationDispatcher asyncDispB = new TranslationDispatcher(
+                    workerPool,
+                    r -> {
+                        r.run();
+                        uiDoneB.countDown();
+                    },
+                    (d, a) -> () -> {},
+                    slot -> 1001L
+            );
+            MessageTranslationController controllerB = new MessageTranslationController(
+                    new ChiyoTranslator(
+                            providerId -> new SimpleEngine(providerId, req -> {
+                                if ("LaterError".equals(req.getText())) {
+                                    errSegWaiting.countDown();
+                                    try {
+                                        cancelDone.await(5, TimeUnit.SECONDS);
+                                    } catch (InterruptedException ignored) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    throw TranslationException.clientError("HTTP 400 after cancel", 400);
+                                }
+                                try {
+                                    errSegWaiting.await(5, TimeUnit.SECONDS);
+                                } catch (InterruptedException ignored) {
+                                    Thread.currentThread().interrupt();
+                                }
+                                req.getCancellationToken().registerOnCancel(cancelDone::countDown);
+                                throw TranslationException.cancelled();
+                            }),
+                            EntityTranslationCodec.getDefault(),
+                            asyncDispB
+                    ),
+                    richCoordinator,
+                    () -> null,
+                    segmentPool,
+                    5
+            );
+            FakeMessage richB = FakeMessage.rich(-100L, 96, "LaterError", "CancelFirst");
+            FakeHost hostB = new FakeHost(0, 1001L, -100L, "chat:0:r2-cancel-first");
+            List<TranslationTaskHandle> handlesB = controllerB.translateMessages(
+                    hostB, Locale.ENGLISH, TranslationProviderId.GOOGLE, Collections.singletonList(richB));
+            assertTrue("Cancel-first batch must settle promptly", uiDoneB.await(5, TimeUnit.SECONDS));
+            assertEquals(TranslationTaskHandle.State.CANCELLED, handlesB.get(0).getState());
+            assertTrue(handlesB.get(0).isCancelled());
+            assertEquals("Cancel-first must end silently with 0 failure dialogs", 0, hostB.failures.size());
+        } finally {
+            workerPool.shutdownNow();
+            segmentPool.shutdownNow();
+        }
+    }
+
     private MessageTranslationController createController(EngineFunction fn) {
         ChiyoTranslator chiyoTranslator = new ChiyoTranslator(
                 providerId -> new SimpleEngine(providerId, fn),

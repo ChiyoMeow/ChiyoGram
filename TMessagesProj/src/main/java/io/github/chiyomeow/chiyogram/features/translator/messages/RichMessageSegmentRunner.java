@@ -31,6 +31,21 @@ final class RichMessageSegmentRunner {
     record BatchResult(Map<String, String> translatedSegments, boolean usedGoogleFallback) {
     }
 
+    private enum TerminalKind {
+        COMPLETED,
+        FAILED,
+        CANCELLED
+    }
+
+    private record TerminalOutcome(TerminalKind kind, TranslationException error) {
+        static final TerminalOutcome COMPLETED = new TerminalOutcome(TerminalKind.COMPLETED, null);
+        static final TerminalOutcome CANCELLED = new TerminalOutcome(TerminalKind.CANCELLED, null);
+
+        static TerminalOutcome failed(TranslationException error) {
+            return new TerminalOutcome(TerminalKind.FAILED, error);
+        }
+    }
+
     private RichMessageSegmentRunner() {
     }
 
@@ -66,22 +81,27 @@ final class RichMessageSegmentRunner {
         }
 
         TranslationCancellationToken subToken = new TranslationCancellationToken();
-        parentToken.registerOnCancel(subToken::cancel);
-
         Semaphore segPermits = new Semaphore(Math.max(1, maxParallelism));
         AtomicInteger remaining = new AtomicInteger(pendingTexts.size());
-        AtomicReference<TranslationException> firstError = new AtomicReference<>();
-        AtomicBoolean segmentCancelled = new AtomicBoolean(false);
+        AtomicReference<TerminalOutcome> terminal = new AtomicReference<>();
         CountDownLatch doneLatch = new CountDownLatch(1);
+
+        // External parent cancellation claims CANCELLED only if no terminal outcome won first,
+        // and always aborts sibling segments and wakes the parent waiter.
+        parentToken.registerOnCancel(() -> {
+            terminal.compareAndSet(null, TerminalOutcome.CANCELLED);
+            subToken.cancel();
+            doneLatch.countDown();
+        });
         subToken.registerOnCancel(doneLatch::countDown);
 
         for (String segment : pendingTexts) {
-            if (subToken.isCancelled()) {
+            if (terminal.get() != null || subToken.isCancelled()) {
                 break;
             }
             try {
                 segmentExecutor.execute(() -> {
-                    if (subToken.isCancelled()) {
+                    if (terminal.get() != null || subToken.isCancelled()) {
                         return;
                     }
                     boolean acquired = false;
@@ -97,36 +117,35 @@ final class RichMessageSegmentRunner {
                         }
                         translatedSegments.put(segment, res.translatedText());
                         if (remaining.decrementAndGet() == 0) {
-                            doneLatch.countDown();
+                            if (terminal.compareAndSet(null, TerminalOutcome.COMPLETED)) {
+                                doneLatch.countDown();
+                            }
                         }
                     } catch (TranslationException e) {
                         if (e.isCancelled()) {
-                            // Propagate provider-initiated cancellation (e.g. stale LLM session /
-                            // credential revocation) to sibling segments AND the parent task so
-                            // doneLatch is always released immediately.
-                            segmentCancelled.set(true);
-                            subToken.cancel();
-                            parentToken.cancel();
-                            doneLatch.countDown();
-                        } else if (!subToken.isCancelled()) {
-                            if (firstError.compareAndSet(null, e)) {
+                            // Only claim CANCELLED and propagate to parentToken if NO prior
+                            // business failure already won the terminal state; siblings reacting
+                            // to subToken cancellation after a first real error only clean up!
+                            if (terminal.compareAndSet(null, TerminalOutcome.CANCELLED)) {
                                 subToken.cancel();
+                                parentToken.cancel();
                                 doneLatch.countDown();
                             }
+                        } else if (terminal.compareAndSet(null, TerminalOutcome.failed(e))) {
+                            subToken.cancel();
+                            doneLatch.countDown();
                         }
                     } catch (Throwable t) {
-                        if (!subToken.isCancelled()) {
-                            TranslationException wrapped = new TranslationException(
-                                    TranslationException.ErrorCode.UNKNOWN,
-                                    ChiyoTranslator.formatErrorMessage(t),
-                                    0,
-                                    false,
-                                    t
-                            );
-                            if (firstError.compareAndSet(null, wrapped)) {
-                                subToken.cancel();
-                                doneLatch.countDown();
-                            }
+                        TranslationException wrapped = new TranslationException(
+                                TranslationException.ErrorCode.UNKNOWN,
+                                ChiyoTranslator.formatErrorMessage(t),
+                                0,
+                                false,
+                                t
+                        );
+                        if (terminal.compareAndSet(null, TerminalOutcome.failed(wrapped))) {
+                            subToken.cancel();
+                            doneLatch.countDown();
                         }
                     } finally {
                         if (acquired) {
@@ -142,7 +161,7 @@ final class RichMessageSegmentRunner {
                         false,
                         submissionError
                 );
-                if (firstError.compareAndSet(null, wrapped)) {
+                if (terminal.compareAndSet(null, TerminalOutcome.failed(wrapped))) {
                     subToken.cancel();
                     doneLatch.countDown();
                 }
@@ -154,20 +173,23 @@ final class RichMessageSegmentRunner {
             doneLatch.await();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            terminal.compareAndSet(null, TerminalOutcome.CANCELLED);
             subToken.cancel();
             parentToken.cancel();
             throw TranslationException.cancelled();
         }
 
-        if (segmentCancelled.get() || parentToken.isCancelled()) {
+        TerminalOutcome outcome = terminal.get();
+        if (outcome == null) {
             subToken.cancel();
             throw TranslationException.cancelled();
         }
-        TranslationException err = firstError.get();
-        if (err != null) {
-            throw err;
+        if (outcome.kind() == TerminalKind.FAILED) {
+            subToken.cancel();
+            throw outcome.error();
         }
-        if (subToken.isCancelled()) {
+        if (outcome.kind() == TerminalKind.CANCELLED || parentToken.isCancelled()) {
+            subToken.cancel();
             throw TranslationException.cancelled();
         }
         return new BatchResult(translatedSegments, usedGoogleFallback.get());
