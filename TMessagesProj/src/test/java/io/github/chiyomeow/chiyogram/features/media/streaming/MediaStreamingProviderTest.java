@@ -48,6 +48,41 @@ public class MediaStreamingProviderTest {
     }
 
     @Test
+    public void streamingQueryNormalizationHandlesMissingAndBlankMimeWithoutThrowing() {
+        // Missing mime param -> appends video/mp4 while preserving all other query fields.
+        String missing = MediaStreamingProvider.normalizeQueryMime("account=0&id=123&size=4096");
+        assertEquals("account=0&id=123&size=4096&mime=video%2Fmp4", missing);
+
+        // Blank/whitespace mime param -> replaces with video/mp4.
+        String blank = MediaStreamingProvider.normalizeQueryMime("account=0&mime=%20%20&id=5");
+        assertEquals("account=0&mime=video%2Fmp4&id=5", blank);
+
+        // Empty query -> produces valid default mime query.
+        assertEquals("mime=video%2Fmp4", MediaStreamingProvider.normalizeQueryMime(""));
+        assertEquals("mime=video%2Fmp4", MediaStreamingProvider.normalizeQueryMime(null));
+
+        // Valid custom mime -> preserved verbatim.
+        String valid = MediaStreamingProvider.normalizeQueryMime("account=1&mime=video%2Fx-matroska&size=10");
+        assertEquals("account=1&mime=video%2Fx-matroska&size=10", valid);
+
+        // Uncached TLRPC.Document with null mime_type and null file_reference encodes safely without NPE.
+        org.telegram.tgnet.TLRPC.TL_document uncachedDoc = new org.telegram.tgnet.TLRPC.TL_document();
+        uncachedDoc.id = 777L;
+        uncachedDoc.access_hash = 888L;
+        uncachedDoc.dc_id = 2;
+        uncachedDoc.size = 2048L;
+        uncachedDoc.mime_type = null;
+        uncachedDoc.file_reference = null;
+
+        String query = MediaStreamingProvider.buildEncodedStreamQuery(0, uncachedDoc, 11, null);
+        assertTrue("Encoded query must contain fallback video/mp4 MIME",
+                query.contains("&mime=video%2Fmp4&"));
+        assertTrue(query.contains("&id=777&"));
+        assertTrue(query.contains("&reference="));
+        assertNull("Caller's document mime_type must not be mutated", uncachedDoc.mime_type);
+    }
+
+    @Test
     public void readSessionHandlesEofReadFailureCleanupAndEarlyRelease() throws Exception {
         byte[] content = "0123456789".getBytes(StandardCharsets.UTF_8);
         AtomicInteger openCount = new AtomicInteger(0);

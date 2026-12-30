@@ -34,6 +34,10 @@ import org.telegram.tgnet.TLRPC;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -189,6 +193,117 @@ public class MediaStreamingProvider extends ContentProvider {
         return trimmed.isEmpty() ? DEFAULT_VIDEO_MIME : trimmed;
     }
 
+    /**
+     * Ensures an encoded query string (without leading {@code '?'}) contains a valid non-empty
+     * {@code mime=} parameter, substituting {@link #DEFAULT_VIDEO_MIME} when missing or blank
+     * while preserving all other query parameters untouched.
+     */
+    @NonNull
+    public static String normalizeQueryMime(@Nullable String encodedQuery) {
+        String encodedDefault = encodeQueryValue(DEFAULT_VIDEO_MIME);
+        if (encodedQuery == null || encodedQuery.isEmpty()) {
+            return "mime=" + encodedDefault;
+        }
+        String[] parts = encodedQuery.split("&", -1);
+        StringBuilder out = new StringBuilder(encodedQuery.length() + 24);
+        boolean foundMime = false;
+        for (String part : parts) {
+            if (part.isEmpty()) {
+                continue;
+            }
+            int eq = part.indexOf('=');
+            String key = eq >= 0 ? part.substring(0, eq) : part;
+            if ("mime".equals(key)) {
+                if (foundMime) {
+                    continue;
+                }
+                foundMime = true;
+                String rawVal = eq >= 0 ? decodeQueryValue(part.substring(eq + 1)) : "";
+                String normalized = resolveMimeType(rawVal);
+                if (out.length() > 0) {
+                    out.append('&');
+                }
+                out.append("mime=").append(encodeQueryValue(normalized));
+            } else {
+                if (out.length() > 0) {
+                    out.append('&');
+                }
+                out.append(part);
+            }
+        }
+        if (!foundMime) {
+            if (out.length() > 0) {
+                out.append('&');
+            }
+            out.append("mime=").append(encodedDefault);
+        }
+        return out.toString();
+    }
+
+    /**
+     * Builds the URL-encoded streaming query parameters for an uncached document after normalizing
+     * missing/blank MIME types and null file names before URL encoding.
+     */
+    @NonNull
+    public static String buildEncodedStreamQuery(
+            int currentAccount,
+            @NonNull TLRPC.Document document,
+            int fileReferenceId,
+            @Nullable String documentFileName
+    ) {
+        String safeMime = resolveMimeType(document.mime_type);
+        String safeName = documentFileName != null ? documentFileName : "";
+        byte[] ref = document.file_reference != null ? document.file_reference : new byte[0];
+        StringBuilder hexRef = new StringBuilder(ref.length * 2);
+        for (byte b : ref) {
+            hexRef.append(Character.forDigit((b >>> 4) & 0xF, 16));
+            hexRef.append(Character.forDigit(b & 0xF, 16));
+        }
+        return "account=" + currentAccount
+                + "&id=" + document.id
+                + "&hash=" + document.access_hash
+                + "&dc=" + document.dc_id
+                + "&size=" + document.size
+                + "&mime=" + encodeQueryValue(safeMime)
+                + "&rid=" + fileReferenceId
+                + "&name=" + encodeQueryValue(safeName)
+                + "&reference=" + hexRef.toString().toUpperCase(java.util.Locale.US);
+    }
+
+    @NonNull
+    private static String encodeQueryValue(@NonNull String value) {
+        try {
+            return URLEncoder.encode(value, StandardCharsets.UTF_8.name());
+        } catch (UnsupportedEncodingException e) {
+            return value;
+        }
+    }
+
+    @NonNull
+    private static String decodeQueryValue(@NonNull String encoded) {
+        try {
+            return URLDecoder.decode(encoded, StandardCharsets.UTF_8.name());
+        } catch (Exception e) {
+            return encoded;
+        }
+    }
+
+    @NonNull
+    private static Uri ensureUriHasNormalizedMime(@NonNull Uri uri, @Nullable String preferredMime) {
+        String current = uri.getQueryParameter("mime");
+        if (current != null && !current.trim().isEmpty()) {
+            return uri;
+        }
+        String fallback = resolveMimeType(preferredMime);
+        String normalizedQuery = normalizeQueryMime(uri.getEncodedQuery());
+        if (!DEFAULT_VIDEO_MIME.equals(fallback)) {
+            normalizedQuery = normalizedQuery.replace(
+                    "mime=" + encodeQueryValue(DEFAULT_VIDEO_MIME),
+                    "mime=" + encodeQueryValue(fallback));
+        }
+        return uri.buildUpon().encodedQuery(normalizedQuery).build();
+    }
+
     @Nullable
     public static String[] resolveStreamTypes(@Nullable String rawMime, @Nullable String mimeTypeFilter) {
         if (mimeTypeFilter != null
@@ -318,12 +433,13 @@ public class MediaStreamingProvider extends ContentProvider {
         if (document == null) {
             return null;
         }
+        String safeMime = resolveMimeType(document.mime_type);
         Uri uri = FileStreamLoadOperation.prepareUri(currentAccount, document, parent);
         if (uri == null || !"tg".equals(uri.getScheme())) {
             return null;
         }
 
-        Uri.Builder builder = uri.buildUpon();
+        Uri.Builder builder = ensureUriHasNormalizedMime(uri, safeMime).buildUpon();
         builder.scheme("content");
         builder.authority(ApplicationLoader.getApplicationId() + ".streaming");
         builder.path(FileLoader.getDocumentFileName(document));
@@ -361,7 +477,8 @@ public class MediaStreamingProvider extends ContentProvider {
         private final Uri tgUri;
 
         Media3StreamSource(@NonNull Uri contentUri) {
-            this.tgUri = contentUri.buildUpon().scheme("tg").build();
+            Uri normalized = ensureUriHasNormalizedMime(contentUri, null);
+            this.tgUri = normalized.buildUpon().scheme("tg").build();
             this.dataSource = new FileStreamLoadOperation();
         }
 

@@ -94,7 +94,8 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
         document.id = Utilities.parseLong(uri.getQueryParameter("id"));
         document.size = Utilities.parseLong(uri.getQueryParameter("size"));
         document.dc_id = Utilities.parseInt(uri.getQueryParameter("dc"));
-        document.mime_type = uri.getQueryParameter("mime");
+        String rawMime = uri.getQueryParameter("mime");
+        document.mime_type = (rawMime != null && !rawMime.trim().isEmpty()) ? rawMime.trim() : "video/mp4";
         document.file_reference = Utilities.hexToBytes(uri.getQueryParameter("reference"));
         TLRPC.TL_documentAttributeFilename filename = new TLRPC.TL_documentAttributeFilename();
         filename.file_name = uri.getQueryParameter("name");
@@ -289,6 +290,9 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
 
     @Nullable
     public static Uri prepareUri(int currentAccount, TLRPC.Document document, Object parent) {
+        if (document == null) {
+            return null;
+        }
         String attachFileName = FileLoader.getAttachFileName(document);
         File file = FileLoader.getInstance(currentAccount).getPathToAttach(document);
 
@@ -296,15 +300,22 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
             return Uri.fromFile(file);
         }
         try {
+            String safeMime = (document.mime_type != null && !document.mime_type.trim().isEmpty())
+                    ? document.mime_type.trim()
+                    : "video/mp4";
+            String safeName = FileLoader.getDocumentFileName(document);
+            if (safeName == null) {
+                safeName = "";
+            }
             String params =
                 "?account=" + currentAccount +
                 "&id=" + document.id +
                 "&hash=" + document.access_hash +
                 "&dc=" + document.dc_id +
                 "&size=" + document.size +
-                "&mime=" + URLEncoder.encode(document.mime_type, "UTF-8") +
+                "&mime=" + URLEncoder.encode(safeMime, "UTF-8") +
                 "&rid=" + FileLoader.getInstance(currentAccount).getFileReference(parent) +
-                "&name=" + URLEncoder.encode(FileLoader.getDocumentFileName(document), "UTF-8") +
+                "&name=" + URLEncoder.encode(safeName, "UTF-8") +
                 "&reference=" + Utilities.bytesToHex(document.file_reference != null ? document.file_reference : new byte[0]);
             return Uri.parse("tg://" + attachFileName + params);
         } catch (UnsupportedEncodingException e) {
