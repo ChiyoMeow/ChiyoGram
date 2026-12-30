@@ -51,7 +51,7 @@ public class ChatBehaviorAndInteractionConfigTest {
     public void all44MigratedKeysAreRegisteredWithExactCountsAndDefaults() {
         assertEquals(23, ChatBehaviorConfig.ALL_KEYS.size());
         assertEquals(19, ChatInteractionConfig.ALL_KEYS.size());
-        assertEquals(12, MessageBehaviorConfig.ALL_KEYS.size());
+        assertEquals(14, MessageBehaviorConfig.ALL_KEYS.size());
 
         for (ConfigKey<?> key : ChatBehaviorConfig.ALL_KEYS) {
             assertNotNull("Missing registration: " + key.getKey(),
@@ -65,6 +65,8 @@ public class ChatBehaviorAndInteractionConfigTest {
         assertNotNull(ConfigRegistry.findKey(ConfigStores.STORE_MAIN, MessageBehaviorConfig.KEY_MESSAGE_COLORED_BACKGROUND));
         assertFalse(MessageBehaviorConfig.SHOW_TIME_HINT.get());
         assertTrue(MessageBehaviorConfig.MESSAGE_COLORED_BACKGROUND.get());
+        assertEquals(Integer.valueOf(0), MessageBehaviorConfig.COMBINE_MESSAGE.get());
+        assertTrue(MessageBehaviorConfig.IGNORE_CONTENT_RESTRICTIONS.get());
     }
 
     @Test

@@ -54,7 +54,7 @@ public class MediaAndStickerDisplayConfigTest {
     @Test
     public void all13KeysAreRegisteredWithExactLegacyDefaults() {
         assertEquals(9, MediaConfig.ALL_KEYS.size());
-        assertEquals(5, StickerDisplayConfig.ALL_KEYS.size());
+        assertEquals(6, StickerDisplayConfig.ALL_KEYS.size());
         for (ConfigKey<?> key : MediaConfig.ALL_KEYS) {
             assertNotNull("Missing MediaConfig key: " + key.getKey(),
                     ConfigRegistry.findKey(ConfigStores.STORE_MAIN, key.getKey()));
@@ -78,6 +78,7 @@ public class MediaAndStickerDisplayConfigTest {
         assertTrue(StickerDisplayConfig.DONT_SEND_GREETING_STICKER.get());
         assertFalse(StickerDisplayConfig.HIDE_GROUP_STICKER.get());
         assertEquals(Integer.valueOf(20), StickerDisplayConfig.MAX_RECENT_STICKER_COUNT.get());
+        assertFalse(StickerDisplayConfig.MINIMIZED_STICKER_CREATOR.get());
     }
 
     @Test
