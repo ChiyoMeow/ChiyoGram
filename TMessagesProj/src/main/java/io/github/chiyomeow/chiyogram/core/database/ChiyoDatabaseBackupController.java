@@ -12,14 +12,15 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Unified, fail-closed database export, staged import, Room migration verification, atomic swap,
- * rollback recovery, and full-database reset controller.
+ * Unified, fail-closed database export, staged import, Room migration verification, crash-safe
+ * atomic swap with persisted recovery marker, rollback recovery, and full-database reset controller.
  *
  * <p>Owned strictly by {@code core/database}: performs zero UI, restart, or attachment-directory
  * side effects.
@@ -28,6 +29,59 @@ public final class ChiyoDatabaseBackupController {
 
     private static final String[] SIDECAR_SUFFIXES = {"-journal", "-shm", "-wal"};
     private static final int COPY_BUFFER_SIZE = 16 * 1024;
+    public static final String ROLLBACK_SUFFIX = ".rollback";
+    public static final String SWAP_MARKER_SUFFIX = ".swap-state";
+
+    enum SwapPhase {
+        PREPARING,
+        MOVED_LIVE_TO_ROLLBACK,
+        MOVED_STAGING_TO_LIVE,
+        COMMITTED
+    }
+
+    static final class SwapMarker {
+        final SwapPhase phase;
+        final boolean hadOriginalLive;
+
+        SwapMarker(SwapPhase phase, boolean hadOriginalLive) {
+            this.phase = phase;
+            this.hadOriginalLive = hadOriginalLive;
+        }
+
+        String serialize() {
+            return phase.name() + ":" + (hadOriginalLive ? "HAD_LIVE" : "NO_PRIOR") + "\n";
+        }
+
+        @Nullable
+        static SwapMarker parse(@Nullable String raw) {
+            if (raw == null) {
+                return null;
+            }
+            String trimmed = raw.trim();
+            if (trimmed.isEmpty()) {
+                return null;
+            }
+            String[] parts = trimmed.split(":");
+            if (parts.length != 2) {
+                return null;
+            }
+            SwapPhase parsedPhase;
+            try {
+                parsedPhase = SwapPhase.valueOf(parts[0]);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+            boolean hadLive;
+            if ("HAD_LIVE".equals(parts[1])) {
+                hadLive = true;
+            } else if ("NO_PRIOR".equals(parts[1])) {
+                hadLive = false;
+            } else {
+                return null;
+            }
+            return new SwapMarker(parsedPhase, hadLive);
+        }
+    }
 
     @FunctionalInterface
     public interface DatabaseValidator {
@@ -81,7 +135,7 @@ public final class ChiyoDatabaseBackupController {
         this.stagingDatabaseName = Objects.requireNonNull(stagingDatabaseName, "stagingDatabaseName");
         this.validator = Objects.requireNonNull(validator, "validator");
         this.stagingOpener = Objects.requireNonNull(stagingOpener, "stagingOpener");
-        this.postSwapVerifier = postSwapVerifier != null ? postSwapVerifier : ChiyoDatabaseBackupController::defaultVerifyReopened;
+        this.postSwapVerifier = postSwapVerifier != null ? postSwapVerifier : ChiyoDatabaseBackupController::defaultVerifyHandle;
         this.fileOps = Objects.requireNonNull(fileOps, "fileOps");
     }
 
@@ -98,9 +152,160 @@ public final class ChiyoDatabaseBackupController {
                 ChiyoDatabaseConstants.IMPORT_DATABASE_NAME,
                 ChiyoDatabaseBackupController::validateSqliteDatabaseFile,
                 name -> RoomDatabaseHandle.open(appContext, name, false),
-                ChiyoDatabaseBackupController::defaultVerifyReopened,
+                ChiyoDatabaseBackupController::defaultVerifyHandle,
                 DEFAULT_FILE_OPERATIONS
         );
+    }
+
+    @NonNull
+    public static File rollbackFileFor(@NonNull File liveDatabaseFile) {
+        return new File(liveDatabaseFile.getAbsolutePath() + ROLLBACK_SUFFIX);
+    }
+
+    @NonNull
+    public static File swapMarkerFileFor(@NonNull File liveDatabaseFile) {
+        return new File(liveDatabaseFile.getAbsolutePath() + SWAP_MARKER_SUFFIX);
+    }
+
+    /**
+     * Resolves any interrupted previous database swap left on disk before opening Room or starting
+     * a new maintenance operation.
+     *
+     * <p>Covers all four crash windows ({@code PREPARING}, {@code MOVED_LIVE_TO_ROLLBACK},
+     * {@code MOVED_STAGING_TO_LIVE}, {@code COMMITTED}) plus marker-less pre-crash rollback files.
+     * Whenever on-disk state is ambiguous or corrupted, preserves all surviving files and fails
+     * closed by throwing {@link IOException}.
+     */
+    public static void recoverPendingSwap(
+            @NonNull File liveDatabaseFile,
+            @NonNull File stagingDatabaseFile,
+            @NonNull FileOperations fileOps
+    ) throws IOException {
+        Objects.requireNonNull(liveDatabaseFile, "liveDatabaseFile");
+        Objects.requireNonNull(stagingDatabaseFile, "stagingDatabaseFile");
+        Objects.requireNonNull(fileOps, "fileOps");
+
+        File rollbackFile = rollbackFileFor(liveDatabaseFile);
+        File markerFile = swapMarkerFileFor(liveDatabaseFile);
+        boolean markerExists = markerFile.exists();
+        boolean rollbackExists = rollbackFile.exists();
+        boolean liveExists = liveDatabaseFile.exists();
+
+        if (!markerExists && !rollbackExists) {
+            cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile, fileOps);
+            return;
+        }
+
+        if (!markerExists) {
+            // Marker-less pre-crash rollback copy on disk.
+            if (!liveExists) {
+                deleteSidecars(liveDatabaseFile, fileOps);
+                fileOps.atomicMove(rollbackFile, liveDatabaseFile);
+                cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile, fileOps);
+                return;
+            }
+            // Both live and rollback exist with no marker explaining which is authoritative:
+            // never delete either copy!
+            throw new IOException(
+                    "Unresolved database rollback copy exists alongside live database without swap marker; preserving both copies");
+        }
+
+        SwapMarker marker = readSwapMarker(markerFile);
+        if (marker == null) {
+            throw new IOException("Corrupt database swap state marker; preserving all database files");
+        }
+
+        switch (marker.phase) {
+            case COMMITTED:
+                if (!liveExists) {
+                    throw new IOException(
+                            "Committed swap marker found but live database is missing; preserving rollback file");
+                }
+                if (rollbackExists) {
+                    fileOps.deleteIfExists(rollbackFile);
+                }
+                cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile, fileOps);
+                fileOps.deleteIfExists(markerFile);
+                return;
+
+            case MOVED_STAGING_TO_LIVE:
+                if (marker.hadOriginalLive) {
+                    if (!rollbackExists) {
+                        throw new IOException(
+                                "Unverified candidate database found without rollback copy; preserving live database");
+                    }
+                    if (liveExists) {
+                        cleanupDatabaseAndSidecars(liveDatabaseFile, fileOps);
+                    } else {
+                        deleteSidecars(liveDatabaseFile, fileOps);
+                    }
+                    fileOps.atomicMove(rollbackFile, liveDatabaseFile);
+                } else if (liveExists) {
+                    cleanupDatabaseAndSidecars(liveDatabaseFile, fileOps);
+                }
+                cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile, fileOps);
+                fileOps.deleteIfExists(markerFile);
+                return;
+
+            case MOVED_LIVE_TO_ROLLBACK:
+                if (!rollbackExists) {
+                    if (marker.hadOriginalLive) {
+                        throw new IOException(
+                                "Interrupted swap marker MOVED_LIVE_TO_ROLLBACK without rollback copy; preserving remaining files");
+                    }
+                    cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile, fileOps);
+                    fileOps.deleteIfExists(markerFile);
+                    return;
+                }
+                if (liveExists) {
+                    cleanupDatabaseAndSidecars(liveDatabaseFile, fileOps);
+                } else {
+                    deleteSidecars(liveDatabaseFile, fileOps);
+                }
+                fileOps.atomicMove(rollbackFile, liveDatabaseFile);
+                cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile, fileOps);
+                fileOps.deleteIfExists(markerFile);
+                return;
+
+            case PREPARING:
+                if (liveExists && rollbackExists) {
+                    throw new IOException(
+                            "Ambiguous PREPARING swap state: both live and rollback exist; preserving both copies");
+                }
+                if (!liveExists && rollbackExists) {
+                    deleteSidecars(liveDatabaseFile, fileOps);
+                    fileOps.atomicMove(rollbackFile, liveDatabaseFile);
+                } else if (marker.hadOriginalLive && !liveExists) {
+                    throw new IOException(
+                            "Interrupted PREPARING swap state with missing live and rollback files");
+                }
+                cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile, fileOps);
+                fileOps.deleteIfExists(markerFile);
+                return;
+
+            default:
+                throw new IOException("Unsupported swap marker phase: " + marker.phase);
+        }
+    }
+
+    /**
+     * Ensures any interrupted prior swap is safely recovered under exclusive database manager lock
+     * before beginning a new maintenance operation.
+     */
+    public void recoverPendingSwapIfNeeded() throws IOException {
+        synchronized (maintenanceLock) {
+            recoverPendingSwapUnderManagerLocked();
+        }
+    }
+
+    private void recoverPendingSwapUnderManagerLocked() throws IOException {
+        File rollbackFile = rollbackFileFor(liveDatabaseFile);
+        File markerFile = swapMarkerFileFor(liveDatabaseFile);
+        if (!markerFile.exists() && !rollbackFile.exists()) {
+            return;
+        }
+        databaseManager.recoverWhileClosed(
+                () -> recoverPendingSwap(liveDatabaseFile, stagingDatabaseFile, fileOps));
     }
 
     /**
@@ -110,6 +315,7 @@ public final class ChiyoDatabaseBackupController {
     public void exportToFile(@NonNull File destinationFile) throws IOException {
         Objects.requireNonNull(destinationFile, "destinationFile");
         synchronized (maintenanceLock) {
+            recoverPendingSwapUnderManagerLocked();
             File parent = destinationFile.getParentFile();
             if (parent != null && !parent.exists() && !parent.mkdirs()) {
                 throw new IOException("Failed to create export directory: " + parent);
@@ -148,6 +354,7 @@ public final class ChiyoDatabaseBackupController {
     public void exportToStream(@NonNull OutputStream destination) throws IOException {
         Objects.requireNonNull(destination, "destination");
         synchronized (maintenanceLock) {
+            recoverPendingSwapUnderManagerLocked();
             databaseManager.withExclusiveAccess((activeHandle, activeGeneration) -> {
                 activeHandle.checkpointFull();
                 if (!liveDatabaseFile.isFile()) {
@@ -160,7 +367,7 @@ public final class ChiyoDatabaseBackupController {
 
     /**
      * Imports a database from a local file through the unified staging, validation, Room migration,
-     * atomic swap, verification, and rollback-recovery pipeline.
+     * crash-safe atomic swap, verification, and rollback-recovery pipeline.
      */
     public long importFromFile(@NonNull File sourceFile) throws IOException {
         Objects.requireNonNull(sourceFile, "sourceFile");
@@ -174,13 +381,17 @@ public final class ChiyoDatabaseBackupController {
 
     /**
      * Imports a database from an input stream (e.g., SAF {@code Uri}) through the unified staging,
-     * validation, Room migration, atomic swap, verification, and rollback-recovery pipeline.
+     * validation, Room migration, crash-safe atomic swap, verification, and rollback-recovery pipeline.
      */
     public long importFromStream(@NonNull InputStream source) throws IOException {
         Objects.requireNonNull(source, "source");
         synchronized (maintenanceLock) {
-            File rollbackFile = new File(liveDatabaseFile.getAbsolutePath() + ".rollback");
-            cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile);
+            // Stage 0: recover any interrupted previous swap BEFORE touching staging or rollback!
+            recoverPendingSwapUnderManagerLocked();
+
+            File rollbackFile = rollbackFileFor(liveDatabaseFile);
+            File markerFile = swapMarkerFileFor(liveDatabaseFile);
+            cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile, fileOps);
             try {
                 // Stage 1: copy into isolated staging database (live DB remains completely untouched).
                 File stagingParent = stagingDatabaseFile.getParentFile();
@@ -195,20 +406,19 @@ public final class ChiyoDatabaseBackupController {
                 // Stage 2: SQLite integrity & supported schema version check [21..27].
                 validator.validate(stagingDatabaseFile);
 
-                // Stage 3: Open staging database through Room to execute & validate v21..v27 migrations
-                // and collapse WAL pages cleanly into the single staged .db file.
+                // Stage 3: Open staging database through Room to execute & validate v21..v27 migrations,
+                // verify all 5 business tables BEFORE touching live DB, and collapse WAL pages cleanly.
                 DatabaseHandle stagingHandle = stagingOpener.openStaging(stagingDatabaseName);
                 try {
-                    stagingHandle.ensureWritable();
+                    defaultVerifyHandle(stagingHandle);
                     stagingHandle.checkpointFull();
                 } finally {
                     stagingHandle.close();
                 }
-                deleteSidecars(stagingDatabaseFile);
+                deleteSidecars(stagingDatabaseFile, fileOps);
 
-                // Stage 4: Under exclusive manager lock, checkpoint live DB, close it, move live DB to
-                // .rollback, move staged DB into live path, reopen & verify — rolling back automatically
-                // on any swap or post-swap reopen failure without ever deleting an unmoved original DB.
+                // Stage 4: Under exclusive manager lock, persist swap phase markers across each
+                // transition so both in-process failures and hard process kills recover losslessly.
                 final boolean[] hadOriginalLive = {false};
                 final boolean[] movedLiveToRollback = {false};
                 final boolean[] movedStagingToLive = {false};
@@ -222,47 +432,53 @@ public final class ChiyoDatabaseBackupController {
 
                     @Override
                     public void swapWhileClosed() throws IOException {
+                        if (rollbackFile.exists() || markerFile.exists()) {
+                            throw new IOException("Unexpected pre-existing rollback or swap marker before swap");
+                        }
                         hadOriginalLive[0] = liveDatabaseFile.exists();
-                        deleteSidecars(liveDatabaseFile);
+                        writeSwapMarker(markerFile, SwapPhase.PREPARING, hadOriginalLive[0], fileOps);
+                        deleteSidecars(liveDatabaseFile, fileOps);
                         if (hadOriginalLive[0]) {
                             fileOps.atomicMove(liveDatabaseFile, rollbackFile);
                             movedLiveToRollback[0] = true;
+                            writeSwapMarker(markerFile, SwapPhase.MOVED_LIVE_TO_ROLLBACK, true, fileOps);
                         }
                         fileOps.atomicMove(stagingDatabaseFile, liveDatabaseFile);
                         movedStagingToLive[0] = true;
+                        writeSwapMarker(markerFile, SwapPhase.MOVED_STAGING_TO_LIVE, hadOriginalLive[0], fileOps);
                     }
 
                     @Override
                     public void verifyReopened(@NonNull DatabaseHandle newHandle) throws IOException {
                         postSwapVerifier.verify(newHandle);
+                        writeSwapMarker(markerFile, SwapPhase.COMMITTED, hadOriginalLive[0], fileOps);
                     }
 
                     @Override
                     public void rollbackWhileClosed() throws IOException {
                         if (movedStagingToLive[0]) {
-                            // Live path holds the unverified candidate; only discard it if we either
-                            // had no prior DB or have a verified rollback copy on disk.
                             if (hadOriginalLive[0] && (!movedLiveToRollback[0] || !rollbackFile.exists())) {
                                 throw new IOException("Rollback copy missing; refusing to delete live database");
                             }
-                            cleanupDatabaseAndSidecars(liveDatabaseFile);
+                            cleanupDatabaseAndSidecars(liveDatabaseFile, fileOps);
                             if (hadOriginalLive[0]) {
                                 fileOps.atomicMove(rollbackFile, liveDatabaseFile);
                             }
+                            fileOps.deleteIfExists(markerFile);
                             return;
                         }
 
                         if (movedLiveToRollback[0]) {
-                            // First move succeeded; second move (staging -> live) failed.
                             if (!rollbackFile.exists()) {
                                 throw new IOException("Rollback copy missing after first move; refusing destructive cleanup");
                             }
                             if (liveDatabaseFile.exists()) {
-                                cleanupDatabaseAndSidecars(liveDatabaseFile);
+                                cleanupDatabaseAndSidecars(liveDatabaseFile, fileOps);
                             } else {
-                                deleteSidecars(liveDatabaseFile);
+                                deleteSidecars(liveDatabaseFile, fileOps);
                             }
                             fileOps.atomicMove(rollbackFile, liveDatabaseFile);
+                            fileOps.deleteIfExists(markerFile);
                             return;
                         }
 
@@ -274,14 +490,15 @@ public final class ChiyoDatabaseBackupController {
                             throw new IOException("Indeterminate first-move state: both live and rollback exist");
                         }
                         if (!liveExists && rollbackExists) {
-                            deleteSidecars(liveDatabaseFile);
+                            deleteSidecars(liveDatabaseFile, fileOps);
                             fileOps.atomicMove(rollbackFile, liveDatabaseFile);
+                            fileOps.deleteIfExists(markerFile);
                             return;
                         }
                         if (hadOriginalLive[0] && !liveExists) {
                             throw new IOException("Original live database disappeared during failed first move");
                         }
-                        // Original live database is still untouched at liveDatabaseFile (or no live DB existed).
+                        fileOps.deleteIfExists(markerFile);
                     }
 
                     @Override
@@ -293,15 +510,20 @@ public final class ChiyoDatabaseBackupController {
                     }
                 }, ChiyoDatabaseManager.LifecycleEvent.REPLACED);
 
-                // Only remove rollback copy AFTER the replacement database has reopened and verified!
+                // Only remove rollback copy & COMMITTED marker AFTER replacement reopened & verified!
                 try {
                     fileOps.deleteIfExists(rollbackFile);
                 } catch (IOException ignored) {
                     rollbackFile.deleteOnExit();
                 }
+                try {
+                    fileOps.deleteIfExists(markerFile);
+                } catch (IOException ignored) {
+                    markerFile.deleteOnExit();
+                }
                 return newGeneration;
             } finally {
-                cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile);
+                cleanupDatabaseAndSidecarsQuietly(stagingDatabaseFile, fileOps);
             }
         }
     }
@@ -312,10 +534,11 @@ public final class ChiyoDatabaseBackupController {
      */
     public long cleanAllDatabaseFiles() throws IOException {
         synchronized (maintenanceLock) {
+            recoverPendingSwapUnderManagerLocked();
             return databaseManager.replaceDatabase(new ChiyoDatabaseManager.ExclusiveReplacement() {
                 @Override
                 public void swapWhileClosed() throws IOException {
-                    cleanupDatabaseAndSidecars(liveDatabaseFile);
+                    cleanupDatabaseAndSidecars(liveDatabaseFile, fileOps);
                 }
             }, ChiyoDatabaseManager.LifecycleEvent.CLEANED);
         }
@@ -355,34 +578,83 @@ public final class ChiyoDatabaseBackupController {
         }
     }
 
-    private static void defaultVerifyReopened(@NonNull DatabaseHandle handle) throws IOException {
+    static void defaultVerifyHandle(@NonNull DatabaseHandle handle) throws IOException {
         handle.ensureWritable();
         try {
             if (handle.deletedMessageDao() != null) {
+                handle.deletedMessageDao().countAll(0L);
                 handle.deletedMessageDao().countAllReactions();
+            }
+            if (handle.editedMessageDao() != null) {
+                handle.editedMessageDao().hasAnyRevisions(0L, 0L, 0);
+            }
+            if (handle.readReceiptDao() != null) {
+                handle.readReceiptDao().countAll(0L);
             }
             if (handle.lastSeenDao() != null) {
                 handle.lastSeenDao().countAll();
             }
         } catch (RuntimeException e) {
-            throw new IOException("Reopened database verification query failed", e);
+            throw new IOException("Database table verification query failed", e);
         }
     }
 
-    private void deleteSidecars(@NonNull File baseFile) throws IOException {
+    static void writeSwapMarker(
+            @NonNull File markerFile,
+            @NonNull SwapPhase phase,
+            boolean hadOriginalLive,
+            @NonNull FileOperations fileOps
+    ) throws IOException {
+        File parent = markerFile.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new IOException("Failed to create swap marker directory");
+        }
+        File tmp = new File(parent != null ? parent : markerFile.getAbsoluteFile().getParentFile(),
+                markerFile.getName() + ".tmp." + UUID.randomUUID().toString().replace("-", ""));
+        byte[] content = new SwapMarker(phase, hadOriginalLive).serialize().getBytes(StandardCharsets.UTF_8);
+        boolean moved = false;
+        try {
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write(content);
+                out.flush();
+                out.getFD().sync();
+            }
+            fileOps.atomicMove(tmp, markerFile);
+            moved = true;
+        } finally {
+            if (!moved && tmp.exists()) {
+                try {
+                    fileOps.deleteIfExists(tmp);
+                } catch (IOException ignored) {
+                    tmp.deleteOnExit();
+                }
+            }
+        }
+    }
+
+    @Nullable
+    static SwapMarker readSwapMarker(@NonNull File markerFile) throws IOException {
+        if (!markerFile.isFile()) {
+            return null;
+        }
+        byte[] bytes = Files.readAllBytes(markerFile.toPath());
+        return SwapMarker.parse(new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    private static void deleteSidecars(@NonNull File baseFile, @NonNull FileOperations fileOps) throws IOException {
         for (String suffix : SIDECAR_SUFFIXES) {
             fileOps.deleteIfExists(new File(baseFile.getAbsolutePath() + suffix));
         }
     }
 
-    private void cleanupDatabaseAndSidecars(@NonNull File baseFile) throws IOException {
-        deleteSidecars(baseFile);
+    private static void cleanupDatabaseAndSidecars(@NonNull File baseFile, @NonNull FileOperations fileOps) throws IOException {
+        deleteSidecars(baseFile, fileOps);
         fileOps.deleteIfExists(baseFile);
     }
 
-    private void cleanupDatabaseAndSidecarsQuietly(@NonNull File baseFile) {
+    private static void cleanupDatabaseAndSidecarsQuietly(@NonNull File baseFile, @NonNull FileOperations fileOps) {
         try {
-            cleanupDatabaseAndSidecars(baseFile);
+            cleanupDatabaseAndSidecars(baseFile, fileOps);
         } catch (IOException ignored) {
         }
     }

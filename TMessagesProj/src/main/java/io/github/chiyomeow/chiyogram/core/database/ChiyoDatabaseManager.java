@@ -47,6 +47,11 @@ public final class ChiyoDatabaseManager {
         void execute(@NonNull DatabaseHandle activeHandle, long activeGeneration) throws IOException;
     }
 
+    @FunctionalInterface
+    public interface RecoveryAction {
+        void recover() throws IOException;
+    }
+
     public interface ExclusiveReplacement {
         /**
          * Runs while the old database handle is still open under the exclusive lock (e.g., WAL
@@ -90,20 +95,34 @@ public final class ChiyoDatabaseManager {
     private final ReentrantReadWriteLock rwLock = new ReentrantReadWriteLock(true);
     private final AtomicLong generation = new AtomicLong(0L);
     private final Supplier<DatabaseHandle> handleFactory;
+    @Nullable
+    private final RecoveryAction preOpenRecovery;
     private final CopyOnWriteArrayList<LifecycleListener> listeners = new CopyOnWriteArrayList<>();
 
     private DatabaseHandle activeHandle;
     private volatile boolean open;
 
     public ChiyoDatabaseManager(@NonNull Supplier<DatabaseHandle> handleFactory) {
+        this(handleFactory, null);
+    }
+
+    public ChiyoDatabaseManager(
+            @NonNull Supplier<DatabaseHandle> handleFactory,
+            @Nullable RecoveryAction preOpenRecovery
+    ) {
         this.handleFactory = Objects.requireNonNull(handleFactory, "handleFactory");
+        this.preOpenRecovery = preOpenRecovery;
     }
 
     @NonNull
     public static ChiyoDatabaseManager createProduction(@NonNull Context context) {
         Context appContext = context.getApplicationContext();
+        java.io.File liveFile = appContext.getDatabasePath(ChiyoDatabaseConstants.DATABASE_NAME);
+        java.io.File stagingFile = appContext.getDatabasePath(ChiyoDatabaseConstants.IMPORT_DATABASE_NAME);
         ChiyoDatabaseManager manager = new ChiyoDatabaseManager(
-                () -> RoomDatabaseHandle.open(appContext, ChiyoDatabaseConstants.DATABASE_NAME, false)
+                () -> RoomDatabaseHandle.open(appContext, ChiyoDatabaseConstants.DATABASE_NAME, false),
+                () -> ChiyoDatabaseBackupController.recoverPendingSwap(
+                        liveFile, stagingFile, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS)
         );
         manager.open();
         return manager;
@@ -131,6 +150,16 @@ public final class ChiyoDatabaseManager {
     @NonNull
     public static ChiyoDatabaseManager createForTesting(@NonNull Supplier<DatabaseHandle> handleFactory) {
         ChiyoDatabaseManager manager = new ChiyoDatabaseManager(handleFactory);
+        manager.open();
+        return manager;
+    }
+
+    @NonNull
+    public static ChiyoDatabaseManager createForTesting(
+            @NonNull Supplier<DatabaseHandle> handleFactory,
+            @Nullable RecoveryAction preOpenRecovery
+    ) {
+        ChiyoDatabaseManager manager = new ChiyoDatabaseManager(handleFactory, preOpenRecovery);
         manager.open();
         return manager;
     }
@@ -164,6 +193,13 @@ public final class ChiyoDatabaseManager {
             previousGen = generation.get();
             if (open && activeHandle != null) {
                 return previousGen;
+            }
+            if (preOpenRecovery != null) {
+                try {
+                    preOpenRecovery.recover();
+                } catch (IOException e) {
+                    throw new DatabaseUnavailableException("Failed to recover pending database swap before open", e);
+                }
             }
             DatabaseHandle handle = Objects.requireNonNull(handleFactory.get(), "handleFactory returned null");
             activeHandle = handle;
@@ -212,6 +248,13 @@ public final class ChiyoDatabaseManager {
         try {
             previousGen = generation.get();
             closeLockedInternal();
+            if (preOpenRecovery != null) {
+                try {
+                    preOpenRecovery.recover();
+                } catch (IOException e) {
+                    throw new DatabaseUnavailableException("Failed to recover pending database swap before reopen", e);
+                }
+            }
             DatabaseHandle handle = Objects.requireNonNull(handleFactory.get(), "handleFactory returned null");
             activeHandle = handle;
             newGen = generation.incrementAndGet();
@@ -221,6 +264,48 @@ public final class ChiyoDatabaseManager {
         }
         notifyListeners(LifecycleEvent.REOPENED, previousGen, newGen);
         return newGen;
+    }
+
+    /**
+     * Executes a filesystem recovery action under the exclusive write lock while the database
+     * handle is closed, then reopens the handle if it was open beforehand. If recovery fails,
+     * the manager stays closed (fail-closed) and notifies {@link LifecycleEvent#CLOSED}.
+     */
+    public void recoverWhileClosed(@NonNull RecoveryAction recoveryAction) throws IOException {
+        Objects.requireNonNull(recoveryAction, "recoveryAction");
+        long previousGen = 0L;
+        LifecycleEvent notifyEvent = null;
+        rwLock.writeLock().lock();
+        try {
+            previousGen = generation.get();
+            boolean wasOpen = open && activeHandle != null;
+            if (wasOpen) {
+                closeLockedInternal();
+                generation.incrementAndGet();
+            }
+            try {
+                recoveryAction.recover();
+            } catch (IOException | RuntimeException failure) {
+                if (wasOpen) {
+                    notifyEvent = LifecycleEvent.CLOSED;
+                }
+                throw failure;
+            }
+            if (wasOpen) {
+                DatabaseHandle reopened = Objects.requireNonNull(handleFactory.get(), "handleFactory returned null");
+                reopened.ensureWritable();
+                activeHandle = reopened;
+                generation.incrementAndGet();
+                open = true;
+                notifyEvent = LifecycleEvent.REOPENED;
+            }
+        } finally {
+            long finalGen = generation.get();
+            rwLock.writeLock().unlock();
+            if (notifyEvent != null) {
+                notifyListeners(notifyEvent, previousGen, finalGen);
+            }
+        }
     }
 
     public <T> T read(@NonNull Function<ChiyoDatabaseSession, T> action) {

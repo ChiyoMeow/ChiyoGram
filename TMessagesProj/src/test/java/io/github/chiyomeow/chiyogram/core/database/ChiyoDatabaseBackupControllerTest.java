@@ -536,6 +536,146 @@ public class ChiyoDatabaseBackupControllerTest {
         assertFalse("Rollback file was moved back to live", rollbackB.exists());
     }
 
+    @Test
+    public void retryCannotOverwriteOnlyPreCrashBackupBeforeACandidateIsVerified() throws Exception {
+        File dir = tempFolder.newFolder("restart-after-first-move");
+        File live = new File(dir, "ayu-data");
+        File stage = new File(dir, "ayu-data-import");
+        File prior = new File(dir, "ayu-data.rollback");
+        byte[] original = "ORIGINAL".getBytes(StandardCharsets.UTF_8);
+        Files.write(prior.toPath(), original);
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live, new AtomicInteger(), false));
+        ChiyoDatabaseBackupController controller = new ChiyoDatabaseBackupController(
+                manager, live, stage,
+                stage.getName(), f -> {
+                },
+                n -> new FileBackedHandle(stage, new AtomicInteger(), false),
+                h -> {
+                    throw new IOException("verification failed");
+                },
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+        );
+        try {
+            controller.importFromStream(new ByteArrayInputStream(new byte[]{1, 2, 3}));
+            fail("Expected IOException");
+        } catch (IOException expected) {
+            // Recovery restores prior backup to live, then candidate fails verification and rolls back.
+        }
+        assertTrue("No copy of original data survives", live.exists() || prior.exists());
+        assertArrayEquals(original, Files.readAllBytes(live.exists() ? live.toPath() : prior.toPath()));
+    }
+
+    @Test
+    public void startupCrashRecoveryHandlesAllFourSwapWindowsAndPreservesAmbiguousStates() throws Exception {
+        byte[] original = "ORIGINAL-LIVE-DB".getBytes(StandardCharsets.UTF_8);
+        byte[] candidate = "CANDIDATE-NEW-DB".getBytes(StandardCharsets.UTF_8);
+
+        // Window 1: Crashed during PREPARING (live untouched, staging leftover) -> preserves live, cleans staging & marker
+        File dir1 = tempFolder.newFolder("crash-w1-preparing");
+        File live1 = new File(dir1, "ayu-data");
+        File stage1 = new File(dir1, "ayu-data-import");
+        File marker1 = ChiyoDatabaseBackupController.swapMarkerFileFor(live1);
+        Files.write(live1.toPath(), original);
+        Files.write(stage1.toPath(), candidate);
+        ChiyoDatabaseBackupController.writeSwapMarker(
+                marker1, ChiyoDatabaseBackupController.SwapPhase.PREPARING, true,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+        ChiyoDatabaseManager mgr1 = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live1, new AtomicInteger(), false),
+                () -> ChiyoDatabaseBackupController.recoverPendingSwap(
+                        live1, stage1, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS));
+        assertTrue(mgr1.isOpen());
+        assertArrayEquals(original, Files.readAllBytes(live1.toPath()));
+        assertFalse(stage1.exists());
+        assertFalse(marker1.exists());
+
+        // Window 2: Crashed at MOVED_LIVE_TO_ROLLBACK (rollback + staging exist, live missing) ->
+        // startup recovery restores rollback -> live BEFORE Room opens!
+        File dir2 = tempFolder.newFolder("crash-w2-moved-live");
+        File live2 = new File(dir2, "ayu-data");
+        File stage2 = new File(dir2, "ayu-data-import");
+        File rollback2 = ChiyoDatabaseBackupController.rollbackFileFor(live2);
+        File marker2 = ChiyoDatabaseBackupController.swapMarkerFileFor(live2);
+        Files.write(rollback2.toPath(), original);
+        Files.write(stage2.toPath(), candidate);
+        ChiyoDatabaseBackupController.writeSwapMarker(
+                marker2, ChiyoDatabaseBackupController.SwapPhase.MOVED_LIVE_TO_ROLLBACK, true,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+        AtomicBoolean liveExistedWhenOpened = new AtomicBoolean(false);
+        ChiyoDatabaseManager mgr2 = ChiyoDatabaseManager.createForTesting(
+                () -> {
+                    liveExistedWhenOpened.set(live2.isFile());
+                    return new FileBackedHandle(live2, new AtomicInteger(), false);
+                },
+                () -> ChiyoDatabaseBackupController.recoverPendingSwap(
+                        live2, stage2, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS));
+        assertTrue("Recovery MUST restore live before opening handle", liveExistedWhenOpened.get());
+        assertTrue(mgr2.isOpen());
+        assertArrayEquals(original, Files.readAllBytes(live2.toPath()));
+        assertFalse(rollback2.exists());
+        assertFalse(stage2.exists());
+        assertFalse(marker2.exists());
+
+        // Window 3: Crashed at MOVED_STAGING_TO_LIVE (candidate at live unverified, rollback exists) ->
+        // startup recovery discards unverified candidate and restores original rollback!
+        File dir3 = tempFolder.newFolder("crash-w3-unverified-live");
+        File live3 = new File(dir3, "ayu-data");
+        File stage3 = new File(dir3, "ayu-data-import");
+        File rollback3 = ChiyoDatabaseBackupController.rollbackFileFor(live3);
+        File marker3 = ChiyoDatabaseBackupController.swapMarkerFileFor(live3);
+        Files.write(live3.toPath(), candidate);
+        Files.write(rollback3.toPath(), original);
+        ChiyoDatabaseBackupController.writeSwapMarker(
+                marker3, ChiyoDatabaseBackupController.SwapPhase.MOVED_STAGING_TO_LIVE, true,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+        ChiyoDatabaseBackupController.recoverPendingSwap(
+                live3, stage3, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+        assertArrayEquals("Unverified candidate MUST be rolled back to original",
+                original, Files.readAllBytes(live3.toPath()));
+        assertFalse(rollback3.exists());
+        assertFalse(marker3.exists());
+
+        // Window 4: Crashed at COMMITTED (candidate verified, rollback not yet deleted) ->
+        // startup recovery keeps verified candidate and cleans rollback + marker!
+        File dir4 = tempFolder.newFolder("crash-w4-committed");
+        File live4 = new File(dir4, "ayu-data");
+        File stage4 = new File(dir4, "ayu-data-import");
+        File rollback4 = ChiyoDatabaseBackupController.rollbackFileFor(live4);
+        File marker4 = ChiyoDatabaseBackupController.swapMarkerFileFor(live4);
+        Files.write(live4.toPath(), candidate);
+        Files.write(rollback4.toPath(), original);
+        ChiyoDatabaseBackupController.writeSwapMarker(
+                marker4, ChiyoDatabaseBackupController.SwapPhase.COMMITTED, true,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+        ChiyoDatabaseBackupController.recoverPendingSwap(
+                live4, stage4, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+        assertArrayEquals("Committed candidate MUST be preserved",
+                candidate, Files.readAllBytes(live4.toPath()));
+        assertFalse(rollback4.exists());
+        assertFalse(marker4.exists());
+
+        // Window 5 (Ambiguous): BOTH live and rollback exist with NO marker ->
+        // fail closed without deleting either file and refuse opening blank DB!
+        File dir5 = tempFolder.newFolder("crash-w5-ambiguous");
+        File live5 = new File(dir5, "ayu-data");
+        File stage5 = new File(dir5, "ayu-data-import");
+        File rollback5 = ChiyoDatabaseBackupController.rollbackFileFor(live5);
+        Files.write(live5.toPath(), candidate);
+        Files.write(rollback5.toPath(), original);
+        try {
+            ChiyoDatabaseManager.createForTesting(
+                    () -> new FileBackedHandle(live5, new AtomicInteger(), false),
+                    () -> ChiyoDatabaseBackupController.recoverPendingSwap(
+                            live5, stage5, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS));
+            fail("Expected DatabaseUnavailableException on ambiguous state");
+        } catch (DatabaseUnavailableException expected) {
+            assertTrue(expected.getCause() instanceof IOException);
+        }
+        assertArrayEquals("Ambiguous live copy MUST be preserved", candidate, Files.readAllBytes(live5.toPath()));
+        assertArrayEquals("Ambiguous rollback copy MUST be preserved", original, Files.readAllBytes(rollback5.toPath()));
+    }
+
     private static class DelegatingFileOps implements ChiyoDatabaseBackupController.FileOperations {
         @Override
         public void atomicMove(File source, File target) throws IOException {
