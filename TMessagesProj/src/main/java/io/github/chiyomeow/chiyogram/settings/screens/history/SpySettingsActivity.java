@@ -567,18 +567,22 @@ public class SpySettingsActivity extends BaseChiyoSettingsActivity {
         progressDialog.setCanCancel(false);
         progressDialog.show();
         Utilities.globalQueue.postRunnable(() -> {
-            if (clearAllAccounts) {
-                MessageHistoryController.getInstance().cleanAll();
-            } else {
-                MessageHistoryController.getInstance().cleanAccount(userId);
-            }
+            boolean success = clearAllAccounts
+                    ? MessageHistoryController.getInstance().cleanAll()
+                    : MessageHistoryController.getInstance().cleanAccount(userId);
             AndroidUtilities.runOnUIThread(() -> {
                 try {
                     progressDialog.dismiss();
                 } catch (Throwable ignore) {
                 }
                 if (!fragmentDestroyed && getParentActivity() != null) {
-                    BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ClearMessageDatabaseNotification)).show();
+                    if (success) {
+                        BulletinFactory.of(this).createSimpleBulletin(
+                                R.raw.done, getString(R.string.ClearMessageDatabaseNotification)).show();
+                    } else {
+                        BulletinFactory.of(this).createSimpleBulletin(
+                                R.raw.error, getString(R.string.ErrorOccurred)).show();
+                    }
                 }
                 refreshStats();
             });

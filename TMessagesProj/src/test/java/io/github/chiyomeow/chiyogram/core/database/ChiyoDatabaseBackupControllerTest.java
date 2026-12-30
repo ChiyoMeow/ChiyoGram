@@ -676,6 +676,134 @@ public class ChiyoDatabaseBackupControllerTest {
         assertArrayEquals("Ambiguous rollback copy MUST be preserved", original, Files.readAllBytes(rollback5.toPath()));
     }
 
+    @Test
+    public void cleanAllPreservesAttachmentsWhenSidecarDeleteOrReopenFailsAndCleanAccountFailsClosed() throws Exception {
+        // 1) Sidecar deletion failure during cleanAllDatabaseFiles -> cleanAll() returns false & preserves attachments!
+        File dir1 = tempFolder.newFolder("clean-sidecar-fail");
+        File live1 = new File(dir1, "ayu-data");
+        File wal1 = new File(dir1, "ayu-data-wal");
+        File stage1 = new File(dir1, "ayu-data-import");
+        Files.write(live1.toPath(), "DB1".getBytes(StandardCharsets.UTF_8));
+        Files.write(wal1.toPath(), "WAL1".getBytes(StandardCharsets.UTF_8));
+        File attDir1 = tempFolder.newFolder("att-sidecar-fail");
+        File attFile1 = new File(attDir1, "photo.jpg");
+        FileUtils.writeUtf8String("KEEP-ME", attFile1);
+
+        ChiyoDatabaseManager mgr1 = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live1, new AtomicInteger(), false));
+        ChiyoDatabaseBackupController backup1 = new ChiyoDatabaseBackupController(
+                mgr1, live1, stage1, stage1.getName(),
+                f -> {
+                },
+                n -> new FileBackedHandle(stage1, new AtomicInteger(), false),
+                null,
+                new DelegatingFileOps() {
+                    @Override
+                    public void deleteIfExists(File file) throws IOException {
+                        if (wal1.equals(file)) {
+                            throw new IOException("simulated wal delete failure");
+                        }
+                        super.deleteIfExists(file);
+                    }
+                }
+        );
+        MessageHistoryController history1 = MessageHistoryController.createForTesting(
+                mgr1, () -> attDir1, Runnable::run,
+                () -> {
+                    try {
+                        backup1.cleanAllDatabaseFiles();
+                        return true;
+                    } catch (IOException | RuntimeException e) {
+                        return false;
+                    }
+                }
+        );
+        assertFalse("cleanAll must return false when sidecar deletion fails", history1.cleanAll());
+        assertTrue("Attachments MUST remain intact when cleanAll fails", attFile1.isFile());
+
+        // 2) Reopen failure after wiping DB files -> cleanAll() returns false & preserves attachments!
+        File dir2 = tempFolder.newFolder("clean-reopen-fail");
+        File live2 = new File(dir2, "ayu-data");
+        File stage2 = new File(dir2, "ayu-data-import");
+        Files.write(live2.toPath(), "DB2".getBytes(StandardCharsets.UTF_8));
+        File attDir2 = tempFolder.newFolder("att-reopen-fail");
+        File attFile2 = new File(attDir2, "keep2.jpg");
+        FileUtils.writeUtf8String("KEEP-ME-2", attFile2);
+
+        AtomicInteger openCounter = new AtomicInteger(0);
+        ChiyoDatabaseManager mgr2 = ChiyoDatabaseManager.createForTesting(() -> {
+            if (openCounter.incrementAndGet() >= 2) {
+                throw new IllegalStateException("post-clean reopen failed");
+            }
+            return new FileBackedHandle(live2, new AtomicInteger(), false);
+        });
+        ChiyoDatabaseBackupController backup2 = new ChiyoDatabaseBackupController(
+                mgr2, live2, stage2, stage2.getName(),
+                f -> {
+                },
+                n -> new FileBackedHandle(stage2, new AtomicInteger(), false),
+                null,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+        );
+        MessageHistoryController history2 = MessageHistoryController.createForTesting(
+                mgr2, () -> attDir2, Runnable::run,
+                () -> {
+                    try {
+                        backup2.cleanAllDatabaseFiles();
+                        return true;
+                    } catch (IOException | RuntimeException e) {
+                        return false;
+                    }
+                }
+        );
+        assertFalse("cleanAll must return false when post-clean reopen fails", history2.cleanAll());
+        assertFalse("Manager must stay closed when reopen fails", mgr2.isOpen());
+        assertTrue("Attachments MUST remain intact when reopen fails", attFile2.isFile());
+
+        // 3) Successful cleanAll deletes attachments and returns true; closed manager cleanAccount returns false!
+        File dir3 = tempFolder.newFolder("clean-ok");
+        File live3 = new File(dir3, "ayu-data");
+        File stage3 = new File(dir3, "ayu-data-import");
+        Files.write(live3.toPath(), "DB3".getBytes(StandardCharsets.UTF_8));
+        File attDir3 = tempFolder.newFolder("att-ok");
+        File attFile3 = new File(attDir3, "delete3.jpg");
+        FileUtils.writeUtf8String("DELETE-ME", attFile3);
+
+        ChiyoDatabaseManager mgr3 = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live3, new AtomicInteger(), false));
+        ChiyoDatabaseBackupController backup3 = new ChiyoDatabaseBackupController(
+                mgr3, live3, stage3, stage3.getName(),
+                f -> {
+                },
+                n -> new FileBackedHandle(stage3, new AtomicInteger(), false),
+                null,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+        );
+        MessageHistoryController history3 = MessageHistoryController.createForTesting(
+                mgr3, () -> attDir3, Runnable::run,
+                () -> {
+                    try {
+                        backup3.cleanAllDatabaseFiles();
+                        return true;
+                    } catch (IOException | RuntimeException e) {
+                        return false;
+                    }
+                }
+        );
+        assertTrue("cleanAll must return true after DB wipe and reopen succeed", history3.cleanAll());
+        assertFalse("Attachment file must be deleted after confirmed cleanAll success", attFile3.exists());
+
+        mgr3.close();
+        AtomicBoolean listenerCalled = new AtomicBoolean(false);
+        MessageHistoryController.setAccountCleanedListener(u -> listenerCalled.set(true));
+        try {
+            assertFalse("cleanAccount on closed manager must return false", history3.cleanAccount(101L));
+            assertFalse("accountCleanedListener must NOT fire when cleanAccount fails", listenerCalled.get());
+        } finally {
+            MessageHistoryController.setAccountCleanedListener(null);
+        }
+    }
+
     private static class DelegatingFileOps implements ChiyoDatabaseBackupController.FileOperations {
         @Override
         public void atomicMove(File source, File target) throws IOException {

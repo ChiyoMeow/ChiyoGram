@@ -88,11 +88,13 @@ public final class HistoryDatabaseActions {
         return lastKnownTotalSize;
     }
 
-    public static void cleanAllDatabaseFiles() {
+    public static boolean cleanAllDatabaseFiles() {
         try {
             getBackupController().cleanAllDatabaseFiles();
-        } catch (IOException e) {
+            return true;
+        } catch (IOException | RuntimeException e) {
             FileLog.e("HistoryDatabaseActions.cleanAllDatabaseFiles", e);
+            return false;
         }
     }
 

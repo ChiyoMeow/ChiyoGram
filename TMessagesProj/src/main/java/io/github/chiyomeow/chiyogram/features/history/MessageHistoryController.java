@@ -20,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.function.Supplier;
@@ -52,6 +53,7 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     private final ChiyoDatabaseManager databaseManager;
     private final Supplier<File> attachmentsDirSupplier;
     private final Consumer<Runnable> cleanupExecutor;
+    private final BooleanSupplier allDatabaseCleaner;
 
     public static void setAccountCleanedListener(@Nullable LongConsumer listener) {
         accountCleanedListener = listener;
@@ -136,6 +138,7 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         this.databaseManager = HistoryDatabaseActions.getDatabaseManager();
         this.attachmentsDirSupplier = MessageHistoryController::getAttachmentsPath;
         this.cleanupExecutor = Utilities.globalQueue::postRunnable;
+        this.allDatabaseCleaner = HistoryDatabaseActions::cleanAllDatabaseFiles;
         initializeAttachmentsFolder();
         HistoryExclusionPolicy.Holder.get().preloadAsync();
         enforceAttachmentsSizeLimitAsync();
@@ -144,11 +147,13 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     private MessageHistoryController(
             ChiyoDatabaseManager databaseManager,
             Supplier<File> attachmentsDirSupplier,
-            Consumer<Runnable> cleanupExecutor
+            Consumer<Runnable> cleanupExecutor,
+            BooleanSupplier allDatabaseCleaner
     ) {
         this.databaseManager = databaseManager;
         this.attachmentsDirSupplier = attachmentsDirSupplier;
         this.cleanupExecutor = cleanupExecutor != null ? cleanupExecutor : Runnable::run;
+        this.allDatabaseCleaner = allDatabaseCleaner != null ? allDatabaseCleaner : HistoryDatabaseActions::cleanAllDatabaseFiles;
     }
 
     public static MessageHistoryController createForTesting(
@@ -156,7 +161,16 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             Supplier<File> attachmentsDirSupplier,
             Consumer<Runnable> cleanupExecutor
     ) {
-        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor);
+        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor, null);
+    }
+
+    public static MessageHistoryController createForTesting(
+            ChiyoDatabaseManager databaseManager,
+            Supplier<File> attachmentsDirSupplier,
+            Consumer<Runnable> cleanupExecutor,
+            BooleanSupplier allDatabaseCleaner
+    ) {
+        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor, allDatabaseCleaner);
     }
 
     public static MessageHistoryController createForTesting(
@@ -220,12 +234,18 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             public void close() {
             }
         });
-        return new MessageHistoryController(testManager, attachmentsDirSupplier, cleanupExecutor);
+        return new MessageHistoryController(testManager, attachmentsDirSupplier, cleanupExecutor, null);
     }
 
     public static void initializeAttachmentsFolder() {
+        initializeAttachmentsFolder(getAttachmentsPath());
+    }
+
+    private static void initializeAttachmentsFolder(@Nullable File attachmentsPath) {
+        if (attachmentsPath == null) {
+            return;
+        }
         try {
-            File attachmentsPath = getAttachmentsPath();
             File nomediaFile = new File(attachmentsPath, ".nomedia");
             if (attachmentsPath.exists() || attachmentsPath.mkdirs()) {
                 AndroidUtilities.createEmptyFile(nomediaFile);
@@ -838,22 +858,28 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             return false;
         }
         Set<String> candidatePaths = new LinkedHashSet<>();
-        boolean committed = databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
-            DeletedMessageDao deletedDao = session.deletedMessageDao();
-            EditedMessageDao editedDao = session.editedMessageDao();
-            ReadReceiptDao readReceiptDao = session.readReceiptDao();
+        boolean committed;
+        try {
+            committed = databaseManager.runInTransactionIfGeneration(expectedGeneration, session -> {
+                DeletedMessageDao deletedDao = session.deletedMessageDao();
+                EditedMessageDao editedDao = session.editedMessageDao();
+                ReadReceiptDao readReceiptDao = session.readReceiptDao();
 
-            addNonEmptyPaths(candidatePaths, deletedDao.getMediaPathsByUser(userId));
-            addNonEmptyPaths(candidatePaths, deletedDao.getHqThumbPathsByUser(userId));
-            addNonEmptyPaths(candidatePaths, editedDao.getMediaPathsByUser(userId));
-            addNonEmptyPaths(candidatePaths, editedDao.getHqThumbPathsByUser(userId));
+                addNonEmptyPaths(candidatePaths, deletedDao.getMediaPathsByUser(userId));
+                addNonEmptyPaths(candidatePaths, deletedDao.getHqThumbPathsByUser(userId));
+                addNonEmptyPaths(candidatePaths, editedDao.getMediaPathsByUser(userId));
+                addNonEmptyPaths(candidatePaths, editedDao.getHqThumbPathsByUser(userId));
 
-            deletedDao.deleteByUser(userId);
-            editedDao.deleteByUser(userId);
-            if (readReceiptDao != null) {
-                readReceiptDao.deleteByUser(userId);
-            }
-        });
+                deletedDao.deleteByUser(userId);
+                editedDao.deleteByUser(userId);
+                if (readReceiptDao != null) {
+                    readReceiptDao.deleteByUser(userId);
+                }
+            });
+        } catch (RuntimeException e) {
+            FileLog.e("cleanAccount", e);
+            return false;
+        }
         if (committed) {
             MessageHistoryRepository historyRepo = MessageHistoryRepository.getDefaultOrNull();
             if (historyRepo != null) {
@@ -870,13 +896,27 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         return committed;
     }
 
-    public void cleanAll() {
-        HistoryDatabaseActions.cleanAllDatabaseFiles();
+    public boolean cleanAll() {
+        boolean dbCleaned;
+        try {
+            dbCleaned = allDatabaseCleaner.getAsBoolean();
+        } catch (RuntimeException e) {
+            FileLog.e("cleanAll", e);
+            return false;
+        }
+        if (!dbCleaned) {
+            return false;
+        }
         cleanAttachmentsFolder();
+        return true;
     }
 
     private void cleanAttachmentsFolder() {
-        FileUtils.deleteDirectory(getAttachmentsPath());
-        initializeAttachmentsFolder();
+        File dir = attachmentsDirSupplier != null ? attachmentsDirSupplier.get() : null;
+        if (dir == null) {
+            return;
+        }
+        FileUtils.deleteDirectory(dir);
+        initializeAttachmentsFolder(dir);
     }
 }
