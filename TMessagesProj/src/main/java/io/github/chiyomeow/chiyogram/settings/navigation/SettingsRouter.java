@@ -29,6 +29,7 @@ import java.util.function.Supplier;
 import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.settings.base.SettingsNavigation;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
 import io.github.chiyomeow.chiyogram.settings.screens.ExperimentalSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
@@ -284,6 +285,19 @@ public final class SettingsRouter {
         }
 
         return ParsedRoute.unknown();
+    }
+
+    /**
+     * Parses and dispatches an Android {@link Uri} deep link targeting {@link ChiyoSettingsActivity}
+     * as the root settings screen.
+     */
+    public static void processDeepLink(
+            @Nullable Activity activity,
+            @Nullable Uri uri,
+            @NonNull Callback callback,
+            @NonNull Runnable unknown
+    ) {
+        processDeepLink(activity, uri, ChiyoSettingsActivity::new, callback, unknown);
     }
 
     /**

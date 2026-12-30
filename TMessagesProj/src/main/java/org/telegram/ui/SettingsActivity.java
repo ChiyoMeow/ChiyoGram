@@ -160,7 +160,7 @@ import io.github.chiyomeow.chiyogram.ui.theme.MonetColors;
 import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
-import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import xyz.nextalone.nagram.NaConfig;
@@ -1060,7 +1060,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             }
             case 100: {
-                presentFragment(new NekoSettingsActivity());
+                presentFragment(new ChiyoSettingsActivity());
                 break;
             }
         }

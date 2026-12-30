@@ -273,12 +273,12 @@ import kotlin.text.StringsKt;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.MonetThemeController;
-import tw.nekomimi.nekogram.helpers.SettingsHelper;
+import io.github.chiyomeow.chiyogram.settings.navigation.SettingsRouter;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
-import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyNetworkMonitor;
@@ -2200,8 +2200,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                 conferenceSlug = path.replace("call/", "");
                                             } else if (path.startsWith("addemoji/")) {
                                                 emoji = path.replace("addemoji/", "");
-                                            } else if (path.startsWith("nasettings/")) {
-                                                SettingsHelper.processDeepLink(this, data, fragment -> {
+                                            } else if (SettingsRouter.isSettingsWebPath(path)) {
+                                                SettingsRouter.processDeepLink(this, data, fragment -> {
                                                     AndroidUtilities.runOnUIThread(() -> presentFragment(fragment, false, false));
                                                     if (AndroidUtilities.isTablet()) {
                                                         actionBarLayout.showLastFragment();
@@ -2780,10 +2780,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             FileLog.e(e);
                                         }
                                         checkAppUpdate(true, null, updateAlways);
-                                    } else if (url.startsWith("tg:neko") || url.startsWith("tg://neko")) {
-                                        url = url.replace("tg:neko", "tg://t.me/nasettings").replace("tg://neko", "tg://t.me/nasettings");
+                                    } else if (SettingsRouter.normalizeTgSchemeUrl(url) != null) {
+                                        url = SettingsRouter.normalizeTgSchemeUrl(url);
                                         data = Uri.parse(url);
-                                        SettingsHelper.processDeepLink(this, data, fragment -> {
+                                        SettingsRouter.processDeepLink(this, data, fragment -> {
                                             AndroidUtilities.runOnUIThread(() -> presentFragment(fragment, false, false));
                                             if (AndroidUtilities.isTablet()) {
                                                 actionBarLayout.showLastFragment();
@@ -3345,7 +3345,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                     fragment = null;
                 } else if (open_settings == 100) {
-                    fragment = new NekoSettingsActivity();
+                    fragment = new ChiyoSettingsActivity();
                 } else if (ApplicationLoader.applicationLoaderInstance != null) {
                     fragment = ApplicationLoader.applicationLoaderInstance.openSettings(open_settings);
                 } else {

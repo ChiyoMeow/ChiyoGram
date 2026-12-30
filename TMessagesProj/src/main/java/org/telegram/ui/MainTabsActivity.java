@@ -99,7 +99,7 @@ import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
-import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.features.bookmarks.ui.BookmarkManagerActivity;
 import io.github.chiyomeow.chiyogram.utils.BrowserUtils;
 import xyz.nextalone.nagram.NaConfig;
@@ -1563,7 +1563,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         if (index == INDEX_SETTINGS) {
             ItemOptions o = ItemOptions.makeOptions(this, button);
-            o.add(R.drawable.msg_settings, getString(R.string.NekoSettings), () -> presentFragment(new NekoSettingsActivity()));
+            o.add(R.drawable.msg_settings, getString(R.string.NekoSettings), () -> presentFragment(new ChiyoSettingsActivity()));
             o.add(R.drawable.web_browser, getString(R.string.InappBrowser), () -> presentFragment(new WebBrowserSettings(null)), () -> BrowserUtils.openBrowserHome(currentAccount, null, true));
             o.addGap();
             o.add(R.drawable.msg_retry_solar, getString(R.string.RestartApp), () ->

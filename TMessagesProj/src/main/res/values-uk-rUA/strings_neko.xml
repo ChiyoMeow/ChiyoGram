@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="NekoSettings">N-налаштування</string>
+    <string name="NekoSettings">Chiyo-налаштування</string>
     <string name="IPv6">Надавати перевагу IPv6</string>
     <string name="MessageMenu">Меню повідомлень</string>
     <string name="HidePhone">Приховати номер телефону</string>
@@ -109,7 +109,7 @@
     <string name="enhancedFileLoader">Збільшити швидкість завантаження</string>
     <string name="mapDriftingFixForGoogleMaps">Виправити дрейф карт Google в Китаї</string>
     <string name="useOSMDroidMap">Використовувати карти OSMDroid</string>
-    <string name="UnknownNekoSettingsOption">В «N-налаштуваннях» немає такої опції.</string>
+    <string name="UnknownNekoSettingsOption">В «Chiyo-налаштуваннях» немає такої опції.</string>
     <string name="PasscodeNeeded">Спочатку необхідно увімкнути код блокування</string>
     <string name="PasscodeNeko">Код блокування</string>
     <string name="PasscodeShowInSettings">Показати в N-налаштуваннях</string>
