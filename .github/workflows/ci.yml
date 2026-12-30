@@ -208,8 +208,8 @@ jobs:
             --require-suite io.github.chiyomeow.chiyogram.features.translator.providers.TelegramTranslationProviderTest \
             --require-suite io.github.chiyomeow.chiyogram.features.translator.providers.YandexLingoTranSmartProvidersTest
 
-      - name: Assemble Debug APK (ephemeral debug signing)
-        run: ./gradlew :TMessagesProj:assembleDebug --no-daemon --stacktrace
+      - name: Assemble Debug & Instrumentation Test APKs (ephemeral debug signing)
+        run: ./gradlew :TMessagesProj:assembleDebug :TMessagesProj:assembleDebugAndroidTest --no-daemon --stacktrace
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v7

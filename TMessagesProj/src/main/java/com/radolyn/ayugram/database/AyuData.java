@@ -136,11 +136,22 @@ public class AyuData {
         readReceiptDao = database.readReceiptDao();
     }
 
+    public static Migration[] getMigrations() {
+        return new Migration[]{
+                MIGRATION_21_22,
+                MIGRATION_22_23,
+                MIGRATION_23_24,
+                MIGRATION_24_25,
+                MIGRATION_25_26,
+                MIGRATION_26_27
+        };
+    }
+
     private static AyuDatabase createDatabase(String name) {
         return Room.databaseBuilder(ApplicationLoader.applicationContext, AyuDatabase.class, name)
                 .allowMainThreadQueries()
                 .fallbackToDestructiveMigrationOnDowngrade()
-                .addMigrations(MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27)
+                .addMigrations(getMigrations())
                 .build();
     }
 
@@ -345,6 +356,10 @@ public class AyuData {
         } finally {
             context.deleteDatabase(IMPORT_DATABASE);
         }
+    }
+
+    public static void validateImportDatabaseFile(File importFile) throws IOException {
+        validateImportDatabase(importFile);
     }
 
     private static void validateImportDatabase(File importFile) throws IOException {

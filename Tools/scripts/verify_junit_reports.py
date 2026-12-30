@@ -25,6 +25,15 @@ def parse_workflow_expectations(workflow_path: Path) -> Tuple[List[str], Optiona
     return suites, min_total
 
 
+def _iter_testsuites(root: ET.Element):
+    """Yield testsuite elements from either <testsuite> (JVM) or <testsuites> (Android instrumentation) XML."""
+    if root.tag == "testsuite":
+        yield root
+    elif root.tag == "testsuites":
+        for child in root.findall("testsuite"):
+            yield child
+
+
 def parse_reports(report_dir: Path) -> Dict[str, Tuple[int, int, int, int]]:
     """Return suite_name -> (tests, skipped, failures, errors)."""
     if not report_dir.is_dir():
@@ -33,23 +42,53 @@ def parse_reports(report_dir: Path) -> Dict[str, Tuple[int, int, int, int]]:
     suites: Dict[str, Tuple[int, int, int, int]] = {}
     for xml_file in sorted(report_dir.glob("TEST-*.xml")):
         root = ET.parse(xml_file).getroot()
-        if root.tag != "testsuite":
-            continue
-        name = root.attrib.get("name", xml_file.stem)
-        tests = int(root.attrib.get("tests", "0"))
-        skipped = int(root.attrib.get("skipped", "0"))
-        failures = int(root.attrib.get("failures", "0"))
-        errors = int(root.attrib.get("errors", "0"))
-        suites[name] = (tests, skipped, failures, errors)
+        for suite in _iter_testsuites(root):
+            name = suite.attrib.get("name", xml_file.stem)
+            tests = int(suite.attrib.get("tests", "0"))
+            skipped = int(suite.attrib.get("skipped", "0"))
+            failures = int(suite.attrib.get("failures", "0"))
+            errors = int(suite.attrib.get("errors", "0"))
+            if name in suites:
+                prev = suites[name]
+                suites[name] = (
+                    prev[0] + tests,
+                    prev[1] + skipped,
+                    prev[2] + failures,
+                    prev[3] + errors,
+                )
+            else:
+                suites[name] = (tests, skipped, failures, errors)
     return suites
 
 
 def run_self_test() -> int:
+    import tempfile
+
     ci_yml = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml"
     suites, min_total = parse_workflow_expectations(ci_yml)
     assert len(suites) >= 74, f"Expected at least 74 CI suites, got {len(suites)}"
     assert min_total is not None and min_total >= 487, f"Expected --min-total >= 487, got {min_total}"
     assert "io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslatorFacadeTest" in suites
+
+    # Verify parsing of both JVM <testsuite> and Android instrumentation <testsuites> XML formats.
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        (tmp_path / "TEST-jvm.xml").write_text(
+            '<testsuite name="pkg.JvmSuite" tests="3" skipped="0" failures="0" errors="0" />',
+            encoding="utf-8",
+        )
+        (tmp_path / "TEST-android-avd.xml").write_text(
+            '<testsuites tests="9" failures="0" errors="0" skipped="0">'
+            '<testsuite name="pkg.AndroidSuite" tests="9" skipped="0" failures="0" errors="0" />'
+            '</testsuites>',
+            encoding="utf-8",
+        )
+        parsed = parse_reports(tmp_path)
+        assert parsed == {
+            "pkg.JvmSuite": (3, 0, 0, 0),
+            "pkg.AndroidSuite": (9, 0, 0, 0),
+        }, f"Unexpected parsed suites: {parsed}"
+
     print(f"SELF_TEST_PASSED ({len(suites)} suites, min_total={min_total})")
     return 0
 

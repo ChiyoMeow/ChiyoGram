@@ -153,6 +153,7 @@ android {
     defaultConfig {
         versionName verName
         versionCode verCode
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
 // ChiyoGram Telegram API credentials
         def appId = properties?.getProperty('TELEGRAM_APP_ID') ?:
@@ -278,7 +279,10 @@ android {
         }
     }
 
-    sourceSets.main.jniLibs.srcDirs = ['./jni/']
+    sourceSets {
+        main.jniLibs.srcDirs = ['./jni/']
+        androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
+    }
 
     namespace = 'org.telegram.messenger'
 }
@@ -387,6 +391,10 @@ dependencies {
     // add for save deleted messages
     implementation 'androidx.room:room-runtime:2.8.4'
     annotationProcessor 'androidx.room:room-compiler:2.8.4'
+    androidTestImplementation 'androidx.room:room-testing:2.8.4'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:rules:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     // add for keep formatting in translations
     implementation 'org.apache.commons:commons-text:1.15.0'
 
