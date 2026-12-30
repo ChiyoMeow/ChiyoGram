@@ -17,16 +17,21 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
 import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
@@ -81,9 +86,14 @@ public class ChiyoDatabaseBackupAndRecoveryTest {
     public void tearDown() {
         for (String name : createdDbNames) {
             targetContext.deleteDatabase(name);
-            File rollback = new File(targetContext.getDatabasePath(name).getAbsolutePath() + ".rollback");
+            File dbPath = targetContext.getDatabasePath(name);
+            File rollback = ChiyoDatabaseBackupController.rollbackFileFor(dbPath);
             if (rollback.exists()) {
                 rollback.delete();
+            }
+            File marker = ChiyoDatabaseBackupController.swapMarkerFileFor(dbPath);
+            if (marker.exists()) {
+                marker.delete();
             }
         }
         createdDbNames.clear();
@@ -422,6 +432,385 @@ public class ChiyoDatabaseBackupAndRecoveryTest {
         } finally {
             bg.shutdownNow();
             strictManager.close();
+        }
+    }
+
+    @Test
+    public void trueConcurrentWalWriteOverlapsProductionExportFileAndStream() throws Exception {
+        String liveName = nextDbName("concurrent-wal-export");
+        String stagingName = nextDbName("concurrent-wal-stage");
+        File liveFile = targetContext.getDatabasePath(liveName);
+        File stagingFile = targetContext.getDatabasePath(stagingName);
+
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> RoomDatabaseHandle.open(targetContext, liveName, false));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // Seed 10 WAL rows
+            for (int i = 1; i <= 10; i++) {
+                final int id = i;
+                manager.write(s -> s.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, id, "PreExport-" + id)));
+            }
+
+            // 1) Pause inside exportToFile copy and fire a concurrent WAL insert on another thread:
+            // writer MUST block on manager exclusive lock while export copies, snapshot MUST be
+            // consistent (10 rows), and writer MUST commit immediately after export releases lock!
+            CountDownLatch exportInCopy = new CountDownLatch(1);
+            CountDownLatch allowExportFinish = new CountDownLatch(1);
+            ChiyoDatabaseBackupController pausedExporter = new ChiyoDatabaseBackupController(
+                    manager,
+                    liveFile,
+                    stagingFile,
+                    stagingName,
+                    ChiyoDatabaseBackupController::validateSqliteDatabaseFile,
+                    name -> RoomDatabaseHandle.open(targetContext, name, false),
+                    null,
+                    new ChiyoDatabaseBackupController.FileOperations() {
+                        @Override
+                        public void atomicMove(File source, File target) throws IOException {
+                            ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.atomicMove(source, target);
+                        }
+
+                        @Override
+                        public void deleteIfExists(File file) throws IOException {
+                            ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.deleteIfExists(file);
+                        }
+
+                        @Override
+                        public void copyStreamToFile(InputStream source, File target) throws IOException {
+                            exportInCopy.countDown();
+                            try {
+                                assertTrue(allowExportFinish.await(5, TimeUnit.SECONDS));
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                                throw new IOException("interrupted", e);
+                            }
+                            ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.copyStreamToFile(source, target);
+                        }
+
+                        @Override
+                        public void copyFileToStream(File source, OutputStream target) throws IOException {
+                            ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.copyFileToStream(source, target);
+                        }
+                    }
+            );
+
+            File exportedFile = nextTempFile("concurrent-snapshot.db");
+            AtomicReference<Throwable> exportErr = new AtomicReference<>();
+            CountDownLatch exportDone = new CountDownLatch(1);
+            pool.execute(() -> {
+                try {
+                    pausedExporter.exportToFile(exportedFile);
+                } catch (Throwable t) {
+                    exportErr.set(t);
+                } finally {
+                    exportDone.countDown();
+                }
+            });
+            assertTrue("Export must enter copy phase", exportInCopy.await(5, TimeUnit.SECONDS));
+
+            CountDownLatch concurrentWriteDone = new CountDownLatch(1);
+            AtomicReference<Throwable> writeErr = new AtomicReference<>();
+            pool.execute(() -> {
+                try {
+                    manager.write(s -> s.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 11, "PostExport-11")));
+                } catch (Throwable t) {
+                    writeErr.set(t);
+                } finally {
+                    concurrentWriteDone.countDown();
+                }
+            });
+
+            // Concurrent write MUST block while export holds exclusive lock!
+            assertFalse("Concurrent write must wait for exclusive export lock",
+                    concurrentWriteDone.await(200, TimeUnit.MILLISECONDS));
+
+            allowExportFinish.countDown();
+            assertTrue(exportDone.await(10, TimeUnit.SECONDS));
+            assertTrue(concurrentWriteDone.await(10, TimeUnit.SECONDS));
+            assertEquals(null, exportErr.get());
+            assertEquals(null, writeErr.get());
+
+            // Verify exported snapshot opens cleanly in Room with exact 10 pre-export rows!
+            ChiyoDatabaseBackupController.validateSqliteDatabaseFile(exportedFile);
+            String verifyName = nextDbName("concurrent-verify");
+            File verifyFile = targetContext.getDatabasePath(verifyName);
+            verifyFile.getParentFile().mkdirs();
+            Files.copy(exportedFile.toPath(), verifyFile.toPath());
+            RoomDatabaseHandle verifyHandle = RoomDatabaseHandle.open(targetContext, verifyName, false);
+            try {
+                assertEquals(10, verifyHandle.deletedMessageDao().countAll(ACCOUNT_A));
+                assertEquals("PreExport-10",
+                        verifyHandle.deletedMessageDao().getMessage(ACCOUNT_A, DIALOG_ID, 10).message.text);
+            } finally {
+                verifyHandle.close();
+            }
+
+            // Live DB now has all 11 rows
+            assertEquals(11, manager.read(s -> s.deletedMessageDao().countAll(ACCOUNT_A)).intValue());
+
+            // 2) Mid-stream exportToStream IOException leaves live DB completely open & writable!
+            ChiyoDatabaseBackupController normalExporter = new ChiyoDatabaseBackupController(
+                    manager, liveFile, stagingFile, stagingName,
+                    ChiyoDatabaseBackupController::validateSqliteDatabaseFile,
+                    name -> RoomDatabaseHandle.open(targetContext, name, false),
+                    null,
+                    ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+            );
+            OutputStream failingStream = new OutputStream() {
+                private int written = 0;
+
+                @Override
+                public void write(int b) throws IOException {
+                    if (++written > 128) {
+                        throw new IOException("simulated mid-stream write failure");
+                    }
+                }
+            };
+            try {
+                normalExporter.exportToStream(failingStream);
+                fail("Expected mid-stream IOException");
+            } catch (IOException expected) {
+                assertTrue(expected.getMessage().contains("simulated mid-stream write failure"));
+            }
+            manager.write(s -> s.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 12, "AfterStreamFailure-12")));
+            assertEquals(12, manager.read(s -> s.deletedMessageDao().countAll(ACCOUNT_A)).intValue());
+
+            // 3) Valid exportToStream produces valid SQLite snapshot containing all 12 rows
+            ByteArrayOutputStream validOut = new ByteArrayOutputStream();
+            normalExporter.exportToStream(validOut);
+            File streamDump = nextTempFile("stream-export-12.db");
+            Files.write(streamDump.toPath(), validOut.toByteArray());
+            ChiyoDatabaseBackupController.validateSqliteDatabaseFile(streamDump);
+        } finally {
+            pool.shutdownNow();
+            manager.close();
+        }
+    }
+
+    @Test
+    public void corruptAndIncompleteDatabasesFailThroughFullFileAndStreamImportPipelines() throws Exception {
+        String liveName = nextDbName("bad-import-live");
+        String stagingName = nextDbName("bad-import-stage");
+        File liveFile = targetContext.getDatabasePath(liveName);
+        File stagingFile = targetContext.getDatabasePath(stagingName);
+
+        ChiyoDatabaseManager manager = ChiyoDatabaseManager.createForTesting(
+                () -> RoomDatabaseHandle.open(targetContext, liveName, false));
+        try {
+            manager.write(s -> s.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 1, "BaselineMustSurvive")));
+
+            ChiyoDatabaseBackupController controller = new ChiyoDatabaseBackupController(
+                    manager, liveFile, stagingFile, stagingName,
+                    ChiyoDatabaseBackupController::validateSqliteDatabaseFile,
+                    name -> RoomDatabaseHandle.open(targetContext, name, false),
+                    null,
+                    ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS
+            );
+
+            // Build valid snapshot first so we can derive a truncated copy
+            File validSnapshot = nextTempFile("valid-for-trunc.db");
+            controller.exportToFile(validSnapshot);
+            byte[] validBytes = Files.readAllBytes(validSnapshot.toPath());
+
+            File truncated = nextTempFile("truncated.db");
+            try (FileOutputStream out = new FileOutputStream(truncated)) {
+                out.write(validBytes, 0, Math.min(128, validBytes.length));
+            }
+            File garbage = writeFile(targetContext.getCacheDir(), "garbage-" + UUID.randomUUID() + ".db", "NOT-A-SQLITE-FILE");
+            createdFiles.add(garbage);
+
+            File v20 = nextTempFile("v20.db");
+            try (SQLiteDatabase raw = SQLiteDatabase.openOrCreateDatabase(v20, null)) {
+                raw.execSQL("CREATE TABLE dummy (id INTEGER PRIMARY KEY)");
+                raw.setVersion(20);
+            }
+            File v28 = nextTempFile("v28.db");
+            try (SQLiteDatabase raw = SQLiteDatabase.openOrCreateDatabase(v28, null)) {
+                raw.execSQL("CREATE TABLE dummy (id INTEGER PRIMARY KEY)");
+                raw.setVersion(28);
+            }
+            // Valid SQLite v27 file missing ChiyoGram's 5 business tables -> MUST fail in Stage 3 BEFORE swap!
+            File incompleteV27 = nextTempFile("incomplete-v27.db");
+            try (SQLiteDatabase raw = SQLiteDatabase.openOrCreateDatabase(incompleteV27, null)) {
+                raw.execSQL("CREATE TABLE dummy_only (id INTEGER PRIMARY KEY)");
+                raw.setVersion(ChiyoDatabase.VERSION);
+            }
+
+            File[] badCandidates = new File[]{truncated, garbage, v20, v28, incompleteV27};
+            int writeSeq = 2;
+            for (File bad : badCandidates) {
+                try {
+                    controller.importFromFile(bad);
+                    fail("importFromFile must reject " + bad.getName());
+                } catch (IOException | RuntimeException expected) {
+                    // Expected fail-closed rejection
+                }
+                try (FileInputStream in = new FileInputStream(bad)) {
+                    controller.importFromStream(in);
+                    fail("importFromStream must reject " + bad.getName());
+                } catch (IOException | RuntimeException expected) {
+                    // Expected fail-closed rejection
+                }
+
+                // Live DB MUST remain untouched, open, writable, and clean of staging/rollback/marker leftovers
+                assertTrue("Manager must stay open after rejecting " + bad.getName(), manager.isOpen());
+                assertEquals("BaselineMustSurvive",
+                        manager.read(s -> s.deletedMessageDao().getMessage(ACCOUNT_A, DIALOG_ID, 1)).message.text);
+                final int nextId = writeSeq++;
+                manager.write(s -> s.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, nextId, "Write-" + nextId)));
+                assertFalse("Staging must be cleaned up after rejecting " + bad.getName(), stagingFile.exists());
+                assertFalse("Rollback must not linger after rejecting " + bad.getName(),
+                        ChiyoDatabaseBackupController.rollbackFileFor(liveFile).exists());
+                assertFalse("Swap marker must not linger after rejecting " + bad.getName(),
+                        ChiyoDatabaseBackupController.swapMarkerFileFor(liveFile).exists());
+            }
+            assertEquals(1 + badCandidates.length, manager.read(s -> s.deletedMessageDao().countAll(ACCOUNT_A)).intValue());
+        } finally {
+            manager.close();
+        }
+    }
+
+    @Test
+    public void migratedV21WithLegacyDefaultsReopensCleanlyUnderStrictNoMainThreadQueries() throws Exception {
+        String dbName = nextDbName("v21-reopen-strict");
+        SupportSQLiteDatabase v21 = migrationHelper.createDatabase(dbName, 21);
+        ContentValues dm = new ContentValues();
+        dm.put("userId", ACCOUNT_A);
+        dm.put("dialogId", DIALOG_ID);
+        dm.put("groupedId", 0L);
+        dm.put("peerId", DIALOG_ID);
+        dm.put("fromId", ACCOUNT_A);
+        dm.put("topicId", 0L);
+        dm.put("messageId", 501);
+        dm.put("date", 1700000000);
+        dm.put("flags", 0);
+        dm.put("editDate", 0);
+        dm.put("views", 3);
+        dm.put("fwdFlags", 0);
+        dm.put("fwdFromId", 0L);
+        dm.put("fwdDate", 0);
+        dm.put("replyFlags", 0);
+        dm.put("replyMessageId", 0);
+        dm.put("replyPeerId", 0L);
+        dm.put("replyTopId", 0);
+        dm.put("replyForumTopic", 0);
+        dm.put("entityCreateDate", 1700000100);
+        dm.put("text", "Legacy v21 row before double reopen");
+        dm.put("documentType", 0);
+        long fakeId = v21.insert("DeletedMessage", SQLiteDatabase.CONFLICT_ABORT, dm);
+
+        ContentValues em = new ContentValues();
+        em.put("userId", ACCOUNT_A);
+        em.put("dialogId", DIALOG_ID);
+        em.put("groupedId", 0L);
+        em.put("peerId", DIALOG_ID);
+        em.put("fromId", ACCOUNT_A);
+        em.put("topicId", 0L);
+        em.put("messageId", 502);
+        em.put("date", 1700000010);
+        em.put("flags", 0);
+        em.put("editDate", 1700000020);
+        em.put("views", 1);
+        em.put("fwdFlags", 0);
+        em.put("fwdFromId", 0L);
+        em.put("fwdDate", 0);
+        em.put("replyFlags", 0);
+        em.put("replyMessageId", 0);
+        em.put("replyPeerId", 0L);
+        em.put("replyTopId", 0);
+        em.put("replyForumTopic", 0);
+        em.put("entityCreateDate", 1700000110);
+        em.put("text", "Legacy v21 edit row");
+        em.put("documentType", 0);
+        v21.insert("EditedMessage", SQLiteDatabase.CONFLICT_ABORT, em);
+
+        ContentValues rv = new ContentValues();
+        rv.put("deletedMessageId", fakeId);
+        rv.put("emoticon", "\uD83D\uDD25");
+        rv.put("documentId", 0L);
+        rv.put("isCustom", 0);
+        rv.put("count", 4);
+        rv.put("selfSelected", 0);
+        v21.insert("DeletedMessageReaction", SQLiteDatabase.CONFLICT_ABORT, rv);
+        v21.close();
+
+        // First open under strict production mode (allowMainThreadQueries = false): runs v21 -> v27 migrations!
+        RoomDatabaseHandle firstOpen = RoomDatabaseHandle.open(targetContext, dbName, false);
+        try {
+            DeletedMessageFull row = firstOpen.deletedMessageDao().getMessage(ACCOUNT_A, DIALOG_ID, 501);
+            assertNotNull(row);
+            assertEquals("Legacy v21 row before double reopen", row.message.text);
+            assertFalse(row.message.replyQuote);
+            assertEquals(0, row.message.forwards);
+            assertEquals(1, row.reactions.size());
+            assertTrue(firstOpen.editedMessageDao().hasAnyRevisions(ACCOUNT_A, DIALOG_ID, 502));
+            firstOpen.checkpointFull();
+        } finally {
+            firstOpen.close();
+        }
+
+        // Second cold reopen under strict production mode (no migration runs, opens upgraded v27 directly!)
+        RoomDatabaseHandle secondOpen = RoomDatabaseHandle.open(targetContext, dbName, false);
+        try {
+            ChiyoDatabaseBackupController.defaultVerifyHandle(secondOpen);
+            DeletedMessageFull row = secondOpen.deletedMessageDao().getMessage(ACCOUNT_A, DIALOG_ID, 501);
+            assertNotNull(row);
+            assertEquals("Legacy v21 row before double reopen", row.message.text);
+            secondOpen.deletedMessageDao().insert(buildDeleted(ACCOUNT_B, DIALOG_ID, 503, "Second-open write"));
+            assertEquals(1, secondOpen.deletedMessageDao().countAll(ACCOUNT_B));
+        } finally {
+            secondOpen.close();
+        }
+    }
+
+    @Test
+    public void androidStartupRecoveryRestoresRealRoomDatabaseFromCrashWindow() throws Exception {
+        String liveName = nextDbName("android-crash-recovery");
+        String stagingName = nextDbName("android-crash-stage");
+        File liveFile = targetContext.getDatabasePath(liveName);
+        File stagingFile = targetContext.getDatabasePath(stagingName);
+        File rollbackFile = ChiyoDatabaseBackupController.rollbackFileFor(liveFile);
+        File markerFile = ChiyoDatabaseBackupController.swapMarkerFileFor(liveFile);
+
+        // Seed real Room DB, checkpoint, close, and simulate hard crash at MOVED_LIVE_TO_ROLLBACK!
+        RoomDatabaseHandle initial = RoomDatabaseHandle.open(targetContext, liveName, false);
+        try {
+            initial.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 777, "SurvivedCrashWindow"));
+            initial.checkpointFull();
+        } finally {
+            initial.close();
+        }
+        ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS.atomicMove(liveFile, rollbackFile);
+        ChiyoDatabaseBackupController.writeSwapMarker(
+                markerFile, ChiyoDatabaseBackupController.SwapPhase.MOVED_LIVE_TO_ROLLBACK, true,
+                ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS);
+        writeFile(stagingFile.getParentFile(), stagingFile.getName(), "LEFTOVER-STAGING");
+
+        assertFalse("Simulated crash leaves live missing before startup", liveFile.exists());
+        assertTrue("Rollback file holds original DB", rollbackFile.isFile());
+
+        // Start a fresh ChiyoDatabaseManager wired with exact production pre-open recovery hook!
+        ChiyoDatabaseManager recoveredManager = ChiyoDatabaseManager.createForTesting(
+                () -> RoomDatabaseHandle.open(targetContext, liveName, false),
+                () -> ChiyoDatabaseBackupController.recoverPendingSwap(
+                        liveFile, stagingFile, ChiyoDatabaseBackupController.DEFAULT_FILE_OPERATIONS));
+        try {
+            assertTrue(recoveredManager.isOpen());
+            assertTrue(liveFile.isFile());
+            assertFalse(rollbackFile.exists());
+            assertFalse(markerFile.exists());
+            assertFalse(stagingFile.exists());
+
+            DeletedMessageFull recovered = recoveredManager.read(
+                    s -> s.deletedMessageDao().getMessage(ACCOUNT_A, DIALOG_ID, 777));
+            assertNotNull("Original Room record MUST be recovered on startup", recovered);
+            assertEquals("SurvivedCrashWindow", recovered.message.text);
+
+            recoveredManager.write(s -> s.deletedMessageDao().insert(buildDeleted(ACCOUNT_A, DIALOG_ID, 778, "PostRecoveryWrite")));
+            assertEquals(2, recoveredManager.read(s -> s.deletedMessageDao().countAll(ACCOUNT_A)).intValue());
+        } finally {
+            recoveredManager.close();
         }
     }
 
