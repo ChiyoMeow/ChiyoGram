@@ -238,7 +238,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.core.config.CustomApiConfig;
 import io.github.chiyomeow.chiyogram.features.general.ui.CustomApiSheet;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.ui.components.EditTextAutoFill;
 import io.github.chiyomeow.chiyogram.ui.components.QrView;
 
@@ -1751,7 +1751,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
     private void onAuthSuccess(TLRPC.TL_auth_authorization res, boolean afterSignup) {
         BackButtonMenuRecent.clearRecentDialogs(currentAccount);
-        PasscodeHelper.removePasscodeForAccount(currentAccount);
+        PasscodeManager.onAccountLogout(currentAccount);
         MessagesController.getInstance(currentAccount).cleanup();
         ConnectionsManager.getInstance(currentAccount).setUserId(res.user.id);
         UserConfig.getInstance(currentAccount).clearConfig();
@@ -11073,7 +11073,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 if (error == null && response instanceof TLRPC.TL_auth_authorization) {
                     TLRPC.TL_auth_authorization res = (TLRPC.TL_auth_authorization) response;
                     BackButtonMenuRecent.clearRecentDialogs(currentAccount);
-                    PasscodeHelper.removePasscodeForAccount(currentAccount);
+                    PasscodeManager.onAccountLogout(currentAccount);
                     ConnectionsManager.getInstance(currentAccount).setUserId(res.user.id);
                     UserConfig.getInstance(currentAccount).clearConfig();
                     MessagesController.getInstance(currentAccount).cleanup();

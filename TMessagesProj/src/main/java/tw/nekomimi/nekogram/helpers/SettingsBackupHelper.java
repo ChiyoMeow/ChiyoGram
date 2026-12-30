@@ -63,6 +63,7 @@ import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConf
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeConfig;
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyConfig;
 import io.github.chiyomeow.chiyogram.features.stickers.StickerDisplayConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
@@ -109,6 +110,7 @@ public final class SettingsBackupHelper {
         ProxyConfig.registerAll();
         FilterConfig.registerAll();
         GhostConfig.registerAll();
+        PasscodeConfig.registerAll();
         SaveDeletedConfig.registerAll();
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();
@@ -207,6 +209,7 @@ public final class SettingsBackupHelper {
         ProxyConfig.registerAll();
         FilterConfig.registerAll();
         GhostConfig.registerAll();
+        PasscodeConfig.registerAll();
         SaveDeletedConfig.registerAll();
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();

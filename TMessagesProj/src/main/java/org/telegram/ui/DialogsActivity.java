@@ -295,7 +295,6 @@ import me.vkryl.core.BitwiseUtils;
 import io.github.chiyomeow.chiyogram.features.messages.BackButtonMenuRecent;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.fonts.TypefaceHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;

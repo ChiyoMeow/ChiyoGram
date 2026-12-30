@@ -157,7 +157,7 @@ import java.util.HashSet;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.ui.theme.MonetColors;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
@@ -760,7 +760,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (PasscodeHelper.isAccountHidden(a)) continue;
+            if (PasscodeManager.isAccountHidden(a)) continue;
             if (UserConfig.getInstance(a).isClientActivated() && currentAccount != a) {
                 accountNumbers.add(a);
             }

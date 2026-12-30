@@ -97,7 +97,7 @@ import me.vkryl.android.animator.FactorAnimator;
 import io.github.chiyomeow.chiyogram.features.messages.BackButtonMenuRecent;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import io.github.chiyomeow.chiyogram.features.bookmarks.ui.BookmarkManagerActivity;
@@ -740,7 +740,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (PasscodeHelper.isAccountHidden(a)) continue;
+            if (PasscodeManager.isAccountHidden(a)) continue;
             if (UserConfig.getInstance(a).isClientActivated()) {
                 accountNumbers.add(a);
             }

@@ -1,0 +1,330 @@
+package io.github.chiyomeow.chiyogram.features.privacy.passcode;
+
+import android.app.Activity;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UserConfig;
+import org.telegram.ui.LaunchActivity;
+
+import java.util.Objects;
+
+import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+
+/**
+ * Per-account passcode, hidden-account, panic-code, and hidden-settings-link manager persisted in
+ * {@link PasscodeConfig#STORE_PASSCODE} ({@code "nekopasscode"}).
+ *
+ * <p>Replaces legacy {@code tw.nekomimi.nekogram.helpers.PasscodeHelper} with:
+ * <ul>
+ *   <li>Explicit {@link AuthContext} separation: account switching and panic logout are allowed
+ *       ONLY during {@link AuthContext#APP_UNLOCK}, never during {@link AuthContext#MANAGE_SETTINGS}
+ *       or {@link AuthContext#GRAM_WALLET}.</li>
+ *   <li>Constant-time SHA-256 verification compatible with legacy {@code Base64.DEFAULT} salts.</li>
+ *   <li>Strict fail-closed credential validation and main-passcode gating on hidden accounts.</li>
+ *   <li>Read-only, exact case-sensitive hidden settings link matching.</li>
+ *   <li>Per-slot cleanup on logout and full wipe when the last account logs out.</li>
+ * </ul>
+ */
+public final class PasscodeManager {
+
+    public static final int PANIC_ACCOUNT_ID = Integer.MAX_VALUE;
+
+    private static final String PREFIX_HASH = "passcodeHash";
+    private static final String PREFIX_SALT = "passcodeSalt";
+    private static final String PREFIX_HIDE = "hide";
+    private static final String PREFIX_ALLOW_PANIC = "allowPanic";
+    private static final String KEY_SETTINGS_HASH = "settingsHash";
+    private static final String KEY_HIDE_SETTINGS = "hideSettings";
+
+    public enum AuthContext {
+        /** Lockscreen unlock ({@code PasscodeView}): allows account switch and panic code. */
+        APP_UNLOCK,
+        /** Opening Passcode management settings: Telegram main passcode ONLY. */
+        MANAGE_SETTINGS,
+        /** Gram Wallet confirmation: Telegram main passcode ONLY. */
+        GRAM_WALLET
+    }
+
+    public enum VerificationOutcome {
+        /** Lockscreen matched an active account's passcode and switched to that account. */
+        UNLOCKED_ACCOUNT,
+        /** Lockscreen matched the panic code and triggered logout on allowed accounts. */
+        PANIC_TRIGGERED,
+        /** Not handled by ChiyoGram passcode layer; caller must evaluate Telegram main passcode. */
+        FALLBACK_TO_MAIN
+    }
+
+    public interface AccountRuntime {
+        int getMaxAccountCount();
+
+        boolean isAccountActivated(int account);
+
+        void performLogout(int account);
+
+        boolean switchToAccount(int account);
+    }
+
+    private PasscodeManager() {
+    }
+
+    @NonNull
+    private static ConfigStore store() {
+        return ConfigStores.get(PasscodeConfig.STORE_PASSCODE);
+    }
+
+    /**
+     * Evaluates {@code passcode} strictly according to {@code context}.
+     *
+     * <p>For {@link AuthContext#MANAGE_SETTINGS} and {@link AuthContext#GRAM_WALLET}, always
+     * returns {@link VerificationOutcome#FALLBACK_TO_MAIN} with zero account-switching or panic
+     * side effects.
+     */
+    @NonNull
+    public static VerificationOutcome verify(
+            @NonNull AuthContext context,
+            @Nullable String passcode,
+            @NonNull AccountRuntime runtime
+    ) {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(runtime, "runtime");
+        if (context != AuthContext.APP_UNLOCK) {
+            return VerificationOutcome.FALLBACK_TO_MAIN;
+        }
+        if (passcode == null || passcode.isEmpty()) {
+            return VerificationOutcome.FALLBACK_TO_MAIN;
+        }
+
+        ConfigStore s = store();
+        int maxAccounts = Math.max(0, runtime.getMaxAccountCount());
+
+        if (hasPasscodeForAccount(PANIC_ACCOUNT_ID)) {
+            String panicHash = s.getString(PREFIX_HASH + PANIC_ACCOUNT_ID, "");
+            String panicSalt = s.getString(PREFIX_SALT + PANIC_ACCOUNT_ID, "");
+            if (PasscodeHasher.verify(passcode, panicHash, panicSalt)) {
+                for (int a = 0; a < maxAccounts; a++) {
+                    if (runtime.isAccountActivated(a) && isAccountAllowPanic(a)) {
+                        runtime.performLogout(a);
+                    }
+                }
+                return VerificationOutcome.PANIC_TRIGGERED;
+            }
+        }
+
+        for (int a = 0; a < maxAccounts; a++) {
+            if (runtime.isAccountActivated(a) && hasPasscodeForAccount(a)) {
+                String accountHash = s.getString(PREFIX_HASH + a, "");
+                String accountSalt = s.getString(PREFIX_SALT + a, "");
+                if (PasscodeHasher.verify(passcode, accountHash, accountSalt)) {
+                    if (runtime.switchToAccount(a)) {
+                        return VerificationOutcome.UNLOCKED_ACCOUNT;
+                    }
+                }
+            }
+        }
+        return VerificationOutcome.FALLBACK_TO_MAIN;
+    }
+
+    /**
+     * Production lockscreen entry point for {@code PasscodeView} ({@link AuthContext#APP_UNLOCK}).
+     * Returns {@code true} only if an account passcode matched and switched the active account.
+     */
+    public static boolean checkLockscreenPasscode(@Nullable Activity activity, @Nullable String passcode) {
+        AccountRuntime runtime = new AccountRuntime() {
+            @Override
+            public int getMaxAccountCount() {
+                return UserConfig.MAX_ACCOUNT_COUNT;
+            }
+
+            @Override
+            public boolean isAccountActivated(int account) {
+                return UserConfig.getInstance(account).isClientActivated();
+            }
+
+            @Override
+            public void performLogout(int account) {
+                MessagesController.getInstance(account).performLogout(1);
+            }
+
+            @Override
+            public boolean switchToAccount(int account) {
+                if (activity instanceof LaunchActivity launchActivity) {
+                    launchActivity.switchToAccount(account, true);
+                    return true;
+                }
+                return false;
+            }
+        };
+        return verify(AuthContext.APP_UNLOCK, passcode, runtime) == VerificationOutcome.UNLOCKED_ACCOUNT;
+    }
+
+    public static boolean setPasscodeForAccount(@Nullable String passcode, int account) {
+        if (passcode == null || passcode.isEmpty()) {
+            return false;
+        }
+        try {
+            PasscodeHasher.HashedCredential credential = PasscodeHasher.create(passcode);
+            store().edit(batch -> {
+                batch.putString(PREFIX_HASH + account, credential.hashHex);
+                batch.putString(PREFIX_SALT + account, credential.saltBase64);
+            });
+            return true;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    public static void removePasscodeForAccount(int account) {
+        store().edit(batch -> {
+            batch.remove(PREFIX_HASH + account);
+            batch.remove(PREFIX_SALT + account);
+            batch.remove(PREFIX_HIDE + account);
+        });
+    }
+
+    /**
+     * Cleans all per-slot passcode state (hash, salt, hide, allowPanic) when an account logs out
+     * or is forcibly revoked so a future login on the same slot never inherits old credentials.
+     */
+    public static void onAccountLogout(int account) {
+        store().edit(batch -> {
+            batch.remove(PREFIX_HASH + account);
+            batch.remove(PREFIX_SALT + account);
+            batch.remove(PREFIX_HIDE + account);
+            batch.remove(PREFIX_ALLOW_PANIC + account);
+        });
+    }
+
+    /**
+     * Clears all stored passcodes, panic code, and hidden-settings state when the last activated
+     * account logs out (mirroring {@code SharedConfig.clearConfig()}).
+     */
+    public static void onAllAccountsLoggedOut() {
+        clearAll();
+    }
+
+    public static boolean hasPasscodeForAccount(int account) {
+        ConfigStore s = store();
+        String hash = s.getString(PREFIX_HASH + account, "");
+        String salt = s.getString(PREFIX_SALT + account, "");
+        return PasscodeHasher.isValidStoredCredential(hash, salt);
+    }
+
+    public static boolean hasPanicCode() {
+        return hasPasscodeForAccount(PANIC_ACCOUNT_ID);
+    }
+
+    public static boolean isAccountAllowPanic(int account) {
+        return store().getBoolean(PREFIX_ALLOW_PANIC + account, true);
+    }
+
+    public static void setAccountAllowPanic(int account, boolean panic) {
+        store().putBoolean(PREFIX_ALLOW_PANIC + account, panic);
+    }
+
+    public static boolean isMainPasscodeSet() {
+        return SharedConfig.passcodeHash != null && !SharedConfig.passcodeHash.isEmpty();
+    }
+
+    /**
+     * Returns {@code true} only when Telegram's main passcode is active, the account has a valid
+     * stored passcode credential, and the hide flag is enabled. Turning off Telegram's main
+     * passcode automatically reveals accounts so they can never become unreachable.
+     */
+    public static boolean isAccountHidden(int account) {
+        return isAccountHidden(account, isMainPasscodeSet());
+    }
+
+    public static boolean isAccountHidden(int account, boolean mainPasscodeEnabled) {
+        return mainPasscodeEnabled
+                && hasPasscodeForAccount(account)
+                && store().getBoolean(PREFIX_HIDE + account, false);
+    }
+
+    public static void setHideAccount(int account, boolean hide) {
+        store().putBoolean(PREFIX_HIDE + account, hide);
+    }
+
+    /**
+     * Read-only lookup of the persisted hidden-settings link token. Never mutates storage.
+     */
+    @NonNull
+    public static String findExistingSettingsKey() {
+        String existing = store().getString(KEY_SETTINGS_HASH, "");
+        return existing != null ? existing : "";
+    }
+
+    /**
+     * Case-sensitive, read-only match for {@code https://t.me/nasettings/<settingsKey>}.
+     * Never writes {@code settingsHash} on normal deep-link lookups.
+     */
+    public static boolean matchesSettingsKey(@Nullable String candidateSegment) {
+        if (candidateSegment == null || candidateSegment.isEmpty()) {
+            return false;
+        }
+        String existing = findExistingSettingsKey();
+        return !existing.isEmpty() && existing.equals(candidateSegment);
+    }
+
+    /**
+     * Returns the existing hidden-settings link token, or generates and persists a new 8-byte
+     * URL-safe Base64 token if absent. Should be called only from Passcode settings UI or when
+     * hiding Passcode settings.
+     */
+    @NonNull
+    public static String getOrCreateSettingsKey() {
+        String existing = findExistingSettingsKey();
+        if (!existing.isEmpty()) {
+            return existing;
+        }
+        String generated = PasscodeHasher.generateSettingsKey();
+        store().putString(KEY_SETTINGS_HASH, generated);
+        return generated;
+    }
+
+    public static boolean isSettingsHidden() {
+        return store().getBoolean(KEY_HIDE_SETTINGS, false);
+    }
+
+    public static void setHideSettings(boolean hide) {
+        if (hide) {
+            // Ensure a valid recovery link token exists before hiding the settings entry.
+            getOrCreateSettingsKey();
+        }
+        store().putBoolean(KEY_HIDE_SETTINGS, hide);
+    }
+
+    public static boolean isEnabled() {
+        return isEnabled(UserConfig.MAX_ACCOUNT_COUNT);
+    }
+
+    /**
+     * Returns {@code true} only when a valid panic code or at least one valid account passcode
+     * exists (ignoring non-credential metadata such as {@code settingsHash} or {@code hideSettings}).
+     */
+    public static boolean isEnabled(int maxAccountCount) {
+        if (hasPanicCode()) {
+            return true;
+        }
+        for (int a = 0; a < maxAccountCount; a++) {
+            if (hasPasscodeForAccount(a)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void clearAll() {
+        ConfigStore s = store();
+        java.util.ArrayList<String> keys = new java.util.ArrayList<>(s.getAll().keySet());
+        if (!keys.isEmpty()) {
+            s.edit(batch -> batch.removeAll(keys));
+        }
+    }
+}

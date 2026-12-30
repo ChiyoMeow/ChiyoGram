@@ -482,6 +482,10 @@ public class UserConfig extends BaseController {
         } catch (Throwable ignore) {
         }
         try {
+            io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager.onAccountLogout(currentAccount);
+        } catch (Throwable ignore) {
+        }
+        try {
             io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenRepository lastSeenRepo =
                     io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenRepository.getDefaultOrNull();
             if (lastSeenRepo != null) {
@@ -548,6 +552,10 @@ public class UserConfig extends BaseController {
         }
         if (!hasActivated) {
             SharedConfig.clearConfig();
+            try {
+                io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager.onAllAccountsLoggedOut();
+            } catch (Throwable ignore) {
+            }
         }
         saveConfig(true);
     }

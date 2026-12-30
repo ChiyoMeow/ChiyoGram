@@ -99,7 +99,7 @@ import java.util.HashSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 
 public class PasscodeActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
     public final static int TYPE_MANAGE_CODE_SETTINGS = 0,
@@ -183,6 +183,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
         super();
         this.type = type;
         this.account = account;
+        if (account != -1) {
+            this.currentPasswordType = SharedConfig.passcodeType;
+        }
     }
 
     public PasscodeActivity(@PasscodeActivityType int type) {
@@ -341,6 +344,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                                         }
                                     }
                                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
+                                    for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                                        NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
+                                    }
                                     finishFragment();
                                 }).create();
                         alertDialog.show();
@@ -446,7 +452,7 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                     ActionBarMenu menu = actionBar.createMenu();
 
                     ActionBarMenuSubItem switchItem;
-                    if (type == TYPE_SETUP_CODE) {
+                    if (type == TYPE_SETUP_CODE && account == -1) {
                         otherItem = menu.addItem(0, R.drawable.ic_ab_other);
                         switchItem = otherItem.addSubItem(ID_SWITCH_TYPE, R.drawable.msg_permissions, LocaleController.getString(R.string.PasscodeSwitchToPassword));
                     } else switchItem = null;
@@ -1032,7 +1038,7 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
             boolean isFirst;
             if (account != -1) {
                 isFirst = false;
-                PasscodeHelper.setPasscodeForAccount(firstPassword, account);
+                PasscodeManager.setPasscodeForAccount(firstPassword, account);
             } else {
                 isFirst = SharedConfig.passcodeHash.isEmpty();
                 try {
@@ -1047,10 +1053,13 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
+                SharedConfig.allowScreenCapture = true;
+                SharedConfig.passcodeType = currentPasswordType;
+                SharedConfig.saveConfig();
+                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
+                }
             }
-            SharedConfig.allowScreenCapture = true;
-            SharedConfig.passcodeType = currentPasswordType;
-            SharedConfig.saveConfig();
 
             passwordEditText.clearFocus();
             AndroidUtilities.hideKeyboard(passwordEditText);
@@ -1088,7 +1097,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                 onPasscodeError();
                 return;
             }
-            if (!PasscodeHelper.checkPasscode(getParentActivity(), password) && !SharedConfig.checkPasscode(password)) {
+            // TYPE_ENTER_CODE_TO_MANAGE_SETTINGS and TYPE_ENTER_CODE_TO_GRAM_WALLET require
+            // Telegram's main passcode ONLY (no account switching or panic-code side effects).
+            if (!SharedConfig.checkPasscode(password)) {
                 SharedConfig.increaseBadPasscodeTries();
                 passwordEditText.setText("");
                 for (CodeNumberField f : codeFieldContainer.codeField) {

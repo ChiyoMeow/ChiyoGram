@@ -13,6 +13,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 
 import java.util.ArrayList;
 
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.settings.base.SettingsNavigation;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsRegistry;
@@ -53,7 +54,7 @@ public class SettingsHelper {
         SettingsNavigation chiyo_nav = null;
         if (segments.size() == 1) {
             fragment = new NekoSettingsActivity();
-        } else if (PasscodeHelper.getSettingsKey().equals(segments.get(1))) {
+        } else if (PasscodeManager.matchesSettingsKey(segments.get(1))) {
             fragment = neko_fragment = new NekoPasscodeSettingsActivity();
         } else {
             SettingsSearchIndex.ScreenDescriptor registeredScreen = SettingsSearchIndex.findByAlias(segments.get(1));

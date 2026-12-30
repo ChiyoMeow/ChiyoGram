@@ -56,6 +56,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.UUID;
 
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.settings.screens.AboutSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.AppearanceSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChatSettingsActivity;
@@ -64,7 +65,6 @@ import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.history.AyuSettingsActivity;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
 import io.github.chiyomeow.chiyogram.settings.screens.TranslatorSettingsActivity;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
@@ -100,7 +100,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         ayuRow = addRow();
         translatorRow = addRow();
         chatRow = addRow();
-        if (!PasscodeHelper.isSettingsHidden()) {
+        if (!PasscodeManager.isSettingsHidden()) {
             passcodeRow = addRow();
         } else {
             passcodeRow = -1;

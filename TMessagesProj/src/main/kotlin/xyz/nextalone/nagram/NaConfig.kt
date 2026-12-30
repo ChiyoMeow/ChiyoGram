@@ -39,6 +39,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmUrlNormalizer
 import io.github.chiyomeow.chiyogram.features.privacy.SpyPrivacyConfig
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeConfig
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig
 import tw.nekomimi.nekogram.config.ConfigItem
 import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter
@@ -492,11 +493,7 @@ object NaConfig {
     val mainTabsHideTitles = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.MAIN_TABS_HIDE_TITLES))
     val mainTabsHideContacts = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.MAIN_TABS_HIDE_CONTACTS))
     val showNotificationPreviewWhenLocked =
-        addConfig(
-            "ShowNotificationPreviewWhenLocked",
-            ConfigItem.configTypeBool,
-            false
-        )
+        addConfig(LegacyConfigItemAdapter.forBoolean(PasscodeConfig.SHOW_NOTIFICATION_PREVIEW_WHEN_LOCKED))
     val strokeOnViews = addConfig(LegacyConfigItemAdapter.forBoolean(ThemeConfig.STROKE_ON_VIEWS))
     val hideBottomNavigationBar = addConfig(LegacyConfigItemAdapter.forBoolean(NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR))
     val hideDialogsSearchField = addConfig(LegacyConfigItemAdapter.forBoolean(DialogAppearanceConfig.HIDE_DIALOGS_SEARCH_FIELD))

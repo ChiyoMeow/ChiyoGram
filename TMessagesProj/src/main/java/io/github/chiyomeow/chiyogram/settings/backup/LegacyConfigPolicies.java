@@ -37,6 +37,7 @@ import io.github.chiyomeow.chiyogram.features.privacy.SpyPrivacyConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeConfig;
 import io.github.chiyomeow.chiyogram.features.stickers.StickerDisplayConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 
@@ -111,6 +112,7 @@ public final class LegacyConfigPolicies {
         SaveDeletedConfig.registerAll();
         HistoryConfig.registerAll();
         SpyPrivacyConfig.registerAll();
+        PasscodeConfig.registerAll();
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();
         MediaConfig.registerAll();

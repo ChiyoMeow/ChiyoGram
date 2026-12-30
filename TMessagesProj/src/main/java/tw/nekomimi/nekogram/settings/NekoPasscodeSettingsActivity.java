@@ -36,10 +36,10 @@ import org.telegram.ui.PrivacySettingsActivity;
 import java.util.ArrayList;
 import java.util.Locale;
 
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.ui.cells.AccountCell;
 import org.telegram.ui.Cells.HeaderCell;
-import xyz.nextalone.nagram.NaConfig;
 
 public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
 
@@ -87,12 +87,12 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
             var linearLayout = new LinearLayout(getParentActivity());
             linearLayout.setOrientation(LinearLayout.VERTICAL);
 
-            if (PasscodeHelper.hasPasscodeForAccount(account)) {
+            if (PasscodeManager.hasPasscodeForAccount(account)) {
                 TextCheckCell hideAccount = new TextCheckCell(getParentActivity(), 23, true);
-                hideAccount.setTextAndCheck(getString(R.string.PasscodeHideAccount), PasscodeHelper.isAccountHidden(account), false);
+                hideAccount.setTextAndCheck(getString(R.string.PasscodeHideAccount), PasscodeManager.isAccountHidden(account), false);
                 hideAccount.setOnClickListener(view13 -> {
                     boolean hide = !hideAccount.isChecked();
-                    PasscodeHelper.setHideAccount(account, hide);
+                    PasscodeManager.setHideAccount(account, hide);
                     hideAccount.setChecked(hide);
                     getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
                 });
@@ -101,17 +101,17 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
             }
 
             TextCheckCell allowPanic = new TextCheckCell(getParentActivity(), 23, true);
-            allowPanic.setTextAndCheck(getString(R.string.PasscodeAllowPanic), PasscodeHelper.isAccountAllowPanic(account), false);
+            allowPanic.setTextAndCheck(getString(R.string.PasscodeAllowPanic), PasscodeManager.isAccountAllowPanic(account), false);
             allowPanic.setOnClickListener(view13 -> {
                 boolean hide = !allowPanic.isChecked();
-                PasscodeHelper.setAccountAllowPanic(account, hide);
+                PasscodeManager.setAccountAllowPanic(account, hide);
                 allowPanic.setChecked(hide);
             });
             allowPanic.setBackground(Theme.getSelectorDrawable(false));
             linearLayout.addView(allowPanic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             AlertDialog.AlertDialogCell editPasscode = new AlertDialog.AlertDialogCell(getParentActivity(), null);
-            editPasscode.setTextAndIcon(PasscodeHelper.hasPasscodeForAccount(account) ? getString(R.string.PasscodeEdit) : getString(R.string.PasscodeSet), 0);
+            editPasscode.setTextAndIcon(PasscodeManager.hasPasscodeForAccount(account) ? getString(R.string.PasscodeEdit) : getString(R.string.PasscodeSet), 0);
             editPasscode.setOnClickListener(view1 -> {
                 builder.getDismissRunnable().run();
                 presentFragment(new PasscodeActivity(PasscodeActivity.TYPE_SETUP_CODE, account));
@@ -119,7 +119,7 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
             editPasscode.setBackground(Theme.getSelectorDrawable(false));
             linearLayout.addView(editPasscode, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-            if (PasscodeHelper.hasPasscodeForAccount(account)) {
+            if (PasscodeManager.hasPasscodeForAccount(account)) {
                 AlertDialog.AlertDialogCell removePasscode = new AlertDialog.AlertDialogCell(getParentActivity(), null);
                 removePasscode.setTextAndIcon(getString(R.string.PasscodeRemove), 0);
                 removePasscode.setOnClickListener(view12 -> {
@@ -128,8 +128,8 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
                             .setMessage(getString(R.string.PasscodeRemoveConfirmMessage))
                             .setNegativeButton(getString(R.string.Cancel), null)
                             .setPositiveButton(getString(R.string.DisablePasscodeTurnOff), (dialog, which) -> {
-                                var hidden = PasscodeHelper.isAccountHidden(account);
-                                PasscodeHelper.removePasscodeForAccount(account);
+                                var hidden = PasscodeManager.isAccountHidden(account);
+                                PasscodeManager.removePasscodeForAccount(account);
                                 listAdapter.notifyItemChanged(position);
                                 if (hidden) {
                                     getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
@@ -145,7 +145,7 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
             builder.setView(linearLayout);
             showDialog(builder.create());
         } else if (position == clearPasscodesRow) {
-            PasscodeHelper.clearAll();
+            PasscodeManager.clearAll();
             finishFragment();
         } else if (position == setPanicCodeRow) {
             presentFragment(new PasscodeActivity(PasscodeActivity.TYPE_SETUP_CODE, Integer.MAX_VALUE));
@@ -155,7 +155,7 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
                     .setMessage(getString(R.string.PasscodePanicCodeRemoveConfirmMessage))
                     .setNegativeButton(getString(R.string.Cancel), null)
                     .setPositiveButton(getString(R.string.DisablePasscodeTurnOff), (dialog, which) -> {
-                        PasscodeHelper.removePasscodeForAccount(Integer.MAX_VALUE);
+                        PasscodeManager.removePasscodeForAccount(Integer.MAX_VALUE);
                         listAdapter.notifyItemChanged(setPanicCodeRow);
                         listAdapter.notifyItemRemoved(removePanicCodeRow);
                         updateRows();
@@ -163,12 +163,12 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
             showDialog(alertDialog);
             ((TextView) alertDialog.getButton(Dialog.BUTTON_POSITIVE)).setTextColor(Theme.getColor(Theme.key_dialogTextRed));
         } else if (position == showInSettingsRow) {
-            PasscodeHelper.setHideSettings(!PasscodeHelper.isSettingsHidden());
+            PasscodeManager.setHideSettings(!PasscodeManager.isSettingsHidden());
             if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(!PasscodeHelper.isSettingsHidden());
+                ((TextCheckCell) view).setChecked(!PasscodeManager.isSettingsHidden());
             }
         } else if (position == showNotificationContentWhenLockedRow) {
-            boolean value = NaConfig.INSTANCE.getShowNotificationPreviewWhenLocked().toggleConfigBool();
+            boolean value = PasscodeConfig.toggleShowNotificationPreviewWhenLocked();
             if (view instanceof TextCheckCell textCheckCell) {
                 textCheckCell.setChecked(value);
             }
@@ -187,7 +187,7 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected String getKey() {
-        return PasscodeHelper.getSettingsKey();
+        return PasscodeManager.getOrCreateSettingsKey();
     }
 
     @Override
@@ -212,7 +212,7 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
         accountsEndRow = rowCount++;
 
         setPanicCodeRow = rowCount++;
-        if (!PasscodeHelper.hasPanicCode()) {
+        if (!PasscodeManager.hasPanicCode()) {
             removePanicCodeRow = -1;
         } else {
             removePanicCodeRow = rowCount++;
@@ -257,7 +257,7 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
                     textCell.setCanDisable(true);
                     textCell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
                     if (position == setPanicCodeRow) {
-                        textCell.setText(PasscodeHelper.hasPanicCode() ? getString(R.string.PasscodePanicCodeEdit) : getString(R.string.PasscodePanicCodeSet), removePanicCodeRow != -1);
+                        textCell.setText(PasscodeManager.hasPanicCode() ? getString(R.string.PasscodePanicCodeEdit) : getString(R.string.PasscodePanicCodeSet), removePanicCodeRow != -1);
                     } else if (position == clearPasscodesRow) {
                         textCell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteRedText3));
                         textCell.setText("Clear passcodes", false);
@@ -271,9 +271,9 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
                     TextCheckCell textCell = (TextCheckCell) holder.itemView;
                     textCell.setEnabled(passcodeSet, null);
                     if (position == showInSettingsRow) {
-                        textCell.setTextAndCheck(getString(R.string.PasscodeShowInSettings), !PasscodeHelper.isSettingsHidden(), false);
+                        textCell.setTextAndCheck(getString(R.string.PasscodeShowInSettings), !PasscodeManager.isSettingsHidden(), false);
                     } else if (position == showNotificationContentWhenLockedRow) {
-                        textCell.setTextAndCheck(getString(R.string.PasscodeShowMessagePreviewWhenLocked), NaConfig.INSTANCE.getShowNotificationPreviewWhenLocked().Bool(), false);
+                        textCell.setTextAndCheck(getString(R.string.PasscodeShowMessagePreviewWhenLocked), PasscodeConfig.isShowNotificationPreviewWhenLocked(), false);
                     }
                     break;
                 }
@@ -298,7 +298,7 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
                     } else if (position == panicCode2Row) {
                         cell.setText(getString(R.string.PasscodePanicCodeAbout));
                     } else if (position == showInSettings2Row) {
-                        var link = String.format(Locale.ENGLISH, "https://t.me/nasettings/%s", PasscodeHelper.getSettingsKey());
+                        var link = String.format(Locale.ENGLISH, "https://t.me/nasettings/%s", PasscodeManager.getOrCreateSettingsKey());
                         var stringBuilder = new SpannableStringBuilder(AndroidUtilities.replaceTags(getString(R.string.PasscodeShowInSettingsAbout)));
                         stringBuilder.append("\n").append(link);
                         stringBuilder.setSpan(new URLSpanNoUnderline(null) {
@@ -323,7 +323,7 @@ public class NekoPasscodeSettingsActivity extends BaseNekoSettingsActivity {
                     AccountCell cell = (AccountCell) holder.itemView;
                     cell.setEnabled(passcodeSet);
                     int account = accounts.get(position - accountsStartRow - 1);
-                    cell.setAccount(account, PasscodeHelper.hasPasscodeForAccount(account), position + 1 != accountsEndRow);
+                    cell.setAccount(account, PasscodeManager.hasPasscodeForAccount(account), position + 1 != accountsEndRow);
                     break;
                 }
             }
