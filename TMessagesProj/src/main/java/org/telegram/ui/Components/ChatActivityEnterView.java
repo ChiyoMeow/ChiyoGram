@@ -8,8 +8,8 @@
 
 package org.telegram.ui.Components;
 
-import static tw.nekomimi.nekogram.helpers.MessageHelper.canSendAsDice;
-import static tw.nekomimi.nekogram.helpers.MessageHelper.containsMarkdown;
+import static io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper.canSendAsDice;
+import static io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper.containsMarkdown;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
@@ -8182,7 +8182,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             });
         }
         if (messageEditText != null && messageEditText.getText().length() > 0) {
-            if (containsMarkdown(messageEditText.getText())) {
+            if (containsMarkdown(currentAccount, messageEditText.getText())) {
                 boolean withoutMarkdown = NaConfig.INSTANCE.getDisableMarkdown().Bool();
                 int markdownButtonDrawable = withoutMarkdown ? R.drawable.round_code_white : R.drawable.round_code_off_white;
                 String markdownButtonStr = withoutMarkdown ? getString(R.string.SendWithMarkdown) : getString(R.string.SendWithoutMarkdown);

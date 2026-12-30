@@ -52,7 +52,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
 
 public class ContactsController extends BaseController {
 
@@ -3175,7 +3175,7 @@ public class ContactsController extends BaseController {
                 result.append(firstName);
             }
         }
-        return MessageHelper.zalgoFilter(result.toString());
+        return MessageTextHelper.zalgoFilter(result.toString());
     }
 
     private class PhoneBookContact {

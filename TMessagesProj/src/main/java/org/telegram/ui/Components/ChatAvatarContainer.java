@@ -79,7 +79,7 @@ import me.vkryl.android.animator.FactorAnimator;
 
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
 
 public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.Target, NotificationCenter.NotificationCenterDelegate, Theme.Colorable {
 
@@ -1096,7 +1096,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     public void setTitle(CharSequence value, boolean scam, boolean fake, boolean spam, boolean verified, boolean premium, TLRPC.EmojiStatus emojiStatus, boolean animated, boolean scrollable) {
         if (value != null) {
-            value = MessageHelper.zalgoFilter(value);
+            value = MessageTextHelper.zalgoFilter(value);
             value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);
         }
 

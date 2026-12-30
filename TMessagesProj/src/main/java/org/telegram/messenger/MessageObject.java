@@ -135,6 +135,8 @@ import me.vkryl.core.BitwiseUtils;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
+import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslatedEntityMerger;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
 import xyz.nextalone.nagram.NaConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
@@ -4008,7 +4010,7 @@ public class MessageObject {
         int[] emojiOnly = allowsBigEmoji() ? new int[1] : null;
         messageText = Emoji.replaceEmoji(messageText, paint.getFontMetricsInt(), false, emojiOnly);
         messageText = replaceAnimatedEmoji(messageText, entities, paint.getFontMetricsInt());
-        messageText = MessageHelper.zalgoFilter(messageText);
+        messageText = MessageTextHelper.zalgoFilter(messageText);
         if (emojiOnly != null && emojiOnly[0] > 1) {
             replaceEmojiToLottieFrame(messageText, emojiOnly);
         }
@@ -6396,7 +6398,7 @@ public class MessageObject {
                     }
                 }
             } else if (messageOwner.translated) {
-                messageText = MessageHelper.zalgoFilter(messageOwner.translatedMessage);
+                messageText = MessageTextHelper.zalgoFilter(messageOwner.translatedMessage);
             } else {
                 if (messageOwner.message != null) {
                     try {
@@ -6411,7 +6413,7 @@ public class MessageObject {
                 } else {
                     messageText = messageOwner.message;
                 }
-                messageText = MessageHelper.zalgoFilter(messageText);
+                messageText = MessageTextHelper.zalgoFilter(messageText);
             }
         }
 
@@ -7997,19 +7999,19 @@ public class MessageObject {
         captionLinksHidden = hideLinks;
 
         if (messageOwner.translatedSummaryText != null && summarized && translated) {
-            entities = MessageHelper.getEntitiesForText(this, text, true);
+            entities = TranslatedEntityMerger.getEntitiesForText(this, text, true);
         } else if (messageOwner.summaryText != null && summarized) {
             entities = messageOwner.summaryText.entities;
         } else if (messageOwner.translatedText != null && translated) {
-            entities = MessageHelper.getEntitiesForText(this, text, false);
+            entities = TranslatedEntityMerger.getEntitiesForText(this, text, false);
         } else if (messageOwner.translated) {
             // NekoX Translate
-            entities = MessageHelper.getEntitiesForText(this, text, summarized);
+            entities = TranslatedEntityMerger.getEntitiesForText(this, text, summarized);
         }
         if (!isMediaEmpty() && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) && !TextUtils.isEmpty(text)) {
             caption = Emoji.replaceEmoji(text, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
             caption = replaceAnimatedEmoji(caption, entities, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
-            caption = MessageHelper.zalgoFilter(caption);
+            caption = MessageTextHelper.zalgoFilter(caption);
 
             boolean hasEntities;
             if (messageOwner.send_state != MESSAGE_SEND_STATE_SENT) {
@@ -8311,7 +8313,7 @@ public class MessageObject {
             entities.add(entityItalic);
             return addEntitiesToText(text, entities, isOutOwner(), true, photoViewer, useManualParse);
         } else {
-            return addEntitiesToText(text, MessageHelper.getEntitiesForText(this, text, summarized), isOutOwner(), true, photoViewer, useManualParse);
+            return addEntitiesToText(text, TranslatedEntityMerger.getEntitiesForText(this, text, summarized), isOutOwner(), true, photoViewer, useManualParse);
         }
     }
 
@@ -8364,7 +8366,7 @@ public class MessageObject {
             }
         }
         return messageOwner.entities;*/
-        return MessageHelper.getEntitiesForText(this, messageText, summarized);
+        return TranslatedEntityMerger.getEntitiesForText(this, messageText, summarized);
     }
 
     public Spannable replaceAnimatedEmoji(CharSequence text, Paint.FontMetricsInt fontMetricsInt) {

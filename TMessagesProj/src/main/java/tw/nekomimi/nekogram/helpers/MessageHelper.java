@@ -167,25 +167,6 @@ public class MessageHelper extends BaseController {
         return bestPath;
     }
 
-    public void resetMessageContent(long dialog_id, MessageObject messageObject) {
-        TLRPC.Message message = messageObject.messageOwner;
-
-        MessageObject obj = new MessageObject(currentAccount, message, true, true);
-
-        ArrayList<MessageObject> arrayList = new ArrayList<>();
-        arrayList.add(obj);
-        getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, dialog_id, arrayList, false, true);
-    }
-
-    public void resetMessageContent(long dialog_id, ArrayList<MessageObject> messageObjects) {
-        ArrayList<MessageObject> arrayList = new ArrayList<>();
-        for (MessageObject messageObject : messageObjects) {
-            MessageObject obj = new MessageObject(currentAccount, messageObject.messageOwner, true, true);
-            arrayList.add(obj);
-        }
-        getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, dialog_id, arrayList, false);
-    }
-
     public interface FilteredMessageCallback {
         void onLoaded(MessageObject result);
     }
@@ -755,21 +736,6 @@ public class MessageHelper extends BaseController {
         return files;
     }
 
-    public void detectLanguageNow(MessageObject messageObject) {
-        final long dialogId = messageObject.getDialogId();
-        LanguageDetector.detectLanguage(messageObject.messageOwner.message, lng -> AndroidUtilities.runOnUIThread(() -> {
-            String detectedLanguage = lng;
-            if (detectedLanguage == null) {
-                detectedLanguage = UNKNOWN_LANGUAGE;
-            }
-            messageObject.messageOwner.originalLanguage = detectedLanguage;
-            getMessagesStorage().updateMessageCustomParams(dialogId, messageObject.messageOwner);
-        }), err -> AndroidUtilities.runOnUIThread(() -> {
-            messageObject.messageOwner.originalLanguage = UNKNOWN_LANGUAGE;
-            getMessagesStorage().updateMessageCustomParams(dialogId, messageObject.messageOwner);
-        }));
-    }
-
     public static boolean messageObjectIsFile(int type, MessageObject messageObject) {
         boolean canSave = (type == 4 || type == 5 || type == 6 || type == 10);
         boolean downloading = messageObject.loadedFileSize > 0;
@@ -785,75 +751,6 @@ public class MessageHelper extends BaseController {
         }
         return (oldMessage.restriction_reason == null || oldMessage.restriction_reason.isEmpty()) &&
                 newMessage.restriction_reason != null && !newMessage.restriction_reason.isEmpty();
-    }
-
-    // Merged from xyz.nextalone.nagram.helper.MessageHelper.kt
-
-    private static final Pattern ZALGO_PATTERN = Pattern.compile("\\p{M}{4}");
-    private static final Pattern ZALGO_CLEANUP = Pattern.compile("\\p{M}+");
-
-    public static String showForwardDate(MessageObject obj, String orig) {
-        long date = obj.messageOwner != null && obj.messageOwner.fwd_from != null ? obj.messageOwner.fwd_from.date : 0;
-        String day = LocaleController.formatDate(date);
-        String time = LocaleController.getInstance().getFormatterDay().format(new Date(date * 1000L));
-        boolean enabled = NaConfig.INSTANCE.getDateOfForwardedMsg().Bool();
-        if (!enabled || date == 0) {
-            return orig;
-        } else {
-            if (day.equals(time)) {
-                return orig + " · " + day;
-            } else {
-                return orig + " · " + day + ' ' + time;
-            }
-        }
-    }
-
-    public static String zalgoFilter(String text) {
-        CharSequence res = zalgoFilter((CharSequence) text);
-        return res == null ? "" : res.toString();
-    }
-
-    public static CharSequence zalgoFilter(CharSequence text) {
-        if (TextUtils.isEmpty(text)) return "";
-        if (!NaConfig.INSTANCE.getZalgoFilter().Bool()) return text;
-        if (text.length() < 4 || text.length() > 2048) return text;
-        if (!ZALGO_PATTERN.matcher(text).find()) return text;
-
-        if (!(text instanceof Spannable)) {
-            return ZALGO_CLEANUP.matcher(text).replaceAll("");
-        }
-
-        SpannableStringBuilder ssb = new SpannableStringBuilder(text);
-        Matcher matcher = ZALGO_CLEANUP.matcher(ssb);
-        List<int[]> ranges = new ArrayList<>();
-
-        while (matcher.find()) {
-            ranges.add(new int[]{matcher.start(), matcher.end()});
-        }
-
-        for (int i = ranges.size() - 1; i >= 0; i--) {
-            int[] range = ranges.get(i);
-            ssb.delete(range[0], range[1]);
-        }
-
-        return ssb;
-    }
-
-    public static boolean containsMarkdown(CharSequence text) {
-        CharSequence newText = AndroidUtilities.getTrimmedString(text);
-        var message = new CharSequence[]{AndroidUtilities.getTrimmedString(newText)};
-        var entities = MediaDataController.getInstance(UserConfig.selectedAccount).getEntities(message, true);
-        return entities != null && !entities.isEmpty();
-    }
-
-    public static boolean canSendAsDice(String text, ChatActivity parentFragment, long dialog_id) {
-        boolean canSendGames = true;
-        if (DialogObject.isChatDialog(dialog_id)) {
-            TLRPC.Chat chat = parentFragment.getMessagesController().getChat(-dialog_id);
-            canSendGames = ChatObject.canSendStickers(chat);
-        }
-        // noinspection UnnecessaryUnicodeEscape
-        return canSendGames && parentFragment.getMessagesController().diceEmojies.contains(text.replace("\ufe0f", ""));
     }
 
     public boolean isBlockedUser(long senderId) {
@@ -955,128 +852,6 @@ public class MessageHelper extends BaseController {
                 MessageClipboardHelper.copyFileToClipboard(finalTempFile, callback);
             });
         });
-    }
-
-    public static ArrayList<TLRPC.MessageEntity> reparseMessageEntities(ArrayList<TLRPC.MessageEntity> translatedEntities) {
-        if (translatedEntities == null) {
-            return null;
-        }
-        if (!NaConfig.INSTANCE.getTranslatorKeepMarkdown().Bool()) {
-            ArrayList<TLRPC.MessageEntity> entities = new ArrayList<>();
-            for (TLRPC.MessageEntity entity : translatedEntities) {
-                boolean isMarkdownEntity = entity instanceof TLRPC.TL_messageEntitySpoiler;
-                isMarkdownEntity |= entity instanceof TLRPC.TL_messageEntityBold;
-                isMarkdownEntity |= entity instanceof TLRPC.TL_messageEntityItalic;
-                isMarkdownEntity |= entity instanceof TLRPC.TL_messageEntityCode;
-                isMarkdownEntity |= entity instanceof TLRPC.TL_messageEntityStrike;
-                isMarkdownEntity |= entity instanceof TLRPC.TL_messageEntityUnderline;
-                if (!isMarkdownEntity) {
-                    entities.add(entity);
-                }
-            }
-            return entities;
-        }
-        return translatedEntities;
-    }
-
-    public static ArrayList<TLRPC.MessageEntity> getEntitiesForText(MessageObject messageObject, CharSequence text, boolean summarized) {
-        if (messageObject == null || messageObject.messageOwner == null) {
-            return null;
-        }
-        final TLRPC.Message messageOwner = messageObject.messageOwner;
-        if (summarized) {
-            if (messageObject.translated && messageOwner.translatedSummaryText != null) {
-                return mergeAppendTranslatedEntities(
-                    messageOwner.summaryText != null ? messageOwner.summaryText.entities : null,
-                    messageOwner.translatedSummaryText,
-                    text
-                );
-            } else if (messageOwner.summaryText != null) {
-                return messageOwner.summaryText.entities;
-            }
-            return null;
-        }
-        if (messageObject.translated) {
-            if (messageOwner.voiceTranscriptionOpen) {
-                return messageOwner.translatedVoiceTranscription != null ? messageOwner.translatedVoiceTranscription.entities : null;
-            } else {
-                return messageOwner.translatedText != null ? mergeAppendTranslatedEntities(messageOwner.entities, messageOwner.translatedText, text) : null;
-            }
-        }
-        if (messageOwner.translated && messageOwner.translatedText != null) {
-            return mergeAppendTranslatedEntities(messageOwner.entities, messageOwner.translatedText, text);
-        }
-        return messageOwner.entities;
-    }
-
-    public static ArrayList<TLRPC.MessageEntity> mergeAppendTranslatedEntities(ArrayList<TLRPC.MessageEntity> baseEntities, TLRPC.TL_textWithEntities translatedText, CharSequence fullText) {
-        if (fullText == null || translatedText == null || TextUtils.isEmpty(translatedText.text) || translatedText.entities == null) {
-            return baseEntities;
-        }
-        final int fullLen = fullText.length();
-        final int translatedLen = translatedText.text.length();
-        if (translatedLen == 0 || fullLen < translatedLen) {
-            return baseEntities;
-        }
-        final int translatedOffset = fullLen - translatedLen;
-        final ArrayList<TLRPC.MessageEntity> translatedEntities = reparseMessageEntities(translatedText.entities);
-        if (translatedEntities == null) {
-            return baseEntities;
-        }
-        if (translatedOffset == 0) {
-            return translatedEntities;
-        }
-        if (!TextUtils.regionMatches(fullText, translatedOffset, translatedText.text, 0, translatedLen)) {
-            return baseEntities;
-        }
-        final ArrayList<TLRPC.MessageEntity> merged = new ArrayList<>();
-        if (baseEntities != null) {
-            merged.addAll(baseEntities);
-        }
-        for (int i = 0, size = translatedEntities.size(); i < size; i++) {
-            final TLRPC.MessageEntity entity = translatedEntities.get(i);
-            if (entity == null) {
-                continue;
-            }
-            final TLRPC.MessageEntity copied = copyMessageEntity(entity);
-            if (copied == null) {
-                continue;
-            }
-            copied.offset += translatedOffset;
-            if (copied.length <= 0 || copied.offset < 0 || copied.offset >= fullLen) {
-                continue;
-            }
-            if (copied.offset + copied.length > fullLen) {
-                copied.length = fullLen - copied.offset;
-            }
-            merged.add(copied);
-        }
-        return merged;
-    }
-
-    public static TLRPC.MessageEntity copyMessageEntity(TLRPC.MessageEntity entity) {
-        if (entity == null) {
-            return null;
-        }
-        NativeByteBuffer data = null;
-        try {
-            data = new NativeByteBuffer(entity.getObjectSize());
-            entity.serializeToStream(data);
-            data.rewind();
-            final int constructor = data.readInt32(true);
-            final TLRPC.MessageEntity result = TLRPC.MessageEntity.TLdeserialize(data, constructor, true);
-            if (result instanceof TLRPC.TL_messageEntityCustomEmoji && entity instanceof TLRPC.TL_messageEntityCustomEmoji) {
-                ((TLRPC.TL_messageEntityCustomEmoji) result).document = ((TLRPC.TL_messageEntityCustomEmoji) entity).document;
-            }
-            return result;
-        } catch (Exception e) {
-            FileLog.e(e);
-        } finally {
-            if (data != null) {
-                data.reuse();
-            }
-        }
-        return null;
     }
 
     public boolean sendMessageAsCopy(MessageObject messageObject, MessageObject.GroupedMessages messageGroup, long targetDialogId, MessageObject replyTo, MessageObject replyToTopMsg, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, int mode, String quickReplyShortcut, int quickReplyShortcutId, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {

@@ -155,6 +155,7 @@ import java.util.HashSet;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.messages.OnlineStatusHelper;
 import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
@@ -1235,7 +1236,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             String title;
             if (currentChat != null) {
-                title = MessageHelper.zalgoFilter(currentChat.title.replace('\n', ' '));
+                title = MessageTextHelper.zalgoFilter(currentChat.title.replace('\n', ' '));
             } else if (currentUser != null) {
                 if (UserObject.isDeleted(currentUser)) {
                     title = getString(R.string.HiddenName);
@@ -1923,7 +1924,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                         messageNameString = nameSpannableString;
                                     }
                                 }
-                                messageNameString = MessageHelper.zalgoFilter(messageNameString);
+                                messageNameString = MessageTextHelper.zalgoFilter(messageNameString);
                                 messageNameString = TextSpacingUtils.sanitizeFormatControlChars(messageNameString);
                                 boolean addMsgAvatar = NaConfig.INSTANCE.getShowAvatarInMessagePreview().Bool()
                                         && !isForumCell() && !isTopic && !useFromUserAsAvatar && draftMessage == null
@@ -2410,7 +2411,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
 
         if (topicIconInName == null) {
-            nameString = MessageHelper.zalgoFilter(nameString);
+            nameString = MessageTextHelper.zalgoFilter(nameString);
         }
         int timeWidth;
         if (drawTime) {
@@ -6225,7 +6226,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         } else if (captionMessage != null && captionMessage.caption != null) {
             MessageObject message = captionMessage;
-            CharSequence mess = MessageHelper.zalgoFilter(message.caption.toString());
+            CharSequence mess = MessageTextHelper.zalgoFilter(message.caption.toString());
             String emoji;
             if (!needEmoji) {
                 emoji = "";

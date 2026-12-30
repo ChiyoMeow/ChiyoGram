@@ -275,7 +275,6 @@ import me.vkryl.core.BitwiseUtils;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.IconConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
 import io.github.chiyomeow.chiyogram.features.messages.TimeStringHelper;
@@ -287,7 +286,7 @@ import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeRoutingPolicy;
 
-import static tw.nekomimi.nekogram.helpers.MessageHelper.showForwardDate;
+import static io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper.showForwardDate;
 
 public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate, ImageReceiver.ImageReceiverDelegate,
         DownloadController.FileDownloadProgressListener, TextSelectionHelper.SelectableView,

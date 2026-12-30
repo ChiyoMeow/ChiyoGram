@@ -18,7 +18,7 @@ import org.telegram.tgnet.tl.TL_account;
 
 import java.util.Locale;
 
-import tw.nekomimi.nekogram.helpers.MessageHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerColorHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPremiumStatusHelper;
 
@@ -141,7 +141,7 @@ public class UserObject {
         } else if (!allowShort && name.length() <= 2) {
             return ContactsController.formatName(user.first_name, user.last_name);
         }
-        return !TextUtils.isEmpty(name) ? MessageHelper.zalgoFilter(name) : LocaleController.getString(R.string.HiddenName);
+        return !TextUtils.isEmpty(name) ? MessageTextHelper.zalgoFilter(name) : LocaleController.getString(R.string.HiddenName);
     }
 
     public static String getForcedFirstName(TLRPC.User user) {

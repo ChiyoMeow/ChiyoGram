@@ -416,6 +416,8 @@ import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexFilterEditAct
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
+import io.github.chiyomeow.chiyogram.features.translator.messages.MessageLanguageDetector;
 import io.github.chiyomeow.chiyogram.utils.text.BinaryTextUtils;
 import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
@@ -2272,8 +2274,8 @@ public class ChatActivity extends BaseFragment implements
                     case DoubleTapAction.TRANSLATE:
                         MessageTranslationController.translateChatActivity(
                                 ChatActivity.this,
-                                msg -> getMessageHelper().detectLanguageNow(msg),
-                                (did, msg) -> getMessageHelper().resetMessageContent(did, msg)
+                                msg -> MessageLanguageDetector.detectLanguageNow(currentAccount, msg),
+                                (did, msg) -> MessageTextHelper.resetMessageContent(currentAccount, did, msg)
                         );
                         break;
                     case DoubleTapAction.TRANSLATE_LLM:
@@ -2283,8 +2285,8 @@ public class ChatActivity extends BaseFragment implements
                         MessageTranslationController.translateChatActivity(
                                 ChatActivity.this,
                                 TranslationProviderId.LLM,
-                                msg -> getMessageHelper().detectLanguageNow(msg),
-                                (did, msg) -> getMessageHelper().resetMessageContent(did, msg)
+                                msg -> MessageLanguageDetector.detectLanguageNow(currentAccount, msg),
+                                (did, msg) -> MessageTextHelper.resetMessageContent(currentAccount, did, msg)
                         );
                         break;
                     case DoubleTapAction.REPLY:
@@ -16926,7 +16928,7 @@ public class ChatActivity extends BaseFragment implements
                         nameText = AndroidUtilities.replaceCharSequence("%s", LocaleController.getString(R.string.ReplyTo), name == null ? "" : name);
                     }
                 }
-                nameText = MessageHelper.zalgoFilter(nameText);
+                nameText = MessageTextHelper.zalgoFilter(nameText);
                 nameText = Emoji.replaceEmoji(nameText, replyNameTextView.getPaint().getFontMetricsInt(), false);
                 replyNameTextView.setText(nameText);
                 replyIconImageView.setContentDescription(LocaleController.getString(R.string.AccDescrReplying));
@@ -31647,7 +31649,7 @@ public class ChatActivity extends BaseFragment implements
                     if (user != null) {
                         nameTextView.setText(ContactsController.formatName(user.first_name, user.last_name));
                     } else if (chat != null) {
-                        nameTextView.setText(MessageHelper.zalgoFilter(chat.title));
+                        nameTextView.setText(MessageTextHelper.zalgoFilter(chat.title));
                     }
                 } else {
                     if (pinnedMessageObject.isInvoice() &&
@@ -35380,8 +35382,8 @@ public class ChatActivity extends BaseFragment implements
                                             ChatActivity.this,
                                             locale,
                                             providerId,
-                                            m -> getMessageHelper().detectLanguageNow(m),
-                                            (did, m) -> getMessageHelper().resetMessageContent(did, m)
+                                            m -> MessageLanguageDetector.detectLanguageNow(currentAccount, m),
+                                            (did, m) -> MessageTextHelper.resetMessageContent(currentAccount, did, m)
                                     );
                                 }
 
@@ -35390,8 +35392,8 @@ public class ChatActivity extends BaseFragment implements
                                     MessageTranslationController.translateChatActivity(
                                             ChatActivity.this,
                                             providerId,
-                                            m -> getMessageHelper().detectLanguageNow(m),
-                                            (did, m) -> getMessageHelper().resetMessageContent(did, m)
+                                            m -> MessageLanguageDetector.detectLanguageNow(currentAccount, m),
+                                            (did, m) -> MessageTextHelper.resetMessageContent(currentAccount, did, m)
                                     );
                                 }
                             }, getResourceProvider());
@@ -38058,8 +38060,8 @@ public class ChatActivity extends BaseFragment implements
                                 this,
                                 locale,
                                 option == nkbtn_translate ? TranslationProviderId.AUTO : TranslationProviderId.LLM,
-                                m -> getMessageHelper().detectLanguageNow(m),
-                                (did, m) -> getMessageHelper().resetMessageContent(did, m)
+                                m -> MessageLanguageDetector.detectLanguageNow(currentAccount, m),
+                                (did, m) -> MessageTextHelper.resetMessageContent(currentAccount, did, m)
                         );
                     }
                 });
@@ -48159,8 +48161,8 @@ public class ChatActivity extends BaseFragment implements
             MessageTranslationController.translateChatActivity(
                     ChatActivity.this,
                     getSelectedMessages(),
-                    m -> getMessageHelper().detectLanguageNow(m),
-                    (did, m) -> getMessageHelper().resetMessageContent(did, m)
+                    m -> MessageLanguageDetector.detectLanguageNow(currentAccount, m),
+                    (did, m) -> MessageTextHelper.resetMessageContent(currentAccount, did, m)
             );
         } else if (id == nkbtn_unpin) {
             for (MessageObject selectedMessage : getSelectedMessages()) {
@@ -48178,7 +48180,7 @@ public class ChatActivity extends BaseFragment implements
             for (MessageObject message : messages) {
                 message.messageOwner.hide = true;
             }
-            getMessageHelper().resetMessageContent(dialog_id, messages);
+            MessageTextHelper.resetMessageContent(currentAccount, dialog_id, messages);
             clearSelectionMode();
         } else if (id == nkactionbarbtn_selectBetween) {
             performSelectBetweenMessages();
@@ -48456,8 +48458,8 @@ public class ChatActivity extends BaseFragment implements
                 MessageTranslationController.translateChatActivity(
                         this,
                         id == nkbtn_translate_llm ? TranslationProviderId.LLM : TranslationProviderId.AUTO,
-                        m -> getMessageHelper().detectLanguageNow(m),
-                        (did, m) -> getMessageHelper().resetMessageContent(did, m)
+                        m -> MessageLanguageDetector.detectLanguageNow(currentAccount, m),
+                        (did, m) -> MessageTextHelper.resetMessageContent(currentAccount, did, m)
                 );
                 break;
             case nkbtn_translateVoice:
@@ -48514,10 +48516,10 @@ public class ChatActivity extends BaseFragment implements
                     for (MessageObject object : selectedObjectGroup.messages) {
                         object.messageOwner.hide = true;
                     }
-                    getMessageHelper().resetMessageContent(dialog_id, selectedObjectGroup.messages);
+                    MessageTextHelper.resetMessageContent(currentAccount, dialog_id, selectedObjectGroup.messages);
                 } else {
                     selectedObject.messageOwner.hide = true;
-                    getMessageHelper().resetMessageContent(dialog_id, selectedObject);
+                    MessageTextHelper.resetMessageContent(currentAccount, dialog_id, selectedObject);
                 }
                 break;
 
