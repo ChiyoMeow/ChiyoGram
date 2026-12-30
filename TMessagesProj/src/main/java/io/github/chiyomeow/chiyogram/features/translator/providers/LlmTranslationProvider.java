@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -106,6 +108,7 @@ public final class LlmTranslationProvider implements TranslationEngine {
     private final TranslationEngine fallbackEngine;
     private final BackoffSleeper backoffSleeper;
     private final LongUnaryOperator jitterGenerator;
+    private final Executor asyncExecutor;
 
     public LlmTranslationProvider(
             LlmBackend backend,
@@ -116,6 +119,20 @@ public final class LlmTranslationProvider implements TranslationEngine {
             BackoffSleeper backoffSleeper,
             LongUnaryOperator jitterGenerator
     ) {
+        this(backend, sessionCapturer, sessionValidator, crossProviderFallbackAllowed,
+                fallbackEngine, backoffSleeper, jitterGenerator, null);
+    }
+
+    public LlmTranslationProvider(
+            LlmBackend backend,
+            Supplier<LlmProviderConfig> sessionCapturer,
+            SessionValidator sessionValidator,
+            BooleanSupplier crossProviderFallbackAllowed,
+            TranslationEngine fallbackEngine,
+            BackoffSleeper backoffSleeper,
+            LongUnaryOperator jitterGenerator,
+            Executor asyncExecutor
+    ) {
         this.backend = backend != null ? backend : new DefaultLlmBackend();
         this.sessionCapturer = sessionCapturer != null ? sessionCapturer : () -> LlmConfig.captureRequestConfig(Holder.ROTATOR);
         this.sessionValidator = sessionValidator != null ? sessionValidator : LlmConfig::isSnapshotStillValid;
@@ -125,6 +142,7 @@ public final class LlmTranslationProvider implements TranslationEngine {
         this.fallbackEngine = fallbackEngine != null ? fallbackEngine : GoogleProvider.getInstance();
         this.backoffSleeper = backoffSleeper != null ? backoffSleeper : LlmTranslationProvider::cancellableSleep;
         this.jitterGenerator = jitterGenerator != null ? jitterGenerator : LlmTranslationProvider::defaultJitter;
+        this.asyncExecutor = asyncExecutor;
     }
 
     public static LlmTranslationProvider getInstance() {
@@ -292,29 +310,45 @@ public final class LlmTranslationProvider implements TranslationEngine {
         if (token.isCancelled()) {
             return;
         }
-        ChiyoHttpClient.llmClient().dispatcher().executorService().execute(() -> {
-            if (token.isCancelled()) {
-                return;
-            }
-            try {
-                TranslationResult result = translate(request);
-                guarded.onSuccess(result);
-            } catch (TranslationException e) {
-                if (!e.isCancelled() && !token.isCancelled()) {
-                    guarded.onError(e);
+        Executor executor = asyncExecutor != null
+                ? asyncExecutor
+                : ChiyoHttpClient.llmClient().dispatcher().executorService();
+        try {
+            executor.execute(() -> {
+                if (token.isCancelled()) {
+                    return;
                 }
-            } catch (Throwable t) {
-                if (!token.isCancelled()) {
-                    guarded.onError(new TranslationException(
-                            TranslationException.ErrorCode.UNKNOWN,
-                            t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName(),
-                            0,
-                            false,
-                            t
-                    ));
+                try {
+                    TranslationResult result = translate(request);
+                    guarded.onSuccess(result);
+                } catch (TranslationException e) {
+                    if (e.isCancelled()) {
+                        // Propagate provider-initiated cancellation (e.g. preset/URL/key change
+                        // invalidating the pinned LLM session) to the task token so
+                        // TranslationDispatcher settles the handle cleanly instead of hanging in
+                        // RUNNING state forever.
+                        token.cancel();
+                    } else if (!token.isCancelled()) {
+                        guarded.onError(e);
+                    }
+                } catch (Throwable t) {
+                    if (!token.isCancelled()) {
+                        guarded.onError(new TranslationException(
+                                TranslationException.ErrorCode.UNKNOWN,
+                                t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName(),
+                                0,
+                                false,
+                                t
+                        ));
+                    }
                 }
+            });
+        } catch (RejectedExecutionException rejected) {
+            if (!token.isCancelled()) {
+                guarded.onError(TranslationException.serviceUnavailable(
+                        "LLM translation executor queue is full", 0, false));
             }
-        });
+        }
     }
 
     public static List<LlmMessage> buildMessages(

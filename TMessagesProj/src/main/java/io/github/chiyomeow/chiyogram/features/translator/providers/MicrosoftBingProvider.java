@@ -210,7 +210,9 @@ public final class MicrosoftBingProvider implements TranslationEngine {
                 TranslationResult result = translate(request);
                 guarded.onSuccess(result);
             } catch (TranslationException e) {
-                if (!e.isCancelled() && !token.isCancelled()) {
+                if (e.isCancelled()) {
+                    token.cancel();
+                } else if (!token.isCancelled()) {
                     guarded.onError(e);
                 }
             } catch (Throwable t) {

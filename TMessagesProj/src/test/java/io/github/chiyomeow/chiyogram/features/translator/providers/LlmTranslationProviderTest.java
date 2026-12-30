@@ -2,10 +2,15 @@ package io.github.chiyomeow.chiyogram.features.translator.providers;
 
 import org.junit.Test;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -15,18 +20,30 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.telegram.tgnet.TLRPC;
+
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.llm.LlmApiKeyRotator;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmMessage;
 import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
 import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
 import io.github.chiyomeow.chiyogram.features.llm.net.LlmResponse;
+import io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslator;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationCallback;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationDispatcher;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationEngine;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationException;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationRequest;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationResult;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskCallback;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskContext;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskHandle;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.formatting.EntityTranslationCodec;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -340,6 +357,270 @@ public class LlmTranslationProviderTest {
             assertEquals(0, fallbackHits.get());
         } finally {
             exec.shutdownNow();
+        }
+    }
+
+    @Test
+    public void asyncLlmConfigInvalidationSettlesHandleCleanlyAcrossTextEntitiesRetryAndCancelRace() throws Exception {
+        Map<String, ConfigStores.InMemoryConfigStore> stores = new HashMap<>();
+        ConfigRegistry.clearForTesting();
+        ConfigStores.setFactoryForTesting(name ->
+                stores.computeIfAbsent(name, ConfigStores.InMemoryConfigStore::new));
+        try {
+            TranslatorConfig.registerAll();
+            LlmConfig.registerAll();
+            LlmConfig.setActivePreset(LlmPresetRegistry.OPENAI);
+            LlmConfig.LLM_PROVIDER_OPENAI_KEY.set("sk-openai-1");
+            LlmConfig.LLM_PROVIDER_DEEPSEEK_KEY.set("sk-deepseek-1");
+            TranslatorConfig.setDefaultProvider(TranslationProviderId.LLM);
+
+            LlmApiKeyRotator rotator = new LlmApiKeyRotator();
+            Queue<Runnable> workerQueue = new ArrayDeque<>();
+            Queue<Runnable> uiQueue = new ArrayDeque<>();
+            TranslationDispatcher dispatcher = new TranslationDispatcher(
+                    workerQueue::add,
+                    uiQueue::add,
+                    (ms, r) -> () -> {},
+                    slot -> 1001L
+            );
+
+            AtomicInteger backendCalls = new AtomicInteger(0);
+            AtomicInteger fallbackHits = new AtomicInteger(0);
+            LlmTranslationProvider realConfigLlm = new LlmTranslationProvider(
+                    (s, apiKey, messages, validator, cancelReg) -> {
+                        backendCalls.incrementAndGet();
+                        return new LlmResponse<>("should-not-run", null, 1L, 200);
+                    },
+                    () -> LlmConfig.captureRequestConfig(rotator),
+                    LlmConfig::isSnapshotStillValid,
+                    () -> true,
+                    countingGoogleEngine(fallbackHits, "google"),
+                    (ms, tok) -> tok.throwIfCancelled(),
+                    bound -> 0L,
+                    Runnable::run
+            );
+            ChiyoTranslator translator = new ChiyoTranslator(
+                    id -> realConfigLlm,
+                    EntityTranslationCodec.getDefault(),
+                    dispatcher,
+                    () -> LlmConfig.captureRequestConfig(rotator)
+            );
+
+            // 1) translateText: OpenAI valid at submit -> switch to DeepSeek while queued -> CANCELLED, activeTasks=0
+            AtomicInteger textS = new AtomicInteger();
+            AtomicInteger textF = new AtomicInteger();
+            AtomicInteger textC = new AtomicInteger();
+            TranslationTaskHandle textHandle = translator.translateText(
+                    Locale.ENGLISH, "Hello text", TranslationProviderId.LLM,
+                    TranslationTaskContext.builder().account(0, 1001L).build(),
+                    new ChiyoTranslator.TextCallback() {
+                        @Override
+                        public void onSuccess(String translation) {
+                            textS.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onFailed(boolean unsupported, String message) {
+                            textF.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onCancelled() {
+                            textC.incrementAndGet();
+                        }
+                    }
+            );
+
+            // 2) translateEntities: same submission while OpenAI is active
+            AtomicInteger entS = new AtomicInteger();
+            AtomicInteger entF = new AtomicInteger();
+            AtomicInteger entC = new AtomicInteger();
+            TranslationTaskHandle entHandle = translator.translateEntities(
+                    Locale.ENGLISH, "Hello entities", new ArrayList<>(), TranslationProviderId.LLM,
+                    TranslationTaskContext.builder().account(0, 1001L).build(),
+                    new ChiyoTranslator.EntitiesCallback() {
+                        @Override
+                        public void onSuccess(TLRPC.TL_textWithEntities finalText) {
+                            entS.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onFailed(boolean unsupported, String message) {
+                            entF.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onCancelled() {
+                            entC.incrementAndGet();
+                        }
+                    }
+            );
+
+            assertEquals(2, dispatcher.getActiveTaskCount());
+            // Switch preset BEFORE queued workers execute -> both snapshots become invalid!
+            LlmConfig.setActivePreset(LlmPresetRegistry.DEEPSEEK);
+
+            while (!workerQueue.isEmpty()) {
+                workerQueue.poll().run();
+            }
+            while (!uiQueue.isEmpty()) {
+                uiQueue.poll().run();
+            }
+
+            assertEquals(0, backendCalls.get());
+            assertEquals(0, fallbackHits.get());
+            assertEquals(TranslationTaskHandle.State.CANCELLED, textHandle.getState());
+            assertEquals(TranslationTaskHandle.State.CANCELLED, entHandle.getState());
+            assertEquals(0, dispatcher.getActiveTaskCount());
+            assertEquals(0, textS.get());
+            assertEquals(0, textF.get());
+            assertEquals(1, textC.get());
+            assertEquals(0, entS.get());
+            assertEquals(0, entF.get());
+            assertEquals(1, entC.get());
+
+            // 3) Invalidated BEFORE retry (attempt 1 fails with 503, key cleared before attempt 2)
+            LlmConfig.setActivePreset(LlmPresetRegistry.OPENAI);
+            LlmConfig.LLM_PROVIDER_OPENAI_KEY.set("sk-retry-1");
+            AtomicInteger retryBackendCalls = new AtomicInteger();
+            LlmTranslationProvider retryInvalidateLlm = new LlmTranslationProvider(
+                    (s, apiKey, messages, validator, cancelReg) -> {
+                        retryBackendCalls.incrementAndGet();
+                        // Revoke OpenAI key before retry attempt 2 runs!
+                        LlmConfig.LLM_PROVIDER_OPENAI_KEY.set("");
+                        return new LlmResponse<>(null, "HTTP 503", 1L, 503);
+                    },
+                    () -> LlmConfig.captureRequestConfig(rotator),
+                    LlmConfig::isSnapshotStillValid,
+                    () -> true,
+                    countingGoogleEngine(fallbackHits, "google"),
+                    (ms, tok) -> tok.throwIfCancelled(),
+                    bound -> 0L,
+                    Runnable::run
+            );
+            AtomicInteger rS = new AtomicInteger();
+            AtomicInteger rF = new AtomicInteger();
+            AtomicInteger rC = new AtomicInteger();
+            AtomicInteger rFin = new AtomicInteger();
+            LlmProviderConfig pinnedBeforeRetry = LlmConfig.captureRequestConfig(rotator);
+            TranslationRequest retryReq = new TranslationRequest(
+                    "Retry text", "auto", "en", false, null,
+                    TranslationTaskContext.builder().account(0, 1001L).pinnedLlmSession(pinnedBeforeRetry).build()
+            );
+            TranslationTaskHandle retryHandle = dispatcher.submitEngine(
+                    retryInvalidateLlm, retryReq, new TranslationTaskCallback<TranslationResult>() {
+                        @Override
+                        public void onSuccess(TranslationResult result) {
+                            rS.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onError(TranslationException error) {
+                            rF.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onCancelled() {
+                            rC.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onFinished() {
+                            rFin.incrementAndGet();
+                        }
+                    }
+            );
+            while (!workerQueue.isEmpty()) {
+                workerQueue.poll().run();
+            }
+            while (!uiQueue.isEmpty()) {
+                uiQueue.poll().run();
+            }
+            assertEquals(1, retryBackendCalls.get());
+            assertEquals(0, fallbackHits.get());
+            assertEquals(TranslationTaskHandle.State.CANCELLED, retryHandle.getState());
+            assertEquals(0, dispatcher.getActiveTaskCount());
+            assertEquals(0, rS.get());
+            assertEquals(0, rF.get());
+            assertEquals(1, rC.get());
+            assertEquals(1, rFin.get());
+
+            // 4) Race between user cancel AND provider credential invalidation on real threads -> strictly 1 onCancelled + 1 onFinished!
+            ExecutorService realPool = Executors.newFixedThreadPool(2);
+            try {
+                TranslationDispatcher threadedDispatcher = new TranslationDispatcher(
+                        realPool, Runnable::run, (ms, r) -> () -> {}, slot -> 1001L);
+                CountDownLatch entered = new CountDownLatch(1);
+                CountDownLatch proceed = new CountDownLatch(1);
+                CountDownLatch finishedLatch = new CountDownLatch(1);
+                AtomicInteger raceCancelled = new AtomicInteger();
+                AtomicInteger raceFinished = new AtomicInteger();
+
+                LlmConfig.setActivePreset(LlmPresetRegistry.OPENAI);
+                LlmConfig.LLM_PROVIDER_OPENAI_KEY.set("sk-race-1");
+                LlmProviderConfig raceSnap = LlmConfig.captureRequestConfig(rotator);
+                LlmTranslationProvider raceLlm = new LlmTranslationProvider(
+                        (s, apiKey, messages, validator, cancelReg) ->
+                                new LlmResponse<>("never", null, 1L, 200),
+                        () -> raceSnap,
+                        (s, attempt) -> {
+                            entered.countDown();
+                            try {
+                                proceed.await(5, TimeUnit.SECONDS);
+                            } catch (InterruptedException ignored) {
+                            }
+                            return LlmConfig.isSnapshotStillValid(s, attempt);
+                        },
+                        () -> false,
+                        countingGoogleEngine(fallbackHits, "google"),
+                        (ms, tok) -> tok.throwIfCancelled(),
+                        bound -> 0L,
+                        realPool
+                );
+                TranslationTaskHandle raceHandle = threadedDispatcher.submitEngine(
+                        raceLlm,
+                        new TranslationRequest("race", "auto", "en", false, null,
+                                TranslationTaskContext.builder().account(0, 1001L).pinnedLlmSession(raceSnap).build()),
+                        new TranslationTaskCallback<TranslationResult>() {
+                            @Override
+                            public void onSuccess(TranslationResult result) {
+                                fail("Must not succeed");
+                            }
+
+                            @Override
+                            public void onError(TranslationException error) {
+                                fail("Must not error: " + error);
+                            }
+
+                            @Override
+                            public void onCancelled() {
+                                raceCancelled.incrementAndGet();
+                            }
+
+                            @Override
+                            public void onFinished() {
+                                raceFinished.incrementAndGet();
+                                finishedLatch.countDown();
+                            }
+                        }
+                );
+                assertTrue(entered.await(5, TimeUnit.SECONDS));
+                // Trigger BOTH preset switch AND explicit caller cancel concurrently!
+                LlmConfig.setActivePreset(LlmPresetRegistry.DEEPSEEK);
+                raceHandle.cancel();
+                proceed.countDown();
+
+                assertTrue(finishedLatch.await(5, TimeUnit.SECONDS));
+                assertEquals(TranslationTaskHandle.State.CANCELLED, raceHandle.getState());
+                assertEquals(1, raceCancelled.get());
+                assertEquals(1, raceFinished.get());
+                assertEquals(0, threadedDispatcher.getActiveTaskCount());
+            } finally {
+                realPool.shutdownNow();
+            }
+        } finally {
+            ConfigRegistry.clearForTesting();
+            ConfigStores.resetForTesting();
         }
     }
 }

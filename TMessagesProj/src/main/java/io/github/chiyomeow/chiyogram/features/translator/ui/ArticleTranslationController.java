@@ -414,6 +414,7 @@ public final class ArticleTranslationController {
 
                     @Override
                     public void onCancelled() {
+                        dismissQuietly(status);
                         viewer.updateTranslateButton(false);
                         translatedTextCache.clear();
                         viewer.updatePaintSize();

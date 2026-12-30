@@ -86,7 +86,11 @@ final class ProviderHttpExecutor {
         try {
             httpRequest = requestSupplier.build();
         } catch (TranslationException e) {
-            guarded.onError(e);
+            if (e.isCancelled()) {
+                safeToken.cancel();
+            } else {
+                guarded.onError(e);
+            }
             return;
         } catch (RuntimeException e) {
             guarded.onError(new TranslationException(
@@ -134,7 +138,9 @@ final class ProviderHttpExecutor {
                     TranslationResult result = responseHandler.handle(code, res.isSuccessful(), bodyString);
                     guarded.onSuccess(result);
                 } catch (TranslationException e) {
-                    if (!safeToken.isCancelled()) {
+                    if (e.isCancelled()) {
+                        safeToken.cancel();
+                    } else if (!safeToken.isCancelled()) {
                         guarded.onError(e);
                     }
                 } catch (IOException e) {

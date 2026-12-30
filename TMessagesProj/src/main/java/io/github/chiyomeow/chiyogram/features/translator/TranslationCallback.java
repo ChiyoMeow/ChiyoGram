@@ -41,7 +41,11 @@ public interface TranslationCallback {
 
         @Override
         public void onError(TranslationException error) {
-            if (delegate == null || cancellationToken.isCancelled() || (error != null && error.isCancelled())) {
+            if (error != null && error.isCancelled()) {
+                cancellationToken.cancel();
+                return;
+            }
+            if (delegate == null || cancellationToken.isCancelled()) {
                 return;
             }
             if (completed.compareAndSet(false, true) && !cancellationToken.isCancelled()) {
