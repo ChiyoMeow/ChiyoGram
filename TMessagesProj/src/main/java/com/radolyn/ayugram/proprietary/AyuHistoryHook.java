@@ -6,8 +6,8 @@ import android.util.SparseArray;
 
 import androidx.collection.LongSparseArray;
 
-import com.radolyn.ayugram.database.entities.DeletedMessageFull;
-import com.radolyn.ayugram.database.entities.DeletedMessageReaction;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 
 import org.telegram.messenger.AndroidUtilities;

@@ -1,23 +1,15 @@
-/*
- * This is the source code of AyuGram for Android.
- *
- * We do not and cannot prevent the use of our code,
- * but be respectful and credit the original author.
- *
- * Copyright @Radolyn, 2023
- */
-
-package com.radolyn.ayugram.database.dao;
+package io.github.chiyomeow.chiyogram.core.database.dao;
 
 import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.Query;
 import androidx.room.Transaction;
-import com.radolyn.ayugram.database.entities.DeletedMessage;
-import com.radolyn.ayugram.database.entities.DeletedMessageFull;
-import com.radolyn.ayugram.database.entities.DeletedMessageReaction;
 
 import java.util.List;
+
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
 
 @Dao
 public interface DeletedMessageDao {
@@ -41,6 +33,9 @@ public interface DeletedMessageDao {
 
     @Query("SELECT fakeId FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId IN (:messageIds)")
     List<Long> getFakeIdsByMessageIds(long userId, long dialogId, List<Integer> messageIds);
+
+    @Query("SELECT fakeId FROM deletedmessage WHERE userId = :userId")
+    List<Long> getFakeIdsByUser(long userId);
 
     @Transaction
     @Query("SELECT * FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND :startId <= messageId AND messageId <= :endId ORDER BY messageId LIMIT :limit")
@@ -71,6 +66,12 @@ public interface DeletedMessageDao {
 
     @Query("SELECT hqThumbPath FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND hqThumbPath IS NOT NULL AND hqThumbPath != ''")
     List<String> getHqThumbPathsByDialog(long userId, long dialogId);
+
+    @Query("SELECT mediaPath FROM deletedmessage WHERE userId = :userId AND mediaPath IS NOT NULL AND mediaPath != ''")
+    List<String> getMediaPathsByUser(long userId);
+
+    @Query("SELECT hqThumbPath FROM deletedmessage WHERE userId = :userId AND hqThumbPath IS NOT NULL AND hqThumbPath != ''")
+    List<String> getHqThumbPathsByUser(long userId);
 
     @Query("SELECT mediaPath FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId IN (:messageIds) AND mediaPath IS NOT NULL AND mediaPath != ''")
     List<String> getMediaPathsByIds(long userId, long dialogId, List<Integer> messageIds);
@@ -151,6 +152,9 @@ public interface DeletedMessageDao {
     @Query("DELETE FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId IN (:messageIds)")
     void deleteMessageRowsByIds(long userId, long dialogId, List<Integer> messageIds);
 
+    @Query("DELETE FROM deletedmessage WHERE userId = :userId")
+    void deleteMessageRowsByUser(long userId);
+
     @Transaction
     default void delete(long userId, long dialogId, int msgId) {
         List<Long> fakeIds = getFakeIdsByMessage(userId, dialogId, msgId);
@@ -177,6 +181,13 @@ public interface DeletedMessageDao {
             deleteReactionsInChunks(this, userId, fakeIds);
             deleteMessageRowsByIds(userId, dialogId, idBatch);
         }
+    }
+
+    @Transaction
+    default void deleteByUser(long userId) {
+        List<Long> fakeIds = getFakeIdsByUser(userId);
+        deleteReactionsInChunks(this, userId, fakeIds);
+        deleteMessageRowsByUser(userId);
     }
 
     static void deleteReactionsInChunks(DeletedMessageDao dao, long userId, List<Long> parentFakeIds) {

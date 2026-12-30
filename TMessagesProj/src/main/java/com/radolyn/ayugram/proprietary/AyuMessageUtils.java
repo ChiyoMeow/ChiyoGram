@@ -6,7 +6,7 @@ import androidx.core.util.Pair;
 
 import com.radolyn.ayugram.AyuConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
-import com.radolyn.ayugram.database.entities.AyuMessageBase;
+import io.github.chiyomeow.chiyogram.core.database.entities.MessageRecordBase;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.messages.AyuSavePreferences;
 import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
@@ -64,7 +64,7 @@ public abstract class AyuMessageUtils {
         return deserializedList;
     }
 
-    public static void map(AyuMessageBase source, TLRPC.Message target, int accountId) {
+    public static void map(MessageRecordBase source, TLRPC.Message target, int accountId) {
         MessagesController messagesController = MessagesController.getInstance(accountId);
         TLRPC.Chat dialogChat = source.dialogId < 0 ? messagesController.getChat(-source.dialogId) : null;
         int flags = source.flags;
@@ -168,7 +168,7 @@ public abstract class AyuMessageUtils {
         }
     }
 
-    public static void map(AyuSavePreferences prefs, AyuMessageBase out) {
+    public static void map(AyuSavePreferences prefs, MessageRecordBase out) {
         TLRPC.Message message = prefs.getMessage();
         out.userId = prefs.getUserId();
         out.dialogId = prefs.getDialogId();
@@ -249,7 +249,7 @@ public abstract class AyuMessageUtils {
         }
     }
 
-    public static void mapMedia(AyuMessageBase base, TLRPC.Message target, int accountId) {
+    public static void mapMedia(MessageRecordBase base, TLRPC.Message target, int accountId) {
         byte[] bytes;
         int documentType = base.documentType;
         byte[] serializedDocument = base.documentSerialized;
@@ -441,7 +441,7 @@ public abstract class AyuMessageUtils {
         }
     }
 
-    public static void mapMedia(AyuSavePreferences prefs, AyuMessageBase out, boolean copyFileToAttachments) {
+    public static void mapMedia(AyuSavePreferences prefs, MessageRecordBase out, boolean copyFileToAttachments) {
         File processedAttachment;
         TLRPC.Message message = prefs.getMessage();
         if (shouldSaveMedia(prefs)) {
@@ -845,7 +845,7 @@ public abstract class AyuMessageUtils {
         return result;
     }
 
-    private static String ensureAttachmentAndUpdateMediaPath(AyuMessageBase base, TLRPC.Message message, int accountId) {
+    private static String ensureAttachmentAndUpdateMediaPath(MessageRecordBase base, TLRPC.Message message, int accountId) {
         try {
             final long userId = base.userId;
             final long dialogId = base.dialogId;

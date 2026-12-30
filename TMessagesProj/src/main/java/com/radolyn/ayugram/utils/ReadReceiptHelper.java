@@ -1,8 +1,8 @@
 package com.radolyn.ayugram.utils;
 
 import com.radolyn.ayugram.database.AyuData;
-import com.radolyn.ayugram.database.dao.ReadReceiptDao;
-import com.radolyn.ayugram.database.entities.ReadReceiptEntity;
+import io.github.chiyomeow.chiyogram.core.database.dao.ReadReceiptDao;
+import io.github.chiyomeow.chiyogram.core.database.entities.ReadReceiptEntity;
 
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;

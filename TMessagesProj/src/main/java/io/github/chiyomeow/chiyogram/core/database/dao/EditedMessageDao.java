@@ -1,20 +1,12 @@
-/*
- * This is the source code of AyuGram for Android.
- *
- * We do not and cannot prevent the use of our code,
- * but be respectful and credit the original author.
- *
- * Copyright @Radolyn, 2023
- */
-
-package com.radolyn.ayugram.database.dao;
+package io.github.chiyomeow.chiyogram.core.database.dao;
 
 import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.Query;
-import com.radolyn.ayugram.database.entities.EditedMessage;
 
 import java.util.List;
+
+import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
 
 @Dao
 public interface EditedMessageDao {
@@ -35,6 +27,12 @@ public interface EditedMessageDao {
 
     @Query("SELECT hqThumbPath FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId AND hqThumbPath IS NOT NULL AND hqThumbPath != ''")
     List<String> getHqThumbPathsByDialog(long userId, long dialogId);
+
+    @Query("SELECT mediaPath FROM editedmessage WHERE userId = :userId AND mediaPath IS NOT NULL AND mediaPath != ''")
+    List<String> getMediaPathsByUser(long userId);
+
+    @Query("SELECT hqThumbPath FROM editedmessage WHERE userId = :userId AND hqThumbPath IS NOT NULL AND hqThumbPath != ''")
+    List<String> getHqThumbPathsByUser(long userId);
 
     @Query("SELECT mediaPath FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId IN (:messageIds) AND mediaPath IS NOT NULL AND mediaPath != ''")
     List<String> getMediaPathsByIds(long userId, long dialogId, List<Integer> messageIds);
@@ -59,6 +57,9 @@ public interface EditedMessageDao {
 
     @Query("DELETE FROM editedmessage WHERE userId = :userId AND fakeId = :fakeId")
     int deleteByFakeId(long userId, long fakeId);
+
+    @Query("DELETE FROM editedmessage WHERE userId = :userId")
+    void deleteByUser(long userId);
 
     @Query("SELECT mediaPath FROM editedmessage WHERE userId = :userId AND fakeId = :fakeId LIMIT 1")
     String getMediaPathByFakeId(long userId, long fakeId);

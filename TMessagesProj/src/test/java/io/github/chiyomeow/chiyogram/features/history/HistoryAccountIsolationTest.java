@@ -7,12 +7,12 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-import com.radolyn.ayugram.database.dao.DeletedMessageDao;
-import com.radolyn.ayugram.database.dao.EditedMessageDao;
-import com.radolyn.ayugram.database.entities.DeletedMessage;
-import com.radolyn.ayugram.database.entities.DeletedMessageFull;
-import com.radolyn.ayugram.database.entities.DeletedMessageReaction;
-import com.radolyn.ayugram.database.entities.EditedMessage;
+import io.github.chiyomeow.chiyogram.core.database.dao.DeletedMessageDao;
+import io.github.chiyomeow.chiyogram.core.database.dao.EditedMessageDao;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
+import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 
 import org.junit.Rule;
@@ -65,9 +65,9 @@ public class HistoryAccountIsolationTest {
     public void roomDaoAnnotationsEnforceUserIdOnEveryDestructiveAndDialogScopedQuery() throws Exception {
         // androidx.room.Query has CLASS retention, so parse the real DAO source files directly.
         String[] daoRelativePaths = new String[]{
-                "src/main/java/com/radolyn/ayugram/database/dao/DeletedMessageDao.java",
-                "src/main/java/com/radolyn/ayugram/database/dao/EditedMessageDao.java",
-                "src/main/java/com/radolyn/ayugram/database/dao/ReadReceiptDao.java"
+                "src/main/java/io/github/chiyomeow/chiyogram/core/database/dao/DeletedMessageDao.java",
+                "src/main/java/io/github/chiyomeow/chiyogram/core/database/dao/EditedMessageDao.java",
+                "src/main/java/io/github/chiyomeow/chiyogram/core/database/dao/ReadReceiptDao.java"
         };
         int deleteQueriesChecked = 0;
         int mediaAndDialogQueriesChecked = 0;
@@ -92,6 +92,8 @@ public class HistoryAccountIsolationTest {
                         || methodName.equals("getHqThumbPath")
                         || methodName.equals("getMediaPathsByDialog")
                         || methodName.equals("getHqThumbPathsByDialog")
+                        || methodName.equals("getMediaPathsByUser")
+                        || methodName.equals("getHqThumbPathsByUser")
                         || methodName.equals("getMediaPathsByIds")
                         || methodName.equals("getHqThumbPathsByIds")
                         || methodName.equals("getMediaPathByFakeId")
@@ -105,10 +107,10 @@ public class HistoryAccountIsolationTest {
                 }
             }
         }
-        assertEquals("Expected 8 DELETE queries across DeletedMessageDao, EditedMessageDao, ReadReceiptDao",
-                8, deleteQueriesChecked);
-        assertEquals("Expected 13 dialog/fakeId media, hqThumb & dialog queries across DeletedMessageDao & EditedMessageDao",
-                13, mediaAndDialogQueriesChecked);
+        assertEquals("Expected 11 DELETE queries across DeletedMessageDao, EditedMessageDao, ReadReceiptDao",
+                11, deleteQueriesChecked);
+        assertEquals("Expected 17 dialog/user/fakeId media, hqThumb & dialog queries across DeletedMessageDao & EditedMessageDao",
+                17, mediaAndDialogQueriesChecked);
     }
 
     private static Path resolveModuleSource(String relPath) {
@@ -723,6 +725,17 @@ public class HistoryAccountIsolationTest {
         }
 
         @Override
+        public List<Long> getFakeIdsByUser(long userId) {
+            List<Long> out = new ArrayList<>();
+            for (DeletedMessage m : rows) {
+                if (m.userId == userId) {
+                    out.add(m.fakeId);
+                }
+            }
+            return out;
+        }
+
+        @Override
         public List<DeletedMessageFull> getMessages(long userId, long dialogId, long startId, long endId, int limit) {
             return Collections.emptyList();
         }
@@ -774,6 +787,28 @@ public class HistoryAccountIsolationTest {
             List<String> out = new ArrayList<>();
             for (DeletedMessage m : rows) {
                 if (m.userId == userId && m.dialogId == dialogId && m.hqThumbPath != null && !m.hqThumbPath.isEmpty()) {
+                    out.add(m.hqThumbPath);
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public List<String> getMediaPathsByUser(long userId) {
+            List<String> out = new ArrayList<>();
+            for (DeletedMessage m : rows) {
+                if (m.userId == userId && m.mediaPath != null && !m.mediaPath.isEmpty()) {
+                    out.add(m.mediaPath);
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public List<String> getHqThumbPathsByUser(long userId) {
+            List<String> out = new ArrayList<>();
+            for (DeletedMessage m : rows) {
+                if (m.userId == userId && m.hqThumbPath != null && !m.hqThumbPath.isEmpty()) {
                     out.add(m.hqThumbPath);
                 }
             }
@@ -965,6 +1000,11 @@ public class HistoryAccountIsolationTest {
         }
 
         @Override
+        public void deleteMessageRowsByUser(long userId) {
+            rows.removeIf(m -> m.userId == userId);
+        }
+
+        @Override
         public void updateMediaPathIfEmpty(long userId, long dialogId, int messageId, String newPath) {
         }
 
@@ -1029,6 +1069,28 @@ public class HistoryAccountIsolationTest {
             List<String> out = new ArrayList<>();
             for (EditedMessage e : rows) {
                 if (e.userId == userId && e.dialogId == dialogId && e.hqThumbPath != null && !e.hqThumbPath.isEmpty()) {
+                    out.add(e.hqThumbPath);
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public List<String> getMediaPathsByUser(long userId) {
+            List<String> out = new ArrayList<>();
+            for (EditedMessage e : rows) {
+                if (e.userId == userId && e.mediaPath != null && !e.mediaPath.isEmpty()) {
+                    out.add(e.mediaPath);
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public List<String> getHqThumbPathsByUser(long userId) {
+            List<String> out = new ArrayList<>();
+            for (EditedMessage e : rows) {
+                if (e.userId == userId && e.hqThumbPath != null && !e.hqThumbPath.isEmpty()) {
                     out.add(e.hqThumbPath);
                 }
             }
@@ -1126,6 +1188,11 @@ public class HistoryAccountIsolationTest {
                 }
             }
             return removed;
+        }
+
+        @Override
+        public void deleteByUser(long userId) {
+            rows.removeIf(e -> e.userId == userId);
         }
 
         @Override

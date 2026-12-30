@@ -1,8 +1,8 @@
 package com.radolyn.ayugram.utils;
 
 import com.radolyn.ayugram.database.AyuData;
-import com.radolyn.ayugram.database.dao.LastSeenDao;
-import com.radolyn.ayugram.database.entities.LastSeenEntity;
+import io.github.chiyomeow.chiyogram.core.database.dao.LastSeenDao;
+import io.github.chiyomeow.chiyogram.core.database.entities.LastSeenEntity;
 
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;

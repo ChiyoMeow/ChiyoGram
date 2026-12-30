@@ -1,11 +1,11 @@
-package com.radolyn.ayugram.database.dao;
+package io.github.chiyomeow.chiyogram.core.database.dao;
 
 import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
 
-import com.radolyn.ayugram.database.entities.ReadReceiptEntity;
+import io.github.chiyomeow.chiyogram.core.database.entities.ReadReceiptEntity;
 
 @Dao
 public interface ReadReceiptDao {
@@ -20,4 +20,7 @@ public interface ReadReceiptDao {
 
     @Query("DELETE FROM ReadReceiptEntity WHERE userId = :userId AND dialogId = :dialogId")
     void deleteByDialog(long userId, long dialogId);
+
+    @Query("DELETE FROM ReadReceiptEntity WHERE userId = :userId")
+    void deleteByUser(long userId);
 }

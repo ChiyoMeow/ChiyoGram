@@ -15,12 +15,12 @@ import android.text.TextUtils;
 import com.radolyn.ayugram.AyuConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
 import com.radolyn.ayugram.database.AyuData;
-import com.radolyn.ayugram.database.dao.DeletedMessageDao;
-import com.radolyn.ayugram.database.dao.EditedMessageDao;
-import com.radolyn.ayugram.database.entities.DeletedMessage;
-import com.radolyn.ayugram.database.entities.DeletedMessageFull;
-import com.radolyn.ayugram.database.entities.DeletedMessageReaction;
-import com.radolyn.ayugram.database.entities.EditedMessage;
+import io.github.chiyomeow.chiyogram.core.database.dao.DeletedMessageDao;
+import io.github.chiyomeow.chiyogram.core.database.dao.EditedMessageDao;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
+import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 
 import org.telegram.messenger.AndroidUtilities;

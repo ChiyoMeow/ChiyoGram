@@ -12,24 +12,30 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.radolyn.ayugram.database.AyuData;
-import com.radolyn.ayugram.database.AyuDatabase;
-import com.radolyn.ayugram.database.entities.DeletedMessage;
-import com.radolyn.ayugram.database.entities.DeletedMessageFull;
-import com.radolyn.ayugram.database.entities.DeletedMessageReaction;
-import com.radolyn.ayugram.database.entities.EditedMessage;
-import com.radolyn.ayugram.database.entities.LastSeenEntity;
-import com.radolyn.ayugram.database.entities.ReadReceiptEntity;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabase;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseConstants;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseMigrations;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
+import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
+import io.github.chiyomeow.chiyogram.core.database.entities.LastSeenEntity;
+import io.github.chiyomeow.chiyogram.core.database.entities.ReadReceiptEntity;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -62,7 +68,7 @@ import static org.junit.Assert.fail;
 @RunWith(AndroidJUnit4.class)
 public class AyuDatabaseMigrationBaselineTest {
 
-    public static final String EXPECTED_V27_IDENTITY_HASH = "1e197d410b9667a754842c000a3f87c5";
+    public static final String EXPECTED_V27_IDENTITY_HASH = ChiyoDatabaseConstants.EXPECTED_V27_IDENTITY_HASH;
 
     private static final long ACCOUNT_A = 1001001L;
     private static final long ACCOUNT_B = 2002002L;
@@ -72,7 +78,7 @@ public class AyuDatabaseMigrationBaselineTest {
     @Rule
     public final MigrationTestHelper migrationHelper = new MigrationTestHelper(
             InstrumentationRegistry.getInstrumentation(),
-            AyuDatabase.class
+            ChiyoDatabase.class
     );
 
     private Context targetContext;
@@ -111,10 +117,9 @@ public class AyuDatabaseMigrationBaselineTest {
         return file;
     }
 
-    private AyuDatabase openProductionRoom(String dbName) {
-        return Room.databaseBuilder(targetContext, AyuDatabase.class, dbName)
+    private ChiyoDatabase openProductionRoom(String dbName) {
+        return ChiyoDatabase.builder(targetContext, dbName)
                 .allowMainThreadQueries()
-                .addMigrations(AyuData.getMigrations())
                 .build();
     }
 
@@ -131,12 +136,12 @@ public class AyuDatabaseMigrationBaselineTest {
         v21.close();
 
         SupportSQLiteDatabase migrated = migrationHelper.runMigrationsAndValidate(
-                dbName, AyuDatabase.VERSION, true, AyuData.getMigrations()
+                dbName, ChiyoDatabase.VERSION, true, ChiyoDatabaseMigrations.all()
         );
         assertExpectedIndicesPresent(migrated);
         migrated.close();
 
-        AyuDatabase roomDb = openProductionRoom(dbName);
+        ChiyoDatabase roomDb = openProductionRoom(dbName);
         try {
             assertEquals(1, roomDb.deletedMessageDao().countByDialog(ACCOUNT_A, SHARED_CHANNEL_DIALOG));
             assertEquals(1, roomDb.deletedMessageDao().countByDialog(ACCOUNT_B, SHARED_CHANNEL_DIALOG));
@@ -182,6 +187,90 @@ public class AyuDatabaseMigrationBaselineTest {
     }
 
     @Test
+    public void legacyAyuDatabaseV27SchemaOpensDirectlyInChiyoDatabaseWithoutMigration() throws Exception {
+        // Construct a synthetic v27 SQLite DB strictly from the preserved historical
+        // com.radolyn.ayugram.database.AyuDatabase/27.json schema (simulating an old APK DB on disk),
+        // then open it directly with the new ChiyoDatabase without destructive fallback!
+        String legacyDbName = nextSyntheticDbName("legacy-ayu-v27-direct");
+        File legacyDbFile = targetContext.getDatabasePath(legacyDbName);
+        if (legacyDbFile.getParentFile() != null) {
+            legacyDbFile.getParentFile().mkdirs();
+        }
+        String schemaJson = readInstrumentationAsset("com.radolyn.ayugram.database.AyuDatabase/27.json");
+        JSONObject root = new JSONObject(schemaJson);
+        JSONObject databaseObj = root.getJSONObject("database");
+        assertEquals(EXPECTED_V27_IDENTITY_HASH, databaseObj.getString("identityHash"));
+
+        try (SQLiteDatabase raw = SQLiteDatabase.openOrCreateDatabase(legacyDbFile, null)) {
+            JSONArray entities = databaseObj.getJSONArray("entities");
+            for (int i = 0; i < entities.length(); i++) {
+                JSONObject entity = entities.getJSONObject(i);
+                String tableName = entity.getString("tableName");
+                String createSql = entity.getString("createSql").replace("${TABLE_NAME}", tableName);
+                raw.execSQL(createSql);
+                JSONArray indices = entity.optJSONArray("indices");
+                if (indices != null) {
+                    for (int j = 0; j < indices.length(); j++) {
+                        JSONObject idx = indices.getJSONObject(j);
+                        String idxSql = idx.getString("createSql").replace("${TABLE_NAME}", tableName);
+                        raw.execSQL(idxSql);
+                    }
+                }
+            }
+            JSONArray setupQueries = databaseObj.getJSONArray("setupQueries");
+            for (int i = 0; i < setupQueries.length(); i++) {
+                raw.execSQL(setupQueries.getString(i));
+            }
+            raw.setVersion(ChiyoDatabaseConstants.VERSION);
+
+            // Seed rows across all 5 tables in the legacy v27 DB
+            long fakeId = insertSyntheticMessageRowRaw(raw, "DeletedMessage", ACCOUNT_A, SHARED_CHANNEL_DIALOG, 901, "Legacy APK Deleted");
+            ContentValues rcv = new ContentValues();
+            rcv.put("deletedMessageId", fakeId);
+            rcv.put("emoticon", "\uD83D\uDC4D");
+            rcv.put("documentId", 0L);
+            rcv.put("isCustom", 0);
+            rcv.put("count", 5);
+            rcv.put("selfSelected", 1);
+            raw.insertOrThrow("DeletedMessageReaction", null, rcv);
+            insertSyntheticMessageRowRaw(raw, "EditedMessage", ACCOUNT_A, SHARED_CHANNEL_DIALOG, 901, "Legacy APK Edited");
+            ContentValues lsv = new ContentValues();
+            lsv.put("userId", 555001L);
+            lsv.put("lastSeen", 1700012345);
+            raw.insertOrThrow("LastSeenEntity", null, lsv);
+            ContentValues rrv = new ContentValues();
+            rrv.put("userId", ACCOUNT_A);
+            rrv.put("dialogId", SHARED_CHANNEL_DIALOG);
+            rrv.put("minMessageId", 900);
+            rrv.put("maxMessageId", 910);
+            rrv.put("readDate", 1700012999);
+            raw.insertOrThrow("ReadReceiptEntity", null, rrv);
+        }
+
+        // Open directly with new ChiyoDatabase (no fallbackToDestructiveMigration!)
+        ChiyoDatabase chiyoDb = ChiyoDatabase.builder(targetContext, legacyDbName)
+                .allowMainThreadQueries()
+                .build();
+        try {
+            assertEquals(EXPECTED_V27_IDENTITY_HASH, readRoomIdentityHash(chiyoDb.getOpenHelper().getReadableDatabase()));
+            DeletedMessageFull full = chiyoDb.deletedMessageDao().getMessage(ACCOUNT_A, SHARED_CHANNEL_DIALOG, 901);
+            assertNotNull(full);
+            assertEquals("Legacy APK Deleted", full.message.text);
+            assertEquals(1, full.reactions.size());
+            assertEquals(5, full.reactions.get(0).count);
+            EditedMessage edit = chiyoDb.editedMessageDao().getLastRevision(ACCOUNT_A, SHARED_CHANNEL_DIALOG, 901);
+            assertNotNull(edit);
+            assertEquals("Legacy APK Edited", edit.text);
+            assertEquals(1, chiyoDb.lastSeenDao().countAll());
+            assertEquals(Integer.valueOf(1700012999),
+                    chiyoDb.readReceiptDao().getReadDate(ACCOUNT_A, SHARED_CHANNEL_DIALOG, 905));
+            verifyPostMigrationV27WritesAndReads(chiyoDb);
+        } finally {
+            chiyoDb.close();
+        }
+    }
+
+    @Test
     public void migrateFromV22ToV27PreservesRecordsAndIndices() throws Exception {
         String dbName = nextSyntheticDbName("v22-to-v27");
         SupportSQLiteDatabase v22 = migrationHelper.createDatabase(dbName, 22);
@@ -191,12 +280,12 @@ public class AyuDatabaseMigrationBaselineTest {
         v22.close();
 
         SupportSQLiteDatabase migrated = migrationHelper.runMigrationsAndValidate(
-                dbName, AyuDatabase.VERSION, true, AyuData.getMigrations()
+                dbName, ChiyoDatabase.VERSION, true, ChiyoDatabaseMigrations.all()
         );
         assertExpectedIndicesPresent(migrated);
         migrated.close();
 
-        AyuDatabase roomDb = openProductionRoom(dbName);
+        ChiyoDatabase roomDb = openProductionRoom(dbName);
         try {
             DeletedMessageFull full = roomDb.deletedMessageDao().getMessage(ACCOUNT_A, SHARED_CHANNEL_DIALOG, 100);
             assertNotNull(full);
@@ -219,12 +308,12 @@ public class AyuDatabaseMigrationBaselineTest {
         v23.close();
 
         SupportSQLiteDatabase migrated = migrationHelper.runMigrationsAndValidate(
-                dbName, AyuDatabase.VERSION, true, AyuData.getMigrations()
+                dbName, ChiyoDatabase.VERSION, true, ChiyoDatabaseMigrations.all()
         );
         assertExpectedIndicesPresent(migrated);
         migrated.close();
 
-        AyuDatabase roomDb = openProductionRoom(dbName);
+        ChiyoDatabase roomDb = openProductionRoom(dbName);
         try {
             DeletedMessageFull full = roomDb.deletedMessageDao().getMessage(ACCOUNT_A, SHARED_CHANNEL_DIALOG, 101);
             assertNotNull(full);
@@ -254,12 +343,12 @@ public class AyuDatabaseMigrationBaselineTest {
         v24.close();
 
         SupportSQLiteDatabase migrated = migrationHelper.runMigrationsAndValidate(
-                dbName, AyuDatabase.VERSION, true, AyuData.getMigrations()
+                dbName, ChiyoDatabase.VERSION, true, ChiyoDatabaseMigrations.all()
         );
         assertExpectedIndicesPresent(migrated);
         migrated.close();
 
-        AyuDatabase roomDb = openProductionRoom(dbName);
+        ChiyoDatabase roomDb = openProductionRoom(dbName);
         try {
             DeletedMessageFull full = roomDb.deletedMessageDao().getMessage(ACCOUNT_A, SHARED_CHANNEL_DIALOG, 102);
             assertNotNull(full);
@@ -280,12 +369,12 @@ public class AyuDatabaseMigrationBaselineTest {
         v25.close();
 
         SupportSQLiteDatabase migrated = migrationHelper.runMigrationsAndValidate(
-                dbName, AyuDatabase.VERSION, true, AyuData.getMigrations()
+                dbName, ChiyoDatabase.VERSION, true, ChiyoDatabaseMigrations.all()
         );
         assertExpectedIndicesPresent(migrated);
         migrated.close();
 
-        AyuDatabase roomDb = openProductionRoom(dbName);
+        ChiyoDatabase roomDb = openProductionRoom(dbName);
         try {
             DeletedMessageFull full = roomDb.deletedMessageDao().getMessage(ACCOUNT_A, SHARED_CHANNEL_DIALOG, 103);
             assertNotNull(full);
@@ -311,12 +400,12 @@ public class AyuDatabaseMigrationBaselineTest {
         v26.close();
 
         SupportSQLiteDatabase migrated = migrationHelper.runMigrationsAndValidate(
-                dbName, AyuDatabase.VERSION, true, AyuData.getMigrations()
+                dbName, ChiyoDatabase.VERSION, true, ChiyoDatabaseMigrations.all()
         );
         assertExpectedIndicesPresent(migrated);
         migrated.close();
 
-        AyuDatabase roomDb = openProductionRoom(dbName);
+        ChiyoDatabase roomDb = openProductionRoom(dbName);
         try {
             List<LastSeenEntity> lastSeens = roomDb.lastSeenDao().getAll();
             assertEquals(1, lastSeens.size());
@@ -344,7 +433,7 @@ public class AyuDatabaseMigrationBaselineTest {
         v27.insert("ReadReceiptEntity", SQLiteDatabase.CONFLICT_REPLACE, rr);
         v27.close();
 
-        AyuDatabase directRoom = openProductionRoom(directDbName);
+        ChiyoDatabase directRoom = openProductionRoom(directDbName);
         try {
             assertEquals(EXPECTED_V27_IDENTITY_HASH, readRoomIdentityHash(directRoom.getOpenHelper().getReadableDatabase()));
             assertExpectedIndicesPresent(directRoom.getOpenHelper().getReadableDatabase());
@@ -359,7 +448,7 @@ public class AyuDatabaseMigrationBaselineTest {
 
         // 2) Fresh v27 creation via Room.databaseBuilder
         String freshDbName = nextSyntheticDbName("v27-fresh");
-        AyuDatabase freshRoom = openProductionRoom(freshDbName);
+        ChiyoDatabase freshRoom = openProductionRoom(freshDbName);
         try {
             assertEquals(EXPECTED_V27_IDENTITY_HASH, readRoomIdentityHash(freshRoom.getOpenHelper().getWritableDatabase()));
             assertExpectedIndicesPresent(freshRoom.getOpenHelper().getReadableDatabase());
@@ -372,7 +461,7 @@ public class AyuDatabaseMigrationBaselineTest {
     @Test
     public void importValidationRejectsCorruptTruncatedTooOldAndTooNewFilesLeavingSyntheticLiveDbIntact() throws Exception {
         String liveDbName = nextSyntheticDbName("live-guard");
-        AyuDatabase liveDb = openProductionRoom(liveDbName);
+        ChiyoDatabase liveDb = openProductionRoom(liveDbName);
         try {
             DeletedMessage baseline = buildDeletedMessage(ACCOUNT_A, SHARED_CHANNEL_DIALOG, 701, "Live baseline");
             liveDb.deletedMessageDao().insert(baseline);
@@ -414,7 +503,7 @@ public class AyuDatabaseMigrationBaselineTest {
             File tooOld = nextTempFile("v20.db");
             try (SQLiteDatabase raw = SQLiteDatabase.openOrCreateDatabase(tooOld, null)) {
                 raw.execSQL("CREATE TABLE dummy (id INTEGER PRIMARY KEY)");
-                raw.setVersion(AyuDatabase.MIN_SUPPORTED_VERSION - 1);
+                raw.setVersion(ChiyoDatabase.MIN_SUPPORTED_VERSION - 1);
             }
             assertImportValidationFails("version 20 < min 21", tooOld);
 
@@ -422,7 +511,7 @@ public class AyuDatabaseMigrationBaselineTest {
             File tooNew = nextTempFile("v28.db");
             try (SQLiteDatabase raw = SQLiteDatabase.openOrCreateDatabase(tooNew, null)) {
                 raw.execSQL("CREATE TABLE dummy (id INTEGER PRIMARY KEY)");
-                raw.setVersion(AyuDatabase.VERSION + 1);
+                raw.setVersion(ChiyoDatabase.VERSION + 1);
             }
             assertImportValidationFails("version 28 > max 27", tooNew);
 
@@ -442,11 +531,11 @@ public class AyuDatabaseMigrationBaselineTest {
     @Test
     public void exportDuringWalWritesAndFailedReplacementPreserveSyntheticLiveDatabase() throws Exception {
         String liveDbName = nextSyntheticDbName("wal-export");
-        AyuDatabase liveDb = openProductionRoom(liveDbName);
+        ChiyoDatabase liveDb = openProductionRoom(liveDbName);
         ExecutorService writerPool = Executors.newSingleThreadExecutor();
         try {
             // Seed initial row and run concurrent WAL writes
-            final AyuDatabase writerDb = liveDb;
+            final ChiyoDatabase writerDb = liveDb;
             writerDb.deletedMessageDao().insert(buildDeletedMessage(ACCOUNT_A, SHARED_CHANNEL_DIALOG, 800, "Initial WAL row"));
             CountDownLatch writesDone = new CountDownLatch(1);
             AtomicReference<Throwable> writeError = new AtomicReference<>();
@@ -471,7 +560,7 @@ public class AyuDatabaseMigrationBaselineTest {
             File verifyDbFile = targetContext.getDatabasePath(verifyDbName);
             verifyDbFile.getParentFile().mkdirs();
             copyFile(exported, verifyDbFile);
-            AyuDatabase verifyRoom = openProductionRoom(verifyDbName);
+            ChiyoDatabase verifyRoom = openProductionRoom(verifyDbName);
             try {
                 assertEquals(16, verifyRoom.deletedMessageDao().countAll(ACCOUNT_A));
                 assertEquals("Concurrent WAL #15",
@@ -505,7 +594,7 @@ public class AyuDatabaseMigrationBaselineTest {
         }
     }
 
-    private void verifyPostMigrationV27WritesAndReads(AyuDatabase db) {
+    private void verifyPostMigrationV27WritesAndReads(ChiyoDatabase db) {
         DeletedMessage dm = buildDeletedMessage(ACCOUNT_A, SHARED_CHANNEL_DIALOG, 5001, "Fresh v27 deleted");
         dm.replyQuote = true;
         dm.replyQuoteText = "v27-quote";
@@ -673,7 +762,7 @@ public class AyuDatabaseMigrationBaselineTest {
         }
     }
 
-    private File exportSyntheticSnapshot(AyuDatabase db, String dbName, String outFileName) throws IOException {
+    private File exportSyntheticSnapshot(ChiyoDatabase db, String dbName, String outFileName) throws IOException {
         try (Cursor c = db.getOpenHelper().getWritableDatabase().query("PRAGMA wal_checkpoint(FULL)")) {
             assertTrue("WAL checkpoint must return a row", c.moveToFirst());
             assertEquals("WAL checkpoint must not be busy", 0, c.getInt(0));
@@ -703,5 +792,54 @@ public class AyuDatabaseMigrationBaselineTest {
         } catch (Exception expected) {
             // Expected fail-closed rejection (IOException or SQLiteException)
         }
+    }
+
+    private static String readInstrumentationAsset(String assetPath) throws IOException {
+        Context testContext = InstrumentationRegistry.getInstrumentation().getContext();
+        try (InputStream in = testContext.getAssets().open(assetPath);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+            return out.toString(StandardCharsets.UTF_8.name());
+        }
+    }
+
+    private static long insertSyntheticMessageRowRaw(
+            SQLiteDatabase db,
+            String table,
+            long userId,
+            long dialogId,
+            int messageId,
+            String text
+    ) {
+        ContentValues cv = new ContentValues();
+        cv.put("userId", userId);
+        cv.put("dialogId", dialogId);
+        cv.put("groupedId", 0L);
+        cv.put("peerId", dialogId);
+        cv.put("fromId", userId);
+        cv.put("topicId", 0L);
+        cv.put("messageId", messageId);
+        cv.put("date", 1700000000);
+        cv.put("flags", 0);
+        cv.put("editDate", 0);
+        cv.put("views", 10);
+        cv.put("forwards", 3);
+        cv.put("fwdFlags", 0);
+        cv.put("fwdFromId", 0L);
+        cv.put("fwdDate", 0);
+        cv.put("replyFlags", 0);
+        cv.put("replyMessageId", 0);
+        cv.put("replyPeerId", 0L);
+        cv.put("replyTopId", 0);
+        cv.put("replyForumTopic", 0);
+        cv.put("replyQuote", 0);
+        cv.put("entityCreateDate", 1700000100);
+        cv.put("text", text);
+        cv.put("documentType", 0);
+        return db.insertOrThrow(table, null, cv);
     }
 }

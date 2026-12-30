@@ -1,9 +1,10 @@
-package com.radolyn.ayugram.database.entities;
+package io.github.chiyomeow.chiyogram.core.database.entities;
 
 import androidx.room.Entity;
 import androidx.room.Index;
 
 @Entity(
+        tableName = "ReadReceiptEntity",
         primaryKeys = {"userId", "dialogId", "minMessageId", "maxMessageId"},
         indices = {@Index(value = {"userId", "dialogId", "maxMessageId"})}
 )

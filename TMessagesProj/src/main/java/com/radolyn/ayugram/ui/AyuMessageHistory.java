@@ -29,7 +29,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.radolyn.ayugram.AyuConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMediaUtils;
-import com.radolyn.ayugram.database.entities.EditedMessage;
+import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;

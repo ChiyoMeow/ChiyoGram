@@ -1,13 +1,13 @@
-package com.radolyn.ayugram.database.dao;
+package io.github.chiyomeow.chiyogram.core.database.dao;
 
 import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
 
-import com.radolyn.ayugram.database.entities.LastSeenEntity;
-
 import java.util.List;
+
+import io.github.chiyomeow.chiyogram.core.database.entities.LastSeenEntity;
 
 @Dao
 public interface LastSeenDao {

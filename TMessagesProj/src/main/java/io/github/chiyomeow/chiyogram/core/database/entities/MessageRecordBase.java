@@ -1,15 +1,6 @@
-/*
- * This is the source code of AyuGram for Android.
- *
- * We do not and cannot prevent the use of our code,
- * but be respectful and credit the original author.
- *
- * Copyright @Radolyn, 2023
- */
+package io.github.chiyomeow.chiyogram.core.database.entities;
 
-package com.radolyn.ayugram.database.entities;
-
-public abstract class AyuMessageBase {
+public abstract class MessageRecordBase {
     public long userId;
     public long dialogId;
     public long groupedId;

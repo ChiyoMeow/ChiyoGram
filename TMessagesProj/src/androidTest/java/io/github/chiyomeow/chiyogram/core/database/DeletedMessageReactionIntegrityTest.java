@@ -8,12 +8,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
-import com.radolyn.ayugram.database.AyuData;
-import com.radolyn.ayugram.database.AyuDatabase;
-import com.radolyn.ayugram.database.entities.DeletedMessage;
-import com.radolyn.ayugram.database.entities.DeletedMessageFull;
-import com.radolyn.ayugram.database.entities.DeletedMessageReaction;
-import com.radolyn.ayugram.database.entities.EditedMessage;
+import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabase;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessage;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageFull;
+import io.github.chiyomeow.chiyogram.core.database.entities.DeletedMessageReaction;
+import io.github.chiyomeow.chiyogram.core.database.entities.EditedMessage;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 
 import org.junit.After;
@@ -73,13 +72,12 @@ public class DeletedMessageReactionIntegrityTest {
         createdDirs.clear();
     }
 
-    private AyuDatabase openFreshDb(String tag) {
+    private ChiyoDatabase openFreshDb(String tag) {
         String name = "phase6a1-" + tag + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         createdDbNames.add(name);
         targetContext.deleteDatabase(name);
-        return Room.databaseBuilder(targetContext, AyuDatabase.class, name)
+        return ChiyoDatabase.builder(targetContext, name)
                 .allowMainThreadQueries()
-                .addMigrations(AyuData.getMigrations())
                 .build();
     }
 
@@ -91,7 +89,7 @@ public class DeletedMessageReactionIntegrityTest {
         return dir;
     }
 
-    private AyuMessagesController newController(AyuDatabase db, File ownedDir) {
+    private AyuMessagesController newController(ChiyoDatabase db, File ownedDir) {
         return AyuMessagesController.createForTesting(
                 db.deletedMessageDao(),
                 db.editedMessageDao(),
@@ -103,7 +101,7 @@ public class DeletedMessageReactionIntegrityTest {
 
     @Test
     public void singleMessageDeleteRemovesOwnReactionsWithoutTouchingOtherAccountOrDialog() throws Exception {
-        AyuDatabase db = openFreshDb("single-del");
+        ChiyoDatabase db = openFreshDb("single-del");
         File ownedDir = newOwnedAttachmentsDir("single-del");
         AyuMessagesController controller = newController(db, ownedDir);
         try {
@@ -142,7 +140,7 @@ public class DeletedMessageReactionIntegrityTest {
 
     @Test
     public void dialogAndMergeDialogDeleteRemovesOwnReactionsAndPreservesOtherAccountAndSharedMedia() throws Exception {
-        AyuDatabase db = openFreshDb("dialog-merge-del");
+        ChiyoDatabase db = openFreshDb("dialog-merge-del");
         File ownedDir = newOwnedAttachmentsDir("dialog-merge-del");
         AyuMessagesController controller = newController(db, ownedDir);
         try {
@@ -193,7 +191,7 @@ public class DeletedMessageReactionIntegrityTest {
 
     @Test
     public void batchDeleteMessagesRemovesOnlyTargetedReactionsWithinAccountScope() throws Exception {
-        AyuDatabase db = openFreshDb("batch-del");
+        ChiyoDatabase db = openFreshDb("batch-del");
         File ownedDir = newOwnedAttachmentsDir("batch-del");
         AyuMessagesController controller = newController(db, ownedDir);
         try {
@@ -224,7 +222,7 @@ public class DeletedMessageReactionIntegrityTest {
 
     @Test
     public void midTransactionDeleteFailureRollsBackReactionsParentRowsAndPreservesFiles() throws Exception {
-        AyuDatabase db = openFreshDb("tx-rollback-del");
+        ChiyoDatabase db = openFreshDb("tx-rollback-del");
         File ownedDir = newOwnedAttachmentsDir("tx-rollback-del");
         AyuMessagesController controller = newController(db, ownedDir);
         try {
@@ -267,7 +265,7 @@ public class DeletedMessageReactionIntegrityTest {
 
     @Test
     public void midTransactionParentDeleteFailureRollsBackReactionDeletion() {
-        AyuDatabase db = openFreshDb("tx-rollback-parent-del");
+        ChiyoDatabase db = openFreshDb("tx-rollback-parent-del");
         try {
             long parentFakeId = insertParentWithReactions(db, ACCOUNT_A, PRIMARY_DIALOG, 88,
                     null, "\uD83D\uDC4D", "\u2764\uFE0F");
@@ -296,7 +294,7 @@ public class DeletedMessageReactionIntegrityTest {
 
     @Test
     public void midTransactionInsertFailureRollsBackParentAndEarlierReactions() {
-        AyuDatabase db = openFreshDb("tx-rollback-insert");
+        ChiyoDatabase db = openFreshDb("tx-rollback-insert");
         try {
             DeletedMessage dm = new DeletedMessage();
             dm.userId = ACCOUNT_A;
@@ -341,7 +339,7 @@ public class DeletedMessageReactionIntegrityTest {
 
     @Test
     public void preExistingOrphanedReactionsAreCountedWithoutDestructiveMutation() {
-        AyuDatabase db = openFreshDb("preexisting-orphans");
+        ChiyoDatabase db = openFreshDb("preexisting-orphans");
         try {
             // Seed a pre-existing orphaned reaction (e.g., from an older app version)
             DeletedMessageReaction orphan = new DeletedMessageReaction();
@@ -367,7 +365,7 @@ public class DeletedMessageReactionIntegrityTest {
 
     @Test
     public void largeBatchDeleteAcrossChunkBoundaryCleansAllReactionsWithinAccountScope() {
-        AyuDatabase db = openFreshDb("large-batch-del");
+        ChiyoDatabase db = openFreshDb("large-batch-del");
         File ownedDir = newOwnedAttachmentsDir("large-batch-del");
         AyuMessagesController controller = newController(db, ownedDir);
         try {
@@ -394,7 +392,7 @@ public class DeletedMessageReactionIntegrityTest {
     }
 
     private static long insertParentWithReactions(
-            AyuDatabase db,
+            ChiyoDatabase db,
             long userId,
             long dialogId,
             int messageId,
@@ -422,20 +420,20 @@ public class DeletedMessageReactionIntegrityTest {
         return fakeId;
     }
 
-    private static int countAllReactionsRaw(AyuDatabase db) {
+    private static int countAllReactionsRaw(ChiyoDatabase db) {
         return queryInt(db, "SELECT COUNT(*) FROM DeletedMessageReaction");
     }
 
-    private static int countReactionsForParentRaw(AyuDatabase db, long fakeId) {
+    private static int countReactionsForParentRaw(ChiyoDatabase db, long fakeId) {
         return queryInt(db, "SELECT COUNT(*) FROM DeletedMessageReaction WHERE deletedMessageId = " + fakeId);
     }
 
-    private static int countOrphanedReactionsRaw(AyuDatabase db) {
+    private static int countOrphanedReactionsRaw(ChiyoDatabase db) {
         return queryInt(db, "SELECT COUNT(*) FROM DeletedMessageReaction WHERE NOT EXISTS "
                 + "(SELECT 1 FROM DeletedMessage WHERE DeletedMessage.fakeId = DeletedMessageReaction.deletedMessageId)");
     }
 
-    private static int queryInt(AyuDatabase db, String sql) {
+    private static int queryInt(ChiyoDatabase db, String sql) {
         try (Cursor c = db.getOpenHelper().getReadableDatabase().query(sql)) {
             assertTrue(c.moveToFirst());
             return c.getInt(0);
