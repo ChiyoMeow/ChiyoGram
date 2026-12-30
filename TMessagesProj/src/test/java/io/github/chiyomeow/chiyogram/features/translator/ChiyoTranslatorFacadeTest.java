@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -1212,5 +1213,152 @@ public class ChiyoTranslatorFacadeTest {
         assertEquals(1, jaCompletedCallbacks.get());
         assertEquals("Superseded en onCancelled must not clear newer ja session", 0, enCancelledCallbacks.get());
         assertEquals("P" + TranslationProviderId.YANDEX + ":ja:SharedHeading", pageCache.get("SharedHeading"));
+    }
+
+    @Test
+    public void productionStoryAndMessageKeysUseValueEqualityAndEnforceCacheAndProviderInvalidation() {
+        // 1) Independently constructed production StoryKey records must have value equality
+        TranslateController.StoryKey storyKey1 = new TranslateController.StoryKey(1001L, 77);
+        TranslateController.StoryKey storyKey2 = new TranslateController.StoryKey(1001L, 77);
+        TranslateController.StoryKey storyOtherDialog = new TranslateController.StoryKey(2002L, 77);
+        TranslateController.StoryKey storyOtherId = new TranslateController.StoryKey(1001L, 78);
+
+        assertEquals(storyKey1, storyKey2);
+        assertEquals(storyKey1.hashCode(), storyKey2.hashCode());
+        assertFalse(storyKey1.equals(storyOtherDialog));
+        assertFalse(storyKey1.equals(storyOtherId));
+
+        HashSet<TranslateController.StoryKey> translatingStories = new HashSet<>();
+        translatingStories.add(storyKey1);
+        assertTrue("HashSet must match a second StoryKey instance with identical dialogId/storyId",
+                translatingStories.contains(storyKey2));
+        assertFalse(translatingStories.contains(storyOtherDialog));
+
+        PinnedTranslationTracker<TranslateController.StoryKey> storyTracker = new PinnedTranslationTracker<>();
+        PinnedTranslationTracker.Submission enSub =
+                storyTracker.begin(storyKey1, Locale.ENGLISH, TranslationProviderId.GOOGLE);
+        assertFalse(enSub.duplicate());
+        assertTrue("isInFlight must recognize a freshly constructed StoryKey for the same story",
+                storyTracker.isInFlight(storyKey2));
+        assertTrue("Duplicate request using fresh StoryKey must deduplicate",
+                storyTracker.begin(storyKey2, Locale.ENGLISH, TranslationProviderId.GOOGLE).duplicate());
+        assertFalse("Different dialogId with same storyId must not collide",
+                storyTracker.isInFlight(storyOtherDialog));
+
+        AtomicInteger enCancelled = new AtomicInteger();
+        storyTracker.attachCancelAction(storyKey1, enSub.generation(), enCancelled::incrementAndGet);
+
+        // Supersede en with ja using a fresh StoryKey instance
+        PinnedTranslationTracker.Submission jaSub =
+                storyTracker.begin(new TranslateController.StoryKey(1001L, 77), Locale.JAPANESE, TranslationProviderId.GOOGLE);
+        assertFalse(jaSub.duplicate());
+        assertEquals("Superseded en request must be cancelled when ja starts", 1, enCancelled.get());
+        assertTrue("Newer ja request must be accepted",
+                storyTracker.completeSuccessIfCurrent(new TranslateController.StoryKey(1001L, 77), jaSub.generation()));
+        assertFalse("Late en response must be rejected after ja completes",
+                storyTracker.completeSuccessIfCurrent(storyKey1, enSub.generation()));
+        assertFalse(storyTracker.isInFlight(storyKey2));
+
+        // Cache hit for same (ja, GOOGLE) matches; switching provider to YANDEX for same ja invalidates cache!
+        assertTrue("Cached ja translation under same provider must hit cache",
+                storyTracker.matchesCachedResult(new TranslateController.StoryKey(1001L, 77),
+                        jaSub.targetLanguage(), Locale.JAPANESE, TranslationProviderId.GOOGLE));
+        assertFalse("Switching provider on same language must miss cache and re-translate",
+                storyTracker.matchesCachedResult(new TranslateController.StoryKey(1001L, 77),
+                        jaSub.targetLanguage(), Locale.JAPANESE, TranslationProviderId.YANDEX));
+
+        // Cached ja -> start en (in-flight) -> switch back to ja (cache hit cancels in-flight en!)
+        PinnedTranslationTracker.Submission reEnSub =
+                storyTracker.begin(new TranslateController.StoryKey(1001L, 77), Locale.ENGLISH, TranslationProviderId.GOOGLE);
+        AtomicInteger reEnCancelled = new AtomicInteger();
+        storyTracker.attachCancelAction(new TranslateController.StoryKey(1001L, 77), reEnSub.generation(), reEnCancelled::incrementAndGet);
+        assertTrue(storyTracker.matchesCachedResult(new TranslateController.StoryKey(1001L, 77),
+                "ja", Locale.JAPANESE, TranslationProviderId.GOOGLE));
+        storyTracker.cancelActive(new TranslateController.StoryKey(1001L, 77));
+        assertEquals("Returning to cached language must cancel in-flight request for another language",
+                1, reEnCancelled.get());
+        assertFalse("Late en callback after cache-hit cancel must be rejected",
+                storyTracker.completeSuccessIfCurrent(new TranslateController.StoryKey(1001L, 77), reEnSub.generation()));
+
+        // 2) Independently constructed production MessageKey records must also have value equality
+        TranslateController.MessageKey msgKey1 = new TranslateController.MessageKey(-100555L, 42);
+        TranslateController.MessageKey msgKey2 = new TranslateController.MessageKey(-100555L, 42);
+        TranslateController.MessageKey msgOtherDialog = new TranslateController.MessageKey(-100999L, 42);
+
+        assertEquals(msgKey1, msgKey2);
+        assertEquals(msgKey1.hashCode(), msgKey2.hashCode());
+        assertFalse(msgKey1.equals(msgOtherDialog));
+
+        PinnedTranslationTracker<TranslateController.MessageKey> photoTracker = new PinnedTranslationTracker<>();
+        PinnedTranslationTracker.Submission photoEn =
+                photoTracker.begin(msgKey1, Locale.ENGLISH, TranslationProviderId.GOOGLE);
+        assertTrue(photoTracker.isInFlight(msgKey2));
+        AtomicInteger photoEnCancelled = new AtomicInteger();
+        photoTracker.attachCancelAction(msgKey1, photoEn.generation(), photoEnCancelled::incrementAndGet);
+
+        PinnedTranslationTracker.Submission photoJa =
+                photoTracker.begin(msgKey2, Locale.JAPANESE, TranslationProviderId.GOOGLE);
+        assertEquals(1, photoEnCancelled.get());
+        assertTrue(photoTracker.completeSuccessIfCurrent(new TranslateController.MessageKey(-100555L, 42), photoJa.generation()));
+        assertFalse(photoTracker.completeSuccessIfCurrent(msgKey1, photoEn.generation()));
+
+        // Failure clears completed provider record; persisted legacy tags (no in-memory completion) still match!
+        PinnedTranslationTracker.Submission failSub =
+                photoTracker.begin(msgKey2, Locale.FRENCH, TranslationProviderId.YANDEX);
+        assertTrue(photoTracker.completeFailureIfCurrent(msgKey1, failSub.generation()));
+        assertTrue("Persisted item with legacy underscore/mixed-case tag matches normalized target",
+                photoTracker.matchesCachedResult(msgKey2, "zh_CN", Locale.SIMPLIFIED_CHINESE, TranslationProviderId.GOOGLE));
+    }
+
+    @Test
+    public void unifiedTargetLanguageMatchingCoversFollowAppMixedCaseRegionalAndLegacyTags() {
+        Locale originalDefault = Locale.getDefault();
+        try {
+            // 1) Pure function matrix covering all user settings & app locale fallbacks
+            assertEquals("en-us", PinnedTranslationTracker.resolveEffectiveTargetLanguage("", () -> Locale.US));
+            assertTrue(PinnedTranslationTracker.matchesTargetLanguage("en-us", "", () -> Locale.US));
+            assertTrue(PinnedTranslationTracker.matchesTargetLanguage("en-US", "", () -> Locale.US));
+            assertTrue(PinnedTranslationTracker.matchesTargetLanguage("en_US", "", () -> Locale.US));
+
+            assertEquals("zh-cn", PinnedTranslationTracker.resolveEffectiveTargetLanguage("zh-CN", () -> Locale.US));
+            assertTrue(PinnedTranslationTracker.matchesTargetLanguage("zh-cn", "zh-CN", () -> Locale.US));
+            assertTrue(PinnedTranslationTracker.matchesTargetLanguage("zh_CN", "zh-CN", () -> Locale.US));
+            assertTrue(PinnedTranslationTracker.matchesTargetLanguage("ZH-CN", "zh-CN", () -> Locale.US));
+            assertFalse("zh-cn must not match zh-TW",
+                    PinnedTranslationTracker.matchesTargetLanguage("zh-cn", "zh-TW", () -> Locale.US));
+
+            assertEquals("zh-tw", PinnedTranslationTracker.resolveEffectiveTargetLanguage("zh-TW", () -> Locale.US));
+            assertTrue(PinnedTranslationTracker.matchesTargetLanguage("zh-tw", "zh-TW", () -> Locale.US));
+
+            assertEquals("en-us", PinnedTranslationTracker.resolveEffectiveTargetLanguage("en-US", () -> Locale.JAPAN));
+            assertTrue(PinnedTranslationTracker.matchesTargetLanguage("en-us", "en-US", () -> Locale.JAPAN));
+            assertFalse("en-us must not match plain en",
+                    PinnedTranslationTracker.matchesTargetLanguage("en-us", "en", () -> Locale.US));
+
+            assertEquals("en", PinnedTranslationTracker.resolveEffectiveTargetLanguage("en", () -> Locale.US));
+            assertTrue(PinnedTranslationTracker.matchesTargetLanguage("en", "en", () -> Locale.US));
+            assertFalse(PinnedTranslationTracker.matchesTargetLanguage("ja", "en", () -> Locale.US));
+            assertFalse(PinnedTranslationTracker.matchesTargetLanguage("", "en", () -> Locale.US));
+            assertFalse(PinnedTranslationTracker.matchesTargetLanguage(null, "", () -> Locale.US));
+
+            // 2) Live TranslatorConfig + ChiyoTranslator.resolveDefaultTargetLocale() end-to-end UI path:
+            //    verify write-back tag matches UI check for all 5 user configs and never mutates empty setting!
+            Locale.setDefault(Locale.US);
+            String[] configs = {"", "zh-CN", "zh-TW", "en-US", "en"};
+            String[] expectedTags = {"en-us", "zh-cn", "zh-tw", "en-us", "en"};
+            for (int i = 0; i < configs.length; i++) {
+                TranslatorConfig.TRANSLATE_TO_LANG.set(configs[i]);
+                Locale pinnedLocale = ChiyoTranslator.resolveDefaultTargetLocale();
+                String writtenTag = PinnedTranslationTracker.normalizeTargetLanguage(pinnedLocale);
+                assertEquals("Unexpected write-back tag for config '" + configs[i] + "'",
+                        expectedTags[i], writtenTag);
+                assertTrue("UI matcher must display translation written for config '" + configs[i] + "'",
+                        PinnedTranslationTracker.matchesConfiguredTargetLanguage(writtenTag));
+                assertEquals("Resolving target language must never mutate stored config",
+                        configs[i], TranslatorConfig.TRANSLATE_TO_LANG.get());
+            }
+        } finally {
+            Locale.setDefault(originalDefault);
+        }
     }
 }
