@@ -66,7 +66,7 @@ import io.github.chiyomeow.chiyogram.settings.screens.GeneralSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.history.AyuSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.privacy.PasscodeSettingsActivity;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupDialogs;
 import io.github.chiyomeow.chiyogram.settings.screens.TranslatorSettingsActivity;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
@@ -150,19 +150,9 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
                 }
             }
         } else if (id == MENU_EXPORT) {
-            SettingsBackupHelper.backupSettings(getParentActivity(), resourceProvider);
+            SettingsBackupDialogs.showBackupDialog(getParentActivity(), resourceProvider);
         } else if (id == MENU_RESET) {
-            AlertHelper.showConfirm(getParentActivity(),
-                    getString(R.string.ResetSettingsAlert),
-                    R.drawable.msg_reset,
-                    getString(R.string.Reset),
-                    true,
-                    () -> {
-                        ApplicationLoader.applicationContext.getSharedPreferences("nekocloud", Activity.MODE_PRIVATE).edit().clear().commit();
-                        ApplicationLoader.applicationContext.getSharedPreferences("nekox_config", Activity.MODE_PRIVATE).edit().clear().commit();
-                        NekoConfig.getPreferences().edit().clear().commit();
-                        AppRestartActivity.triggerRebirth(getParentActivity(), new Intent(getParentActivity(), LaunchActivity.class));
-                    });
+            SettingsBackupDialogs.showResetConfirmDialog(getParentActivity());
         }
     }
 
@@ -466,7 +456,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             @Override
             public void didSelectFiles(DocumentSelectActivity activity, ArrayList<String> files, String caption, boolean notify, int scheduleDate) {
                 activity.finishFragment();
-                SettingsBackupHelper.importSettings(parent, new File(files.get(0)));
+                SettingsBackupDialogs.showImportConfirmDialog(parent, new File(files.get(0)));
             }
 
             @Override
@@ -496,25 +486,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         if (requestCode == 21 && resultCode == Activity.RESULT_OK && data != null) {
             Uri uri = data.getData();
             if (uri != null) {
-                File cacheDir = AndroidUtilities.getCacheDir();
-                String tempFile = UUID.randomUUID().toString().replace("-", "") + ".nekox-settings.json";
-                File file = new File(cacheDir.getPath(), tempFile);
-                try {
-                    final InputStream inputStream = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri);
-                    if (inputStream != null) {
-                        OutputStream outputStream = new FileOutputStream(file);
-                        final byte[] buffer = new byte[4 * 1024];
-                        int read;
-                        while ((read = inputStream.read(buffer)) != -1) {
-                            outputStream.write(buffer, 0, read);
-                        }
-                        inputStream.close();
-                        outputStream.flush();
-                        outputStream.close();
-                        SettingsBackupHelper.importSettings(getParentActivity(), file);
-                    }
-                } catch (Exception ignore) {
-                }
+                SettingsBackupDialogs.importSettingsFromUri(getParentActivity(), uri);
             }
             super.onActivityResultFragment(requestCode, resultCode, data);
         }

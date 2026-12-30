@@ -432,7 +432,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.messages.menus.copy.CopyPopupWrapper;
 import io.github.chiyomeow.chiyogram.features.messages.menus.forward.ForwardPopupWrapper;
 import io.github.chiyomeow.chiyogram.features.messages.menus.reply.ReplyPopupWrapper;
-import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupDialogs;
 import io.github.chiyomeow.chiyogram.features.bookmarks.ui.BookmarksActivity;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import io.github.chiyomeow.chiyogram.features.messages.ui.MessageDetailsActivity;
@@ -37048,7 +37048,7 @@ public class ChatActivity extends BaseFragment implements
                         );
                     } else if (locFile.getName().toLowerCase().endsWith(".nekox-settings.json") || fileName.endsWith(".nekox-settings.json")) {
                         File finalLocFile = locFile;
-                        SettingsBackupHelper.importSettings(getParentActivity(), finalLocFile);
+                        SettingsBackupDialogs.showImportConfirmDialog(getParentActivity(), finalLocFile);
                     } else if (getMessageType(selectedObject) == MESSAGE_TYPE_FONT) {
                         AlertDialog progressDialog = new AlertDialog(getParentActivity(), 3);
                         File finalLocFile = locFile;
@@ -45615,7 +45615,7 @@ public class ChatActivity extends BaseFragment implements
                             });
                 } else if (message.getDocumentName().toLowerCase().endsWith(".nekox-settings.json")) {
                     File finalLocFile = locFile;
-                    SettingsBackupHelper.importSettings(getParentActivity(), finalLocFile);
+                    SettingsBackupDialogs.showImportConfirmDialog(getParentActivity(), finalLocFile);
                 } else {
                     boolean handled = false;
                     if (message.canPreviewDocument()) {

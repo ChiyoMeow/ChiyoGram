@@ -35,7 +35,7 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
-import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupService;
 
 public class SettingsBackupRegressionTest {
 
@@ -442,8 +442,8 @@ public class SettingsBackupRegressionTest {
 
     @Test
     public void defaultExportExcludesAllRegisteredSensitiveKeysUnlessExplicitlyOptedIn() {
-        assertFalse("SettingsBackupHelper must default to excluding API keys",
-                SettingsBackupHelper.DEFAULT_INCLUDE_API_KEYS);
+        assertFalse("SettingsBackupService must default to excluding API keys",
+                SettingsBackupService.DEFAULT_INCLUDE_API_KEYS);
         LlmConfig.registerAll();
         LegacyConfigPolicies.registerAll();
 
