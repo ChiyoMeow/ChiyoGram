@@ -992,6 +992,10 @@ public class TranslateController extends BaseController {
         loadingTranslations.clear();
         loadingTranscriptionTranslations.clear();
         manualTranslationsList.clear();
+        translatingStories.clear();
+        storyTranslationTracker.clearAll();
+        translatingPhotos.clear();
+        photoTranslationTracker.clearAll();
     }
 
     public void reset() {
@@ -2555,6 +2559,14 @@ public class TranslateController extends BaseController {
             }
         });
         photoTranslationTracker.attachCancelAction(key, submission.generation(), () -> getConnectionsManager().cancelRequest(reqId, true));
+    }
+
+    public boolean isTranslatingPhoto(MessageObject messageObject) {
+        if (messageObject == null) {
+            return false;
+        }
+        MessageKey key = new MessageKey(messageObject);
+        return translatingPhotos.contains(key) || photoTranslationTracker.isInFlight(key);
     }
 
     public static String normalizeLanguage(String lng) {

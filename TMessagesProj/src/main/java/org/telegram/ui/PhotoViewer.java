@@ -5989,8 +5989,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         menuItem.hideSubItem(gallery_menu_translate);
                         menuItem.showSubItem(gallery_menu_hide_translation);
                     }, 32);
+                    MessagesController.getInstance(currentAccount).getTranslateController().translatePhoto(
+                            messageObject, () -> onPhotoTranslationFinished(messageObject));
                     updateCaptionTranslated();
-                    MessagesController.getInstance(currentAccount).getTranslateController().translatePhoto(messageObject, PhotoViewer.this::updateCaptionTranslated);
                 } else if (id == gallery_menu_hide_translation) {
                     captionTranslated = false;
                     AndroidUtilities.runOnUIThread(() -> {
@@ -15203,7 +15204,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     caption = postProcessTranslated(newMessageObject);
                 } else {
                     caption = newMessageObject.caption;
-                    captionTranslating = captionTranslated;
+                    captionTranslating = captionTranslated
+                            && MessagesController.getInstance(currentAccount).getTranslateController().isTranslatingPhoto(newMessageObject);
                 }
             }
 
@@ -15864,6 +15866,29 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
     }
 
+    private void onPhotoTranslationFinished(MessageObject finishedMessage) {
+        if (imagesArr.isEmpty() || switchingToIndex < 0 || switchingToIndex >= imagesArr.size()) {
+            return;
+        }
+        MessageObject current = imagesArr.get(switchingToIndex);
+        if (current != finishedMessage) {
+            return;
+        }
+        boolean hasValidTranslation = current != null
+                && current.messageOwner != null
+                && current.messageOwner.translatedText != null
+                && PinnedTranslationTracker.matchesConfiguredTargetLanguage(current.messageOwner.translatedToLanguage);
+        if (captionTranslated && !hasValidTranslation
+                && !MessagesController.getInstance(currentAccount).getTranslateController().isTranslatingPhoto(current)) {
+            captionTranslated = false;
+            if (menuItem != null) {
+                menuItem.showSubItem(gallery_menu_translate);
+                menuItem.hideSubItem(gallery_menu_hide_translation);
+            }
+        }
+        updateCaptionTranslated();
+    }
+
     private void updateCaptionTranslated() {
         if (!imagesArr.isEmpty()) {
             if (switchingToIndex < 0 || switchingToIndex >= imagesArr.size()) {
@@ -15876,7 +15901,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (captionTranslated && messageObject.messageOwner != null && messageObject.messageOwner.translatedText != null && PinnedTranslationTracker.matchesConfiguredTargetLanguage(messageObject.messageOwner.translatedToLanguage)) {
                 setCurrentCaption(messageObject, postProcessTranslated(messageObject), false, true);
             } else {
-                setCurrentCaption(messageObject, messageObject.caption, captionTranslated, true);
+                boolean stillTranslating = captionTranslated
+                        && MessagesController.getInstance(currentAccount).getTranslateController().isTranslatingPhoto(messageObject);
+                setCurrentCaption(messageObject, messageObject.caption, stillTranslating, true);
             }
         }
     }

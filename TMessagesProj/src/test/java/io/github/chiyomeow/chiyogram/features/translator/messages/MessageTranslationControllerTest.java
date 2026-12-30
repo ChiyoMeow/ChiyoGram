@@ -34,6 +34,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
 import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
 import io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslator;
+import io.github.chiyomeow.chiyogram.features.translator.PinnedTranslationTracker;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationCallback;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationDispatcher;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationEngine;
@@ -1343,6 +1344,160 @@ public class MessageTranslationControllerTest {
         } finally {
             pollWorker.shutdownNow();
         }
+    }
+
+    @Test
+    public void pollTranslationDropsStaleResultWhenOptionsDeletedOrReorderedInFlight() {
+        MessageTranslationController controller = createController(req ->
+                new TranslationResult("TR:" + req.getText(), null, TranslationProviderId.GOOGLE));
+
+        // 1) Option deleted while translation is in flight -> drop write-back (no B->A, C->B misalignment)
+        FakeMessage deletedPoll = FakeMessage.poll(-700L, 1, "Q1", "OptA", "OptB", "OptC");
+        FakeHost hostDelete = new FakeHost(0, 1001L, -700L, "chat:0:poll-del");
+        controller.translateMessages(hostDelete, Locale.ENGLISH, TranslationProviderId.GOOGLE,
+                Collections.singletonList(deletedPoll));
+        // Execute worker step so translatedAnswers=["TR:OptA","TR:OptB","TR:OptC"] sits in uiQueue
+        workerQueue.runAll();
+        TLRPC.TL_messageMediaPoll mediaDel = (TLRPC.TL_messageMediaPoll) deletedPoll.owner.media;
+        mediaDel.poll.answers.remove(0); // Delete OptA before UI commit
+        uiQueue.runAll();
+        assertFalse("Poll with deleted option must drop stale translation", deletedPoll.owner.translated);
+        assertNull(mediaDel.poll.translatedQuestion);
+        assertNull("OptB must NOT receive OptA's translation", mediaDel.poll.answers.get(0).translatedText);
+        assertNull("OptC must NOT receive OptB's translation", mediaDel.poll.answers.get(1).translatedText);
+
+        // 2) Options swapped while translation is in flight -> drop write-back (no C->A, A->C misalignment)
+        FakeMessage swappedPoll = FakeMessage.poll(-700L, 2, "Q2", "OptA", "OptB", "OptC");
+        FakeHost hostSwap = new FakeHost(0, 1001L, -700L, "chat:0:poll-swap");
+        controller.translateMessages(hostSwap, Locale.ENGLISH, TranslationProviderId.GOOGLE,
+                Collections.singletonList(swappedPoll));
+        workerQueue.runAll();
+        TLRPC.TL_messageMediaPoll mediaSwap = (TLRPC.TL_messageMediaPoll) swappedPoll.owner.media;
+        Collections.swap(mediaSwap.poll.answers, 0, 2); // Swap OptA and OptC before UI commit
+        uiQueue.runAll();
+        assertFalse("Poll with reordered options must drop stale translation", swappedPoll.owner.translated);
+        assertNull(mediaSwap.poll.translatedQuestion);
+        for (TLRPC.PollAnswer ans : mediaSwap.poll.answers) {
+            assertNull("Reordered option must NOT receive mismatched translation", ans.translatedText);
+        }
+
+        // 3) Unchanged poll succeeds cleanly with exact option alignment
+        FakeMessage intactPoll = FakeMessage.poll(-700L, 3, "Q3", "OptA", "OptB", "OptC");
+        FakeHost hostIntact = new FakeHost(0, 1001L, -700L, "chat:0:poll-ok");
+        controller.translateMessages(hostIntact, Locale.ENGLISH, TranslationProviderId.GOOGLE,
+                Collections.singletonList(intactPoll));
+        drainAll();
+        TLRPC.TL_messageMediaPoll mediaOk = (TLRPC.TL_messageMediaPoll) intactPoll.owner.media;
+        assertTrue(intactPoll.owner.translated);
+        assertEquals("TR:Q3", mediaOk.poll.translatedQuestion);
+        assertEquals("TR:OptA", mediaOk.poll.answers.get(0).translatedText);
+        assertEquals("TR:OptB", mediaOk.poll.answers.get(1).translatedText);
+        assertEquals("TR:OptC", mediaOk.poll.answers.get(2).translatedText);
+    }
+
+    @Test
+    public void mixedPlainAndPollBatchSharesSingleMaxParallelismCap() throws Exception {
+        ExecutorService asyncPool = Executors.newFixedThreadPool(4);
+        ThreadPoolExecutor blockingPool = TranslationDispatcher.createNamedBoundedPool("mixed-cap-", 6, 8, 32);
+        try {
+            TranslationDispatcher capDispatcher = new TranslationDispatcher(
+                    asyncPool, blockingPool, Runnable::run, (d, a) -> () -> {}, slot -> 1001L
+            );
+            AtomicInteger nextReqId = new AtomicInteger(1);
+            AtomicInteger sentCount = new AtomicInteger(0);
+            CountDownLatch fiveSent = new CountDownLatch(5);
+
+            TelegramTranslationProvider hangingTelegram = new TelegramTranslationProvider(
+                    new TelegramTranslationProvider.TelegramTranslateRpc() {
+                        @Override
+                        public int sendTranslateRequest(int accountSlot, String text, String targetLang, RpcCallback callback) {
+                            sentCount.incrementAndGet();
+                            fiveSent.countDown();
+                            return nextReqId.getAndIncrement();
+                        }
+
+                        @Override
+                        public void cancelRequest(int accountSlot, int reqId) {
+                        }
+                    },
+                    new TelegramTranslationProvider.AccountResolver() {
+                        @Override
+                        public int getSelectedAccount() {
+                            return 0;
+                        }
+
+                        @Override
+                        public long getUserId(int accountSlot) {
+                            return 1001L;
+                        }
+                    },
+                    30_000L
+            );
+
+            ChiyoTranslator translator = new ChiyoTranslator(
+                    id -> hangingTelegram,
+                    EntityTranslationCodec.getDefault(),
+                    capDispatcher
+            );
+            MessageTranslationController controller = new MessageTranslationController(
+                    translator, richCoordinator, () -> null, Runnable::run, 5
+            );
+
+            FakeHost host = new FakeHost(0, 1001L, -701L, "chat:0:mixed-cap");
+            List<FakeMessage> batch = new ArrayList<>();
+            for (int i = 1; i <= 10; i++) {
+                batch.add(FakeMessage.plain(-701L, 100 + i, "Plain#" + i));
+            }
+            for (int i = 1; i <= 5; i++) {
+                batch.add(FakeMessage.poll(-701L, 200 + i, "PollQ#" + i, "A", "B"));
+            }
+
+            List<TranslationTaskHandle> handles = controller.translateMessages(
+                    host, Locale.ENGLISH, TranslationProviderId.TELEGRAM, batch
+            );
+            assertEquals(15, handles.size());
+            assertTrue("First 5 items must dispatch promptly", fiveSent.await(5, TimeUnit.SECONDS));
+            // Give both async and blocking pools time to attempt over-subscribing if caps were separate
+            Thread.sleep(200L);
+            assertEquals("Mixed plain + poll batch MUST share a single maxParallelism=5 cap", 5, sentCount.get());
+
+            capDispatcher.cancelScope("chat:0:mixed-cap");
+            long deadline = System.currentTimeMillis() + 5000L;
+            while (capDispatcher.getActiveTaskCount() > 0 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20L);
+            }
+            assertEquals(0, capDispatcher.getActiveTaskCount());
+        } finally {
+            asyncPool.shutdownNow();
+            blockingPool.shutdownNow();
+        }
+    }
+
+    @Test
+    public void pinnedTranslationTrackerBoundsCompletedCacheAndCancelsActiveOnClearAll() {
+        PinnedTranslationTracker<String> tracker = new PinnedTranslationTracker<>(3);
+        for (int i = 1; i <= 5; i++) {
+            PinnedTranslationTracker.Submission sub = tracker.begin("k" + i, Locale.ENGLISH, TranslationProviderId.GOOGLE);
+            assertTrue(tracker.completeSuccessIfCurrent("k" + i, sub.generation()));
+        }
+        assertEquals("Completed map must be bounded to configured capacity", 3, tracker.completedSize());
+
+        AtomicInteger cancelledCount = new AtomicInteger();
+        PinnedTranslationTracker.Submission active1 = tracker.begin("active1", Locale.JAPANESE, TranslationProviderId.GOOGLE);
+        tracker.attachCancelAction("active1", active1.generation(), cancelledCount::incrementAndGet);
+        PinnedTranslationTracker.Submission active2 = tracker.begin("active2", Locale.ENGLISH, TranslationProviderId.GOOGLE);
+        tracker.attachCancelAction("active2", active2.generation(), cancelledCount::incrementAndGet);
+
+        assertTrue(tracker.isInFlight("active1"));
+        assertTrue(tracker.isInFlight("active2"));
+
+        tracker.clearAll();
+        assertEquals("clearAll must cancel every active submission", 2, cancelledCount.get());
+        assertFalse(tracker.isInFlight("active1"));
+        assertFalse(tracker.isInFlight("active2"));
+        assertEquals(0, tracker.completedSize());
+        assertFalse("Late callback after clearAll must be rejected",
+                tracker.completeSuccessIfCurrent("active1", active1.generation()));
     }
 
     private MessageTranslationController createController(EngineFunction fn) {

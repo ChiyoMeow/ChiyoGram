@@ -15,16 +15,17 @@ import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -354,16 +355,7 @@ public final class MessageTranslationController {
 
             PollInput pollInput = null;
             if (isPoll && owner != null && owner.media instanceof TLRPC.TL_messageMediaPoll mediaPoll && mediaPoll.poll != null) {
-                String qText = (mediaPoll.poll.question != null && mediaPoll.poll.question.text != null)
-                        ? mediaPoll.poll.question.text
-                        : "";
-                List<String> ansTexts = new ArrayList<>();
-                if (mediaPoll.poll.answers != null) {
-                    for (TLRPC.PollAnswer ans : mediaPoll.poll.answers) {
-                        ansTexts.add((ans != null && ans.text != null && ans.text.text != null) ? ans.text.text : "");
-                    }
-                }
-                pollInput = new PollInput(qText, ansTexts);
+                pollInput = PollInput.capture(mediaPoll);
             }
 
             TL_iv.RichMessage richMessage = (owner != null) ? owner.rich_message : null;
@@ -387,9 +379,9 @@ public final class MessageTranslationController {
             ));
         }
 
-        // Launch bounded-concurrency workers via TranslationDispatcher.
-        Semaphore batchPermits = new Semaphore(maxParallelism);
-        AsyncSlidingWindow plainWindow = new AsyncSlidingWindow(maxParallelism);
+        // Launch bounded-concurrency workers sharing ONE unified maxParallelism window across
+        // both non-blocking plain messages and blocking poll/rich/summary tasks.
+        SharedConcurrencyWindow batchWindow = new SharedConcurrencyWindow(maxParallelism);
         TranslationDispatcher dispatcher = translator.getDispatcher();
         List<TranslationTaskHandle> handles = new ArrayList<>(prepared.size());
 
@@ -465,7 +457,7 @@ public final class MessageTranslationController {
                 // tie up blocking bridge threads while bulk selections still respect maxParallelism!
                 handle = dispatcher.submitAsync(
                         taskContext,
-                        (ctx, token, asyncCb) -> plainWindow.submit(token, releaseSlot ->
+                        (ctx, token, asyncCb) -> batchWindow.submitAsync(token, releaseSlot ->
                                 translator.executeEntitiesAsync(
                                         resolvedLocale,
                                         task.snapshot.originalText(),
@@ -517,7 +509,7 @@ public final class MessageTranslationController {
                                 canReuseCache,
                                 ctx,
                                 token,
-                                batchPermits
+                                batchWindow
                         ),
                         taskCallback
                 );
@@ -538,9 +530,9 @@ public final class MessageTranslationController {
             boolean canReuseCache,
             TranslationTaskContext taskContext,
             TranslationCancellationToken token,
-            Semaphore batchPermits
+            SharedConcurrencyWindow batchWindow
     ) throws TranslationException {
-        acquirePermitCancellable(batchPermits, token);
+        Runnable releaseSlot = batchWindow.acquireBlocking(token);
         try {
             token.throwIfCancelled();
 
@@ -619,7 +611,7 @@ public final class MessageTranslationController {
                     normalizedLocaleCode
             );
         } finally {
-            batchPermits.release();
+            releaseSlot.run();
         }
     }
 
@@ -638,10 +630,10 @@ public final class MessageTranslationController {
                 targetLocale, pollInput.question, requestedProvider, taskContext, token
         ).translatedText();
         List<String> translatedAnswers = new ArrayList<>(pollInput.answers.size());
-        for (String ans : pollInput.answers) {
+        for (PollAnswerSnapshot ans : pollInput.answers) {
             token.throwIfCancelled();
             translatedAnswers.add(translator.translatePlainSync(
-                    targetLocale, ans, requestedProvider, taskContext, token
+                    targetLocale, ans.text, requestedProvider, taskContext, token
             ).translatedText());
         }
         return new PollOutcome(translatedQuestion, translatedAnswers);
@@ -827,7 +819,16 @@ public final class MessageTranslationController {
                 );
             }
 
-            if (outcome.pollOutcome != null && owner.media instanceof TLRPC.TL_messageMediaPoll mediaPoll && mediaPoll.poll != null) {
+            if (outcome.pollOutcome != null) {
+                if (!(owner.media instanceof TLRPC.TL_messageMediaPoll mediaPoll)
+                        || task.pollInput == null
+                        || !task.pollInput.matchesCurrentPoll(mediaPoll)) {
+                    // Poll ID, question, or option identities/order changed while translation was
+                    // in flight — drop stale poll translations to avoid option misalignment!
+                    host.unmarkTranslating(task.message, true);
+                    host.resetMessageContent(task.message);
+                    return;
+                }
                 mediaPoll.poll.translatedQuestion = outcome.pollOutcome.translatedQuestion;
                 if (mediaPoll.poll.answers != null) {
                     int n = Math.min(mediaPoll.poll.answers.size(), outcome.pollOutcome.translatedAnswers.size());
@@ -999,31 +1000,26 @@ public final class MessageTranslationController {
         }
     }
 
-    private static void acquirePermitCancellable(Semaphore semaphore, TranslationCancellationToken token)
-            throws TranslationException {
-        RichMessageSegmentRunner.acquirePermitCancellable(semaphore, token);
-    }
-
     /**
-     * Non-blocking concurrency window capping in-flight asynchronous requests to
-     * {@code maxParallelism} without parking any worker thread on a {@link Semaphore}.
+     * Unified concurrency window capping TOTAL in-flight requests across both non-blocking async
+     * plain messages and blocking poll/rich/summary workers to {@code maxParallelism}.
      *
-     * <p>Queued items whose {@link TranslationCancellationToken} is cancelled are skipped/removed
-     * before ever consuming a slot; in-flight items release their slot atomically once on success,
-     * error, timeout, rejection, or cancellation to pump the next non-cancelled queued item.
+     * <p>Plain async messages NEVER park worker threads; blocking workers wait on the same
+     * monitor and wake immediately on slot release or cancellation. Queued items whose
+     * {@link TranslationCancellationToken} is cancelled never consume a slot.
      */
-    private static final class AsyncSlidingWindow {
+    private static final class SharedConcurrencyWindow {
         private final Object lock = new Object();
         private final int maxParallelism;
-        private final ArrayDeque<PendingItem> queue = new ArrayDeque<>();
+        private final ArrayDeque<PendingItem> asyncQueue = new ArrayDeque<>();
         private int inFlight = 0;
         private boolean draining = false;
 
-        AsyncSlidingWindow(int maxParallelism) {
+        SharedConcurrencyWindow(int maxParallelism) {
             this.maxParallelism = Math.max(1, maxParallelism);
         }
 
-        void submit(TranslationCancellationToken token, Consumer<Runnable> starter) {
+        void submitAsync(TranslationCancellationToken token, Consumer<Runnable> starter) {
             if (token.isCancelled()) {
                 return;
             }
@@ -1032,35 +1028,79 @@ public final class MessageTranslationController {
                 if (token.isCancelled()) {
                     return;
                 }
-                queue.addLast(item);
+                asyncQueue.addLast(item);
             }
             token.registerOnCancel(() -> {
                 boolean wasQueued;
                 synchronized (lock) {
-                    wasQueued = queue.remove(item);
+                    wasQueued = asyncQueue.remove(item);
                 }
                 if (!wasQueued) {
-                    releaseSlot(item);
+                    releaseAsyncSlot(item);
                 }
             });
-            drain();
+            drainAsync();
         }
 
-        private void releaseSlot(PendingItem item) {
+        Runnable acquireBlocking(TranslationCancellationToken token) throws TranslationException {
+            token.throwIfCancelled();
+            final Thread waiter = Thread.currentThread();
+            token.registerOnCancel(() -> {
+                synchronized (lock) {
+                    lock.notifyAll();
+                }
+                waiter.interrupt();
+            });
+            synchronized (lock) {
+                while (inFlight >= maxParallelism) {
+                    if (token.isCancelled()) {
+                        throw TranslationException.cancelled();
+                    }
+                    try {
+                        lock.wait(250L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw TranslationException.cancelled();
+                    }
+                }
+                if (token.isCancelled()) {
+                    throw TranslationException.cancelled();
+                }
+                inFlight++;
+            }
+            AtomicBoolean released = new AtomicBoolean(false);
+            return () -> {
+                if (!released.compareAndSet(false, true)) {
+                    return;
+                }
+                boolean shouldDrain;
+                synchronized (lock) {
+                    inFlight = Math.max(0, inFlight - 1);
+                    lock.notifyAll();
+                    shouldDrain = !draining && !asyncQueue.isEmpty();
+                }
+                if (shouldDrain) {
+                    drainAsync();
+                }
+            };
+        }
+
+        private void releaseAsyncSlot(PendingItem item) {
             if (!item.markReleasedIfStarted()) {
                 return;
             }
             boolean shouldDrain;
             synchronized (lock) {
                 inFlight = Math.max(0, inFlight - 1);
-                shouldDrain = !draining && !queue.isEmpty();
+                lock.notifyAll();
+                shouldDrain = !draining && !asyncQueue.isEmpty();
             }
             if (shouldDrain) {
-                drain();
+                drainAsync();
             }
         }
 
-        private void drain() {
+        private void drainAsync() {
             synchronized (lock) {
                 if (draining) {
                     return;
@@ -1072,8 +1112,8 @@ public final class MessageTranslationController {
                 while (true) {
                     PendingItem next = null;
                     synchronized (lock) {
-                        while (inFlight < maxParallelism && !queue.isEmpty()) {
-                            PendingItem candidate = queue.pollFirst();
+                        while (inFlight < maxParallelism && !asyncQueue.isEmpty()) {
+                            PendingItem candidate = asyncQueue.pollFirst();
                             if (!candidate.token.isCancelled() && candidate.markStarted()) {
                                 inFlight++;
                                 next = candidate;
@@ -1087,7 +1127,7 @@ public final class MessageTranslationController {
                         }
                     }
                     final PendingItem current = next;
-                    Runnable releaseAction = () -> releaseSlot(current);
+                    Runnable releaseAction = () -> releaseAsyncSlot(current);
                     if (current.token.isCancelled()) {
                         releaseAction.run();
                         continue;
@@ -1128,7 +1168,65 @@ public final class MessageTranslationController {
         }
     }
 
-    private record PollInput(String question, List<String> answers) {
+    private record PollAnswerSnapshot(byte[] option, String text) {
+        static PollAnswerSnapshot from(TLRPC.PollAnswer answer) {
+            byte[] copiedOption = (answer != null && answer.option != null)
+                    ? Arrays.copyOf(answer.option, answer.option.length)
+                    : null;
+            String ansText = (answer != null && answer.text != null && answer.text.text != null)
+                    ? answer.text.text
+                    : "";
+            return new PollAnswerSnapshot(copiedOption, ansText);
+        }
+
+        boolean matches(TLRPC.PollAnswer current) {
+            if (current == null) {
+                return false;
+            }
+            if (!Arrays.equals(option, current.option)) {
+                return false;
+            }
+            String currentText = (current.text != null && current.text.text != null) ? current.text.text : "";
+            return Objects.equals(text, currentText);
+        }
+    }
+
+    private record PollInput(long pollId, String question, List<PollAnswerSnapshot> answers) {
+        static PollInput capture(TLRPC.TL_messageMediaPoll mediaPoll) {
+            TLRPC.Poll poll = mediaPoll.poll;
+            String qText = (poll.question != null && poll.question.text != null) ? poll.question.text : "";
+            List<PollAnswerSnapshot> snapshots = new ArrayList<>();
+            if (poll.answers != null) {
+                for (TLRPC.PollAnswer ans : poll.answers) {
+                    snapshots.add(PollAnswerSnapshot.from(ans));
+                }
+            }
+            return new PollInput(poll.id, qText, Collections.unmodifiableList(snapshots));
+        }
+
+        boolean matchesCurrentPoll(TLRPC.TL_messageMediaPoll mediaPoll) {
+            if (mediaPoll == null || mediaPoll.poll == null) {
+                return false;
+            }
+            TLRPC.Poll poll = mediaPoll.poll;
+            if (poll.id != pollId) {
+                return false;
+            }
+            String currentQuestion = (poll.question != null && poll.question.text != null) ? poll.question.text : "";
+            if (!Objects.equals(question, currentQuestion)) {
+                return false;
+            }
+            int currentCount = poll.answers != null ? poll.answers.size() : 0;
+            if (currentCount != answers.size()) {
+                return false;
+            }
+            for (int i = 0; i < currentCount; i++) {
+                if (!answers.get(i).matches(poll.answers.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 
     private record PollOutcome(String translatedQuestion, List<String> translatedAnswers) {

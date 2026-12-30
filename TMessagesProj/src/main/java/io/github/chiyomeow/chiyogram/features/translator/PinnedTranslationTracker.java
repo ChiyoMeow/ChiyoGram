@@ -1,6 +1,9 @@
 package io.github.chiyomeow.chiyogram.features.translator;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -46,10 +49,26 @@ public final class PinnedTranslationTracker<K> {
         }
     }
 
+    public static final int DEFAULT_MAX_COMPLETED_ENTRIES = 512;
+
     private final Object lock = new Object();
     private final Map<K, ActiveEntry> activeByKey = new HashMap<>();
-    private final Map<K, CompletedEntry> completedByKey = new HashMap<>();
+    private final Map<K, CompletedEntry> completedByKey;
     private long nextGeneration = 0L;
+
+    public PinnedTranslationTracker() {
+        this(DEFAULT_MAX_COMPLETED_ENTRIES);
+    }
+
+    public PinnedTranslationTracker(int maxCompletedEntries) {
+        final int capacity = Math.max(1, maxCompletedEntries);
+        this.completedByKey = new LinkedHashMap<K, CompletedEntry>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<K, CompletedEntry> eldest) {
+                return size() > capacity;
+            }
+        };
+    }
 
     /**
      * Computes the canonical lowercase target language tag stored alongside translated items
@@ -303,6 +322,36 @@ public final class PinnedTranslationTracker<K> {
     public boolean isInFlight(K key) {
         synchronized (lock) {
             return activeByKey.containsKey(key);
+        }
+    }
+
+    public int completedSize() {
+        synchronized (lock) {
+            return completedByKey.size();
+        }
+    }
+
+    /**
+     * Cancels all active in-flight translations, advances generation to drop any racing callbacks,
+     * and clears bounded completion metadata (e.g. on account logout or controller cleanup).
+     */
+    public void clearAll() {
+        List<Runnable> cancelActions = new ArrayList<>();
+        synchronized (lock) {
+            ++nextGeneration;
+            for (ActiveEntry entry : activeByKey.values()) {
+                if (entry != null && entry.cancelAction != null) {
+                    cancelActions.add(entry.cancelAction);
+                }
+            }
+            activeByKey.clear();
+            completedByKey.clear();
+        }
+        for (Runnable cancelAction : cancelActions) {
+            try {
+                cancelAction.run();
+            } catch (Throwable ignore) {
+            }
         }
     }
 }
