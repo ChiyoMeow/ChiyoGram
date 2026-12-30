@@ -346,7 +346,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.NekoXConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.translator.PinnedTranslationTracker;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;

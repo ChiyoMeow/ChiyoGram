@@ -61,7 +61,7 @@ import java.util.HashSet;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.NekoXConfig;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
 
 public class TranslateButton extends FrameLayout implements Theme.Colorable {
 
@@ -452,7 +452,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
                 lng = "en";
             }
             String text;
-            String lang = NekoXConfig.formatLang(lng);
+            String lang = TranslationLocaleUtils.formatLanguageDisplayName(lng, LocaleController.getInstance().currentLocale);
             if (TextUtils.isEmpty(lang)) {
                 lang = TranslateAlert2.languageName(lng, accusative);
                 if (TextUtils.isEmpty(lang)) {

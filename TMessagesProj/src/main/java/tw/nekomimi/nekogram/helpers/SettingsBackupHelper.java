@@ -33,6 +33,7 @@ import java.util.Set;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.core.config.CustomApiConfig;
 import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiConfig;
@@ -95,6 +96,7 @@ public final class SettingsBackupHelper {
 
     public static String backupSettingsJson(boolean isCloud, int indentSpaces, boolean includeApiKeys) throws JSONException {
         UpdateConfig.register();
+        CustomApiConfig.registerAll();
         AppearanceConfig.registerAll();
         TranslatorConfig.registerAll();
         LlmConfig.registerAll();
@@ -192,6 +194,7 @@ public final class SettingsBackupHelper {
     @SuppressLint("ApplySharedPref")
     private static SettingsBackupCodec.ImportPlan importSettingsInternal(JsonObject configJson) throws JSONException {
         UpdateConfig.register();
+        CustomApiConfig.registerAll();
         AppearanceConfig.registerAll();
         TranslatorConfig.registerAll();
         LlmConfig.registerAll();

@@ -102,7 +102,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.function.Consumer;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.NekoXConfig;
+import io.github.chiyomeow.chiyogram.ui.theme.NotificationThemeColors;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -4695,7 +4695,7 @@ public class NotificationsController extends BaseController implements Notificat
                     .setGroupSummary(true)
                     .setShowWhen(true)
                     .setWhen(((long) lastMessageObject.messageOwner.date) * 1000)
-                    .setColor(NekoXConfig.getNotificationColor());
+                    .setColor(NotificationThemeColors.getNotificationColor());
 
             long[] vibrationPattern = null;
             Uri sound = null;
@@ -5921,7 +5921,7 @@ public class NotificationsController extends BaseController implements Notificat
                     .setContentText(text.toString())
                     .setAutoCancel(true)
                     .setNumber(dialogKey.story ? storyPushMessages.size() : messageObjects.size())
-                    .setColor(NekoXConfig.getNotificationColor())
+                    .setColor(NotificationThemeColors.getNotificationColor())
                     .setGroupSummary(false)
                     .setWhen(date)
                     .setShowWhen(true)

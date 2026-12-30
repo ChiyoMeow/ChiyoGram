@@ -19,6 +19,8 @@ import org.telegram.messenger.R;
 
 import java.util.HashMap;
 
+import io.github.chiyomeow.chiyogram.ui.theme.NotificationThemeColors;
+
 public class SaveToDownloadReceiver extends BroadcastReceiver {
     public static final String NOTIFICATION_TAG = "MediaController";
     public static final String ACTION_CANCEL_DOWNLOAD = BuildConfig.APPLICATION_ID + ".CANCEL_SAVE_TO_DOWNLOAD";
@@ -66,7 +68,7 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setProgress(100, 0, true)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setColor(NekoXConfig.getNotificationColor())
+                .setColor(NotificationThemeColors.getNotificationColor())
                 .setOngoing(true)
                 .addAction(R.drawable.ic_close_white, getString(R.string.Cancel), pendingIntent);
         callbacks.put(notificationId, callback);

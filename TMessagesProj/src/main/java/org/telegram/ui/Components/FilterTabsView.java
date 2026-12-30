@@ -81,7 +81,6 @@ import java.util.ArrayList;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.folders.FolderIconHelper;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.NekoXConfig;
 
 @SuppressLint("ViewConstructor")
 public class FilterTabsView extends FrameLayout {
@@ -143,7 +142,7 @@ public class FilterTabsView extends FrameLayout {
 
         public Tab(int i, CharSequence title, String emoticon, boolean noanimate) {
             this.id = i;
-            this.title = NekoConfig.tabsTitleType.Int() == NekoXConfig.TITLE_TYPE_ICON ? "" : title;
+            this.title = NekoConfig.tabsTitleType.Int() == DialogAppearanceConfig.TAB_TITLE_ICON ? "" : title;
             this.realTitle = title;
             this.noanimate = noanimate;
             this.emoticon = (i != Integer.MAX_VALUE) ? (emoticon != null ? emoticon : "") : "\uD83D\uDCAC";
@@ -171,9 +170,9 @@ public class FilterTabsView extends FrameLayout {
                 String counterText = String.format("%d", c);
                 int counterWidth = (int) Math.ceil(textCounterPaint.measureText(counterText));
                 int countWidth = Math.max(dp(TAB_COUNTER_HEIGHT - 10), counterWidth) + dp(10);
-                counterResultWidth = countWidth + (NekoConfig.tabsTitleType.Int() != NekoXConfig.TITLE_TYPE_ICON ? dp(6) : 0);
+                counterResultWidth = countWidth + (NekoConfig.tabsTitleType.Int() != DialogAppearanceConfig.TAB_TITLE_ICON ? dp(6) : 0);
             } else {
-                counterResultWidth = !isDefault && isEditing ? dp(TAB_COUNTER_HEIGHT - 5) + (NekoConfig.tabsTitleType.Int() != NekoXConfig.TITLE_TYPE_ICON ? dp(6) : 0) : 0;
+                counterResultWidth = !isDefault && isEditing ? dp(TAB_COUNTER_HEIGHT - 5) + (NekoConfig.tabsTitleType.Int() != DialogAppearanceConfig.TAB_TITLE_ICON ? dp(6) : 0) : 0;
             }
             width += counterResultWidth;
 
@@ -181,7 +180,7 @@ public class FilterTabsView extends FrameLayout {
         }
 
         public boolean setTitle(String newTitle, ArrayList<TLRPC.MessageEntity> newEntities, boolean noanimate) {
-            newTitle = NekoConfig.tabsTitleType.Int() != NekoXConfig.TITLE_TYPE_ICON ? newTitle : "";
+            newTitle = NekoConfig.tabsTitleType.Int() != DialogAppearanceConfig.TAB_TITLE_ICON ? newTitle : "";
             if (TextUtils.equals(title, newTitle)) {
                 return false;
             }
@@ -420,9 +419,9 @@ public class FilterTabsView extends FrameLayout {
 
             tabCounterVisible = (countWidth != 0 && !animateCounterRemove) ? (counterText != null ? 1.0f : editingStartAnimationProgress) : 0;
             int tabType = NekoConfig.tabsTitleType.Int();
-            if (tabType == NekoXConfig.TITLE_TYPE_TEXT) {
+            if (tabType == DialogAppearanceConfig.TAB_TITLE_TEXT) {
                 tabWidth = currentTab.titleWidth + ((countWidth != 0 && !animateCounterRemove) ? countWidth + dp(6 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
-            } else if (tabType == NekoXConfig.TITLE_TYPE_ICON) {
+            } else if (tabType == DialogAppearanceConfig.TAB_TITLE_ICON) {
                 tabWidth = currentTab.iconWidth + ((countWidth != 0 && !animateCounterRemove) ? countWidth : 0);
             } else {
                 tabWidth = currentTab.iconWidth + currentTab.titleWidth + ((countWidth != 0 && !animateCounterRemove) ? countWidth + dp(6 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
@@ -481,7 +480,7 @@ public class FilterTabsView extends FrameLayout {
             }
 
             int iconX = 0;
-            if (tabType != NekoXConfig.TITLE_TYPE_TEXT) {
+            if (tabType != DialogAppearanceConfig.TAB_TITLE_TEXT) {
                 int emoticonSize = FolderIconHelper.getIconWidth();
                 if (!TextUtils.equals(currentTab.emoticon, currentEmoticon)) {
                     currentEmoticon = currentTab.emoticon;
@@ -549,7 +548,7 @@ public class FilterTabsView extends FrameLayout {
                 if (animateTextChange) {
                     titleWidth = animateFromTitleWidth * (1f - changeProgress) + currentTab.titleWidth * changeProgress;
                 }
-                int textSpace = dp(tabType != NekoXConfig.TITLE_TYPE_ICON ? 6 : 0);
+                int textSpace = dp(tabType != DialogAppearanceConfig.TAB_TITLE_ICON ? 6 : 0);
                 if (animateTextChange && titleAnimateOutLayout == null) {
                     x = textX - titleXOffset + titleOffsetX + titleWidth + textSpace;
                 } else {
@@ -743,9 +742,9 @@ public class FilterTabsView extends FrameLayout {
             }
             int tabWidth;
             int tabType = NekoConfig.tabsTitleType.Int();
-            if (tabType == NekoXConfig.TITLE_TYPE_TEXT) {
+            if (tabType == DialogAppearanceConfig.TAB_TITLE_TEXT) {
                 tabWidth = currentTab.titleWidth + (countWidth != 0 ? countWidth + dp(6 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
-            } else if (tabType == NekoXConfig.TITLE_TYPE_ICON) {
+            } else if (tabType == DialogAppearanceConfig.TAB_TITLE_ICON) {
                 tabWidth = currentTab.iconWidth + (countWidth != 0 ? countWidth : 0);
             } else {
                 tabWidth = currentTab.iconWidth + currentTab.titleWidth + (countWidth != 0 ? countWidth + dp(6 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
@@ -809,7 +808,7 @@ public class FilterTabsView extends FrameLayout {
                 }
             }
 
-            if (tabType != NekoXConfig.TITLE_TYPE_TEXT) {
+            if (tabType != DialogAppearanceConfig.TAB_TITLE_TEXT) {
                 int iconX = (int) ((getMeasuredWidth() - tabWidth) / 2f);
 
                 if (iconX != lastIconX) {
@@ -2396,13 +2395,13 @@ public class FilterTabsView extends FrameLayout {
                     addTab(a, 0, LocaleController.getString("FilterAllChats", R.string.FilterAllChats), null, null, false, true, false);
             } else {
                 switch (NekoConfig.tabsTitleType.Int()) {
-                    case NekoXConfig.TITLE_TYPE_TEXT:
+                    case DialogAppearanceConfig.TAB_TITLE_TEXT:
                         addTab(a, filters.get(a).localId, filters.get(a).name, dialogFilter.name, null, false, false, false);
                         break;
-                    case NekoXConfig.TITLE_TYPE_ICON:
+                    case DialogAppearanceConfig.TAB_TITLE_ICON:
                         addTab(a, filters.get(a).localId, filters.get(a).name, dialogFilter.emoticon != null ? dialogFilter.emoticon : "\uD83D\uDCC1", null, false, false, false);
                         break;
-                    case NekoXConfig.TITLE_TYPE_MIX:
+                    case DialogAppearanceConfig.TAB_TITLE_MIX:
                         addTab(a, filters.get(a).localId, filters.get(a).name, dialogFilter.emoticon != null ? dialogFilter.emoticon : "\uD83D\uDCC1 " + dialogFilter.name, null, false, false, false);
                         break;
                 }

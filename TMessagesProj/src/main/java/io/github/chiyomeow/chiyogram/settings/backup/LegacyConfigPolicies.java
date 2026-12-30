@@ -13,6 +13,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
+import io.github.chiyomeow.chiyogram.core.config.CustomApiConfig;
 import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
@@ -89,12 +90,6 @@ public final class LegacyConfigPolicies {
             keys.add(ConfigKey.stringKey(
                     ConfigStores.STORE_MAIN, key, "", BackupPolicy.DEVICE_ONLY, ConfigScope.DEVICE, null));
         }
-        keys.add(ConfigKey.intKey(
-                ConfigStores.STORE_LEGACY_API, "custom_api", 0, BackupPolicy.NEVER, ConfigScope.DEVICE, null));
-        keys.add(ConfigKey.intKey(
-                ConfigStores.STORE_LEGACY_API, "custom_app_id", 0, BackupPolicy.NEVER, ConfigScope.DEVICE, null));
-        keys.add(ConfigKey.stringKey(
-                ConfigStores.STORE_LEGACY_API, "custom_app_hash", "", BackupPolicy.NEVER, ConfigScope.DEVICE, null));
         LEGACY_POLICY_KEYS = Collections.unmodifiableList(keys);
 
         LEGACY_DYNAMIC_RULES = Collections.emptyList();
@@ -108,6 +103,7 @@ public final class LegacyConfigPolicies {
      * rules with {@link ConfigRegistry}.
      */
     public static void registerAll() {
+        CustomApiConfig.registerAll();
         TranslatorConfig.registerAll();
         NetworkConfig.registerAll();
         DialogConfig.registerAll();

@@ -235,7 +235,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import kotlin.Unit;
 import io.github.chiyomeow.chiyogram.features.messages.BackButtonMenuRecent;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.NekoXConfig;
+import io.github.chiyomeow.chiyogram.core.config.CustomApiConfig;
+import io.github.chiyomeow.chiyogram.features.general.ui.CustomApiSheet;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import io.github.chiyomeow.chiyogram.ui.components.EditTextAutoFill;
@@ -836,7 +837,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 setPage(VIEW_QR_LOGIN, true, null, false);
             } else if (id == 2) {
                 try {
-                    NekoXConfig.showCustomApiBottomSheet(this);
+                    CustomApiSheet.show(this, () -> {
+                        Context ctx = getParentActivity();
+                        if (ctx != null) {
+                            AppRestartHelper.triggerRebirth(ctx, new Intent(ctx, LaunchActivity.class));
+                        }
+                    });
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -3291,8 +3297,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 ConnectionsManager.getInstance(currentAccount).cleanup(false);
 
                 TLRPC.TL_auth_sendCode sendCode = new TLRPC.TL_auth_sendCode();
-                sendCode.api_hash = NekoXConfig.currentAppHash();
-                sendCode.api_id = NekoXConfig.currentAppId();
+                sendCode.api_hash = CustomApiConfig.currentAppHash();
+                sendCode.api_id = CustomApiConfig.currentAppId();
                 sendCode.phone_number = phone;
                 sendCode.settings = settings;
                 req = sendCode;
@@ -8859,8 +8865,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
 
             TLRPC.TL_auth_exportLoginToken req = new TLRPC.TL_auth_exportLoginToken();
-            req.api_hash = NekoXConfig.currentAppHash();
-            req.api_id = NekoXConfig.currentAppId();
+            req.api_hash = CustomApiConfig.currentAppHash();
+            req.api_id = CustomApiConfig.currentAppId();
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                 UserConfig userConfig = UserConfig.getInstance(a);
                 if (userConfig.isClientActivated()) {
@@ -11060,8 +11066,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             ConnectionsManager.getInstance(currentAccount).cleanup(false);
             final TLRPC.TL_auth_importBotAuthorization req = new TLRPC.TL_auth_importBotAuthorization();
             req.flags = 0;
-            req.api_id = NekoXConfig.currentAppId();
-            req.api_hash = NekoXConfig.currentAppHash();
+            req.api_id = CustomApiConfig.currentAppId();
+            req.api_hash = CustomApiConfig.currentAppHash();
             req.bot_auth_token = token;
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error == null && response instanceof TLRPC.TL_auth_authorization) {
