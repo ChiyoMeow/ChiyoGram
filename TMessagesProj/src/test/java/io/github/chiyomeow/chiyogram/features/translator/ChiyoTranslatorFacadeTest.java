@@ -8,6 +8,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -17,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -483,5 +485,193 @@ public class ChiyoTranslatorFacadeTest {
         assertNotNull(out.get());
         assertEquals("你好", out.get().text);
         assertEquals(1, out.get().entities.size());
+    }
+
+    @Test
+    public void articleTranslationDeliversAllSegmentsBeforeCompletedOnDelayedUiQueueAndPropagatesProviderCancel() {
+        // 1) 1-segment article on delayed UI queue (simulating Android main Looper queueing)
+        Queue<Runnable> uiQueue1 = new ArrayDeque<>();
+        List<String> events1 = new ArrayList<>();
+        ArticleTranslationController.translateArticleSegments(
+                Collections.singletonList("OnlyParagraph"),
+                Collections.emptySet(),
+                (seg, tok) -> "TR:" + seg,
+                Runnable::run,
+                uiQueue1::add,
+                5,
+                3,
+                new ArticleTranslationController.ArticleProgressListener() {
+                    @Override
+                    public void onProgress(int completed, int total) {
+                        events1.add("P:" + completed + "/" + total);
+                    }
+
+                    @Override
+                    public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
+                        events1.add("SEG:" + original + "=" + translated);
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                        events1.add("DONE");
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String errorMessage) {
+                        fail("Unexpected failure: " + errorMessage);
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        fail("Unexpected cancellation");
+                    }
+                }
+        );
+        while (!uiQueue1.isEmpty()) {
+            uiQueue1.poll().run();
+        }
+        assertTrue("Translated segment MUST be delivered before DONE", events1.contains("SEG:OnlyParagraph=TR:OnlyParagraph"));
+        assertEquals("DONE", events1.get(events1.size() - 1));
+        assertTrue(events1.indexOf("SEG:OnlyParagraph=TR:OnlyParagraph") < events1.indexOf("DONE"));
+
+        // 2) 3-segment article (1 cached + 2 translated) on delayed UI queue
+        Queue<Runnable> uiQueue3 = new ArrayDeque<>();
+        Map<String, String> delivered3 = new LinkedHashMap<>();
+        AtomicInteger completed3 = new AtomicInteger();
+        ArticleTranslationController.translateArticleSegments(
+                Arrays.asList("Cached", "SegA", "SegB"),
+                Collections.singleton("Cached"),
+                (seg, tok) -> "TR:" + seg,
+                Runnable::run,
+                uiQueue3::add,
+                5,
+                3,
+                new ArticleTranslationController.ArticleProgressListener() {
+                    @Override
+                    public void onProgress(int completed, int total) {
+                    }
+
+                    @Override
+                    public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
+                        assertEquals("Segment must be delivered BEFORE onCompleted", 0, completed3.get());
+                        delivered3.put(original, translated);
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                        completed3.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String errorMessage) {
+                        fail("Unexpected failure: " + errorMessage);
+                    }
+                }
+        );
+        while (!uiQueue3.isEmpty()) {
+            uiQueue3.poll().run();
+        }
+        assertEquals(1, completed3.get());
+        assertEquals(2, delivered3.size());
+        assertEquals("TR:SegA", delivered3.get("SegA"));
+        assertEquals("TR:SegB", delivered3.get("SegB"));
+
+        // 3) Provider throws TranslationException.cancelled() without external cancel -> propagates & notifies onCancelled
+        Queue<Runnable> uiQueueCancel = new ArrayDeque<>();
+        AtomicInteger providerCancelled = new AtomicInteger();
+        AtomicInteger providerCompleted = new AtomicInteger();
+        AtomicInteger providerFailed = new AtomicInteger();
+        TranslationCancellationToken cancelTok = ArticleTranslationController.translateArticleSegments(
+                Arrays.asList("First", "Second"),
+                Collections.emptySet(),
+                (seg, tok) -> {
+                    if ("First".equals(seg)) {
+                        throw TranslationException.cancelled();
+                    }
+                    return "TR:" + seg;
+                },
+                Runnable::run,
+                uiQueueCancel::add,
+                5,
+                3,
+                new ArticleTranslationController.ArticleProgressListener() {
+                    @Override
+                    public void onProgress(int completed, int total) {
+                    }
+
+                    @Override
+                    public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                        providerCompleted.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String errorMessage) {
+                        providerFailed.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        providerCancelled.incrementAndGet();
+                    }
+                }
+        );
+        while (!uiQueueCancel.isEmpty()) {
+            uiQueueCancel.poll().run();
+        }
+        assertTrue("Provider-initiated cancellation must cancel batch token", cancelTok.isCancelled());
+        assertEquals(1, providerCancelled.get());
+        assertEquals(0, providerCompleted.get());
+        assertEquals(0, providerFailed.get());
+
+        // 4) User cancels AFTER workers finish but BEFORE delayed UI queue drains -> 0 segments, 1 onCancelled, 0 onCompleted
+        Queue<Runnable> uiQueueLateCancel = new ArrayDeque<>();
+        AtomicInteger lateDelivered = new AtomicInteger();
+        AtomicInteger lateCompleted = new AtomicInteger();
+        AtomicInteger lateCancelled = new AtomicInteger();
+        TranslationCancellationToken lateTok = ArticleTranslationController.translateArticleSegments(
+                Arrays.asList("One", "Two"),
+                Collections.emptySet(),
+                (seg, tok) -> "TR:" + seg,
+                Runnable::run,
+                uiQueueLateCancel::add,
+                5,
+                3,
+                new ArticleTranslationController.ArticleProgressListener() {
+                    @Override
+                    public void onProgress(int completed, int total) {
+                    }
+
+                    @Override
+                    public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
+                        lateDelivered.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                        lateCompleted.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String errorMessage) {
+                        fail("Unexpected failure: " + errorMessage);
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        lateCancelled.incrementAndGet();
+                    }
+                }
+        );
+        lateTok.cancel();
+        while (!uiQueueLateCancel.isEmpty()) {
+            uiQueueLateCancel.poll().run();
+        }
+        assertEquals(0, lateDelivered.get());
+        assertEquals(0, lateCompleted.get());
+        assertEquals(1, lateCancelled.get());
     }
 }

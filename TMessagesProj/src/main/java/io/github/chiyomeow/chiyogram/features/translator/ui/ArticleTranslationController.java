@@ -133,14 +133,26 @@ public final class ArticleTranslationController {
         Set<String> cachedSnapshot = alreadyCachedKeys != null ? new HashSet<>(alreadyCachedKeys) : new HashSet<>();
         int total = segmentList.size();
 
-        AtomicBoolean terminated = new AtomicBoolean(false);
-        AtomicInteger remaining = new AtomicInteger(total);
-        AtomicInteger completedCount = new AtomicInteger(0);
+        AtomicBoolean aborted = new AtomicBoolean(false);
+        AtomicBoolean terminalClaimed = new AtomicBoolean(false);
+        AtomicInteger remainingOnUi = new AtomicInteger(total);
+        AtomicInteger completedOnUi = new AtomicInteger(0);
         AtomicInteger errorCount = new AtomicInteger(0);
         Semaphore permits = new Semaphore(Math.max(1, maxParallelism));
 
+        Runnable finishOneOnUi = () -> {
+            if (remainingOnUi.decrementAndGet() == 0
+                    && !aborted.get()
+                    && !batchToken.isCancelled()
+                    && terminalClaimed.compareAndSet(false, true)
+                    && listener != null) {
+                listener.onCompleted();
+            }
+        };
+
         batchToken.registerOnCancel(() -> {
-            if (terminated.compareAndSet(false, true)) {
+            aborted.set(true);
+            if (terminalClaimed.compareAndSet(false, true)) {
                 uiExecutor.execute(() -> {
                     if (listener != null) {
                         listener.onCancelled();
@@ -150,85 +162,83 @@ public final class ArticleTranslationController {
         });
 
         uiExecutor.execute(() -> {
-            if (!batchToken.isCancelled() && !terminated.get() && listener != null) {
+            if (!batchToken.isCancelled() && !aborted.get() && listener != null) {
                 listener.onProgress(0, total);
             }
         });
 
         if (total == 0) {
-            if (terminated.compareAndSet(false, true)) {
-                uiExecutor.execute(() -> {
-                    if (listener != null) {
-                        listener.onCompleted();
-                    }
-                });
-            }
+            uiExecutor.execute(() -> {
+                if (!batchToken.isCancelled()
+                        && !aborted.get()
+                        && terminalClaimed.compareAndSet(false, true)
+                        && listener != null) {
+                    listener.onCompleted();
+                }
+            });
             return batchToken;
         }
 
         for (String segment : segmentList) {
             workerExecutor.execute(() -> {
-                if (batchToken.isCancelled() || terminated.get()) {
+                if (batchToken.isCancelled() || aborted.get()) {
                     return;
                 }
                 if (cachedSnapshot.contains(segment)) {
-                    int done = completedCount.incrementAndGet();
-                    int left = remaining.decrementAndGet();
                     uiExecutor.execute(() -> {
-                        if (!batchToken.isCancelled() && !terminated.get() && listener != null) {
+                        if (batchToken.isCancelled() || aborted.get()) {
+                            return;
+                        }
+                        int done = completedOnUi.incrementAndGet();
+                        if (listener != null) {
                             listener.onProgress(done, total);
                         }
+                        finishOneOnUi.run();
                     });
-                    if (left == 0 && !batchToken.isCancelled() && terminated.compareAndSet(false, true)) {
-                        uiExecutor.execute(() -> {
-                            if (listener != null) {
-                                listener.onCompleted();
-                            }
-                        });
-                    }
                     return;
                 }
 
                 boolean acquired = false;
                 try {
-                    permits.acquire();
+                    acquirePermitCancellable(permits, batchToken);
                     acquired = true;
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
+                } catch (TranslationException e) {
                     batchToken.cancel();
                     return;
                 }
 
                 try {
-                    if (batchToken.isCancelled() || terminated.get()) {
+                    if (batchToken.isCancelled() || aborted.get()) {
                         return;
                     }
                     String translated = segmentTranslator.translate(segment, batchToken);
-                    if (batchToken.isCancelled() || terminated.get()) {
+                    if (batchToken.isCancelled() || aborted.get()) {
                         return;
                     }
-                    int done = completedCount.incrementAndGet();
-                    int left = remaining.decrementAndGet();
-                    boolean shouldRepaint = (left % REPAINT_BATCH_INTERVAL == 0);
                     uiExecutor.execute(() -> {
-                        if (!batchToken.isCancelled() && !terminated.get() && listener != null) {
+                        if (batchToken.isCancelled() || aborted.get()) {
+                            return;
+                        }
+                        int done = completedOnUi.incrementAndGet();
+                        boolean shouldRepaint = (done % REPAINT_BATCH_INTERVAL == 0);
+                        if (listener != null) {
                             listener.onSegmentTranslated(segment, translated, shouldRepaint);
                             listener.onProgress(done, total);
                         }
+                        finishOneOnUi.run();
                     });
-                    if (left == 0 && !batchToken.isCancelled() && terminated.compareAndSet(false, true)) {
-                        uiExecutor.execute(() -> {
-                            if (listener != null) {
-                                listener.onCompleted();
-                            }
-                        });
-                    }
                 } catch (TranslationException e) {
-                    if (e.isCancelled() || batchToken.isCancelled() || terminated.get()) {
+                    if (e.isCancelled()) {
+                        // Propagate provider-initiated cancellation (e.g. stale credentials / logout)
+                        // so sibling segments abort and onCancelled() is guaranteed to be delivered.
+                        batchToken.cancel();
+                        return;
+                    }
+                    if (batchToken.isCancelled() || aborted.get()) {
                         return;
                     }
                     if (errorCount.incrementAndGet() > maxErrorsBeforeAbort) {
-                        if (terminated.compareAndSet(false, true)) {
+                        if (aborted.compareAndSet(false, true) && terminalClaimed.compareAndSet(false, true)) {
                             batchToken.cancel();
                             boolean unsupported = e.isTerminal();
                             String message = ChiyoTranslator.formatErrorMessage(e);
@@ -240,20 +250,18 @@ public final class ArticleTranslationController {
                         }
                         return;
                     }
-                    int left = remaining.decrementAndGet();
-                    if (left == 0 && !batchToken.isCancelled() && terminated.compareAndSet(false, true)) {
-                        uiExecutor.execute(() -> {
-                            if (listener != null) {
-                                listener.onCompleted();
-                            }
-                        });
-                    }
+                    uiExecutor.execute(() -> {
+                        if (batchToken.isCancelled() || aborted.get()) {
+                            return;
+                        }
+                        finishOneOnUi.run();
+                    });
                 } catch (Throwable t) {
-                    if (batchToken.isCancelled() || terminated.get()) {
+                    if (batchToken.isCancelled() || aborted.get()) {
                         return;
                     }
                     if (errorCount.incrementAndGet() > maxErrorsBeforeAbort) {
-                        if (terminated.compareAndSet(false, true)) {
+                        if (aborted.compareAndSet(false, true) && terminalClaimed.compareAndSet(false, true)) {
                             batchToken.cancel();
                             boolean unsupported = t instanceof UnsupportedOperationException;
                             String message = ChiyoTranslator.formatErrorMessage(t);
@@ -265,14 +273,12 @@ public final class ArticleTranslationController {
                         }
                         return;
                     }
-                    int left = remaining.decrementAndGet();
-                    if (left == 0 && !batchToken.isCancelled() && terminated.compareAndSet(false, true)) {
-                        uiExecutor.execute(() -> {
-                            if (listener != null) {
-                                listener.onCompleted();
-                            }
-                        });
-                    }
+                    uiExecutor.execute(() -> {
+                        if (batchToken.isCancelled() || aborted.get()) {
+                            return;
+                        }
+                        finishOneOnUi.run();
+                    });
                 } finally {
                     if (acquired) {
                         permits.release();
@@ -281,6 +287,36 @@ public final class ArticleTranslationController {
             });
         }
         return batchToken;
+    }
+
+    private static void acquirePermitCancellable(Semaphore semaphore, TranslationCancellationToken token)
+            throws TranslationException {
+        token.throwIfCancelled();
+        if (semaphore.tryAcquire()) {
+            return;
+        }
+        Thread waitingThread = Thread.currentThread();
+        AtomicBoolean acquired = new AtomicBoolean(false);
+        token.registerOnCancel(() -> {
+            if (!acquired.get()) {
+                waitingThread.interrupt();
+            }
+        });
+        try {
+            semaphore.acquire();
+            acquired.set(true);
+            if (token.isCancelled()) {
+                semaphore.release();
+                throw TranslationException.cancelled();
+            }
+        } catch (InterruptedException e) {
+            if (token.isCancelled()) {
+                Thread.interrupted();
+                throw TranslationException.cancelled();
+            }
+            Thread.currentThread().interrupt();
+            throw TranslationException.cancelled();
+        }
     }
 
     public static TranslationCancellationToken translateArticle(ArticleViewer viewer) {
