@@ -54,9 +54,11 @@ import java.util.Objects;
 import java.util.Set;
 
 import io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslator;
+import io.github.chiyomeow.chiyogram.features.translator.PinnedTranslationTracker;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskContext;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskHandle;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
 import io.github.chiyomeow.chiyogram.features.translator.messages.MessageTranslationContextBuilder;
@@ -2155,6 +2157,7 @@ public class TranslateController extends BaseController {
 
     private final HashSet<StoryKey> detectingStories = new HashSet<>();
     private final HashSet<StoryKey> translatingStories = new HashSet<>();
+    private final PinnedTranslationTracker<StoryKey> storyTranslationTracker = new PinnedTranslationTracker<>();
 
     // ensure dialogId in storyItem is valid
     public void detectStoryLanguage(TL_stories.StoryItem storyItem) {
@@ -2193,7 +2196,8 @@ public class TranslateController extends BaseController {
 
         final StoryKey key = new StoryKey(storyItem);
 
-        String toLang = NekoConfig.translateToLang.String();
+        final Locale pinnedTargetLocale = ChiyoTranslator.resolveDefaultTargetLocale();
+        final String toLang = PinnedTranslationTracker.normalizeTargetLanguage(pinnedTargetLocale);
 
         if (storyItem.translatedText != null && TextUtils.equals(storyItem.translatedLng, toLang)) {
             if (done != null) {
@@ -2201,7 +2205,9 @@ public class TranslateController extends BaseController {
             }
             return;
         }
-        if (translatingStories.contains(key)) {
+        final int pinnedProvider = TranslatorConfig.resolveEffectiveProvider(TranslationProviderId.AUTO);
+        final PinnedTranslationTracker.Submission submission = storyTranslationTracker.begin(key, pinnedTargetLocale, pinnedProvider);
+        if (submission.duplicate()) {
             if (done != null) {
                 done.run();
             }
@@ -2211,22 +2217,25 @@ public class TranslateController extends BaseController {
         translatingStories.add(key);
 
         // --- NagramX Start ---
-        if (TranslatorConfig.getDefaultProvider() != TranslationProviderId.TELEGRAM) {
+        if (pinnedProvider != TranslationProviderId.TELEGRAM) {
             final TranslationTaskContext taskContext = ChiyoTranslator.captureAccountContext(currentAccount)
                     .toBuilder()
                     .dialogId(storyItem.dialogId)
                     .messageId(storyItem.id)
                     .build();
-            ChiyoTranslator.getDefault().translateEntities(
-                    ChiyoTranslator.resolveDefaultTargetLocale(),
+            TranslationTaskHandle handle = ChiyoTranslator.getDefault().translateEntities(
+                    pinnedTargetLocale,
                     storyItem.caption,
                     storyItem.entities,
-                    TranslationProviderId.AUTO,
+                    pinnedProvider,
                     taskContext,
                     new ChiyoTranslator.EntitiesCallback() {
                         @Override
                         public void onSuccess(@NonNull TLRPC.TL_textWithEntities finalText) {
-                            storyItem.translatedLng = TranslatorConfig.TRANSLATE_TO_LANG.get();
+                            if (!storyTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                                return;
+                            }
+                            storyItem.translatedLng = submission.targetLanguage();
                             storyItem.translatedText = finalText;
                             getMessagesController().getStoriesController().getStoriesStorage().putStoryInternal(storyItem.dialogId, storyItem);
                             translatingStories.remove(key);
@@ -2238,10 +2247,13 @@ public class TranslateController extends BaseController {
                         @Override
                         public void onFailed(boolean unsupported, @NonNull String error) {
                             AndroidUtilities.runOnUIThread(() -> {
+                                if (!storyTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                                    return;
+                                }
                                 if (unsupported) {
                                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2) + " " + error);
                                 }
-                                storyItem.translatedLng = TranslatorConfig.TRANSLATE_TO_LANG.get();
+                                storyItem.translatedLng = submission.targetLanguage();
                                 storyItem.translatedText = null;
                                 getMessagesController().getStoriesController().getStoriesStorage().putStoryInternal(storyItem.dialogId, storyItem);
                                 translatingStories.remove(key);
@@ -2253,9 +2265,12 @@ public class TranslateController extends BaseController {
 
                         @Override
                         public void onCancelled() {
-                            translatingStories.remove(key);
+                            if (storyTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                                translatingStories.remove(key);
+                            }
                         }
                     });
+            storyTranslationTracker.attachHandle(key, submission.generation(), handle);
             return;
         }
         // --- NagramX End ---
@@ -2272,7 +2287,10 @@ public class TranslateController extends BaseController {
                 ArrayList<TLRPC.TL_textWithEntities> result = ((TLRPC.TL_messages_translateResult) res).result;
                 if (result.size() <= 0) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        storyItem.translatedLng = toLang;
+                        if (!storyTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                            return;
+                        }
+                        storyItem.translatedLng = submission.targetLanguage();
                         storyItem.translatedText = null;
                         getMessagesController().getStoriesController().getStoriesStorage().putStoryInternal(storyItem.dialogId, storyItem);
                         translatingStories.remove(key);
@@ -2284,7 +2302,10 @@ public class TranslateController extends BaseController {
                 }
                 final TLRPC.TL_textWithEntities textWithEntities = result.get(0);
                 AndroidUtilities.runOnUIThread(() -> {
-                    storyItem.translatedLng = toLang;
+                    if (!storyTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                        return;
+                    }
+                    storyItem.translatedLng = submission.targetLanguage();
                     storyItem.translatedText = TranslateAlert2.preprocess(text, textWithEntities);
                     getMessagesController().getStoriesController().getStoriesStorage().putStoryInternal(storyItem.dialogId, storyItem);
                     translatingStories.remove(key);
@@ -2294,7 +2315,10 @@ public class TranslateController extends BaseController {
                 });
             } else {
                 AndroidUtilities.runOnUIThread(() -> {
-                    storyItem.translatedLng = toLang;
+                    if (!storyTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                        return;
+                    }
+                    storyItem.translatedLng = submission.targetLanguage();
                     storyItem.translatedText = null;
                     getMessagesController().getStoriesController().getStoriesStorage().putStoryInternal(storyItem.dialogId, storyItem);
                     translatingStories.remove(key);
@@ -2310,7 +2334,8 @@ public class TranslateController extends BaseController {
         if (storyItem == null) {
             return false;
         }
-        return translatingStories.contains(new StoryKey(storyItem));
+        StoryKey key = new StoryKey(storyItem);
+        return translatingStories.contains(key) || storyTranslationTracker.isInFlight(key);
     }
 
     private static class StoryKey {
@@ -2325,6 +2350,7 @@ public class TranslateController extends BaseController {
 
     private final HashSet<MessageKey> detectingPhotos = new HashSet<>();
     private final HashSet<MessageKey> translatingPhotos = new HashSet<>();
+    private final PinnedTranslationTracker<MessageKey> photoTranslationTracker = new PinnedTranslationTracker<>();
 
     public void detectPhotoLanguage(MessageObject messageObject, Utilities.Callback<String> done) {
         if (messageObject == null || messageObject.messageOwner == null || !LanguageDetector.hasSupport() || TextUtils.isEmpty(messageObject.messageOwner.message)) {
@@ -2377,7 +2403,8 @@ public class TranslateController extends BaseController {
 
         final MessageKey key = new MessageKey(messageObject);
 
-        String toLang = NekoConfig.translateToLang.String();
+        final Locale pinnedTargetLocale = ChiyoTranslator.resolveDefaultTargetLocale();
+        final String toLang = PinnedTranslationTracker.normalizeTargetLanguage(pinnedTargetLocale);
 
         if (messageObject.messageOwner.translatedText != null && TextUtils.equals(messageObject.messageOwner.translatedToLanguage, toLang)) {
             if (done != null) {
@@ -2385,7 +2412,9 @@ public class TranslateController extends BaseController {
             }
             return;
         }
-        if (translatingPhotos.contains(key)) {
+        final int pinnedProvider = TranslatorConfig.resolveEffectiveProvider(TranslationProviderId.AUTO);
+        final PinnedTranslationTracker.Submission submission = photoTranslationTracker.begin(key, pinnedTargetLocale, pinnedProvider);
+        if (submission.duplicate()) {
             if (done != null) {
                 done.run();
             }
@@ -2395,23 +2424,26 @@ public class TranslateController extends BaseController {
         translatingPhotos.add(key);
 
         // --- NagramX Start ---
-        if (TranslatorConfig.getDefaultProvider() != TranslationProviderId.TELEGRAM) {
+        if (pinnedProvider != TranslationProviderId.TELEGRAM) {
             final long start = System.currentTimeMillis();
             final TranslationTaskContext taskContext = ChiyoTranslator.captureAccountContext(currentAccount)
                     .toBuilder()
                     .dialogId(key.dialogId)
                     .messageId(key.id)
                     .build();
-            ChiyoTranslator.getDefault().translateEntities(
-                    ChiyoTranslator.resolveDefaultTargetLocale(),
+            TranslationTaskHandle handle = ChiyoTranslator.getDefault().translateEntities(
+                    pinnedTargetLocale,
                     messageObject.messageOwner.message,
                     messageObject.messageOwner.entities,
-                    TranslationProviderId.AUTO,
+                    pinnedProvider,
                     taskContext,
                     new ChiyoTranslator.EntitiesCallback() {
                         @Override
                         public void onSuccess(@NonNull TLRPC.TL_textWithEntities finalText) {
-                            messageObject.messageOwner.translatedToLanguage = TranslatorConfig.TRANSLATE_TO_LANG.get().toLowerCase(Locale.ROOT);
+                            if (!photoTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                                return;
+                            }
+                            messageObject.messageOwner.translatedToLanguage = submission.targetLanguage();
                             messageObject.messageOwner.translatedText = finalText;
                             getMessagesStorage().updateMessageCustomParams(key.dialogId, messageObject.messageOwner);
                             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messageTranslated, messageObject));
@@ -2424,10 +2456,13 @@ public class TranslateController extends BaseController {
                         @Override
                         public void onFailed(boolean unsupported, @NonNull String error) {
                             AndroidUtilities.runOnUIThread(() -> {
+                                if (!photoTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                                    return;
+                                }
                                 if (unsupported) {
                                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.getString(R.string.TranslationFailedAlert2) + " " + error);
                                 }
-                                messageObject.messageOwner.translatedToLanguage = TranslatorConfig.TRANSLATE_TO_LANG.get().toLowerCase(Locale.ROOT);
+                                messageObject.messageOwner.translatedToLanguage = submission.targetLanguage();
                                 messageObject.messageOwner.translatedText = null;
                                 getMessagesStorage().updateMessageCustomParams(key.dialogId, messageObject.messageOwner);
                                 translatingPhotos.remove(key);
@@ -2439,9 +2474,12 @@ public class TranslateController extends BaseController {
 
                         @Override
                         public void onCancelled() {
-                            translatingPhotos.remove(key);
+                            if (photoTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                                translatingPhotos.remove(key);
+                            }
                         }
                     });
+            photoTranslationTracker.attachHandle(key, submission.generation(), handle);
             return;
         }
         // --- NagramX End ---
@@ -2462,7 +2500,10 @@ public class TranslateController extends BaseController {
                 ArrayList<TLRPC.TL_textWithEntities> result = ((TLRPC.TL_messages_translateResult) res).result;
                 if (result.size() <= 0) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        messageObject.messageOwner.translatedToLanguage = toLang;
+                        if (!photoTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                            return;
+                        }
+                        messageObject.messageOwner.translatedToLanguage = submission.targetLanguage();
                         messageObject.messageOwner.translatedText = null;
                         getMessagesStorage().updateMessageCustomParams(key.dialogId, messageObject.messageOwner);
                         translatingPhotos.remove(key);
@@ -2474,7 +2515,10 @@ public class TranslateController extends BaseController {
                 }
                 final TLRPC.TL_textWithEntities textWithEntities = result.get(0);
                 AndroidUtilities.runOnUIThread(() -> {
-                    messageObject.messageOwner.translatedToLanguage = toLang;
+                    if (!photoTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                        return;
+                    }
+                    messageObject.messageOwner.translatedToLanguage = submission.targetLanguage();
                     messageObject.messageOwner.translatedText = TranslateAlert2.preprocess(text, textWithEntities);
                     getMessagesStorage().updateMessageCustomParams(key.dialogId, messageObject.messageOwner);
                     translatingPhotos.remove(key);
@@ -2484,7 +2528,10 @@ public class TranslateController extends BaseController {
                 });
             } else {
                 AndroidUtilities.runOnUIThread(() -> {
-                    messageObject.messageOwner.translatedToLanguage = toLang;
+                    if (!photoTranslationTracker.completeIfCurrent(key, submission.generation())) {
+                        return;
+                    }
+                    messageObject.messageOwner.translatedToLanguage = submission.targetLanguage();
                     messageObject.messageOwner.translatedText = null;
                     getMessagesStorage().updateMessageCustomParams(key.dialogId, messageObject.messageOwner);
                     translatingPhotos.remove(key);

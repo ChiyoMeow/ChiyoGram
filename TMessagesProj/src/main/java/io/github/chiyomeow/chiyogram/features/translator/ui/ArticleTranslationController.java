@@ -7,11 +7,14 @@ import org.telegram.ui.ArticleViewer;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Semaphore;
@@ -19,10 +22,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClient;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslator;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationToken;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationException;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskContext;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
@@ -322,6 +327,169 @@ public final class ArticleTranslationController {
     }
 
     /**
+     * Per-page article translation state binding a page's text cache to a non-secret configuration
+     * fingerprint (target language + provider ID + config epochs, NEVER secrets or API keys) and a
+     * monotonic request generation so switching language/provider or toggling back to original
+     * resets stale cache entries and rejects late callbacks from superseded tasks.
+     */
+    public static final class ArticlePageTranslationState {
+
+        public record SessionStart(long generation, String fingerprint, Set<String> reusableCachedKeys) {
+        }
+
+        private final Object lock = new Object();
+        private long activeGeneration = 0L;
+        private String activeFingerprint = null;
+        private TranslationCancellationToken activeToken = null;
+
+        public SessionStart beginSession(String fingerprint, Map<String, String> pageCache) {
+            TranslationCancellationToken priorToken;
+            long generation;
+            Set<String> reusableKeys;
+            synchronized (lock) {
+                priorToken = activeToken;
+                activeToken = null;
+                generation = ++activeGeneration;
+                if (!Objects.equals(activeFingerprint, fingerprint)) {
+                    if (pageCache != null) {
+                        pageCache.clear();
+                    }
+                    activeFingerprint = fingerprint;
+                }
+                reusableKeys = (pageCache != null && !pageCache.isEmpty())
+                        ? new HashSet<>(pageCache.keySet())
+                        : Collections.emptySet();
+            }
+            if (priorToken != null) {
+                priorToken.cancel();
+            }
+            return new SessionStart(generation, fingerprint, reusableKeys);
+        }
+
+        public void attachToken(long generation, TranslationCancellationToken token) {
+            if (token == null || token == TranslationCancellationToken.NONE) {
+                return;
+            }
+            boolean superseded = false;
+            synchronized (lock) {
+                if (activeGeneration == generation) {
+                    activeToken = token;
+                } else {
+                    superseded = true;
+                }
+            }
+            if (superseded) {
+                token.cancel();
+            }
+        }
+
+        public boolean isGenerationCurrent(long generation) {
+            synchronized (lock) {
+                return activeGeneration == generation;
+            }
+        }
+
+        public String getActiveFingerprint() {
+            synchronized (lock) {
+                return activeFingerprint;
+            }
+        }
+
+        public boolean putSegmentIfCurrent(
+                long generation,
+                Map<String, String> pageCache,
+                String original,
+                String translated
+        ) {
+            synchronized (lock) {
+                if (activeGeneration != generation) {
+                    return false;
+                }
+                if (pageCache != null) {
+                    pageCache.put(original, translated);
+                }
+                return true;
+            }
+        }
+
+        public boolean finishOrClearIfCurrent(
+                long generation,
+                Map<String, String> pageCache,
+                boolean clearCache
+        ) {
+            synchronized (lock) {
+                if (activeGeneration != generation) {
+                    return false;
+                }
+                activeToken = null;
+                if (clearCache) {
+                    if (pageCache != null) {
+                        pageCache.clear();
+                    }
+                    activeFingerprint = null;
+                }
+                return true;
+            }
+        }
+
+        /**
+         * Called when the user toggles article translation OFF (reverting to original text):
+         * cancels any in-flight batch, advances the generation so late callbacks are dropped, and
+         * clears the cache + language/provider fingerprint so subsequent re-translation starts
+         * cleanly under the then-current settings.
+         */
+        public void disableAndReset(Map<String, String> pageCache) {
+            TranslationCancellationToken priorToken;
+            synchronized (lock) {
+                priorToken = activeToken;
+                activeToken = null;
+                activeGeneration++;
+                activeFingerprint = null;
+                if (pageCache != null) {
+                    pageCache.clear();
+                }
+            }
+            if (priorToken != null) {
+                priorToken.cancel();
+            }
+        }
+
+        /**
+         * Cancels any in-flight translation when the viewer closes without erasing already-cached
+         * state needlessly, while advancing generation so late callbacks cannot touch closed UI.
+         */
+        public void cancelActive() {
+            TranslationCancellationToken priorToken;
+            synchronized (lock) {
+                priorToken = activeToken;
+                activeToken = null;
+                activeGeneration++;
+            }
+            if (priorToken != null) {
+                priorToken.cancel();
+            }
+        }
+    }
+
+    /**
+     * Builds a strictly non-secret cache fingerprint capturing target language, resolved article
+     * provider, and configuration epochs. Never embeds API keys, endpoints, or prompts.
+     */
+    public static String buildCacheFingerprint(
+            Locale targetLocale,
+            int pinnedProviderId,
+            long translatorConfigEpoch,
+            long llmConfigEpoch
+    ) {
+        Locale effectiveLocale = targetLocale != null ? targetLocale : ChiyoTranslator.resolveDefaultTargetLocale();
+        String normalizedLang = TranslationLocaleUtils.formatLocaleCode(effectiveLocale).toLowerCase(Locale.ROOT);
+        if (pinnedProviderId == TranslationProviderId.LLM) {
+            return normalizedLang + "|" + pinnedProviderId + "|" + translatorConfigEpoch + "|" + llmConfigEpoch;
+        }
+        return normalizedLang + "|" + pinnedProviderId + "|" + translatorConfigEpoch;
+    }
+
+    /**
      * Captures the article translation provider, target locale, and config epoch ONCE at batch
      * start so subsequent segments can never silently re-route to a different provider if the user
      * switches settings mid-article.
@@ -340,6 +508,121 @@ public final class ArticleTranslationController {
                 .translatedText();
     }
 
+    /**
+     * Pure-JVM testable article page coordinator binding {@link ArticlePageTranslationState},
+     * non-secret cache fingerprinting, generation-guarded cache updates, and pinned execution.
+     */
+    public static TranslationCancellationToken translateArticlePage(
+            ArticlePageTranslationState state,
+            Map<String, String> translatedTextCache,
+            Collection<String> segments,
+            ChiyoTranslator translator,
+            Locale targetLocale,
+            TranslationTaskContext baseContext,
+            Executor workerExecutor,
+            Executor uiExecutor,
+            ArticleProgressListener listener
+    ) {
+        Locale pinnedLocale = targetLocale != null ? targetLocale : ChiyoTranslator.resolveDefaultTargetLocale();
+        int pinnedProvider = TranslatorConfig.resolveBulkTranslateProvider(TranslatorConfig.resolveArticleProvider());
+        long translatorEpoch = TranslatorConfig.getConfigEpoch();
+        long llmEpoch = pinnedProvider == TranslationProviderId.LLM ? LlmConfig.getConfigEpoch() : 0L;
+        String fingerprint = buildCacheFingerprint(pinnedLocale, pinnedProvider, translatorEpoch, llmEpoch);
+
+        TranslationTaskContext pinnedContext = translator.pinContextForProvider(
+                baseContext, pinnedProvider, pinnedLocale, null);
+        SegmentTranslator pinnedTranslator = (segment, cancelToken) -> translator
+                .translatePlainSync(pinnedLocale, segment, pinnedProvider, pinnedContext, cancelToken)
+                .translatedText();
+
+        ArticlePageTranslationState.SessionStart session = state.beginSession(fingerprint, translatedTextCache);
+        long gen = session.generation();
+
+        TranslationCancellationToken token = translateArticleSegments(
+                segments,
+                session.reusableCachedKeys(),
+                pinnedTranslator,
+                workerExecutor,
+                uiExecutor,
+                DEFAULT_MAX_PARALLELISM,
+                DEFAULT_MAX_ERRORS_BEFORE_ABORT,
+                new ArticleProgressListener() {
+                    @Override
+                    public void onProgress(int completed, int total) {
+                        if (!state.isGenerationCurrent(gen)) {
+                            return;
+                        }
+                        if (listener != null) {
+                            listener.onProgress(completed, total);
+                        }
+                    }
+
+                    @Override
+                    public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
+                        if (!state.putSegmentIfCurrent(gen, translatedTextCache, original, translated)) {
+                            return;
+                        }
+                        if (listener != null) {
+                            listener.onSegmentTranslated(original, translated, shouldRepaint);
+                        }
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                        if (!state.finishOrClearIfCurrent(gen, translatedTextCache, false)) {
+                            return;
+                        }
+                        if (listener != null) {
+                            listener.onCompleted();
+                        }
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String errorMessage) {
+                        if (!state.finishOrClearIfCurrent(gen, translatedTextCache, true)) {
+                            return;
+                        }
+                        if (listener != null) {
+                            listener.onFailed(unsupported, errorMessage);
+                        }
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        if (!state.finishOrClearIfCurrent(gen, translatedTextCache, true)) {
+                            return;
+                        }
+                        if (listener != null) {
+                            listener.onCancelled();
+                        }
+                    }
+                }
+        );
+
+        state.attachToken(gen, token);
+        return token;
+    }
+
+    public static void onArticleTranslationDisabled(ArticleViewer viewer) {
+        if (viewer == null || viewer.pages == null || viewer.pages.length == 0
+                || viewer.pages[0] == null || viewer.pages[0].adapter == null) {
+            return;
+        }
+        ArticleViewer.WebpageAdapter adapter = viewer.pages[0].adapter;
+        adapter.translationState.disableAndReset(adapter.translatedTextCache);
+    }
+
+    public static void cancelViewerTranslations(ArticleViewer viewer) {
+        if (viewer == null || viewer.pages == null) {
+            return;
+        }
+        for (int i = 0; i < viewer.pages.length; i++) {
+            if (viewer.pages[i] != null && viewer.pages[i].adapter != null) {
+                viewer.pages[i].adapter.translationState.cancelActive();
+            }
+        }
+    }
+
     public static TranslationCancellationToken translateArticle(ArticleViewer viewer) {
         return translateArticle(viewer, -1);
     }
@@ -355,24 +638,21 @@ public final class ArticleTranslationController {
         ArticleViewer.WebpageAdapter adapter = viewer.pages[0].adapter;
         HashMap<String, String> translatedTextCache = adapter.translatedTextCache;
         LinkedHashSet<String> textsToTranslate = collectArticlePlainTexts(adapter.textBlocks);
-        Set<String> initialCached = new HashSet<>(translatedTextCache.keySet());
 
         Locale targetLocale = ChiyoTranslator.resolveDefaultTargetLocale();
         TranslationTaskContext taskContext = accountSlot >= 0
                 ? ChiyoTranslator.captureAccountContext(accountSlot)
                 : ChiyoTranslator.captureSelectedAccountContext();
-        SegmentTranslator pinnedTranslator = createPinnedArticleSegmentTranslator(
-                ChiyoTranslator.getDefault(), targetLocale, taskContext
-        );
 
-        TranslationCancellationToken token = translateArticleSegments(
+        TranslationCancellationToken token = translateArticlePage(
+                adapter.translationState,
+                translatedTextCache,
                 textsToTranslate,
-                initialCached,
-                pinnedTranslator,
+                ChiyoTranslator.getDefault(),
+                targetLocale,
+                taskContext,
                 ChiyoHttpClient.defaultClient().dispatcher().executorService(),
                 AndroidUtilities::runOnUIThread,
-                DEFAULT_MAX_PARALLELISM,
-                DEFAULT_MAX_ERRORS_BEFORE_ABORT,
                 new ArticleProgressListener() {
                     @Override
                     public void onProgress(int completed, int total) {
@@ -386,7 +666,6 @@ public final class ArticleTranslationController {
 
                     @Override
                     public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
-                        translatedTextCache.put(original, translated);
                         if (shouldRepaint) {
                             viewer.updatePaintSize();
                         }
@@ -403,7 +682,6 @@ public final class ArticleTranslationController {
                         dismissQuietly(status);
                         viewer.updatePaintSize();
                         viewer.updateTranslateButton(false);
-                        translatedTextCache.clear();
                         TranslationErrorDialog.showTransFailedDialog(
                                 viewer.parentActivity,
                                 unsupported,
@@ -416,12 +694,14 @@ public final class ArticleTranslationController {
                     public void onCancelled() {
                         dismissQuietly(status);
                         viewer.updateTranslateButton(false);
-                        translatedTextCache.clear();
                         viewer.updatePaintSize();
                     }
                 }
         );
 
+        // Even if this batch is superseded by a newer generation, make sure its own progress dialog
+        // is dismissed on the UI thread without touching the newer session's page state!
+        token.registerOnCancel(() -> AndroidUtilities.runOnUIThread(() -> dismissQuietly(status)));
         status.setOnCancelListener(d -> token.cancel());
         return token;
     }

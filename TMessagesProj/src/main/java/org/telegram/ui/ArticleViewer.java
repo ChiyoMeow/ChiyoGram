@@ -4995,6 +4995,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     ArticleTranslationController.translateArticle(this, currentAccount);
                 } else {
                     updateTranslateButton(false);
+                    ArticleTranslationController.onArticleTranslationDisabled(this);
                     updatePaintSize();
                 }
             }
@@ -6082,6 +6083,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             previewsReqId = 0;
             showProgressView(true, false);
         }
+        ArticleTranslationController.cancelViewerTranslations(this);
         saveCurrentPagePosition();
         if (byBackPress && !force) {
             if (removeLastPageFromStack()) {
@@ -6536,6 +6538,8 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         public boolean trans;
         public final HashMap<String, String> translatedTextCache = new HashMap<>();
+        public final ArticleTranslationController.ArticlePageTranslationState translationState =
+                new ArticleTranslationController.ArticlePageTranslationState();
 
         public WebpageAdapter(Context ctx, boolean withPadding) {
             context = ctx;

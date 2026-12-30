@@ -994,4 +994,223 @@ public class ChiyoTranslatorFacadeTest {
             smallPool.shutdownNow();
         }
     }
+
+    @Test
+    public void pinnedTrackerAndArticlePageStatePreventCrossLanguageWriteBackAndStaleCacheCollisions() {
+        LlmConfig.registerAll();
+
+        // 1) PinnedTranslationTracker: en request started -> switch to ja before completion ->
+        //    Case A (no second submit): result still stamps "en", NOT "ja"!
+        PinnedTranslationTracker<String> tracker = new PinnedTranslationTracker<>();
+        TranslatorConfig.TRANSLATE_TO_LANG.set("en");
+        PinnedTranslationTracker.Submission subEnOnly = tracker.begin("story:1",
+                ChiyoTranslator.resolveDefaultTargetLocale(), TranslationProviderId.GOOGLE);
+        assertFalse(subEnOnly.duplicate());
+        assertEquals("en", subEnOnly.targetLanguage());
+        // Switch config to ja while request is in flight!
+        TranslatorConfig.TRANSLATE_TO_LANG.set("ja");
+        assertTrue(tracker.completeIfCurrent("story:1", subEnOnly.generation()));
+        assertEquals("Completed en request must write back 'en', never current config 'ja'",
+                "en", subEnOnly.targetLanguage());
+
+        //    Case B (superseded by ja while en is still in flight): old en handle is cancelled
+        //    AND late en response is dropped without overwriting ja!
+        Queue<Runnable> workerQ = new ArrayDeque<>();
+        Queue<Runnable> uiQ = new ArrayDeque<>();
+        TranslationDispatcher delayed = new TranslationDispatcher(
+                workerQ::add, uiQ::add, (ms, r) -> () -> {}, slot -> 1001L);
+        ChiyoTranslator delayedTranslator = new ChiyoTranslator(
+                id -> new TranslationEngine() {
+                    @Override
+                    public int getProviderId() {
+                        return id;
+                    }
+
+                    @Override
+                    public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                        return true;
+                    }
+
+                    @Override
+                    public TranslationResult translate(TranslationRequest request) {
+                        return new TranslationResult(
+                                "P" + id + ":" + request.getTargetLanguage() + ":" + request.getText(),
+                                "auto", id);
+                    }
+
+                    @Override
+                    public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                        callback.onSuccess(translate(request));
+                    }
+                },
+                fakeCodec(),
+                delayed
+        );
+
+        PinnedTranslationTracker.Submission sub1 = tracker.begin("photo:42", Locale.ENGLISH, TranslationProviderId.GOOGLE);
+        // Duplicate click for same (en, GOOGLE) is deduplicated
+        assertTrue(tracker.begin("photo:42", Locale.ENGLISH, TranslationProviderId.GOOGLE).duplicate());
+        AtomicReference<String> storedLang = new AtomicReference<>();
+        AtomicReference<String> storedText = new AtomicReference<>();
+        TranslationTaskHandle h1 = delayedTranslator.translateText(Locale.ENGLISH, "Caption", TranslationProviderId.GOOGLE,
+                TranslationTaskContext.EMPTY, new ChiyoTranslator.TextCallback() {
+                    @Override
+                    public void onSuccess(String translation) {
+                        if (tracker.completeIfCurrent("photo:42", sub1.generation())) {
+                            storedLang.set(sub1.targetLanguage());
+                            storedText.set(translation);
+                        }
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        fail("Unexpected failure: " + message);
+                    }
+                });
+        tracker.attachHandle("photo:42", sub1.generation(), h1);
+        // Worker 1 completes BEFORE UI drains, then user switches to ja and submits sub2!
+        workerQ.poll().run();
+        PinnedTranslationTracker.Submission sub2 = tracker.begin("photo:42", Locale.JAPANESE, TranslationProviderId.GOOGLE);
+        assertFalse(sub2.duplicate());
+        assertTrue("Superseded en handle must be cancelled when ja starts", h1.isCancelled());
+        TranslationTaskHandle h2 = delayedTranslator.translateText(Locale.JAPANESE, "Caption", TranslationProviderId.GOOGLE,
+                TranslationTaskContext.EMPTY, new ChiyoTranslator.TextCallback() {
+                    @Override
+                    public void onSuccess(String translation) {
+                        if (tracker.completeIfCurrent("photo:42", sub2.generation())) {
+                            storedLang.set(sub2.targetLanguage());
+                            storedText.set(translation);
+                        }
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        fail("Unexpected failure: " + message);
+                    }
+                });
+        tracker.attachHandle("photo:42", sub2.generation(), h2);
+        while (!workerQ.isEmpty()) {
+            workerQ.poll().run();
+        }
+        while (!uiQ.isEmpty()) {
+            uiQ.poll().run();
+        }
+        assertEquals("ja", storedLang.get());
+        assertEquals("P" + TranslationProviderId.GOOGLE + ":ja:Caption", storedText.get());
+        // Even a direct late callback check for sub1 is rejected!
+        assertFalse(tracker.completeIfCurrent("photo:42", sub1.generation()));
+
+        // 2) ArticlePageTranslationState:
+        //    a) Fingerprint never embeds secrets / API keys
+        LlmConfig.LLM_API_KEY.set("sk-top-secret-key-9999");
+        String llmFingerprint = ArticleTranslationController.buildCacheFingerprint(
+                Locale.ENGLISH, TranslationProviderId.LLM, 5L, 9L);
+        assertFalse("Cache fingerprint must never contain API keys",
+                llmFingerprint.contains("sk-top-secret"));
+
+        //    b) Same text translated with Google -> switch provider to Yandex -> old Google cache is
+        //       cleared and re-translated via Yandex!
+        ArticleTranslationController.ArticlePageTranslationState pageState =
+                new ArticleTranslationController.ArticlePageTranslationState();
+        Map<String, String> pageCache = new HashMap<>();
+        TranslatorConfig.setSeparateArticleTranslatorEnabled(true);
+        TranslatorConfig.setArticleTranslationProvider(TranslationProviderId.GOOGLE);
+
+        ArticleTranslationController.translateArticlePage(
+                pageState, pageCache, Collections.singletonList("Hello Article"),
+                delayedTranslator, Locale.ENGLISH, TranslationTaskContext.EMPTY,
+                Runnable::run, Runnable::run, null
+        );
+        assertEquals("P" + TranslationProviderId.GOOGLE + ":en:Hello Article", pageCache.get("Hello Article"));
+
+        TranslatorConfig.setArticleTranslationProvider(TranslationProviderId.YANDEX);
+        ArticleTranslationController.translateArticlePage(
+                pageState, pageCache, Collections.singletonList("Hello Article"),
+                delayedTranslator, Locale.ENGLISH, TranslationTaskContext.EMPTY,
+                Runnable::run, Runnable::run, null
+        );
+        assertEquals("Switching provider must invalidate stale Google cache and translate via Yandex",
+                "P" + TranslationProviderId.YANDEX + ":en:Hello Article", pageCache.get("Hello Article"));
+
+        //    c) Toggle OFF clears cache & language context, re-translate translates freshly!
+        pageState.disableAndReset(pageCache);
+        assertTrue(pageCache.isEmpty());
+        assertEquals(null, pageState.getActiveFingerprint());
+
+        //    d) Late en article response after switching to ja must NEVER pollute ja cache or reset ja!
+        Queue<Runnable> enUiQueue = new ArrayDeque<>();
+        Queue<Runnable> jaUiQueue = new ArrayDeque<>();
+        AtomicInteger enCancelledCallbacks = new AtomicInteger();
+        AtomicInteger jaCompletedCallbacks = new AtomicInteger();
+
+        TranslationCancellationToken enTok = ArticleTranslationController.translateArticlePage(
+                pageState, pageCache, Collections.singletonList("SharedHeading"),
+                delayedTranslator, Locale.ENGLISH, TranslationTaskContext.EMPTY,
+                Runnable::run, enUiQueue::add,
+                new ArticleTranslationController.ArticleProgressListener() {
+                    @Override
+                    public void onProgress(int completed, int total) {
+                    }
+
+                    @Override
+                    public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
+                        fail("Superseded en segment must not deliver after ja starts");
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                        fail("Superseded en batch must not complete after ja starts");
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String errorMessage) {
+                        fail("Unexpected failure");
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        enCancelledCallbacks.incrementAndGet();
+                    }
+                }
+        );
+
+        // Before en UI callbacks run, user starts translating the same page to Japanese!
+        ArticleTranslationController.translateArticlePage(
+                pageState, pageCache, Collections.singletonList("SharedHeading"),
+                delayedTranslator, Locale.JAPANESE, TranslationTaskContext.EMPTY,
+                Runnable::run, jaUiQueue::add,
+                new ArticleTranslationController.ArticleProgressListener() {
+                    @Override
+                    public void onProgress(int completed, int total) {
+                    }
+
+                    @Override
+                    public void onSegmentTranslated(String original, String translated, boolean shouldRepaint) {
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                        jaCompletedCallbacks.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String errorMessage) {
+                        fail("Unexpected failure");
+                    }
+                }
+        );
+        assertTrue("Starting ja translation must cancel prior in-flight en token", enTok.isCancelled());
+
+        // Drain ja first, then drain stale en UI callbacks -> ja cache must stay intact!
+        while (!jaUiQueue.isEmpty()) {
+            jaUiQueue.poll().run();
+        }
+        while (!enUiQueue.isEmpty()) {
+            enUiQueue.poll().run();
+        }
+
+        assertEquals(1, jaCompletedCallbacks.get());
+        assertEquals("Superseded en onCancelled must not clear newer ja session", 0, enCancelledCallbacks.get());
+        assertEquals("P" + TranslationProviderId.YANDEX + ":ja:SharedHeading", pageCache.get("SharedHeading"));
+    }
 }
