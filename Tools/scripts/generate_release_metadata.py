@@ -128,6 +128,23 @@ def parse_apksigner_certs(output: str) -> Tuple[str, ...]:
     return tuple(sorted(certs))
 
 
+def normalize_cert_sha256(raw: str) -> str:
+    normalized = raw.strip().replace(":", "").lower()
+    if len(normalized) != 64 or not all(c in "0123456789abcdef" for c in normalized):
+        raise ValueError(f"Invalid certificate SHA-256 fingerprint: {raw!r}")
+    return normalized
+
+
+def verify_expected_certs(certs: Tuple[str, ...], expected_cert_sha256: Optional[str]) -> None:
+    if not expected_cert_sha256:
+        return
+    expected = normalize_cert_sha256(expected_cert_sha256)
+    if certs != (expected,):
+        raise RuntimeError(
+            f"Signing certificate SHA-256 mismatch: expected ({expected},), got {certs}"
+        )
+
+
 def verify_apk_signature(apksigner: str, apk_path: Path) -> Tuple[str, ...]:
     cmd = [apksigner, "verify", "--verbose", "--print-certs", str(apk_path)]
     if os.name == "nt" and apksigner.lower().endswith(".bat"):
@@ -214,6 +231,18 @@ def run_self_test() -> int:
     assert doc["schema_version"] == 1
     assert doc["version_code"] == 1262
     assert "arm64-v8a" in doc["apks"]
+
+    verify_expected_certs((sample_cert,), sample_cert.upper())
+    verify_expected_certs(
+        (sample_cert,),
+        ":".join(sample_cert[i : i + 2].upper() for i in range(0, 64, 2)),
+    )
+    try:
+        verify_expected_certs((sample_cert,), sample_cert2)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("Expected RuntimeError on mismatched certificate SHA-256")
     print("SELF_TEST_PASSED")
     return 0
 
@@ -233,6 +262,11 @@ def main() -> int:
     parser.add_argument("--apk-dir", type=Path, help="Directory containing built APK files.")
     parser.add_argument("--output-dir", type=Path, help="Output directory for metadata and staged APKs.")
     parser.add_argument("--expected-package", default="io.github.chiyomeow.ChiyoGram")
+    parser.add_argument(
+        "--expected-cert-sha256",
+        default=None,
+        help="Optional pinned signing certificate SHA-256 hex (colon-separated or plain lowercase/uppercase).",
+    )
     parser.add_argument("--prerelease", type=parse_bool, default=False)
     parser.add_argument("--required-abis", default="arm64-v8a,armeabi-v7a,x86,x86_64")
     parser.add_argument("--copy-apks", action="store_true", help="Copy verified APKs into output-dir.")
@@ -299,6 +333,7 @@ def main() -> int:
                 )
 
         certs = verify_apk_signature(apksigner, apk_path)
+        verify_expected_certs(certs, args.expected_cert_sha256)
         if expected_certs is None:
             expected_certs = certs
         elif certs != expected_certs:

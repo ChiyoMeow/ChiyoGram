@@ -41,8 +41,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run release metadata generator self-test
-        run: python Tools/scripts/generate_release_metadata.py --self-test
+      - name: Run release and CI script self-tests
+        run: |
+          python -B Tools/scripts/generate_release_metadata.py --self-test
+          python -B Tools/scripts/verify_junit_reports.py --self-test
+          python -B Tools/scripts/publish_ci_telegram.py --self-test
 
       - name: Run architecture audit self-test and check
         run: |
