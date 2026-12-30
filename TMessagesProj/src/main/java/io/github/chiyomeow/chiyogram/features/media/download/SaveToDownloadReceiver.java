@@ -22,6 +22,8 @@ import org.telegram.messenger.R;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -41,13 +43,17 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
     public static final String NOTIFICATION_TAG = "MediaController";
     public static final String ACTION_CANCEL_DOWNLOAD = BuildConfig.APPLICATION_ID + ".CANCEL_SAVE_TO_DOWNLOAD";
     public static final String EXTRA_ID = BuildConfig.APPLICATION_ID + ".NOTIFICATION_ID";
+    public static final String EXTRA_SESSION = BuildConfig.APPLICATION_ID + ".NOTIFICATION_SESSION";
 
     private static final int MAX_REMEMBERED_TERMINAL_IDS = 256;
 
     /**
-     * Pure-Java thread-safe notification lifecycle coordinator for download progress/cancellation.
+     * Pure-Java thread-safe notification lifecycle coordinator for download progress/cancellation,
+     * scoped to a unique per-process {@code sessionToken} so stale cancel broadcasts delivered
+     * after a process restart never pollute terminal state or cancel a newly allocated task.
      */
     public static final class NotificationTracker<T> {
+        private final String sessionToken;
         private final AtomicInteger nextId = new AtomicInteger(0);
         private final ConcurrentHashMap<Integer, Entry<T>> activeEntries = new ConcurrentHashMap<>();
         private final Map<Integer, Boolean> terminalIds = Collections.synchronizedMap(
@@ -57,6 +63,19 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
                         return size() > MAX_REMEMBERED_TERMINAL_IDS;
                     }
                 });
+
+        public NotificationTracker() {
+            this(UUID.randomUUID().toString());
+        }
+
+        public NotificationTracker(@NonNull String sessionToken) {
+            this.sessionToken = Objects.requireNonNull(sessionToken, "sessionToken");
+        }
+
+        @NonNull
+        public String getSessionToken() {
+            return sessionToken;
+        }
 
         private static final class Entry<T> {
             final T payload;
@@ -119,11 +138,30 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
         }
 
         /**
-         * Handles an external cancel broadcast: marks {@code notificationId} terminal, invokes its
-         * cancel callback at most once, and dismisses the notification.
+         * Handles an external cancel broadcast scoped to {@code incomingSessionToken}.
+         *
+         * <p>If {@code incomingSessionToken} does not match this tracker's session (e.g., a stale
+         * PendingIntent delivered from a dead process), the broadcast is ignored without polluting
+         * {@code terminalIds} or cancelling any active task; if no active task currently owns
+         * {@code notificationId}, {@code onDismiss} is still invoked to clear any orphaned
+         * notification card from the dead process.
          */
-        public boolean handleCancelBroadcast(int notificationId, @NonNull Runnable onDismiss) {
+        public boolean handleCancelBroadcast(
+                @Nullable String incomingSessionToken,
+                int notificationId,
+                @NonNull Runnable onDismiss
+        ) {
             if (notificationId < 0) {
+                return false;
+            }
+            if (!sessionToken.equals(incomingSessionToken)) {
+                boolean hasCurrentActive;
+                synchronized (terminalIds) {
+                    hasCurrentActive = activeEntries.containsKey(notificationId);
+                }
+                if (!hasCurrentActive) {
+                    onDismiss.run();
+                }
                 return false;
             }
             Entry<T> removed;
@@ -136,6 +174,13 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
             }
             onDismiss.run();
             return removed != null;
+        }
+
+        /**
+         * Convenience overload for same-session cancellation broadcasts.
+         */
+        public boolean handleCancelBroadcast(int notificationId, @NonNull Runnable onDismiss) {
+            return handleCancelBroadcast(sessionToken, notificationId, onDismiss);
         }
 
         /**
@@ -184,8 +229,9 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
             return;
         }
         int notificationId = intent.getIntExtra(EXTRA_ID, -1);
+        String sessionToken = intent.getStringExtra(EXTRA_SESSION);
         if (notificationId >= 0) {
-            TRACKER.handleCancelBroadcast(notificationId,
+            TRACKER.handleCancelBroadcast(sessionToken, notificationId,
                     () -> getNotificationManager().cancel(NOTIFICATION_TAG, notificationId));
         }
     }
@@ -206,7 +252,8 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
         NotificationsController.checkOtherNotificationsChannel();
         Intent intent = new Intent(context, SaveToDownloadReceiver.class)
                 .setAction(ACTION_CANCEL_DOWNLOAD)
-                .putExtra(EXTRA_ID, notificationId);
+                .putExtra(EXTRA_ID, notificationId)
+                .putExtra(EXTRA_SESSION, TRACKER.getSessionToken());
         PendingIntent pendingIntent = PendingIntent.getBroadcast(
                 context,
                 notificationId,
