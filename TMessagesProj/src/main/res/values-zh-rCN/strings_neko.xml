@@ -127,6 +127,10 @@
     <string name="PasscodePanicCodeRemoveConfirmMessage">您确定要关闭紧急代码吗？</string>
     <string name="PasscodeRemoveConfirmMessage">您确定要移除这个账户的锁定码吗？</string>
     <string name="PasscodePanicCodeAbout">在紧急情况下您可以使用紧急代码退出登录。</string>
+    <string name="PasscodeSwitchToPinWarningTitle">存在不兼容的账户或紧急锁定码</string>
+    <string name="PasscodeSwitchToPinWarningMessage">切换为 4 位数字 PIN 后，已设置的非 PIN 账户锁定码或紧急代码将无法在锁屏输入。是否清除这些不兼容锁定码并继续切换？</string>
+    <string name="PasscodeSwitchToPinWarningHiddenMessage">切换为 4 位数字 PIN 后，已设置的非 PIN 账户锁定码或紧急代码将无法在锁屏输入。清除后，受影响的隐藏账户将恢复可见，需重新配置。是否继续？</string>
+    <string name="PasscodeSwitchToPinClearConfirm">清除并切换</string>
     <string name="RestrictionReason">限制原因</string>
     <string name="InvalidCustomEmojiTypeface">无效的字体文件。</string>
     <string name="DownloadEmojiSet">下载 %s</string>

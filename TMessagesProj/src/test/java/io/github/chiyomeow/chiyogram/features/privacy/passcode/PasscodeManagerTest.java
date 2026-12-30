@@ -192,6 +192,97 @@ public class PasscodeManagerTest {
                 PasscodeManager.matchesSettingsKey(flipped));
     }
 
+    @Test
+    public void pinSwitchDetectsIncompatibleTextAndLegacyCredentialsWhilePreservingFourDigitPins() {
+        // Account 0 has a 4-digit PIN (compatible with both PIN and Password main lock).
+        assertTrue(PasscodeManager.setPasscodeForAccount("1234", 0));
+        PasscodeManager.setHideAccount(0, true);
+        assertEquals(PasscodeManager.CREDENTIAL_TYPE_PIN, PasscodeManager.getCredentialType(0));
+
+        // Account 1 has an alphanumeric text passcode and is hidden.
+        assertTrue(PasscodeManager.setPasscodeForAccount("Secret99", 1));
+        PasscodeManager.setHideAccount(1, true);
+        assertEquals(PasscodeManager.CREDENTIAL_TYPE_PASSWORD, PasscodeManager.getCredentialType(1));
+
+        // Panic code is alphanumeric.
+        assertTrue(PasscodeManager.setPasscodeForAccount("panic-now", PasscodeManager.PANIC_ACCOUNT_ID));
+        assertEquals(PasscodeManager.CREDENTIAL_TYPE_PASSWORD,
+                PasscodeManager.getCredentialType(PasscodeManager.PANIC_ACCOUNT_ID));
+
+        // Switching to text password is always compatible (4-digit PINs can still be typed on text keyboard).
+        assertFalse(PasscodeManager.hasCredentialsIncompatibleWithMainPasscodeType(
+                PasscodeManager.MAIN_TYPE_PASSWORD, 4));
+        assertEquals(0, PasscodeManager.removeCredentialsIncompatibleWithMainPasscodeType(
+                PasscodeManager.MAIN_TYPE_PASSWORD, 4));
+
+        // Switching to 4-digit PIN (or re-enabling main lock as PIN after disabling) detects incompatibility
+        // AND detects that hidden accounts will be affected.
+        assertTrue(PasscodeManager.hasCredentialsIncompatibleWithMainPasscodeType(
+                PasscodeManager.MAIN_TYPE_PIN, 4));
+        assertTrue(PasscodeManager.hasHiddenAccountsIncompatibleWithPin(4));
+
+        // User-confirmed selective cleanup removes ONLY incompatible entries (account 1 + panic),
+        // revealing account 1 while preserving PIN-typed account 0 and its hidden state.
+        int removed = PasscodeManager.removeCredentialsIncompatibleWithMainPasscodeType(
+                PasscodeManager.MAIN_TYPE_PIN, 4);
+        assertEquals(2, removed);
+        assertTrue("Compatible 4-digit PIN account must be preserved",
+                PasscodeManager.hasPasscodeForAccount(0));
+        assertTrue("Compatible hidden PIN account must remain hidden",
+                PasscodeManager.isAccountHidden(0, true));
+        assertFalse("Incompatible text account passcode must be cleared",
+                PasscodeManager.hasPasscodeForAccount(1));
+        assertFalse("Cleared incompatible account must no longer be hidden",
+                PasscodeManager.isAccountHidden(1, true));
+        assertFalse("Incompatible text panic code must be cleared",
+                PasscodeManager.hasPanicCode());
+        assertFalse(PasscodeManager.hasCredentialsIncompatibleWithMainPasscodeType(
+                PasscodeManager.MAIN_TYPE_PIN, 4));
+
+        // Legacy credentials lacking passcodeType metadata must conservatively be treated as incompatible with PIN.
+        passcodeStore.putString("passcodeHash2", "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF");
+        passcodeStore.putString("passcodeSalt2", Base64.getEncoder().encodeToString(new byte[16]) + "\n");
+        passcodeStore.putBoolean("hide2", true);
+        assertEquals(PasscodeManager.CREDENTIAL_TYPE_UNKNOWN, PasscodeManager.getCredentialType(2));
+        assertTrue(PasscodeManager.hasCredentialsIncompatibleWithMainPasscodeType(
+                PasscodeManager.MAIN_TYPE_PIN, 4));
+        assertTrue(PasscodeManager.hasHiddenAccountsIncompatibleWithPin(4));
+        assertEquals(1, PasscodeManager.removeCredentialsIncompatibleWithMainPasscodeType(
+                PasscodeManager.MAIN_TYPE_PIN, 4));
+        assertFalse(PasscodeManager.hasPasscodeForAccount(2));
+    }
+
+    @Test
+    public void setPasscodeForAccountReturnsFalseOnInvalidInputAndStoreFailure() {
+        assertFalse(PasscodeManager.setPasscodeForAccount(null, 0));
+        assertFalse(PasscodeManager.setPasscodeForAccount("", 0));
+        assertFalse(PasscodeManager.hasPasscodeForAccount(0));
+
+        // Inject a failing ConfigStore editor to verify write failures return false without throwing.
+        ConfigStores.setFactoryForTesting(name -> new io.github.chiyomeow.chiyogram.core.config.ConfigStore() {
+            @Override public String getName() { return name; }
+            @Override public boolean contains(String key) { return false; }
+            @Override public boolean getBoolean(String key, boolean defaultValue) { return defaultValue; }
+            @Override public int getInt(String key, int defaultValue) { return defaultValue; }
+            @Override public long getLong(String key, long defaultValue) { return defaultValue; }
+            @Override public float getFloat(String key, float defaultValue) { return defaultValue; }
+            @Override public String getString(String key, String defaultValue) { return defaultValue; }
+            @Override public java.util.Map<String, ?> getAll() { return java.util.Collections.emptyMap(); }
+            @Override public void putBoolean(String key, boolean value) { throw new IllegalStateException("disk full"); }
+            @Override public void putInt(String key, int value) { throw new IllegalStateException("disk full"); }
+            @Override public void putLong(String key, long value) { throw new IllegalStateException("disk full"); }
+            @Override public void putFloat(String key, float value) { throw new IllegalStateException("disk full"); }
+            @Override public void putString(String key, String value) { throw new IllegalStateException("disk full"); }
+            @Override public void remove(String key) { throw new IllegalStateException("disk full"); }
+            @Override public void removeAll(java.util.Collection<String> keys) { throw new IllegalStateException("disk full"); }
+            @Override public void edit(java.util.function.Consumer<BatchEditor> editor) {
+                throw new IllegalStateException("disk full");
+            }
+        });
+        assertFalse("Store write exception must return false cleanly",
+                PasscodeManager.setPasscodeForAccount("1234", 0));
+    }
+
     private static String flipCase(String input) {
         char[] chars = input.toCharArray();
         boolean flippedAny = false;

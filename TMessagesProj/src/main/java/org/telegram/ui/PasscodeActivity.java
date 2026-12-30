@@ -1035,53 +1035,25 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                 return;
             }
 
-            boolean isFirst;
             if (account != -1) {
-                isFirst = false;
-                PasscodeManager.setPasscodeForAccount(firstPassword, account);
-            } else {
-                isFirst = SharedConfig.passcodeHash.isEmpty();
-                try {
-                    SharedConfig.passcodeSalt = new byte[16];
-                    Utilities.random.nextBytes(SharedConfig.passcodeSalt);
-                    byte[] passcodeBytes = firstPassword.getBytes(StandardCharsets.UTF_8);
-                    byte[] bytes = new byte[32 + passcodeBytes.length];
-                    System.arraycopy(SharedConfig.passcodeSalt, 0, bytes, 0, 16);
-                    System.arraycopy(passcodeBytes, 0, bytes, 16, passcodeBytes.length);
-                    System.arraycopy(SharedConfig.passcodeSalt, 0, bytes, passcodeBytes.length + 16, 16);
-                    SharedConfig.passcodeHash = Utilities.bytesToHex(Utilities.computeSHA256(bytes, 0, bytes.length));
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                SharedConfig.allowScreenCapture = true;
-                SharedConfig.passcodeType = currentPasswordType;
-                SharedConfig.saveConfig();
-                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                    NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
-                }
-            }
-
-            passwordEditText.clearFocus();
-            AndroidUtilities.hideKeyboard(passwordEditText);
-            for (CodeNumberField f : codeFieldContainer.codeField) {
-                f.clearFocus();
-                AndroidUtilities.hideKeyboard(f);
-            }
-            keyboardView.setEditText(null);
-
-            animateSuccessAnimation(() -> {
-                getMediaDataController().buildShortcuts();
-                if (isFirst) {
-                    presentFragment(new PasscodeActivity(TYPE_MANAGE_CODE_SETTINGS), true);
-                    if (openedSettings != null) {
-                        AndroidUtilities.runOnUIThread(openedSettings);
-                        openedSettings = null;
+                if (!PasscodeManager.setPasscodeForAccount(firstPassword, account)) {
+                    onPasscodeError();
+                    if (getParentActivity() != null) {
+                        Toast.makeText(getParentActivity(), LocaleController.getString(R.string.ErrorOccurred), Toast.LENGTH_SHORT).show();
                     }
-                } else {
-                    finishFragment();
+                    return;
                 }
-                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
-            });
+                finishPasscodeSetup(false);
+                return;
+            }
+
+            if (PasscodeManager.hasCredentialsIncompatibleWithMainPasscodeType(
+                    currentPasswordType, UserConfig.MAX_ACCOUNT_COUNT)) {
+                confirmIncompatiblePinSwitch(firstPassword);
+                return;
+            }
+
+            commitMainPasscodeSetup(firstPassword);
         } else if (type == TYPE_ENTER_CODE_TO_MANAGE_SETTINGS || type == TYPE_ENTER_CODE_TO_GRAM_WALLET) {
             if (SharedConfig.passcodeRetryInMs > 0) {
                 int value = Math.max(1, (int) Math.ceil(SharedConfig.passcodeRetryInMs / 1000.0));
@@ -1140,6 +1112,93 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                 });
             }
         }
+    }
+
+    private void confirmIncompatiblePinSwitch(String pendingPasscode) {
+        if (getParentActivity() == null) {
+            resetSetupToStepZero();
+            return;
+        }
+        boolean affectsHidden = PasscodeManager.hasHiddenAccountsIncompatibleWithPin(UserConfig.MAX_ACCOUNT_COUNT);
+        AlertDialog dialog = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(LocaleController.getString(R.string.PasscodeSwitchToPinWarningTitle))
+                .setMessage(LocaleController.getString(affectsHidden
+                        ? R.string.PasscodeSwitchToPinWarningHiddenMessage
+                        : R.string.PasscodeSwitchToPinWarningMessage))
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), (d, which) -> resetSetupToStepZero())
+                .setPositiveButton(LocaleController.getString(R.string.PasscodeSwitchToPinClearConfirm), (d, which) -> {
+                    PasscodeManager.removeCredentialsIncompatibleWithMainPasscodeType(
+                            currentPasswordType, UserConfig.MAX_ACCOUNT_COUNT);
+                    commitMainPasscodeSetup(pendingPasscode);
+                })
+                .create();
+        dialog.setOnCancelListener(d -> resetSetupToStepZero());
+        showDialog(dialog);
+        TextView pos = (TextView) dialog.getButton(Dialog.BUTTON_POSITIVE);
+        if (pos != null) {
+            ThemeBind.textColor(pos, Theme.key_text_RedBold);
+        }
+    }
+
+    private void resetSetupToStepZero() {
+        passcodeSetStep = 0;
+        firstPassword = null;
+        if (otherItem != null && account == -1) {
+            otherItem.setVisibility(View.VISIBLE);
+        }
+        titleTextView.setText(LocaleController.getString(R.string.CreatePasscode));
+        for (CodeNumberField f : codeFieldContainer.codeField) {
+            f.setText("");
+        }
+        passwordEditText.setText("");
+        updateFields();
+    }
+
+    private void commitMainPasscodeSetup(String passcode) {
+        boolean isFirst = SharedConfig.passcodeHash.isEmpty();
+        try {
+            SharedConfig.passcodeSalt = new byte[16];
+            Utilities.random.nextBytes(SharedConfig.passcodeSalt);
+            byte[] passcodeBytes = passcode.getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = new byte[32 + passcodeBytes.length];
+            System.arraycopy(SharedConfig.passcodeSalt, 0, bytes, 0, 16);
+            System.arraycopy(passcodeBytes, 0, bytes, 16, passcodeBytes.length);
+            System.arraycopy(SharedConfig.passcodeSalt, 0, bytes, passcodeBytes.length + 16, 16);
+            SharedConfig.passcodeHash = Utilities.bytesToHex(Utilities.computeSHA256(bytes, 0, bytes.length));
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        SharedConfig.allowScreenCapture = true;
+        SharedConfig.passcodeType = currentPasswordType;
+        SharedConfig.saveConfig();
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
+        }
+        finishPasscodeSetup(isFirst);
+    }
+
+    private void finishPasscodeSetup(boolean isFirst) {
+        passwordEditText.clearFocus();
+        AndroidUtilities.hideKeyboard(passwordEditText);
+        for (CodeNumberField f : codeFieldContainer.codeField) {
+            f.clearFocus();
+            AndroidUtilities.hideKeyboard(f);
+        }
+        keyboardView.setEditText(null);
+
+        animateSuccessAnimation(() -> {
+            getMediaDataController().buildShortcuts();
+            if (isFirst) {
+                presentFragment(new PasscodeActivity(TYPE_MANAGE_CODE_SETTINGS), true);
+                if (openedSettings != null) {
+                    AndroidUtilities.runOnUIThread(openedSettings);
+                    openedSettings = null;
+                }
+            } else {
+                finishFragment();
+            }
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
+        });
     }
 
     private Runnable openedSettings;

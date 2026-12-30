@@ -34,9 +34,15 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 public final class PasscodeManager {
 
     public static final int PANIC_ACCOUNT_ID = Integer.MAX_VALUE;
+    public static final int MAIN_TYPE_PIN = 0;
+    public static final int MAIN_TYPE_PASSWORD = 1;
+    public static final int CREDENTIAL_TYPE_UNKNOWN = -1;
+    public static final int CREDENTIAL_TYPE_PIN = 0;
+    public static final int CREDENTIAL_TYPE_PASSWORD = 1;
 
     private static final String PREFIX_HASH = "passcodeHash";
     private static final String PREFIX_SALT = "passcodeSalt";
+    private static final String PREFIX_TYPE = "passcodeType";
     private static final String PREFIX_HIDE = "hide";
     private static final String PREFIX_ALLOW_PANIC = "allowPanic";
     private static final String KEY_SETTINGS_HASH = "settingsHash";
@@ -163,15 +169,110 @@ public final class PasscodeManager {
         return verify(AuthContext.APP_UNLOCK, passcode, runtime) == VerificationOutcome.UNLOCKED_ACCOUNT;
     }
 
+    public static boolean isFourDigitPin(@Nullable String passcode) {
+        if (passcode == null || passcode.length() != 4) {
+            return false;
+        }
+        for (int i = 0; i < 4; i++) {
+            char c = passcode.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static int getCredentialType(int account) {
+        if (!hasPasscodeForAccount(account)) {
+            return CREDENTIAL_TYPE_UNKNOWN;
+        }
+        int stored = store().getInt(PREFIX_TYPE + account, CREDENTIAL_TYPE_UNKNOWN);
+        if (stored == CREDENTIAL_TYPE_PIN || stored == CREDENTIAL_TYPE_PASSWORD) {
+            return stored;
+        }
+        return CREDENTIAL_TYPE_UNKNOWN;
+    }
+
+    public static boolean isCredentialIncompatibleWithMainPasscodeType(int account, int targetMainPasscodeType) {
+        if (!hasPasscodeForAccount(account)) {
+            return false;
+        }
+        if (targetMainPasscodeType != MAIN_TYPE_PIN) {
+            return false;
+        }
+        return getCredentialType(account) != CREDENTIAL_TYPE_PIN;
+    }
+
+    public static boolean hasCredentialsIncompatibleWithMainPasscodeType(
+            int targetMainPasscodeType,
+            int maxAccountCount
+    ) {
+        if (targetMainPasscodeType != MAIN_TYPE_PIN) {
+            return false;
+        }
+        if (isCredentialIncompatibleWithMainPasscodeType(PANIC_ACCOUNT_ID, targetMainPasscodeType)) {
+            return true;
+        }
+        int limit = Math.max(0, maxAccountCount);
+        for (int a = 0; a < limit; a++) {
+            if (isCredentialIncompatibleWithMainPasscodeType(a, targetMainPasscodeType)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean hasHiddenAccountsIncompatibleWithPin(int maxAccountCount) {
+        int limit = Math.max(0, maxAccountCount);
+        ConfigStore s = store();
+        for (int a = 0; a < limit; a++) {
+            if (isCredentialIncompatibleWithMainPasscodeType(a, MAIN_TYPE_PIN)
+                    && s.getBoolean(PREFIX_HIDE + a, false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Removes only account/panic credentials that cannot be entered on {@code targetMainPasscodeType},
+     * leaving compatible PIN-typed credentials intact.
+     *
+     * @return number of removed credentials (accounts + panic code).
+     */
+    public static int removeCredentialsIncompatibleWithMainPasscodeType(
+            int targetMainPasscodeType,
+            int maxAccountCount
+    ) {
+        if (targetMainPasscodeType != MAIN_TYPE_PIN) {
+            return 0;
+        }
+        int removed = 0;
+        if (isCredentialIncompatibleWithMainPasscodeType(PANIC_ACCOUNT_ID, targetMainPasscodeType)) {
+            removePasscodeForAccount(PANIC_ACCOUNT_ID);
+            removed++;
+        }
+        int limit = Math.max(0, maxAccountCount);
+        for (int a = 0; a < limit; a++) {
+            if (isCredentialIncompatibleWithMainPasscodeType(a, targetMainPasscodeType)) {
+                removePasscodeForAccount(a);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
     public static boolean setPasscodeForAccount(@Nullable String passcode, int account) {
         if (passcode == null || passcode.isEmpty()) {
             return false;
         }
         try {
             PasscodeHasher.HashedCredential credential = PasscodeHasher.create(passcode);
+            int credentialType = isFourDigitPin(passcode) ? CREDENTIAL_TYPE_PIN : CREDENTIAL_TYPE_PASSWORD;
             store().edit(batch -> {
                 batch.putString(PREFIX_HASH + account, credential.hashHex);
                 batch.putString(PREFIX_SALT + account, credential.saltBase64);
+                batch.putInt(PREFIX_TYPE + account, credentialType);
             });
             return true;
         } catch (Exception e) {
@@ -184,18 +285,20 @@ public final class PasscodeManager {
         store().edit(batch -> {
             batch.remove(PREFIX_HASH + account);
             batch.remove(PREFIX_SALT + account);
+            batch.remove(PREFIX_TYPE + account);
             batch.remove(PREFIX_HIDE + account);
         });
     }
 
     /**
-     * Cleans all per-slot passcode state (hash, salt, hide, allowPanic) when an account logs out
+     * Cleans all per-slot passcode state (hash, salt, type, hide, allowPanic) when an account logs out
      * or is forcibly revoked so a future login on the same slot never inherits old credentials.
      */
     public static void onAccountLogout(int account) {
         store().edit(batch -> {
             batch.remove(PREFIX_HASH + account);
             batch.remove(PREFIX_SALT + account);
+            batch.remove(PREFIX_TYPE + account);
             batch.remove(PREFIX_HIDE + account);
             batch.remove(PREFIX_ALLOW_PANIC + account);
         });
