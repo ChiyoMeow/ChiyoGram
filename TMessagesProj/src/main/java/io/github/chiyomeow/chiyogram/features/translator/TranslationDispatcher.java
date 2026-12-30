@@ -5,9 +5,10 @@ import org.telegram.messenger.UserConfig;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
@@ -48,6 +49,15 @@ public final class TranslationDispatcher {
         T execute(TranslationTaskContext context, TranslationCancellationToken cancellationToken) throws Exception;
     }
 
+    @FunctionalInterface
+    public interface ResultMapper<T> {
+        T map(TranslationResult result, TranslationCancellationToken cancellationToken) throws Exception;
+    }
+
+    public static final int DEFAULT_CORE_POOL_SIZE = 8;
+    public static final int DEFAULT_MAX_POOL_SIZE = 16;
+    public static final int DEFAULT_QUEUE_CAPACITY = 256;
+
     private static final class DefaultHolder {
         static final TranslationDispatcher INSTANCE = createDefault();
     }
@@ -86,21 +96,30 @@ public final class TranslationDispatcher {
         return DefaultHolder.INSTANCE;
     }
 
-    private static TranslationDispatcher createDefault() {
+    static ThreadPoolExecutor createBoundedWorkerPool(int coreThreads, int maxThreads, int queueCapacity) {
         ThreadFactory workerFactory = runnable -> {
             Thread thread = new Thread(runnable, "chiyo-translate-worker-" + WORKER_SEQ.getAndIncrement());
             thread.setDaemon(true);
             return thread;
         };
         ThreadPoolExecutor workerPool = new ThreadPoolExecutor(
-                4,
-                8,
+                coreThreads,
+                maxThreads,
                 30L,
                 TimeUnit.SECONDS,
-                new LinkedBlockingQueue<>(),
+                new ArrayBlockingQueue<>(queueCapacity),
                 workerFactory
         );
         workerPool.allowCoreThreadTimeOut(true);
+        return workerPool;
+    }
+
+    private static TranslationDispatcher createDefault() {
+        ThreadPoolExecutor workerPool = createBoundedWorkerPool(
+                DEFAULT_CORE_POOL_SIZE,
+                DEFAULT_MAX_POOL_SIZE,
+                DEFAULT_QUEUE_CAPACITY
+        );
 
         ScheduledThreadPoolExecutor timerPool = new ScheduledThreadPoolExecutor(1, runnable -> {
             Thread thread = new Thread(runnable, "chiyo-translate-timer");
@@ -115,7 +134,14 @@ public final class TranslationDispatcher {
                 return () -> {
                 };
             }
-            ScheduledFuture<?> future = timerPool.schedule(() -> workerPool.execute(action), delayMillis, TimeUnit.MILLISECONDS);
+            ScheduledFuture<?> future = timerPool.schedule(() -> {
+                try {
+                    workerPool.execute(action);
+                } catch (RejectedExecutionException overflow) {
+                    // Never silently drop a scheduled retry and hang the task handle.
+                    action.run();
+                }
+            }, delayMillis, TimeUnit.MILLISECONDS);
             return () -> future.cancel(false);
         };
 
@@ -159,11 +185,24 @@ public final class TranslationDispatcher {
             TranslationRetryPolicy retryPolicy,
             TranslationTaskCallback<TranslationResult> callback
     ) {
+        return submitEngine(engine, request, retryPolicy, (result, tok) -> result, callback);
+    }
+
+    public <T> TranslationTaskHandle submitEngine(
+            TranslationEngine engine,
+            TranslationRequest request,
+            TranslationRetryPolicy retryPolicy,
+            ResultMapper<T> resultMapper,
+            TranslationTaskCallback<T> callback
+    ) {
         if (engine == null) {
             throw new IllegalArgumentException("engine must not be null");
         }
         if (request == null) {
             throw new IllegalArgumentException("request must not be null");
+        }
+        if (resultMapper == null) {
+            throw new IllegalArgumentException("resultMapper must not be null");
         }
         TranslationRetryPolicy effectivePolicy = retryPolicy != null ? retryPolicy : TranslationRetryPolicy.NONE;
         TranslationTaskContext context = request.getTaskContext();
@@ -176,7 +215,8 @@ public final class TranslationDispatcher {
             return handle;
         }
 
-        workerExecutor.execute(() -> runEngineAttempt(engine, effectiveRequest, effectivePolicy, handle, 1));
+        executeOnWorkerOrFail(handle, () ->
+                runEngineAttempt(engine, effectiveRequest, effectivePolicy, resultMapper, handle, 1));
         return handle;
     }
 
@@ -205,7 +245,7 @@ public final class TranslationDispatcher {
             return handle;
         }
 
-        workerExecutor.execute(() -> {
+        executeOnWorkerOrFail(handle, () -> {
             if (!handle.markRunningIfActive()) {
                 return;
             }
@@ -231,6 +271,19 @@ public final class TranslationDispatcher {
             }
         });
         return handle;
+    }
+
+    private void executeOnWorkerOrFail(TranslationTaskHandle handle, Runnable runnable) {
+        try {
+            workerExecutor.execute(runnable);
+        } catch (RejectedExecutionException rejected) {
+            if (handle.isCancelled() || !handle.isOwnerValid()) {
+                handle.cancel();
+            } else {
+                handle.postError(TranslationException.serviceUnavailable(
+                        "Translation worker queue is full", 0, false));
+            }
+        }
     }
 
     public int cancelScope(String scopeId) {
@@ -274,10 +327,11 @@ public final class TranslationDispatcher {
         return toCancel.size();
     }
 
-    private void runEngineAttempt(
+    private <T> void runEngineAttempt(
             TranslationEngine engine,
             TranslationRequest request,
             TranslationRetryPolicy retryPolicy,
+            ResultMapper<T> resultMapper,
             TranslationTaskHandle handle,
             int attemptNumber
     ) {
@@ -296,7 +350,26 @@ public final class TranslationDispatcher {
                         handle.cancel();
                         return;
                     }
-                    handle.postSuccess(result);
+                    try {
+                        T mapped = resultMapper.map(result, request.getCancellationToken());
+                        if (!handle.isActiveAndValid()) {
+                            handle.cancel();
+                            return;
+                        }
+                        handle.postSuccess(mapped);
+                    } catch (TranslationException e) {
+                        if (e.isCancelled() || handle.isCancelled() || !handle.isOwnerValid()) {
+                            handle.cancel();
+                        } else {
+                            handle.postError(e);
+                        }
+                    } catch (Throwable t) {
+                        if (handle.isCancelled() || !handle.isOwnerValid()) {
+                            handle.cancel();
+                        } else {
+                            handle.postError(wrapThrowable(t));
+                        }
+                    }
                 }
 
                 @Override
@@ -312,7 +385,7 @@ public final class TranslationDispatcher {
                         return;
                     }
                     if (retryPolicy.shouldRetry(safeError, attemptNumber)) {
-                        scheduleRetry(engine, request, retryPolicy, handle, attemptNumber + 1);
+                        scheduleRetry(engine, request, retryPolicy, resultMapper, handle, attemptNumber + 1);
                     } else {
                         handle.postError(safeError);
                     }
@@ -328,17 +401,18 @@ public final class TranslationDispatcher {
             }
             TranslationException wrapped = wrapThrowable(t);
             if (retryPolicy.shouldRetry(wrapped, attemptNumber)) {
-                scheduleRetry(engine, request, retryPolicy, handle, attemptNumber + 1);
+                scheduleRetry(engine, request, retryPolicy, resultMapper, handle, attemptNumber + 1);
             } else {
                 handle.postError(wrapped);
             }
         }
     }
 
-    private void scheduleRetry(
+    private <T> void scheduleRetry(
             TranslationEngine engine,
             TranslationRequest request,
             TranslationRetryPolicy retryPolicy,
+            ResultMapper<T> resultMapper,
             TranslationTaskHandle handle,
             int nextAttemptNumber
     ) {
@@ -348,16 +422,27 @@ public final class TranslationDispatcher {
         }
         long delayMillis = retryPolicy.computeDelayMillis(nextAttemptNumber - 1);
         final AtomicBoolean fired = new AtomicBoolean(false);
-        ScheduledCancellable scheduled = delayScheduler.schedule(delayMillis, () -> {
-            if (!fired.compareAndSet(false, true)) {
-                return;
-            }
-            if (!handle.isActiveAndValid()) {
+        ScheduledCancellable scheduled;
+        try {
+            scheduled = delayScheduler.schedule(delayMillis, () -> {
+                if (!fired.compareAndSet(false, true)) {
+                    return;
+                }
+                if (!handle.isActiveAndValid()) {
+                    handle.cancel();
+                    return;
+                }
+                runEngineAttempt(engine, request, retryPolicy, resultMapper, handle, nextAttemptNumber);
+            });
+        } catch (RejectedExecutionException rejected) {
+            if (handle.isCancelled() || !handle.isOwnerValid()) {
                 handle.cancel();
-                return;
+            } else {
+                handle.postError(TranslationException.serviceUnavailable(
+                        "Translation retry queue is full", 0, false));
             }
-            runEngineAttempt(engine, request, retryPolicy, handle, nextAttemptNumber);
-        });
+            return;
+        }
         if (scheduled != null) {
             handle.getCancellationToken().registerOnCancel(scheduled::cancel);
         }

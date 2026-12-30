@@ -20,9 +20,11 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskContext;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.EntityTranslationCodec;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
  * Pure-JVM unit tests for {@link TelegramTranslationProvider} and {@link EntityTranslationCodec}.
@@ -336,5 +338,38 @@ public class TelegramTranslationProviderTest {
         assertTrue(restored.entities.get(0) instanceof TLRPC.TL_messageEntityBold);
         assertEquals(2, restored.entities.get(0).length);
         assertNull(outResult.get().detectedSourceLanguage());
+    }
+
+    @Test
+    public void syncTranslateTimesOutCancelsUnderlyingRpcAndReportsNetworkErrorWithoutMarkingCallerCancelled() {
+        FakeRpc rpc = new FakeRpc();
+        FakeAccounts accounts = new FakeAccounts();
+        accounts.userIds.put(0, 1001L);
+        TelegramTranslationProvider provider = new TelegramTranslationProvider(rpc, accounts, 80L);
+
+        TranslationCancellationToken callerToken = new TranslationCancellationToken();
+        long startNanos = System.nanoTime();
+        try {
+            provider.translate(new TranslationRequest(
+                    "hung rpc",
+                    "auto",
+                    "en",
+                    false,
+                    callerToken,
+                    TranslationTaskContext.builder().account(0, 1001L).build()
+            ));
+            fail("Expected sync Telegram RPC timeout");
+        } catch (TranslationException e) {
+            long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+            assertEquals("Timeout must surface NETWORK_ERROR, not CANCELLED",
+                    TranslationException.ErrorCode.NETWORK_ERROR, e.getErrorCode());
+            assertFalse("Timeout must NOT falsely mark caller token cancelled", callerToken.isCancelled());
+            assertTrue("Timeout should complete promptly (elapsed=" + elapsedMs + "ms)", elapsedMs < 3000L);
+        }
+
+        assertEquals(1, rpc.sent.size());
+        int reqId = rpc.sent.get(0).reqId;
+        assertEquals("Timeout must cancel the hung Telegram RPC via ConnectionsManager.cancelRequest",
+                List.of("0:" + reqId), rpc.cancelled);
     }
 }

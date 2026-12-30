@@ -7,6 +7,7 @@ import org.telegram.tgnet.TLRPC;
 
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.chiyomeow.chiyogram.features.translator.TranslationCallback;
@@ -50,18 +51,33 @@ public final class TelegramTranslationProvider implements TranslationEngine {
         );
     }
 
+    public static final long DEFAULT_SYNC_TIMEOUT_MILLIS = 30_000L;
+
     private final TelegramTranslateRpc rpc;
     private final AccountResolver accountResolver;
+    private final long syncTimeoutMillis;
 
     public TelegramTranslationProvider(TelegramTranslateRpc rpc, AccountResolver accountResolver) {
+        this(rpc, accountResolver, DEFAULT_SYNC_TIMEOUT_MILLIS);
+    }
+
+    public TelegramTranslationProvider(
+            TelegramTranslateRpc rpc,
+            AccountResolver accountResolver,
+            long syncTimeoutMillis
+    ) {
         if (rpc == null) {
             throw new IllegalArgumentException("rpc must not be null");
         }
         if (accountResolver == null) {
             throw new IllegalArgumentException("accountResolver must not be null");
         }
+        if (syncTimeoutMillis <= 0L) {
+            throw new IllegalArgumentException("syncTimeoutMillis must be positive");
+        }
         this.rpc = rpc;
         this.accountResolver = accountResolver;
+        this.syncTimeoutMillis = syncTimeoutMillis;
     }
 
     public static TelegramTranslationProvider getInstance() {
@@ -90,9 +106,21 @@ public final class TelegramTranslationProvider implements TranslationEngine {
         AtomicReference<TranslationResult> resultRef = new AtomicReference<>();
         AtomicReference<TranslationException> errorRef = new AtomicReference<>();
 
-        token.registerOnCancel(latch::countDown);
+        // Use a dedicated child token for the underlying RPC so a synchronous timeout cancels the
+        // in-flight Telegram RPC without falsely marking the caller's token as user-cancelled.
+        TranslationCancellationToken rpcToken = new TranslationCancellationToken();
+        rpcToken.registerOnCancel(latch::countDown);
+        if (token != TranslationCancellationToken.NONE) {
+            if (token.isCancelled()) {
+                throw TranslationException.cancelled();
+            }
+            token.registerOnCancel(() -> {
+                rpcToken.cancel();
+                latch.countDown();
+            });
+        }
 
-        translateAsync(request, new TranslationCallback() {
+        translateAsync(request.withCancellationToken(rpcToken), new TranslationCallback() {
             @Override
             public void onSuccess(TranslationResult result) {
                 resultRef.set(result);
@@ -106,16 +134,23 @@ public final class TelegramTranslationProvider implements TranslationEngine {
             }
         });
 
+        boolean completed;
         try {
-            latch.await();
+            completed = latch.await(syncTimeoutMillis, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            rpcToken.cancel();
             token.cancel();
             throw TranslationException.cancelled();
         }
 
         if (token.isCancelled()) {
+            rpcToken.cancel();
             throw TranslationException.cancelled();
+        }
+        if (!completed) {
+            rpcToken.cancel();
+            throw TranslationException.networkError("Telegram translation timed out", null);
         }
         TranslationException error = errorRef.get();
         if (error != null) {

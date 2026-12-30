@@ -179,6 +179,11 @@ public class ChiyoTranslatorFacadeTest {
 
             @Override
             public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                try {
+                    callback.onSuccess(translate(request));
+                } catch (TranslationException e) {
+                    callback.onError(e);
+                }
             }
         }, fakeCodec(), dispatcher);
 
@@ -457,6 +462,7 @@ public class ChiyoTranslatorFacadeTest {
 
             @Override
             public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                callback.onSuccess(translate(request));
             }
         }, fakeCodec(), dispatcher);
 
@@ -883,5 +889,109 @@ public class ChiyoTranslatorFacadeTest {
         assertEquals("P" + TranslationProviderId.GOOGLE + ":Para2",
                 pinnedArticle.translate("Para2", TranslationCancellationToken.NONE));
         assertEquals(Arrays.asList(TranslationProviderId.GOOGLE, TranslationProviderId.GOOGLE), observedProviders);
+    }
+
+    @Test
+    public void hungTelegramAsyncRpcsDoNotStarveWorkerPoolForOtherTranslations() throws Exception {
+        ExecutorService smallPool = Executors.newFixedThreadPool(2);
+        try {
+            TranslationDispatcher smallDispatcher = new TranslationDispatcher(
+                    smallPool,
+                    Runnable::run,
+                    (ms, r) -> () -> {},
+                    slot -> 1001L
+            );
+            AtomicInteger hungSent = new AtomicInteger(0);
+            CountDownLatch allHungDispatched = new CountDownLatch(4);
+            TranslationEngine hungTelegramEngine = new TranslationEngine() {
+                @Override
+                public int getProviderId() {
+                    return TranslationProviderId.TELEGRAM;
+                }
+
+                @Override
+                public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                    return true;
+                }
+
+                @Override
+                public TranslationResult translate(TranslationRequest request) {
+                    throw new AssertionError("Async facade must dispatch Telegram via translateAsync, not blocking translate()");
+                }
+
+                @Override
+                public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                    // Simulate 4 hung RPCs that never invoke callback, returning immediately after sendRequest.
+                    hungSent.incrementAndGet();
+                    allHungDispatched.countDown();
+                }
+            };
+            TranslationEngine fastGoogleEngine = new TranslationEngine() {
+                @Override
+                public int getProviderId() {
+                    return TranslationProviderId.GOOGLE;
+                }
+
+                @Override
+                public boolean supportsTargetLanguage(String canonicalTargetLang) {
+                    return true;
+                }
+
+                @Override
+                public TranslationResult translate(TranslationRequest request) {
+                    return new TranslationResult("FAST:" + request.getText(), "en", TranslationProviderId.GOOGLE);
+                }
+
+                @Override
+                public void translateAsync(TranslationRequest request, TranslationCallback callback) {
+                    callback.onSuccess(translate(request));
+                }
+            };
+
+            ChiyoTranslator translator = new ChiyoTranslator(
+                    id -> id == TranslationProviderId.TELEGRAM ? hungTelegramEngine : fastGoogleEngine,
+                    fakeCodec(),
+                    smallDispatcher
+            );
+            TranslationTaskContext ctx = TranslationTaskContext.builder().account(0, 1001L).build();
+
+            // Dispatch 4 hung Telegram requests onto a 2-thread pool (2 translateText + 2 translateEntities).
+            List<TranslationTaskHandle> hungHandles = new ArrayList<>();
+            hungHandles.add(translator.translateText(Locale.ENGLISH, "H1", TranslationProviderId.TELEGRAM, ctx, null));
+            hungHandles.add(translator.translateText(Locale.ENGLISH, "H2", TranslationProviderId.TELEGRAM, ctx, null));
+            hungHandles.add(translator.translateEntities(Locale.ENGLISH, "H3", new ArrayList<>(), TranslationProviderId.TELEGRAM, ctx, null));
+            hungHandles.add(translator.translateEntities(Locale.ENGLISH, "H4", new ArrayList<>(), TranslationProviderId.TELEGRAM, ctx, null));
+
+            assertTrue("All 4 non-blocking Telegram RPCs must dispatch promptly on 2 threads",
+                    allHungDispatched.await(5, TimeUnit.SECONDS));
+            assertEquals(4, hungSent.get());
+
+            // A 5th translation on Google must complete IMMEDIATELY without waiting for the 4 hung RPCs!
+            CountDownLatch fifthDone = new CountDownLatch(1);
+            AtomicReference<String> fifthText = new AtomicReference<>();
+            translator.translateText(Locale.ENGLISH, "Urgent", TranslationProviderId.GOOGLE, ctx,
+                    new ChiyoTranslator.TextCallback() {
+                        @Override
+                        public void onSuccess(String translation) {
+                            fifthText.set(translation);
+                            fifthDone.countDown();
+                        }
+
+                        @Override
+                        public void onFailed(boolean unsupported, String message) {
+                            fail("Unexpected failure: " + message);
+                        }
+                    });
+            assertTrue("5th translation must not be starved by 4 hung Telegram RPCs",
+                    fifthDone.await(5, TimeUnit.SECONDS));
+            assertEquals("FAST:Urgent", fifthText.get());
+
+            for (TranslationTaskHandle h : hungHandles) {
+                h.cancel();
+            }
+            assertEquals(0, smallDispatcher.getActiveTaskCount());
+        } finally {
+            smallPool.shutdownNow();
+        }
     }
 }

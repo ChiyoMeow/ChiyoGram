@@ -341,30 +341,55 @@ public final class ChiyoTranslator {
         Locale pinnedLocale = to != null ? to : resolveDefaultTargetLocale();
         int pinnedProvider = resolveSubmissionProvider(provider, context);
         TranslationTaskContext pinnedContext = pinContextForSubmission(context, pinnedProvider, pinnedLocale, null);
-        return dispatcher.submit(pinnedContext, (taskCtx, token) ->
-                translatePlainSync(pinnedLocale, query, pinnedProvider, taskCtx, token).translatedText(),
-                new TranslationTaskCallback<String>() {
-                    @Override
-                    public void onSuccess(String result) {
-                        if (callback != null) {
-                            callback.onSuccess(result);
-                        }
-                    }
+        TranslationTaskCallback<String> taskCallback = new TranslationTaskCallback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                if (callback != null) {
+                    callback.onSuccess(result);
+                }
+            }
 
-                    @Override
-                    public void onError(TranslationException error) {
-                        if (callback != null) {
-                            callback.onFailed(error.isTerminal(), formatErrorMessage(error));
-                        }
-                    }
+            @Override
+            public void onError(TranslationException error) {
+                if (callback != null) {
+                    callback.onFailed(error.isTerminal(), formatErrorMessage(error));
+                }
+            }
 
-                    @Override
-                    public void onCancelled() {
-                        if (callback != null) {
-                            callback.onCancelled();
-                        }
-                    }
-                });
+            @Override
+            public void onCancelled() {
+                if (callback != null) {
+                    callback.onCancelled();
+                }
+            }
+        };
+        TranslationEngine engine;
+        try {
+            engine = resolveEngineOrThrow(pinnedProvider);
+        } catch (TranslationException e) {
+            return dispatcher.submit(pinnedContext, (ctx, tok) -> {
+                throw e;
+            }, taskCallback);
+        }
+        String targetCode = TranslationLocaleUtils.resolveProviderTargetCode(pinnedProvider, pinnedLocale);
+        TranslationRequest request = new TranslationRequest(
+                query != null ? query : "",
+                TranslationLanguageNormalizer.AUTO,
+                targetCode,
+                false,
+                null,
+                pinnedContext
+        );
+        return dispatcher.submitEngine(
+                engine,
+                request,
+                TranslationRetryPolicy.NONE,
+                (rawResult, tok) -> {
+                    tok.throwIfCancelled();
+                    return rawResult != null ? rawResult.translatedText() : "";
+                },
+                taskCallback
+        );
     }
 
     public TranslationTaskHandle translateEntities(
@@ -397,9 +422,7 @@ public final class ChiyoTranslator {
         Locale pinnedLocale = to != null ? to : resolveDefaultTargetLocale();
         int pinnedProvider = resolveSubmissionProvider(provider, context);
         TranslationTaskContext pinnedContext = pinContextForSubmission(context, pinnedProvider, pinnedLocale, null);
-        return dispatcher.submit(pinnedContext, (taskCtx, token) ->
-                translateWithEntitiesSync(pinnedLocale, query, entities, pinnedProvider, taskCtx, token).textWithEntities(),
-                wrapEntitiesCallback(callback));
+        return submitEntitiesAsync(pinnedLocale, query, entities, pinnedProvider, pinnedContext, callback);
     }
 
     public TranslationTaskHandle translateWithContext(
@@ -428,9 +451,51 @@ public final class ChiyoTranslator {
         Locale pinnedLocale = to != null ? to : resolveDefaultTargetLocale();
         int pinnedProvider = resolveSubmissionProvider(provider, context);
         TranslationTaskContext pinnedContext = pinContextForSubmission(context, pinnedProvider, pinnedLocale, chatContext);
-        return dispatcher.submit(pinnedContext, (taskCtx, token) ->
-                translateWithEntitiesSync(pinnedLocale, query, entities, pinnedProvider, taskCtx, token).textWithEntities(),
-                wrapEntitiesCallback(callback));
+        return submitEntitiesAsync(pinnedLocale, query, entities, pinnedProvider, pinnedContext, callback);
+    }
+
+    private TranslationTaskHandle submitEntitiesAsync(
+            Locale pinnedLocale,
+            String query,
+            ArrayList<TLRPC.MessageEntity> entities,
+            int pinnedProvider,
+            TranslationTaskContext pinnedContext,
+            EntitiesCallback callback
+    ) {
+        TranslationTaskCallback<TLRPC.TL_textWithEntities> taskCallback = wrapEntitiesCallback(callback);
+        TranslationEngine engine;
+        try {
+            engine = resolveEngineOrThrow(pinnedProvider);
+        } catch (TranslationException e) {
+            return dispatcher.submit(pinnedContext, (ctx, tok) -> {
+                throw e;
+            }, taskCallback);
+        }
+        ArrayList<TLRPC.MessageEntity> entitiesSnapshot = (entities != null && !entities.isEmpty())
+                ? new ArrayList<>(entities)
+                : null;
+        boolean hasEntities = entitiesSnapshot != null && !entitiesSnapshot.isEmpty();
+        String payload = entityCodec.preparePayload(query, entitiesSnapshot);
+        String targetCode = TranslationLocaleUtils.resolveProviderTargetCode(pinnedProvider, pinnedLocale);
+        TranslationRequest request = new TranslationRequest(
+                payload,
+                TranslationLanguageNormalizer.AUTO,
+                targetCode,
+                hasEntities,
+                null,
+                pinnedContext
+        );
+        return dispatcher.submitEngine(
+                engine,
+                request,
+                TranslationRetryPolicy.NONE,
+                (rawResult, tok) -> {
+                    tok.throwIfCancelled();
+                    String translatedPayload = rawResult != null ? rawResult.translatedText() : "";
+                    return entityCodec.restoreResult(translatedPayload, query, entitiesSnapshot);
+                },
+                taskCallback
+        );
     }
 
     public TranslationTaskHandle translatePoll(

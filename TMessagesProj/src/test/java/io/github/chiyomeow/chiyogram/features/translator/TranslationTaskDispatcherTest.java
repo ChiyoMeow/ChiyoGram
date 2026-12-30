@@ -8,7 +8,11 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -470,5 +474,76 @@ public class TranslationTaskDispatcherTest {
         assertEquals("translated:42", callback.successes.get(0));
         assertEquals(1, callback.finishedCount);
         assertNull(TranslationTaskContext.EMPTY.getChatContext());
+    }
+
+    @Test
+    public void boundedWorkerPoolScalesBeyondCoreAndRejectedTasksDeliverStructuredErrorWithoutLeaking() throws Exception {
+        // 1) Bounded pool scales beyond corePoolSize (2 -> 4) when queue (cap=1) fills
+        ThreadPoolExecutor pool = TranslationDispatcher.createBoundedWorkerPool(2, 4, 1);
+        CountDownLatch releaseBlockers = new CountDownLatch(1);
+        CountDownLatch fourRunning = new CountDownLatch(4);
+        try {
+            for (int i = 0; i < 4; i++) {
+                pool.execute(() -> {
+                    fourRunning.countDown();
+                    try {
+                        releaseBlockers.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+            }
+            // Wait briefly for queue+max scaling (2 core + 1 queued + 1 triggers thread #3, etc.)
+            // Submitting 5th guarantees thread #4 starts even if 1 item sits in queue.
+            pool.execute(() -> {
+                fourRunning.countDown();
+                try {
+                    releaseBlockers.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            assertTrue("Bounded pool must grow beyond core threads up to maxPoolSize",
+                    fourRunning.await(5, TimeUnit.SECONDS));
+            assertTrue("Pool size must exceed core=2 (actual=" + pool.getPoolSize() + ")",
+                    pool.getPoolSize() > 2);
+        } finally {
+            releaseBlockers.countDown();
+            pool.shutdownNow();
+        }
+
+        // 2) RejectedExecutionException delivers SERVICE_UNAVAILABLE error cleanly and unregisters task
+        Executor rejectingExecutor = cmd -> {
+            throw new RejectedExecutionException("queue full");
+        };
+        ManualExecutor ui = new ManualExecutor();
+        ManualDelayScheduler timer = new ManualDelayScheduler();
+        TranslationDispatcher dispatcher = new TranslationDispatcher(rejectingExecutor, ui, timer, slot -> 100L);
+
+        RecordingCallback<TranslationResult> engineCb = new RecordingCallback<>();
+        TranslationTaskHandle engineHandle = dispatcher.submitEngine(
+                new ControlledEngine(),
+                TranslationRequest.of("overflow", "auto", "en"),
+                engineCb
+        );
+        RecordingCallback<String> workCb = new RecordingCallback<>();
+        TranslationTaskHandle workHandle = dispatcher.submit(
+                TranslationTaskContext.EMPTY,
+                (ctx, tok) -> "never",
+                workCb
+        );
+
+        ui.drainAll();
+
+        assertEquals(TranslationTaskHandle.State.FAILED, engineHandle.getState());
+        assertEquals(1, engineCb.errors.size());
+        assertEquals(TranslationException.ErrorCode.SERVICE_UNAVAILABLE, engineCb.errors.get(0).getErrorCode());
+        assertEquals(1, engineCb.finishedCount);
+
+        assertEquals(TranslationTaskHandle.State.FAILED, workHandle.getState());
+        assertEquals(1, workCb.errors.size());
+        assertEquals(TranslationException.ErrorCode.SERVICE_UNAVAILABLE, workCb.errors.get(0).getErrorCode());
+        assertEquals(1, workCb.finishedCount);
+        assertEquals(0, dispatcher.getActiveTaskCount());
     }
 }
