@@ -616,94 +616,20 @@ public final class MessageTranslationController {
                 ? baseContext.withPinnedLlmSession(pinnedSession)
                 : baseContext;
 
-        Map<String, String> translatedSegments = new ConcurrentHashMap<>();
-        AtomicBoolean usedGoogleFallback = new AtomicBoolean(false);
-
-        if (pendingTexts.size() == 1) {
-            String segment = pendingTexts.get(0);
-            TranslationResult res = translator.translatePlainSync(
-                    targetLocale, segment, effectiveProvider, segmentContext, token
-            );
-            if (isLlm && res.providerId() != TranslationProviderId.LLM) {
-                usedGoogleFallback.set(true);
-            }
-            translatedSegments.put(segment, res.translatedText());
-        } else if (pendingTexts.size() > 1) {
-            TranslationCancellationToken subToken = new TranslationCancellationToken();
-            token.registerOnCancel(subToken::cancel);
-
-            Semaphore segPermits = new Semaphore(maxParallelism);
-            AtomicInteger remaining = new AtomicInteger(pendingTexts.size());
-            AtomicReference<TranslationException> firstError = new AtomicReference<>();
-            CountDownLatch doneLatch = new CountDownLatch(1);
-            subToken.registerOnCancel(doneLatch::countDown);
-
-            for (String segment : pendingTexts) {
-                richSegmentExecutor.execute(() -> {
-                    if (subToken.isCancelled()) {
-                        return;
-                    }
-                    boolean acquired = false;
-                    try {
-                        acquirePermitCancellable(segPermits, subToken);
-                        acquired = true;
-                        subToken.throwIfCancelled();
-                        TranslationResult res = translator.translatePlainSync(
-                                targetLocale, segment, effectiveProvider, segmentContext, subToken
-                        );
-                        if (isLlm && res.providerId() != TranslationProviderId.LLM) {
-                            usedGoogleFallback.set(true);
-                        }
-                        translatedSegments.put(segment, res.translatedText());
-                        if (remaining.decrementAndGet() == 0) {
-                            doneLatch.countDown();
-                        }
-                    } catch (TranslationException e) {
-                        if (!e.isCancelled() && !subToken.isCancelled()) {
-                            if (firstError.compareAndSet(null, e)) {
-                                subToken.cancel();
-                                doneLatch.countDown();
-                            }
-                        }
-                    } catch (Throwable t) {
-                        if (!subToken.isCancelled()) {
-                            TranslationException wrapped = new TranslationException(
-                                    TranslationException.ErrorCode.UNKNOWN,
-                                    ChiyoTranslator.formatErrorMessage(t),
-                                    0,
-                                    false,
-                                    t
-                            );
-                            if (firstError.compareAndSet(null, wrapped)) {
-                                subToken.cancel();
-                                doneLatch.countDown();
-                            }
-                        }
-                    } finally {
-                        if (acquired) {
-                            segPermits.release();
-                        }
-                    }
-                });
-            }
-
-            try {
-                doneLatch.await();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                subToken.cancel();
-                throw TranslationException.cancelled();
-            }
-
-            token.throwIfCancelled();
-            TranslationException err = firstError.get();
-            if (err != null) {
-                throw err;
-            }
-        }
+        RichMessageSegmentRunner.BatchResult batchResult = RichMessageSegmentRunner.translateSegments(
+                translator,
+                pendingTexts,
+                targetLocale,
+                effectiveProvider,
+                isLlm,
+                segmentContext,
+                token,
+                richSegmentExecutor,
+                maxParallelism
+        );
 
         token.throwIfCancelled();
-        boolean fallback = usedGoogleFallback.get();
+        boolean fallback = batchResult.usedGoogleFallback();
         int attributedProvider = fallback ? TranslationProviderId.GOOGLE : effectiveProvider;
         String attributedVariant = fallback ? "" : variantKey;
         boolean attributedAllowGlobal = !fallback && allowGlobalCache;
@@ -715,7 +641,7 @@ public final class MessageTranslationController {
                 attributedAllowGlobal,
                 targetLanguage,
                 cachedSegments,
-                translatedSegments,
+                batchResult.translatedSegments(),
                 fallback
         );
     }
@@ -969,33 +895,7 @@ public final class MessageTranslationController {
 
     private static void acquirePermitCancellable(Semaphore semaphore, TranslationCancellationToken token)
             throws TranslationException {
-        token.throwIfCancelled();
-        if (semaphore.tryAcquire()) {
-            return;
-        }
-        Thread waitingThread = Thread.currentThread();
-        AtomicBoolean acquired = new AtomicBoolean(false);
-        token.registerOnCancel(() -> {
-            if (!acquired.get()) {
-                waitingThread.interrupt();
-            }
-        });
-        try {
-            semaphore.acquire();
-            acquired.set(true);
-            if (token.isCancelled()) {
-                semaphore.release();
-                throw TranslationException.cancelled();
-            }
-        } catch (InterruptedException e) {
-            if (token.isCancelled()) {
-                // Clear interrupt flag caused by cooperative cancellation on shared worker pool.
-                Thread.interrupted();
-                throw TranslationException.cancelled();
-            }
-            Thread.currentThread().interrupt();
-            throw TranslationException.cancelled();
-        }
+        RichMessageSegmentRunner.acquirePermitCancellable(semaphore, token);
     }
 
     private record PollInput(String question, List<String> answers) {

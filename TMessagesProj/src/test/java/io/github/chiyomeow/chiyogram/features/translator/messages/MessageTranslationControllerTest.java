@@ -17,6 +17,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -329,6 +334,113 @@ public class MessageTranslationControllerTest {
                 TranslationProviderId.GOOGLE, richCoordinator.getTranslatedProvider(rich.owner));
         assertEquals("FB:Alpha", richCoordinator.getCachedTranslation(
                 rich.owner.rich_message, 1001L, TranslationProviderId.GOOGLE, "", false, "en", "Alpha"));
+    }
+
+    @Test
+    public void richSegmentProviderCancellationPropagatesToParentAndSiblingWithoutHanging() throws Exception {
+        ExecutorService workerPool = Executors.newFixedThreadPool(2);
+        ExecutorService segmentPool = Executors.newFixedThreadPool(2);
+        try {
+            // 1) One segment succeeds, second throws TranslationException.cancelled() -> parent completes promptly!
+            CountDownLatch parentFinished = new CountDownLatch(1);
+            TranslationDispatcher asyncDispatcher = new TranslationDispatcher(
+                    workerPool,
+                    runnable -> {
+                        runnable.run();
+                        parentFinished.countDown();
+                    },
+                    (delay, action) -> () -> {},
+                    slot -> 1001L
+            );
+            AtomicInteger calls = new AtomicInteger();
+            MessageTranslationController controller = new MessageTranslationController(
+                    new ChiyoTranslator(
+                            providerId -> new SimpleEngine(providerId, req -> {
+                                calls.incrementAndGet();
+                                if ("Second".equals(req.getText())) {
+                                    throw TranslationException.cancelled();
+                                }
+                                return new TranslationResult("OK:" + req.getText(), null, providerId);
+                            }),
+                            EntityTranslationCodec.getDefault(),
+                            asyncDispatcher
+                    ),
+                    richCoordinator,
+                    () -> null,
+                    segmentPool,
+                    5
+            );
+
+            FakeMessage rich = FakeMessage.rich(-100L, 70, "First", "Second");
+            FakeHost host = new FakeHost(0, 1001L, -100L, "chat:0:rich-cancel");
+            List<TranslationTaskHandle> handles = controller.translateMessages(
+                    host, Locale.ENGLISH, TranslationProviderId.GOOGLE, Collections.singletonList(rich)
+            );
+            assertEquals(1, handles.size());
+
+            assertTrue("Parent task must finish promptly when a segment throws cancelled()",
+                    parentFinished.await(5, TimeUnit.SECONDS));
+            assertTrue("Parent task handle must transition to cancelled", handles.get(0).isCancelled());
+            assertFalse(rich.owner.translated);
+            assertFalse(host.isTranslating(rich));
+            assertEquals(0, host.failures.size());
+
+            // 2) Sibling blocked in flight gets its token cancelled immediately when peer throws cancelled()
+            CountDownLatch siblingEntered = new CountDownLatch(1);
+            CountDownLatch siblingTokenCancelled = new CountDownLatch(1);
+            CountDownLatch parent2Finished = new CountDownLatch(1);
+            TranslationDispatcher asyncDispatcher2 = new TranslationDispatcher(
+                    workerPool,
+                    runnable -> {
+                        runnable.run();
+                        parent2Finished.countDown();
+                    },
+                    (delay, action) -> () -> {},
+                    slot -> 1001L
+            );
+            MessageTranslationController controller2 = new MessageTranslationController(
+                    new ChiyoTranslator(
+                            providerId -> new SimpleEngine(providerId, req -> {
+                                if ("Blocked".equals(req.getText())) {
+                                    req.getCancellationToken().registerOnCancel(siblingTokenCancelled::countDown);
+                                    siblingEntered.countDown();
+                                    try {
+                                        siblingTokenCancelled.await(5, TimeUnit.SECONDS);
+                                    } catch (InterruptedException ignored) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    throw TranslationException.cancelled();
+                                }
+                                try {
+                                    siblingEntered.await(5, TimeUnit.SECONDS);
+                                } catch (InterruptedException ignored) {
+                                    Thread.currentThread().interrupt();
+                                }
+                                throw TranslationException.cancelled();
+                            }),
+                            EntityTranslationCodec.getDefault(),
+                            asyncDispatcher2
+                    ),
+                    richCoordinator,
+                    () -> null,
+                    segmentPool,
+                    5
+            );
+
+            FakeMessage rich2 = FakeMessage.rich(-100L, 71, "Blocked", "TriggerCancel");
+            FakeHost host2 = new FakeHost(0, 1001L, -100L, "chat:0:rich-cancel-2");
+            List<TranslationTaskHandle> handles2 = controller2.translateMessages(
+                    host2, Locale.ENGLISH, TranslationProviderId.GOOGLE, Collections.singletonList(rich2)
+            );
+            assertTrue("Sibling segment token must be cancelled when peer throws cancelled()",
+                    siblingTokenCancelled.await(5, TimeUnit.SECONDS));
+            assertTrue("Parent task must complete promptly", parent2Finished.await(5, TimeUnit.SECONDS));
+            assertTrue(handles2.get(0).isCancelled());
+            assertFalse(host2.isTranslating(rich2));
+        } finally {
+            workerPool.shutdownNow();
+            segmentPool.shutdownNow();
+        }
     }
 
     private MessageTranslationController createController(EngineFunction fn) {
