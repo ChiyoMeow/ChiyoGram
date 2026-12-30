@@ -34,6 +34,7 @@
     <string name="ClearMessageDatabase">Clear Message Database</string>
     <string name="ClearMessageDatabaseNotification">Message database cleared.</string>
     <string name="ClearMessageDatabasePartialAttachmentsNotification">Database cleared, but some saved attachments could not be deleted.</string>
+    <string name="ClearMessageDatabaseUnreadableAttachmentsNotification">Database cleared, but the saved attachments folder could not be read. Check storage permissions or remove it manually.</string>
     <string name="ClearAttachmentsOnlyNotification">Leftover attachments cleared.</string>
     <string name="ClearCurrentAccountDatabase">Clear Current Account</string>
     <string name="ClearAllAccountsDatabase">Clear All Accounts</string>

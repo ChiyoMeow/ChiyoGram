@@ -24,6 +24,7 @@ public final class HistoryConfig {
     public static final String KEY_AYU_SAVE_MEDIA_MAX_FILE_MB = "AyuSaveMediaMaxFileMb";
     public static final String KEY_TRANSLUCENT_DELETED_MESSAGES = "TranslucentDeletedMessages";
     public static final String KEY_DISABLE_ADS = "DisableAds";
+    public static final String KEY_PENDING_ATTACHMENT_QUARANTINES = "PendingAttachmentQuarantines";
 
     public static final String DEFAULT_ATTACHMENTS_SUBFOLDER = "Saved Attachments";
 
@@ -54,6 +55,9 @@ public final class HistoryConfig {
             ConfigStores.STORE_MAIN, KEY_TRANSLUCENT_DELETED_MESSAGES, true, BackupPolicy.NORMAL, ConfigScope.GLOBAL);
     public static final ConfigKey.BooleanKey DISABLE_ADS = ConfigKey.booleanKey(
             ConfigStores.STORE_MAIN, KEY_DISABLE_ADS, true, BackupPolicy.NORMAL, ConfigScope.GLOBAL);
+    public static final ConfigKey.StringKey PENDING_ATTACHMENT_QUARANTINES = ConfigKey.stringKey(
+            ConfigStores.STORE_MAIN, KEY_PENDING_ATTACHMENT_QUARANTINES, "",
+            BackupPolicy.DEVICE_ONLY, ConfigScope.GLOBAL, null);
 
     static {
         registerAll();
@@ -91,5 +95,6 @@ public final class HistoryConfig {
         ConfigRegistry.register(AYU_SAVE_MEDIA_MAX_FILE_MB);
         ConfigRegistry.register(TRANSLUCENT_DELETED_MESSAGES);
         ConfigRegistry.register(DISABLE_ADS);
+        ConfigRegistry.register(PENDING_ATTACHMENT_QUARANTINES);
     }
 }

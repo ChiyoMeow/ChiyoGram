@@ -6,6 +6,11 @@ import android.text.TextUtils;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.NotificationCenter;
@@ -33,6 +38,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManager;
 import io.github.chiyomeow.chiyogram.core.database.DatabaseHandle;
@@ -77,13 +83,71 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         }
     };
 
+    private static final Pattern QUARANTINE_NAME_PATTERN =
+            Pattern.compile("^\\..+\\.cleanup\\.[0-9a-f]{32}$");
+
+    /**
+     * Durable ownership record for a quarantined attachment directory created by
+     * {@link #cleanAllDetailed()}.
+     */
+    public static final class QuarantineRecord {
+        public final String quarantinePath;
+        public final String expectedParentPath;
+
+        public QuarantineRecord(@NonNull String quarantinePath, @NonNull String expectedParentPath) {
+            this.quarantinePath = Objects.requireNonNull(quarantinePath, "quarantinePath");
+            this.expectedParentPath = Objects.requireNonNull(expectedParentPath, "expectedParentPath");
+        }
+    }
+
+    /**
+     * Persistence abstraction for surviving quarantined attachment directories across app restarts.
+     */
+    public interface PendingQuarantineStore {
+        @NonNull
+        List<QuarantineRecord> load();
+
+        void save(@NonNull List<QuarantineRecord> records);
+    }
+
+    public static final class InMemoryQuarantineStore implements PendingQuarantineStore {
+        private final List<QuarantineRecord> records = new ArrayList<>();
+
+        @NonNull
+        @Override
+        public synchronized List<QuarantineRecord> load() {
+            return new ArrayList<>(records);
+        }
+
+        @Override
+        public synchronized void save(@NonNull List<QuarantineRecord> updated) {
+            records.clear();
+            records.addAll(updated);
+        }
+    }
+
+    public static final class ConfigBackedQuarantineStore implements PendingQuarantineStore {
+        @NonNull
+        @Override
+        public List<QuarantineRecord> load() {
+            String raw = HistoryConfig.PENDING_ATTACHMENT_QUARANTINES.get();
+            return decodeQuarantineRecords(raw);
+        }
+
+        @Override
+        public void save(@NonNull List<QuarantineRecord> records) {
+            HistoryConfig.PENDING_ATTACHMENT_QUARANTINES.set(encodeQuarantineRecords(records));
+        }
+    }
+
     private final ChiyoDatabaseManager databaseManager;
     private final Supplier<File> attachmentsDirSupplier;
     private final Consumer<Runnable> cleanupExecutor;
     private final BooleanSupplier allDatabaseCleaner;
     private final AttachmentCleanupFileOps attachmentFileOps;
+    private final PendingQuarantineStore quarantineStore;
     private final ReentrantReadWriteLock attachmentIoLock = new ReentrantReadWriteLock(true);
-    private volatile PendingAttachmentCleanup pendingAttachmentCleanup;
+    private final List<PendingAttachmentCleanup> pendingSnapshots = new ArrayList<>();
 
     public static void setAccountCleanedListener(@Nullable LongConsumer listener) {
         accountCleanedListener = listener;
@@ -170,6 +234,7 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         this.cleanupExecutor = Utilities.globalQueue::postRunnable;
         this.allDatabaseCleaner = HistoryDatabaseActions::cleanAllDatabaseFiles;
         this.attachmentFileOps = DEFAULT_ATTACHMENT_FILE_OPS;
+        this.quarantineStore = new ConfigBackedQuarantineStore();
         initializeAttachmentsFolder();
         HistoryExclusionPolicy.Holder.get().preloadAsync();
         enforceAttachmentsSizeLimitAsync();
@@ -180,13 +245,15 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             Supplier<File> attachmentsDirSupplier,
             Consumer<Runnable> cleanupExecutor,
             BooleanSupplier allDatabaseCleaner,
-            AttachmentCleanupFileOps attachmentFileOps
+            AttachmentCleanupFileOps attachmentFileOps,
+            PendingQuarantineStore quarantineStore
     ) {
         this.databaseManager = databaseManager;
         this.attachmentsDirSupplier = attachmentsDirSupplier;
         this.cleanupExecutor = cleanupExecutor != null ? cleanupExecutor : Runnable::run;
         this.allDatabaseCleaner = allDatabaseCleaner != null ? allDatabaseCleaner : HistoryDatabaseActions::cleanAllDatabaseFiles;
         this.attachmentFileOps = attachmentFileOps != null ? attachmentFileOps : DEFAULT_ATTACHMENT_FILE_OPS;
+        this.quarantineStore = quarantineStore != null ? quarantineStore : new InMemoryQuarantineStore();
     }
 
     public static MessageHistoryController createForTesting(
@@ -194,7 +261,7 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             Supplier<File> attachmentsDirSupplier,
             Consumer<Runnable> cleanupExecutor
     ) {
-        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor, null, DEFAULT_ATTACHMENT_FILE_OPS);
+        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor, null, DEFAULT_ATTACHMENT_FILE_OPS, new InMemoryQuarantineStore());
     }
 
     public static MessageHistoryController createForTesting(
@@ -203,7 +270,7 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             Consumer<Runnable> cleanupExecutor,
             BooleanSupplier allDatabaseCleaner
     ) {
-        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor, allDatabaseCleaner, DEFAULT_ATTACHMENT_FILE_OPS);
+        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor, allDatabaseCleaner, DEFAULT_ATTACHMENT_FILE_OPS, new InMemoryQuarantineStore());
     }
 
     public static MessageHistoryController createForTesting(
@@ -213,7 +280,18 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             BooleanSupplier allDatabaseCleaner,
             AttachmentCleanupFileOps attachmentFileOps
     ) {
-        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor, allDatabaseCleaner, attachmentFileOps);
+        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor, allDatabaseCleaner, attachmentFileOps, new InMemoryQuarantineStore());
+    }
+
+    public static MessageHistoryController createForTesting(
+            ChiyoDatabaseManager databaseManager,
+            Supplier<File> attachmentsDirSupplier,
+            Consumer<Runnable> cleanupExecutor,
+            BooleanSupplier allDatabaseCleaner,
+            AttachmentCleanupFileOps attachmentFileOps,
+            PendingQuarantineStore quarantineStore
+    ) {
+        return new MessageHistoryController(databaseManager, attachmentsDirSupplier, cleanupExecutor, allDatabaseCleaner, attachmentFileOps, quarantineStore);
     }
 
     public static MessageHistoryController createForTesting(
@@ -277,7 +355,7 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             public void close() {
             }
         });
-        return new MessageHistoryController(testManager, attachmentsDirSupplier, cleanupExecutor, null, DEFAULT_ATTACHMENT_FILE_OPS);
+        return new MessageHistoryController(testManager, attachmentsDirSupplier, cleanupExecutor, null, DEFAULT_ATTACHMENT_FILE_OPS, new InMemoryQuarantineStore());
     }
 
     /**
@@ -973,7 +1051,6 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     }
 
     private enum PendingCleanupMode {
-        QUARANTINED_DIR,
         BOUNDED_SNAPSHOT,
         UNSCOPED_UNREADABLE
     }
@@ -1042,32 +1119,19 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     private static final class PendingAttachmentCleanup {
         final PendingCleanupMode mode;
         final File originalRoot;
-        @Nullable final File quarantineDir;
         final List<FileIdentity> remainingFiles;
         final List<File> remainingSubdirs;
 
         private PendingAttachmentCleanup(
                 @NonNull PendingCleanupMode mode,
                 @NonNull File originalRoot,
-                @Nullable File quarantineDir,
                 @NonNull List<FileIdentity> remainingFiles,
                 @NonNull List<File> remainingSubdirs
         ) {
             this.mode = mode;
             this.originalRoot = originalRoot;
-            this.quarantineDir = quarantineDir;
             this.remainingFiles = remainingFiles;
             this.remainingSubdirs = remainingSubdirs;
-        }
-
-        static PendingAttachmentCleanup quarantined(@NonNull File originalRoot, @NonNull File quarantineDir) {
-            return new PendingAttachmentCleanup(
-                    PendingCleanupMode.QUARANTINED_DIR,
-                    originalRoot,
-                    quarantineDir,
-                    Collections.emptyList(),
-                    Collections.emptyList()
-            );
         }
 
         static PendingAttachmentCleanup boundedSnapshot(
@@ -1078,7 +1142,6 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             return new PendingAttachmentCleanup(
                     PendingCleanupMode.BOUNDED_SNAPSHOT,
                     originalRoot,
-                    null,
                     Collections.unmodifiableList(new ArrayList<>(remainingFiles)),
                     Collections.unmodifiableList(new ArrayList<>(remainingSubdirs))
             );
@@ -1088,7 +1151,6 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             return new PendingAttachmentCleanup(
                     PendingCleanupMode.UNSCOPED_UNREADABLE,
                     originalRoot,
-                    null,
                     Collections.emptyList(),
                     Collections.emptyList()
             );
@@ -1128,157 +1190,376 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     }
 
     /**
-     * Retries removing leftovers from the exact scope captured by a previous partial
-     * {@link #cleanAllDetailed()} call without wiping the database, touching newly saved or
+     * Retries removing leftovers from all tracked failed quarantines (including those persisted
+     * across process restarts) and in-memory bounded snapshots captured by prior partial
+     * {@link #cleanAllDetailed()} calls without wiping the database, touching newly saved or
      * in-flight attachments, touching same-name replaced files, or switching to a newly configured
      * attachments directory.
      */
     public boolean cleanAttachmentsOnly() {
         attachmentIoLock.writeLock().lock();
         try {
-            PendingAttachmentCleanup pending = pendingAttachmentCleanup;
-            if (pending == null) {
-                return true;
-            }
-            switch (pending.mode) {
-                case QUARANTINED_DIR: {
-                    File quarantineDir = pending.quarantineDir;
-                    if (quarantineDir == null || !quarantineDir.exists()) {
-                        pendingAttachmentCleanup = null;
-                        return true;
-                    }
-                    deleteTreeWithOps(quarantineDir, attachmentFileOps);
-                    if (!quarantineDir.exists()) {
-                        pendingAttachmentCleanup = null;
-                        return true;
-                    }
-                    return false;
-                }
-                case BOUNDED_SNAPSHOT: {
-                    List<File> queryCandidates = new ArrayList<>();
-                    for (FileIdentity snap : pending.remainingFiles) {
-                        if (snap.matchesOnDisk()) {
-                            queryCandidates.add(snap.file);
-                        }
-                    }
-                    Set<String> referencedKeys;
-                    try {
-                        referencedKeys = queryReferencedAttachmentKeys(queryCandidates);
-                    } catch (RuntimeException e) {
-                        FileLog.e("cleanAttachmentsOnly", e);
-                        return false;
-                    }
-
-                    List<FileIdentity> stillRemainingFiles = new ArrayList<>();
-                    Set<String> remainingFilePaths = new HashSet<>();
-                    for (FileIdentity snap : pending.remainingFiles) {
-                        if (!snap.file.exists()) {
-                            continue;
-                        }
-                        if (isReferencedAttachment(snap.file, referencedKeys)) {
-                            // Actively referenced by a database record created since reset -> preserve!
-                            continue;
-                        }
-                        if (!snap.matchesOnDisk()) {
-                            // Original stale file was replaced by a newer file of the same name -> preserve!
-                            continue;
-                        }
-                        attachmentFileOps.deleteEntry(snap.file);
-                        if (snap.file.exists()) {
-                            stillRemainingFiles.add(snap);
-                            remainingFilePaths.add(snap.file.getAbsolutePath());
-                        }
-                    }
-
-                    List<File> stillRemainingSubdirs = new ArrayList<>();
-                    for (File subdir : pending.remainingSubdirs) {
-                        if (!subdir.exists() || !subdir.isDirectory()) {
-                            continue;
-                        }
-                        File[] children = subdir.listFiles();
-                        if (children == null) {
-                            stillRemainingSubdirs.add(subdir);
-                            continue;
-                        }
-                        if (children.length == 0) {
-                            attachmentFileOps.deleteEntry(subdir);
-                            if (subdir.exists()) {
-                                stillRemainingSubdirs.add(subdir);
-                            }
-                        } else if (containsAnyPathUnder(subdir, remainingFilePaths)) {
-                            stillRemainingSubdirs.add(subdir);
-                        }
-                    }
-
-                    initializeAttachmentsFolder(pending.originalRoot);
-                    if (stillRemainingFiles.isEmpty() && stillRemainingSubdirs.isEmpty()) {
-                        pendingAttachmentCleanup = null;
-                        return true;
-                    }
-                    pendingAttachmentCleanup = PendingAttachmentCleanup.boundedSnapshot(
-                            pending.originalRoot, stillRemainingFiles, stillRemainingSubdirs);
-                    return false;
-                }
-                case UNSCOPED_UNREADABLE:
-                default:
-                    // Initial directory could not be enumerated or quarantined, so we have no
-                    // trustworthy snapshot of pre-reset leftovers. Fail closed rather than
-                    // blindly scanning/deleting newly saved files or a switched directory.
-                    return false;
-            }
+            File activeDir = attachmentsDirSupplier != null ? attachmentsDirSupplier.get() : null;
+            boolean quarantinesCleared = tryCleanPersistedQuarantinesLocked(activeDir);
+            boolean snapshotsCleared = tryCleanPendingSnapshotsLocked(null);
+            return quarantinesCleared && snapshotsCleared;
         } finally {
             attachmentIoLock.writeLock().unlock();
         }
     }
 
-    private boolean cleanAttachmentsFolderLocked() {
-        // Best-effort cleanup of any prior isolated quarantine dir from an earlier partial attempt.
-        PendingAttachmentCleanup prior = pendingAttachmentCleanup;
-        if (prior != null && prior.mode == PendingCleanupMode.QUARANTINED_DIR
-                && prior.quarantineDir != null && prior.quarantineDir.exists()) {
-            deleteTreeWithOps(prior.quarantineDir, attachmentFileOps);
+    public boolean hasUnreadablePendingAttachments() {
+        attachmentIoLock.readLock().lock();
+        try {
+            for (PendingAttachmentCleanup pending : pendingSnapshots) {
+                if (pending.mode == PendingCleanupMode.UNSCOPED_UNREADABLE) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            attachmentIoLock.readLock().unlock();
         }
-        pendingAttachmentCleanup = null;
+    }
 
-        File dir = attachmentsDirSupplier != null ? attachmentsDirSupplier.get() : null;
-        if (dir == null) {
+    public boolean hasRetryablePendingAttachments() {
+        attachmentIoLock.readLock().lock();
+        try {
+            if (!loadQuarantineRecordsSafe().isEmpty()) {
+                return true;
+            }
+            for (PendingAttachmentCleanup pending : pendingSnapshots) {
+                if (pending.mode == PendingCleanupMode.BOUNDED_SNAPSHOT) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            attachmentIoLock.readLock().unlock();
+        }
+    }
+
+    private boolean tryCleanPendingSnapshotsLocked(@Nullable File skipRootToReplace) {
+        if (pendingSnapshots.isEmpty()) {
             return true;
         }
-        if (!dir.exists()) {
-            initializeAttachmentsFolder(dir);
-            return hasNoRemainingBusinessEntries(dir, Collections.emptySet());
+        String skipCanonical = skipRootToReplace != null ? canonicalOrAbsolutePath(skipRootToReplace) : null;
+        List<PendingAttachmentCleanup> remaining = new ArrayList<>();
+        for (PendingAttachmentCleanup pending : pendingSnapshots) {
+            if (skipCanonical != null && skipCanonical.equals(canonicalOrAbsolutePath(pending.originalRoot))) {
+                continue;
+            }
+            if (pending.mode == PendingCleanupMode.BOUNDED_SNAPSHOT) {
+                PendingAttachmentCleanup updated = retryBoundedSnapshotLocked(pending);
+                if (updated != null) {
+                    remaining.add(updated);
+                }
+            } else {
+                // UNSCOPED_UNREADABLE: initial directory could not be enumerated or quarantined, so
+                // we have no trustworthy snapshot of pre-reset leftovers. Fail closed rather than
+                // blindly scanning/deleting newly saved files or a switched directory.
+                remaining.add(pending);
+            }
         }
-        if (!dir.isDirectory()) {
+        pendingSnapshots.clear();
+        pendingSnapshots.addAll(remaining);
+        return remaining.isEmpty();
+    }
+
+    @Nullable
+    private PendingAttachmentCleanup retryBoundedSnapshotLocked(@NonNull PendingAttachmentCleanup pending) {
+        List<File> queryCandidates = new ArrayList<>();
+        for (FileIdentity snap : pending.remainingFiles) {
+            if (snap.matchesOnDisk()) {
+                queryCandidates.add(snap.file);
+            }
+        }
+        Set<String> referencedKeys;
+        try {
+            referencedKeys = queryReferencedAttachmentKeys(queryCandidates);
+        } catch (RuntimeException e) {
+            FileLog.e("cleanAttachmentsOnly", e);
+            return pending;
+        }
+
+        List<FileIdentity> stillRemainingFiles = new ArrayList<>();
+        Set<String> remainingFilePaths = new HashSet<>();
+        for (FileIdentity snap : pending.remainingFiles) {
+            if (!snap.file.exists()) {
+                continue;
+            }
+            if (isReferencedAttachment(snap.file, referencedKeys)) {
+                // Actively referenced by a database record created since reset -> preserve!
+                continue;
+            }
+            if (!snap.matchesOnDisk()) {
+                // Original stale file was replaced by a newer file of the same name -> preserve!
+                continue;
+            }
+            attachmentFileOps.deleteEntry(snap.file);
+            if (snap.file.exists()) {
+                stillRemainingFiles.add(snap);
+                remainingFilePaths.add(snap.file.getAbsolutePath());
+            }
+        }
+
+        List<File> stillRemainingSubdirs = new ArrayList<>();
+        for (File subdir : pending.remainingSubdirs) {
+            if (!subdir.exists() || !subdir.isDirectory()) {
+                continue;
+            }
+            File[] children = subdir.listFiles();
+            if (children == null) {
+                stillRemainingSubdirs.add(subdir);
+                continue;
+            }
+            if (children.length == 0) {
+                attachmentFileOps.deleteEntry(subdir);
+                if (subdir.exists()) {
+                    stillRemainingSubdirs.add(subdir);
+                }
+            } else if (containsAnyPathUnder(subdir, remainingFilePaths)) {
+                stillRemainingSubdirs.add(subdir);
+            }
+        }
+
+        initializeAttachmentsFolder(pending.originalRoot);
+        if (stillRemainingFiles.isEmpty() && stillRemainingSubdirs.isEmpty()) {
+            return null;
+        }
+        return PendingAttachmentCleanup.boundedSnapshot(
+                pending.originalRoot, stillRemainingFiles, stillRemainingSubdirs);
+    }
+
+    private boolean tryCleanPersistedQuarantinesLocked(@Nullable File activeDir) {
+        List<QuarantineRecord> existing = loadQuarantineRecordsSafe();
+        if (existing.isEmpty()) {
+            return true;
+        }
+        List<QuarantineRecord> surviving = new ArrayList<>();
+        Set<String> seenPaths = new LinkedHashSet<>();
+        for (QuarantineRecord record : existing) {
+            if (record == null || record.quarantinePath.isEmpty()) {
+                continue;
+            }
+            File qDir = new File(record.quarantinePath);
+            if (!qDir.exists()) {
+                continue;
+            }
+            if (!isOwnedQuarantineDir(record, activeDir)) {
+                FileLog.e("Skipping untrusted attachment quarantine record: " + record.quarantinePath);
+                continue;
+            }
+            String key = canonicalOrAbsolutePath(qDir);
+            if (!seenPaths.add(key)) {
+                continue;
+            }
+            deleteTreeWithOps(qDir, attachmentFileOps);
+            if (qDir.exists()) {
+                surviving.add(record);
+            }
+        }
+        saveQuarantineRecordsSafe(surviving);
+        return surviving.isEmpty();
+    }
+
+    private void addPersistedQuarantineLocked(@NonNull File quarantineDir, @NonNull File expectedParent) {
+        List<QuarantineRecord> current = loadQuarantineRecordsSafe();
+        String qPath = canonicalOrAbsolutePath(quarantineDir);
+        String pPath = canonicalOrAbsolutePath(expectedParent);
+        for (QuarantineRecord r : current) {
+            if (qPath.equals(r.quarantinePath)) {
+                return;
+            }
+        }
+        current.add(new QuarantineRecord(qPath, pPath));
+        saveQuarantineRecordsSafe(current);
+    }
+
+    private void removePersistedQuarantineLocked(@NonNull File quarantineDir) {
+        List<QuarantineRecord> current = loadQuarantineRecordsSafe();
+        if (current.isEmpty()) {
+            return;
+        }
+        String qPath = canonicalOrAbsolutePath(quarantineDir);
+        String absPath = quarantineDir.getAbsolutePath();
+        List<QuarantineRecord> updated = new ArrayList<>(current.size());
+        for (QuarantineRecord r : current) {
+            if (!qPath.equals(r.quarantinePath) && !absPath.equals(r.quarantinePath)) {
+                updated.add(r);
+            }
+        }
+        if (updated.size() != current.size()) {
+            saveQuarantineRecordsSafe(updated);
+        }
+    }
+
+    private boolean isOwnedQuarantineDir(@NonNull QuarantineRecord record, @Nullable File activeDir) {
+        if (record.quarantinePath.isEmpty() || record.expectedParentPath.isEmpty()) {
+            return false;
+        }
+        File qDir = new File(record.quarantinePath);
+        if (!QUARANTINE_NAME_PATTERN.matcher(qDir.getName()).matches()) {
+            return false;
+        }
+        try {
+            if (Files.isSymbolicLink(qDir.toPath())) {
+                return false;
+            }
+        } catch (Exception e) {
+            return false;
+        }
+        File actualParent = qDir.getParentFile();
+        if (actualParent == null) {
+            return false;
+        }
+        String actualParentCanonical = canonicalOrAbsolutePath(actualParent);
+        String expectedParentCanonical = canonicalOrAbsolutePath(new File(record.expectedParentPath));
+        if (!actualParentCanonical.equals(expectedParentCanonical)) {
+            return false;
+        }
+        if (activeDir != null) {
+            String qCanonical = canonicalOrAbsolutePath(qDir);
+            String activeCanonical = canonicalOrAbsolutePath(activeDir);
+            if (qCanonical.equals(activeCanonical)
+                    || activeCanonical.startsWith(qCanonical + File.separator)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @NonNull
+    private List<QuarantineRecord> loadQuarantineRecordsSafe() {
+        try {
+            List<QuarantineRecord> loaded = quarantineStore.load();
+            return loaded != null ? new ArrayList<>(loaded) : new ArrayList<>();
+        } catch (RuntimeException e) {
+            FileLog.e("loadQuarantineRecords", e);
+            return new ArrayList<>();
+        }
+    }
+
+    private void saveQuarantineRecordsSafe(@NonNull List<QuarantineRecord> records) {
+        try {
+            quarantineStore.save(records);
+        } catch (RuntimeException e) {
+            FileLog.e("saveQuarantineRecords", e);
+        }
+    }
+
+    @NonNull
+    static String encodeQuarantineRecords(@NonNull List<QuarantineRecord> records) {
+        if (records.isEmpty()) {
+            return "";
+        }
+        JsonArray arr = new JsonArray();
+        for (QuarantineRecord r : records) {
+            if (r == null || r.quarantinePath.isEmpty() || r.expectedParentPath.isEmpty()) {
+                continue;
+            }
+            JsonObject obj = new JsonObject();
+            obj.addProperty("q", r.quarantinePath);
+            obj.addProperty("p", r.expectedParentPath);
+            arr.add(obj);
+        }
+        return arr.size() == 0 ? "" : arr.toString();
+    }
+
+    @NonNull
+    static List<QuarantineRecord> decodeQuarantineRecords(@Nullable String raw) {
+        List<QuarantineRecord> out = new ArrayList<>();
+        if (raw == null || raw.trim().isEmpty()) {
+            return out;
+        }
+        try {
+            JsonElement parsed = JsonParser.parseString(raw);
+            if (!parsed.isJsonArray()) {
+                return out;
+            }
+            for (JsonElement elem : parsed.getAsJsonArray()) {
+                if (!elem.isJsonObject()) {
+                    continue;
+                }
+                JsonObject obj = elem.getAsJsonObject();
+                JsonElement q = obj.get("q");
+                JsonElement p = obj.get("p");
+                if (q != null && q.isJsonPrimitive() && p != null && p.isJsonPrimitive()) {
+                    String qStr = q.getAsString();
+                    String pStr = p.getAsString();
+                    if (!qStr.isEmpty() && !pStr.isEmpty()) {
+                        out.add(new QuarantineRecord(qStr, pStr));
+                    }
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e("decodeQuarantineRecords", e);
+        }
+        return out;
+    }
+
+    @NonNull
+    private static String canonicalOrAbsolutePath(@NonNull File file) {
+        String canonical = canonicalPathOrNull(file);
+        return canonical != null ? canonical : file.getAbsolutePath();
+    }
+
+    private boolean cleanAttachmentsFolderLocked() {
+        File dir = attachmentsDirSupplier != null ? attachmentsDirSupplier.get() : null;
+
+        // First retry ALL previously persisted quarantines and any snapshots for other folders.
+        // Never discard surviving older quarantines even if the current live directory cleans up!
+        boolean priorQuarantinesCleared = tryCleanPersistedQuarantinesLocked(dir);
+        boolean otherSnapshotsCleared = tryCleanPendingSnapshotsLocked(dir);
+
+        boolean activeCleared;
+        if (dir == null) {
+            activeCleared = true;
+        } else if (!dir.exists()) {
+            initializeAttachmentsFolder(dir);
+            activeCleared = hasNoRemainingBusinessEntries(dir, Collections.emptySet());
+        } else if (!dir.isDirectory()) {
             attachmentFileOps.deleteEntry(dir);
             if (!dir.exists()) {
                 initializeAttachmentsFolder(dir);
-                return hasNoRemainingBusinessEntries(dir, Collections.emptySet());
+                activeCleared = hasNoRemainingBusinessEntries(dir, Collections.emptySet());
+            } else {
+                pendingSnapshots.add(PendingAttachmentCleanup.unscopedUnreadable(dir));
+                activeCleared = false;
             }
-            pendingAttachmentCleanup = PendingAttachmentCleanup.unscopedUnreadable(dir);
-            return false;
+        } else if (dir.listFiles() == null) {
+            // Verify readability/enumerability BEFORE attempting quarantine so an unreadable directory
+            // never bypasses permission checks via parent rename.
+            pendingSnapshots.add(PendingAttachmentCleanup.unscopedUnreadable(dir));
+            activeCleared = false;
+        } else {
+            activeCleared = cleanReadableAttachmentsDirLocked(dir);
         }
 
-        // Verify readability/enumerability BEFORE attempting quarantine so an unreadable directory
-        // never bypasses permission checks via parent rename.
-        if (dir.listFiles() == null) {
-            pendingAttachmentCleanup = PendingAttachmentCleanup.unscopedUnreadable(dir);
-            return false;
-        }
+        return priorQuarantinesCleared
+                && otherSnapshotsCleared
+                && activeCleared
+                && loadQuarantineRecordsSafe().isEmpty()
+                && pendingSnapshots.isEmpty();
+    }
 
+    private boolean cleanReadableAttachmentsDirLocked(@NonNull File dir) {
         // Strategy 1: Atomically quarantine the old directory to a sibling trash path, immediately
-        // recreate a clean live attachments directory with .nomedia, and delete the quarantine tree.
+        // persist its ownership record, recreate a clean live directory with .nomedia, and delete
+        // the quarantine tree.
         File parent = dir.getParentFile();
         if (parent != null) {
             File quarantineDir = new File(
                     parent,
                     "." + dir.getName() + ".cleanup." + UUID.randomUUID().toString().replace("-", ""));
             if (attachmentFileOps.renameDirectory(dir, quarantineDir)) {
+                addPersistedQuarantineLocked(quarantineDir, parent);
                 initializeAttachmentsFolder(dir);
                 deleteTreeWithOps(quarantineDir, attachmentFileOps);
                 if (!quarantineDir.exists()) {
+                    removePersistedQuarantineLocked(quarantineDir);
                     return hasNoRemainingBusinessEntries(dir, Collections.emptySet());
                 }
-                pendingAttachmentCleanup = PendingAttachmentCleanup.quarantined(dir, quarantineDir);
                 return false;
             }
         }
@@ -1321,14 +1602,14 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
 
         initializeAttachmentsFolder(dir);
         if (!enumeratedAll) {
-            pendingAttachmentCleanup = PendingAttachmentCleanup.unscopedUnreadable(dir);
+            pendingSnapshots.add(PendingAttachmentCleanup.unscopedUnreadable(dir));
             return false;
         }
         if (remainingFiles.isEmpty() && remainingSubdirs.isEmpty()
                 && hasNoRemainingBusinessEntries(dir, Collections.emptySet())) {
             return true;
         }
-        pendingAttachmentCleanup = PendingAttachmentCleanup.boundedSnapshot(dir, remainingFiles, remainingSubdirs);
+        pendingSnapshots.add(PendingAttachmentCleanup.boundedSnapshot(dir, remainingFiles, remainingSubdirs));
         return false;
     }
 

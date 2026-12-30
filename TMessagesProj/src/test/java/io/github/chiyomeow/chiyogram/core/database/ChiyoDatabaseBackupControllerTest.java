@@ -1546,6 +1546,126 @@ public class ChiyoDatabaseBackupControllerTest {
                 staleLocked.isFile());
     }
 
+    @Test
+    public void secondResetMustNotForgetAnOlderFailedQuarantine() throws Exception {
+        File dir = tempFolder.newFolder("two-resets");
+        File live = tempFolder.newFile("data-two-resets");
+        var manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live, new AtomicInteger(), false));
+        Files.write(new File(dir, "retained.jpg").toPath(), new byte[]{1});
+        var blocked = new AtomicBoolean(true);
+        var oldCopy = new java.util.concurrent.atomic.AtomicReference<File>();
+        var ops = new MessageHistoryController.AttachmentCleanupFileOps() {
+            @Override
+            public boolean renameDirectory(File from, File to) {
+                return from.renameTo(to);
+            }
+
+            @Override
+            public boolean deleteEntry(File entry) {
+                if ("retained.jpg".equals(entry.getName()) && blocked.get()) {
+                    oldCopy.set(entry);
+                    return false;
+                }
+                return entry.delete();
+            }
+        };
+        var history = MessageHistoryController.createForTesting(
+                manager, () -> dir, Runnable::run, () -> true, ops);
+        assertEquals(MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING,
+                history.cleanAllDetailed());
+        assertTrue(oldCopy.get().isFile());
+        var second = history.cleanAllDetailed();
+        boolean retainedAfterSecond = oldCopy.get().isFile();
+        assertEquals("Second reset must stay PARTIAL while older quarantine remains",
+                MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING, second);
+        assertTrue(retainedAfterSecond);
+
+        blocked.set(false);
+        boolean retried = history.cleanAttachmentsOnly();
+        assertTrue("Retry must succeed once the older quarantine can be deleted", retried);
+        assertFalse("Second reset=" + second + ", retry=" + retried + ", old file still present",
+                oldCopy.get().isFile());
+        assertFalse("Must report partial while first quarantine remains",
+                retainedAfterSecond && second == MessageHistoryController.CleanAllResult.SUCCESS);
+    }
+
+    @Test
+    public void persistedQuarantinesSurviveRestartAndRejectUntrustedPaths() throws Exception {
+        File parent = tempFolder.newFolder("restart-quarantine-parent");
+        File dir = new File(parent, "Saved Attachments");
+        assertTrue(dir.mkdirs());
+        File unrelatedDir = new File(parent, "UserDocuments");
+        assertTrue(unrelatedDir.mkdirs());
+        File unrelatedFile = new File(unrelatedDir, "keep.txt");
+        Files.write(unrelatedFile.toPath(), new byte[]{42});
+
+        File live = tempFolder.newFile("data-restart-quarantine");
+        var manager = ChiyoDatabaseManager.createForTesting(
+                () -> new FileBackedHandle(live, new AtomicInteger(), false));
+        Files.write(new File(dir, "secret.jpg").toPath(), new byte[]{7, 8});
+
+        var backingStore = new io.github.chiyomeow.chiyogram.core.config.ConfigStores.InMemoryConfigStore(
+                io.github.chiyomeow.chiyogram.core.config.ConfigStores.STORE_MAIN);
+        io.github.chiyomeow.chiyogram.core.config.ConfigStores.setFactoryForTesting(name -> backingStore);
+        try {
+            assertEquals(io.github.chiyomeow.chiyogram.core.config.BackupPolicy.DEVICE_ONLY,
+                    io.github.chiyomeow.chiyogram.features.history.HistoryConfig.PENDING_ATTACHMENT_QUARANTINES.getBackupPolicy());
+
+            var blocked = new AtomicBoolean(true);
+            var quarantinedFile = new java.util.concurrent.atomic.AtomicReference<File>();
+            var ops = new MessageHistoryController.AttachmentCleanupFileOps() {
+                @Override
+                public boolean renameDirectory(File from, File to) {
+                    return from.renameTo(to);
+                }
+
+                @Override
+                public boolean deleteEntry(File entry) {
+                    if ("secret.jpg".equals(entry.getName()) && blocked.get()) {
+                        quarantinedFile.set(entry);
+                        return false;
+                    }
+                    return entry.delete();
+                }
+            };
+
+            // Process 1: quarantine succeeds, delete fails -> persisted to ConfigStore.
+            var process1 = MessageHistoryController.createForTesting(
+                    manager, () -> dir, Runnable::run, () -> true, ops,
+                    new MessageHistoryController.ConfigBackedQuarantineStore());
+            assertEquals(MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING,
+                    process1.cleanAllDetailed());
+            assertTrue(quarantinedFile.get().isFile());
+            assertTrue(process1.hasRetryablePendingAttachments());
+
+            // Inject a tampered record pointing to an unrelated non-quarantine folder alongside the real one.
+            var persisted = new ArrayList<>(
+                    new MessageHistoryController.ConfigBackedQuarantineStore().load());
+            assertEquals(1, persisted.size());
+            persisted.add(new MessageHistoryController.QuarantineRecord(
+                    unrelatedDir.getCanonicalPath(), parent.getCanonicalPath()));
+            new MessageHistoryController.ConfigBackedQuarantineStore().save(persisted);
+
+            // Process 2 (fresh instance simulating app restart, empty in-memory state):
+            blocked.set(false);
+            var process2 = MessageHistoryController.createForTesting(
+                    manager, () -> dir, Runnable::run, () -> true, ops,
+                    new MessageHistoryController.ConfigBackedQuarantineStore());
+            assertTrue("Fresh instance after restart must see persisted quarantine",
+                    process2.hasRetryablePendingAttachments());
+            assertTrue("Retry after restart must remove persisted quarantine cleanly",
+                    process2.cleanAttachmentsOnly());
+            assertFalse("Quarantined file must be removed after restart recovery",
+                    quarantinedFile.get().isFile());
+            assertTrue("Tampered unrelated directory must NEVER be deleted",
+                    unrelatedFile.isFile());
+            assertFalse(process2.hasRetryablePendingAttachments());
+        } finally {
+            io.github.chiyomeow.chiyogram.core.config.ConfigStores.resetForTesting();
+        }
+    }
+
     private static class DelegatingFileOps implements ChiyoDatabaseBackupController.FileOperations {
         @Override
         public void atomicMove(File source, File target) throws IOException {

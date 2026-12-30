@@ -579,12 +579,7 @@ public class SpySettingsActivity extends BaseChiyoSettingsActivity {
                             BulletinFactory.of(this).createSimpleBulletin(
                                     R.raw.done, getString(R.string.ClearMessageDatabaseNotification)).show();
                         } else if (result == MessageHistoryController.CleanAllResult.PARTIAL_ATTACHMENTS_REMAINING) {
-                            BulletinFactory.of(this).createSimpleBulletin(
-                                    R.raw.error,
-                                    getString(R.string.ClearMessageDatabasePartialAttachmentsNotification),
-                                    getString(R.string.Retry),
-                                    this::runRetryCleanAttachmentsOnly
-                            ).show();
+                            showPartialAttachmentsBulletin();
                         } else {
                             BulletinFactory.of(this).createSimpleBulletin(
                                     R.raw.error, getString(R.string.ErrorOccurred)).show();
@@ -633,17 +628,29 @@ public class SpySettingsActivity extends BaseChiyoSettingsActivity {
                         BulletinFactory.of(this).createSimpleBulletin(
                                 R.raw.done, getString(R.string.ClearAttachmentsOnlyNotification)).show();
                     } else {
-                        BulletinFactory.of(this).createSimpleBulletin(
-                                R.raw.error,
-                                getString(R.string.ClearMessageDatabasePartialAttachmentsNotification),
-                                getString(R.string.Retry),
-                                this::runRetryCleanAttachmentsOnly
-                        ).show();
+                        showPartialAttachmentsBulletin();
                     }
                 }
                 refreshStats();
             });
         });
+    }
+
+    private void showPartialAttachmentsBulletin() {
+        MessageHistoryController controller = MessageHistoryController.getInstance();
+        if (controller.hasUnreadablePendingAttachments() && !controller.hasRetryablePendingAttachments()) {
+            BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.error,
+                    getString(R.string.ClearMessageDatabaseUnreadableAttachmentsNotification)
+            ).show();
+        } else {
+            BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.error,
+                    getString(R.string.ClearMessageDatabasePartialAttachmentsNotification),
+                    getString(R.string.Retry),
+                    this::runRetryCleanAttachmentsOnly
+            ).show();
+        }
     }
 
     private void startExportAyuDb() {

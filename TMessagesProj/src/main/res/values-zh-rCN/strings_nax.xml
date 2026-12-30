@@ -33,6 +33,7 @@
     <string name="ClearMessageDatabase">清除消息数据库</string>
     <string name="ClearMessageDatabaseNotification">消息数据库已清除</string>
     <string name="ClearMessageDatabasePartialAttachmentsNotification">消息数据库已清除，但部分已保存附件未能删除。</string>
+    <string name="ClearMessageDatabaseUnreadableAttachmentsNotification">消息数据库已清除，但无法读取附件保存目录，请检查存储权限或手动清理该目录。</string>
     <string name="ClearAttachmentsOnlyNotification">残留附件已清除</string>
     <string name="ClearCurrentAccountDatabase">仅清除当前账号</string>
     <string name="ClearAllAccountsDatabase">清除全部账号</string>
