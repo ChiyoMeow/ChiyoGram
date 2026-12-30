@@ -125,6 +125,14 @@ public class SaveToDownloadReceiverTest {
         assertFalse(newProcess.handleCancelBroadcast(null, id, dismissed::incrementAndGet));
         assertEquals(0, cancelled.get());
         assertEquals(0, dismissed.get());
+
+        // PendingIntent Intent.data URIs must differ across sessions even for identical notificationId=0!
+        String oldUri = SaveToDownloadReceiver.buildCancelDataUriString(oldProcess.getSessionToken(), previousId);
+        String newUri = SaveToDownloadReceiver.buildCancelDataUriString(newProcess.getSessionToken(), id);
+        assertFalse("Intent.data URI must isolate PendingIntent identity across sessions",
+                oldUri.equals(newUri));
+        assertTrue(oldUri.startsWith(SaveToDownloadReceiver.CANCEL_DATA_SCHEME + "://"
+                + SaveToDownloadReceiver.CANCEL_DATA_AUTHORITY + "/"));
     }
 
     @Test

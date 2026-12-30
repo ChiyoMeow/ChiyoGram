@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -44,6 +45,8 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
     public static final String ACTION_CANCEL_DOWNLOAD = BuildConfig.APPLICATION_ID + ".CANCEL_SAVE_TO_DOWNLOAD";
     public static final String EXTRA_ID = BuildConfig.APPLICATION_ID + ".NOTIFICATION_ID";
     public static final String EXTRA_SESSION = BuildConfig.APPLICATION_ID + ".NOTIFICATION_SESSION";
+    public static final String CANCEL_DATA_SCHEME = "chiyogram-download";
+    public static final String CANCEL_DATA_AUTHORITY = "cancel";
 
     private static final int MAX_REMEMBERED_TERMINAL_IDS = 256;
 
@@ -223,6 +226,50 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
         return current;
     }
 
+    /**
+     * Builds a unique {@code Intent.data} URI string embedding both {@code sessionToken} and
+     * {@code notificationId}. Because {@link Intent#filterEquals(Intent)} includes {@code data}
+     * (unlike extras), PendingIntents created across different process sessions never share or
+     * overwrite one another even when {@code notificationId} restarts from {@code 0}.
+     */
+    @NonNull
+    public static String buildCancelDataUriString(@NonNull String sessionToken, int notificationId) {
+        Objects.requireNonNull(sessionToken, "sessionToken");
+        return CANCEL_DATA_SCHEME + "://" + CANCEL_DATA_AUTHORITY + "/" + sessionToken + "/" + notificationId;
+    }
+
+    /**
+     * Builds the explicit non-exported cancel broadcast {@link Intent} with session-scoped
+     * {@link Intent#setData(Uri)} identity and matching extras.
+     */
+    @NonNull
+    public static Intent buildCancelBroadcastIntent(
+            @NonNull Context context,
+            @NonNull String sessionToken,
+            int notificationId
+    ) {
+        return new Intent(context, SaveToDownloadReceiver.class)
+                .setAction(ACTION_CANCEL_DOWNLOAD)
+                .setData(Uri.parse(buildCancelDataUriString(sessionToken, notificationId)))
+                .putExtra(EXTRA_ID, notificationId)
+                .putExtra(EXTRA_SESSION, sessionToken);
+    }
+
+    @NonNull
+    public static PendingIntent createCancelPendingIntent(
+            @NonNull Context context,
+            @NonNull String sessionToken,
+            int notificationId
+    ) {
+        Intent intent = buildCancelBroadcastIntent(context, sessionToken, notificationId);
+        return PendingIntent.getBroadcast(
+                context,
+                notificationId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+    }
+
     @Override
     public void onReceive(@Nullable Context context, @Nullable Intent intent) {
         if (intent == null || !ACTION_CANCEL_DOWNLOAD.equals(intent.getAction())) {
@@ -230,9 +277,26 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
         }
         int notificationId = intent.getIntExtra(EXTRA_ID, -1);
         String sessionToken = intent.getStringExtra(EXTRA_SESSION);
+        Uri data = intent.getData();
+        if (data != null && CANCEL_DATA_SCHEME.equals(data.getScheme())
+                && CANCEL_DATA_AUTHORITY.equals(data.getHost())) {
+            java.util.List<String> segments = data.getPathSegments();
+            if (segments != null && segments.size() >= 2) {
+                if (sessionToken == null || sessionToken.isEmpty()) {
+                    sessionToken = segments.get(0);
+                }
+                if (notificationId < 0) {
+                    try {
+                        notificationId = Integer.parseInt(segments.get(1));
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        }
         if (notificationId >= 0) {
-            TRACKER.handleCancelBroadcast(sessionToken, notificationId,
-                    () -> getNotificationManager().cancel(NOTIFICATION_TAG, notificationId));
+            final int idToCancel = notificationId;
+            TRACKER.handleCancelBroadcast(sessionToken, idToCancel,
+                    () -> getNotificationManager().cancel(NOTIFICATION_TAG, idToCancel));
         }
     }
 
@@ -250,16 +314,8 @@ public class SaveToDownloadReceiver extends BroadcastReceiver {
             return;
         }
         NotificationsController.checkOtherNotificationsChannel();
-        Intent intent = new Intent(context, SaveToDownloadReceiver.class)
-                .setAction(ACTION_CANCEL_DOWNLOAD)
-                .putExtra(EXTRA_ID, notificationId)
-                .putExtra(EXTRA_SESSION, TRACKER.getSessionToken());
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(
-                context,
-                notificationId,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
+        PendingIntent pendingIntent = createCancelPendingIntent(
+                context, TRACKER.getSessionToken(), notificationId);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(
                 context, NotificationsController.OTHER_NOTIFICATIONS_CHANNEL)
