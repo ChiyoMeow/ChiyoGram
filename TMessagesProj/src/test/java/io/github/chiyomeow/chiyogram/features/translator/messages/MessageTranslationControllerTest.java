@@ -518,6 +518,74 @@ public class MessageTranslationControllerTest {
                 Collections.singletonList(initialLlm), observedSessions);
     }
 
+    @Test
+    public void replacedDeletedOrCrossDialogMessageInstancesDropStaleResultWithoutPersisting() {
+        MessageTranslationController controller = createController(req ->
+                new TranslationResult("STALE:" + req.getText(), null, TranslationProviderId.GOOGLE));
+
+        // 1) Baseline happy path persists once when message identity and content stay intact
+        FakeMessage intact = FakeMessage.plain(-100L, 90, "Hello intact");
+        FakeHost intactHost = new FakeHost(0, 1001L, -100L, "chat:0:live-ok");
+        intactHost.persistEnabled = true;
+        controller.translateMessages(intactHost, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(intact));
+        drainAll();
+        assertTrue(intact.owner.translated);
+        assertEquals("STALE:Hello intact", intact.owner.translatedText.text);
+        assertEquals(1, intactHost.persistCount.get());
+
+        // 2) Telegram Core replaces edited message with a BRAND-NEW MessageObject instance while
+        //    leaving the old instance's messageOwner untouched!
+        FakeMessage oldInstance = FakeMessage.plain(-100L, 91, "Original text");
+        FakeHost replaceHost = new FakeHost(0, 1001L, -100L, "chat:0:live-replace");
+        replaceHost.persistEnabled = true;
+        controller.translateMessages(replaceHost, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(oldInstance));
+        workerQueue.runAll();
+
+        // Simulate ChatActivity.messagesDict[loadIndex].put(old.getId(), newMessageObject)
+        FakeMessage editedReplacement = FakeMessage.plain(-100L, 91, "Edited text in new object");
+        editedReplacement.owner.edit_date = 500;
+        replaceHost.replaceLiveMessage(editedReplacement);
+
+        uiQueue.runAll();
+        assertFalse("Old replaced message must not be marked translated", oldInstance.owner.translated);
+        assertNull("Old replaced message must not receive stale translation", oldInstance.owner.translatedText);
+        assertFalse("New edited replacement must not be corrupted", editedReplacement.owner.translated);
+        assertNull("New edited replacement must not receive stale translation", editedReplacement.owner.translatedText);
+        assertEquals("Replaced message MUST NOT persist stale custom params to MessagesStorage",
+                0, replaceHost.persistCount.get());
+        assertFalse(replaceHost.isTranslating(oldInstance));
+
+        // 3) Message deleted while in flight (findCurrentMessage returns null)
+        FakeMessage deletedMsg = FakeMessage.plain(-100L, 92, "Soon deleted");
+        FakeHost deleteHost = new FakeHost(0, 1001L, -100L, "chat:0:live-delete");
+        deleteHost.persistEnabled = true;
+        controller.translateMessages(deleteHost, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(deletedMsg));
+        workerQueue.runAll();
+        deleteHost.deleteLiveMessage(-100L, 92);
+
+        uiQueue.runAll();
+        assertFalse("Deleted message must not be marked translated", deletedMsg.owner.translated);
+        assertNull(deletedMsg.owner.translatedText);
+        assertEquals("Deleted message MUST NOT persist to MessagesStorage", 0, deleteHost.persistCount.get());
+        assertFalse(deleteHost.isTranslating(deletedMsg));
+
+        // 4) Original dialog message removed and another dialog holds the same messageId
+        FakeMessage origDialogMsg = FakeMessage.plain(-100L, 93, "Chat A text");
+        FakeMessage otherDialogMsg = FakeMessage.plain(-200L, 93, "Chat B text");
+        FakeHost crossDialogHost = new FakeHost(0, 1001L, -100L, "chat:0:live-cross");
+        crossDialogHost.persistEnabled = true;
+        controller.translateMessages(crossDialogHost, Locale.ENGLISH, TranslationProviderId.AUTO, Collections.singletonList(origDialogMsg));
+        workerQueue.runAll();
+        crossDialogHost.deleteLiveMessage(-100L, 93);
+        crossDialogHost.forceLookupResult = otherDialogMsg; // Simulate even a misbehaving dict returning wrong dialogId
+
+        uiQueue.runAll();
+        assertFalse(origDialogMsg.owner.translated);
+        assertFalse(otherDialogMsg.owner.translated);
+        assertNull(otherDialogMsg.owner.translatedText);
+        assertEquals(0, crossDialogHost.persistCount.get());
+    }
+
     private MessageTranslationController createController(EngineFunction fn) {
         ChiyoTranslator chiyoTranslator = new ChiyoTranslator(
                 providerId -> new SimpleEngine(providerId, fn),
@@ -650,9 +718,13 @@ public class MessageTranslationControllerTest {
         private final long dialogId;
         private final String scopeId;
         boolean attached = true;
+        boolean persistEnabled = false;
+        FakeMessage forceLookupResult = null;
+        final Map<String, FakeMessage> liveMessages = new HashMap<>();
         final Set<FakeMessage> translating = new HashSet<>();
         final Set<FakeMessage> manual = new HashSet<>();
         final AtomicInteger resetCount = new AtomicInteger();
+        final AtomicInteger persistCount = new AtomicInteger();
         final List<FailureEvent> failures = new ArrayList<>();
 
         FakeHost(int accountSlot, long accountUserId, long dialogId, String scopeId) {
@@ -660,6 +732,18 @@ public class MessageTranslationControllerTest {
             this.accountUserId = accountUserId;
             this.dialogId = dialogId;
             this.scopeId = scopeId;
+        }
+
+        private static String liveKey(long dialogId, int messageId) {
+            return dialogId + ":" + messageId;
+        }
+
+        void replaceLiveMessage(FakeMessage replacement) {
+            liveMessages.put(liveKey(replacement.dialogId, replacement.id), replacement);
+        }
+
+        void deleteLiveMessage(long targetDialogId, int messageId) {
+            liveMessages.remove(liveKey(targetDialogId, messageId));
         }
 
         @Override
@@ -703,6 +787,14 @@ public class MessageTranslationControllerTest {
         }
 
         @Override
+        public FakeMessage findCurrentMessage(long targetDialogId, int messageId) {
+            if (forceLookupResult != null) {
+                return forceLookupResult;
+            }
+            return liveMessages.get(liveKey(targetDialogId, messageId));
+        }
+
+        @Override
         public boolean isPoll(FakeMessage message) {
             return message.poll;
         }
@@ -719,6 +811,7 @@ public class MessageTranslationControllerTest {
 
         @Override
         public void markTranslating(FakeMessage message) {
+            liveMessages.put(liveKey(message.dialogId, message.id), message);
             translating.add(message);
             manual.add(message);
         }
@@ -744,11 +837,12 @@ public class MessageTranslationControllerTest {
 
         @Override
         public boolean shouldPersistCustomParams() {
-            return false;
+            return persistEnabled;
         }
 
         @Override
         public void persistMessageCustomParams(FakeMessage message) {
+            persistCount.incrementAndGet();
         }
 
         @Override

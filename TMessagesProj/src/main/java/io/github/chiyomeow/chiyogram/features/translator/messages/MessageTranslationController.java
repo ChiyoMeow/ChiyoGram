@@ -1,5 +1,7 @@
 package io.github.chiyomeow.chiyogram.features.translator.messages;
 
+import android.util.SparseArray;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.MessageObject;
@@ -418,8 +420,16 @@ public final class MessageTranslationController {
 
                         @Override
                         public void onError(TranslationException error) {
-                            host.unmarkTranslating(task.message, true);
-                            if (!host.isAttached()) {
+                            M current = host.isAttached()
+                                    ? host.findCurrentMessage(task.snapshot.dialogId(), task.snapshot.messageId())
+                                    : null;
+                            boolean isSameLiveMessage = current != null
+                                    && current == task.message
+                                    && host.getMessageDialogId(current) == task.snapshot.dialogId();
+                            if (current == null || isSameLiveMessage || !host.isTranslatedFlag(current)) {
+                                host.unmarkTranslating(task.message, true);
+                            }
+                            if (!host.isAttached() || !isSameLiveMessage) {
                                 return;
                             }
                             boolean unsupported = error != null && error.isTerminal();
@@ -434,8 +444,16 @@ public final class MessageTranslationController {
 
                         @Override
                         public void onCancelled() {
-                            host.unmarkTranslating(task.message, true);
-                            if (host.isAttached()) {
+                            M current = host.isAttached()
+                                    ? host.findCurrentMessage(task.snapshot.dialogId(), task.snapshot.messageId())
+                                    : null;
+                            boolean isSameLiveMessage = current != null
+                                    && current == task.message
+                                    && host.getMessageDialogId(current) == task.snapshot.dialogId();
+                            if (current == null || isSameLiveMessage || !host.isTranslatedFlag(current)) {
+                                host.unmarkTranslating(task.message, true);
+                            }
+                            if (host.isAttached() && isSameLiveMessage) {
                                 host.resetMessageContent(task.message);
                             }
                         }
@@ -671,9 +689,21 @@ public final class MessageTranslationController {
             host.unmarkTranslating(task.message, true);
             return;
         }
-        TLRPC.Message owner = host.getMessageOwner(task.message);
+        M current = host.findCurrentMessage(task.snapshot.dialogId(), task.snapshot.messageId());
+        if (current == null
+                || current != task.message
+                || host.getMessageDialogId(current) != task.snapshot.dialogId()) {
+            // Message was deleted, moved to a different dialog, or replaced by Telegram Core with
+            // a new MessageObject instance (e.g. remote edit) while translation was in flight —
+            // drop the stale result without mutating current or persisting to MessagesStorage!
+            if (current == null || !host.isTranslatedFlag(current)) {
+                host.unmarkTranslating(task.message, true);
+            }
+            return;
+        }
+        TLRPC.Message owner = host.getMessageOwner(current);
         if (owner == null || !task.snapshot.isContentUnchanged(owner)) {
-            // Message was edited or replaced while request was in flight — drop stale result!
+            // Message was edited in-place while request was in flight — drop stale result!
             host.unmarkTranslating(task.message, true);
             host.resetMessageContent(task.message);
             return;
@@ -1029,6 +1059,37 @@ public final class MessageTranslationController {
         @Override
         public int getMessageId(MessageObject message) {
             return message != null ? message.getId() : 0;
+        }
+
+        @Override
+        public MessageObject findCurrentMessage(long targetDialogId, int messageId) {
+            if (fragment.messagesDict != null) {
+                for (SparseArray<MessageObject> dict : fragment.messagesDict) {
+                    if (dict == null) {
+                        continue;
+                    }
+                    MessageObject candidate = dict.get(messageId);
+                    if (candidate != null
+                            && candidate.getId() == messageId
+                            && candidate.getDialogId() == targetDialogId) {
+                        return candidate;
+                    }
+                }
+            }
+            if (fragment.chatAdapter != null) {
+                List<MessageObject> loaded = fragment.chatAdapter.getMessages();
+                if (loaded != null) {
+                    for (int i = 0; i < loaded.size(); i++) {
+                        MessageObject candidate = loaded.get(i);
+                        if (candidate != null
+                                && candidate.getId() == messageId
+                                && candidate.getDialogId() == targetDialogId) {
+                            return candidate;
+                        }
+                    }
+                }
+            }
+            return null;
         }
 
         @Override

@@ -27,6 +27,16 @@ public interface MessageTranslationHost<M> {
 
     int getMessageId(M message);
 
+    /**
+     * Looks up the currently live message instance in the host for {@code (dialogId, messageId)}
+     * on the UI thread, or {@code null} if the message was deleted or evicted.
+     *
+     * <p>Telegram Core replaces edited messages with a brand-new {@code MessageObject} instance
+     * while leaving the stale instance's {@code messageOwner} untouched; checking live identity
+     * ensures stale in-flight translations never overwrite or persist outdated text.
+     */
+    M findCurrentMessage(long dialogId, int messageId);
+
     boolean isPoll(M message);
 
     boolean isTranslatedFlag(M message);
