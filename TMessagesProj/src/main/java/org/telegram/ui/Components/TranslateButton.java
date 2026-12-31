@@ -60,7 +60,6 @@ import java.util.HashSet;
 
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
 
 public class TranslateButton extends FrameLayout implements Theme.Colorable {

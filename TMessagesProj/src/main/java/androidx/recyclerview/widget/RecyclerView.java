@@ -97,7 +97,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import tw.nekomimi.nekogram.NekoConfig;
+import io.github.chiyomeow.chiyogram.core.ChiyoUiBridge;
 import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 
 /**
@@ -7142,7 +7142,7 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
             try {
                 TraceCompat.beginSection(TRACE_CREATE_VIEW_TAG);
                 final VH holder = onCreateViewHolder(parent, viewType);
-                if (NekoConfig.disableVibration.Bool()) {
+                if (ChiyoUiBridge.isVibrationDisabled()) {
                     InputFeedback.disableHapticFeedback(holder.itemView);
                 }
                 if (holder.itemView.getParent() != null) {

@@ -70,7 +70,6 @@ import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import org.telegram.ui.LaunchActivity;
 import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
-import xyz.nextalone.nagram.NaConfig;
 
 import static android.os.Build.VERSION.SDK_INT;
 

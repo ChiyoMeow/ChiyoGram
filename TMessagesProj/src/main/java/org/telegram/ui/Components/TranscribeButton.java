@@ -52,7 +52,6 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
 import io.github.chiyomeow.chiyogram.utils.text.MessagePlainTextExtractor;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;

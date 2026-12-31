@@ -114,7 +114,6 @@ import java.util.Locale;
 
 import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
 import io.github.chiyomeow.chiyogram.features.translator.PinnedTranslationTracker;
-import tw.nekomimi.nekogram.NekoConfig;
 
 import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
 
