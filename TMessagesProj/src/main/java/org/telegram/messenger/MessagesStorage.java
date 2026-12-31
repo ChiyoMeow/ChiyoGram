@@ -84,18 +84,19 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import me.vkryl.core.BitwiseUtils;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 import io.github.chiyomeow.chiyogram.features.filters.FilteredMessageLookup;
 import io.github.chiyomeow.chiyogram.features.messages.TelegramMessageStoreQuery;
-import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
 import io.github.chiyomeow.chiyogram.features.history.HistorySavePreferences;
 import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 public class MessagesStorage extends BaseController {
 
     private DispatchQueue2 storageQueue;
@@ -3765,7 +3766,7 @@ public class MessagesStorage extends BaseController {
                         continue;
                     }
                     flags = filter.flags;
-                    ignoreMutedUnreadCount = NaConfig.INSTANCE.getIgnoreUnreadCount().Int() == NekoConfig.DIALOG_FILTER_EXCLUDE_MUTED;
+                    ignoreMutedUnreadCount = DialogAppearanceConfig.IGNORE_UNREAD_COUNT.get() == DialogAppearanceConfig.UNREAD_EXCLUDE_MUTED;
                     if (ignoreMutedUnreadCount && (flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) == 0) {
                         flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED;
                     }
@@ -5608,7 +5609,7 @@ public class MessagesStorage extends BaseController {
                                 continue;
                             } else {
                                 // --- AyuGram hook
-                                if (NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool()) {
+                                if (HistoryConfig.ENABLE_SAVE_EDITS_HISTORY.get()) {
                                     var prefs = new HistorySavePreferences(message, currentAccount);
                                     prefs.setDialogId(dialogId);
                                     MessageHistoryController.getInstance().onMessageEditedForce(prefs);
@@ -7257,7 +7258,7 @@ public class MessagesStorage extends BaseController {
                 }
                 unreadCount = filter.pendingUnreadCount;
                 flags = filter.flags;
-                ignoreMutedUnreadCount = NaConfig.INSTANCE.getIgnoreUnreadCount().Int() == NekoConfig.DIALOG_FILTER_EXCLUDE_MUTED;
+                ignoreMutedUnreadCount = DialogAppearanceConfig.IGNORE_UNREAD_COUNT.get() == DialogAppearanceConfig.UNREAD_EXCLUDE_MUTED;
                 if (ignoreMutedUnreadCount && (flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED) == 0) {
                     flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED;
                 }
@@ -15486,7 +15487,7 @@ public class MessagesStorage extends BaseController {
                 cursor = null;
                 if (!dialogs.isEmpty()) {
                     // save deleted messages from encrypted chats
-                    if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                    if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                         var ayuMessagesController = MessageHistoryController.getInstance();
                         for (int a = 0, N = dialogs.size(); a < N; a++) {
                             long dialogId = dialogs.keyAt(a);
@@ -15506,7 +15507,7 @@ public class MessagesStorage extends BaseController {
                         long dialogId = dialogs.keyAt(a);
                         ArrayList<Integer> mids = dialogs.valueAt(a);
                         // notify about deleted messages
-                        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                        if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                             final long dialogIdFinal = dialogId;
                             final ArrayList<Integer> midsFinal = new ArrayList<>(mids);
                             AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, dialogIdFinal, midsFinal));
@@ -17361,13 +17362,13 @@ public class MessagesStorage extends BaseController {
                                         // --- AyuGram hook
                                         if (message.from_id != null) {
                                             if (!oldMessage.message.equals(message.message) || !sameMedia) {
-                                                if (NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool()) {
+                                                if (HistoryConfig.ENABLE_SAVE_EDITS_HISTORY.get()) {
                                                     var prefs = new HistorySavePreferences(oldMessage, currentAccount);
                                                     prefs.setDialogId(dialogId);
                                                     MessageHistoryController.getInstance().onMessageEdited(prefs, message);
                                                 }
                                             }
-                                            if (NaConfig.INSTANCE.getRegexFiltersEnabled().Bool()) {
+                                            if (FilterConfig.REGEX_FILTERS_ENABLED.get()) {
                                                 FilterEngine.onMessageEdited(currentAccount, dialogId, message.id);
                                             }
                                         }

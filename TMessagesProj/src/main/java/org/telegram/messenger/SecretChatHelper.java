@@ -36,11 +36,11 @@ import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistorySavePreferences;
 import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 public class SecretChatHelper extends BaseController {
 
     public static class TL_decryptedMessageHolder extends TLObject {
@@ -256,7 +256,7 @@ public class SecretChatHelper extends BaseController {
         }
         if (newChat instanceof TLRPC.TL_encryptedChatDiscarded && newChat.history_deleted) {
             // don't delete encrypted chat dialog if save deleted messages is enabled
-            if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+            if (!SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                 AndroidUtilities.runOnUIThread(() -> getMessagesController().deleteDialog(dialog_id, 0));
             }
         }
@@ -1150,7 +1150,7 @@ public class SecretChatHelper extends BaseController {
                 } else if (serviceMessage.action instanceof TLRPC.TL_decryptedMessageActionFlushHistory) {
                     long did = DialogObject.makeEncryptedDialogId(chat.id);
                     // save all messages before flushing encrypted chat history
-                    if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                    if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                         getMessagesStorage().getStorageQueue().postRunnable(() -> {
                             saveAllMessagesFromEncryptedChat(did);
                             AndroidUtilities.runOnUIThread(() -> performFlushEncryptedHistory(did));

@@ -132,16 +132,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import me.vkryl.core.BitwiseUtils;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslatedEntityMerger;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
-import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopyPolicy;
 import io.github.chiyomeow.chiyogram.utils.text.SyntaxHighlight;
 
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 public class MessageObject {
     private static final int MESSAGE_ID_RESERVED_BITS_MASK = 0x70000000;
     private static final int MESSAGE_ID_EPHEMERAL_BITS_MASK = 0x60000000;
@@ -279,7 +279,7 @@ public class MessageObject {
     public boolean expandedExplanation;
     public boolean forceShowPollResults;
 
-    public boolean isSpoilersRevealed = NekoConfig.showSpoilersDirectly.Bool();
+    public boolean isSpoilersRevealed = MediaConfig.SHOW_SPOILERS_DIRECTLY.get();
     public boolean isMediaSpoilersRevealed;
     public boolean isMediaSpoilersRevealedInSharedMedia;
     public boolean revealingMediaSpoilers;
@@ -665,7 +665,7 @@ public class MessageObject {
     }
 
     public boolean hasMediaSpoilers() {
-        if (NekoConfig.showSpoilersDirectly.Bool()) return false;
+        if (MediaConfig.SHOW_SPOILERS_DIRECTLY.get()) return false;
         return !isRepostPreview && (messageOwner.media != null && messageOwner.media.spoiler || needDrawBluredPreview()) || isHiddenSensitive();
     }
 
@@ -725,7 +725,7 @@ public class MessageObject {
     }
 
     public boolean shouldDrawReactions() {
-        if (NaConfig.INSTANCE.getHideReactions().Bool()) {
+        if (ChatInteractionConfig.HIDE_REACTIONS.get()) {
             return false;
         }
         return !isRepostPreview;
@@ -3851,7 +3851,7 @@ public class MessageObject {
         final boolean voiceTranscriptionOpen = messageOwner != null && messageOwner.voiceTranscriptionOpen;
         final boolean manualTranslated = translateController.isManualTranslated(this);
         final boolean autoTranslated = TranslateController.isTranslatable(this) && translateController.isTranslatingDialog(getDialogId());
-        final int translatorMode = NaConfig.INSTANCE.getTranslatorMode().Int();
+        final int translatorMode = TranslatorConfig.TRANSLATOR_MODE.get();
         final boolean keepOriginal = TranslationDisplayPolicy.shouldKeepOriginalForDisplay(translatorMode, manualTranslated, autoTranslated);
         final TLRPC.TL_textWithEntities translatedText = messageOwner != null ? (voiceTranscriptionOpen ? messageOwner.translatedVoiceTranscription : messageOwner.translatedText) : null;
         final TLRPC.TL_textWithEntities summarizedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.summaryText : null;

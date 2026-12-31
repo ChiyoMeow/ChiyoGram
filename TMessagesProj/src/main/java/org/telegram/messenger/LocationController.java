@@ -37,10 +37,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.integrations.maps.LocationTransformHelper;
 
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 @SuppressLint("MissingPermission")
 public class LocationController extends BaseController implements NotificationCenter.NotificationCenterDelegate, ILocationServiceProvider.IAPIConnectionCallbacks, ILocationServiceProvider.IAPIOnConnectionFailedListener {
 
@@ -534,7 +533,7 @@ public class LocationController extends BaseController implements NotificationCe
         if (location != null && (SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos()) / 1000000000 > 60 * 5) {
             return;
         }
-        if (NekoConfig.fixDriftingForGoogleMaps() && location != null) {
+        if (GeneralConfig.fixDriftingForGoogleMaps() && location != null) {
             LocationTransformHelper.transform(location);
         }
         lastKnownLocation = location;

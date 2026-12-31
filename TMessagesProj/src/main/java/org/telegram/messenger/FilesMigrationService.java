@@ -36,10 +36,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
 
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 @RequiresApi(api = Build.VERSION_CODES.R)
 public class FilesMigrationService extends Service {
 
@@ -93,7 +92,7 @@ public class FilesMigrationService extends Service {
     }
 
     public void migrateOldFolder() {
-        File path = new File(NekoConfig.cachePath.String());
+        File path = new File(GeneralConfig.CACHE_PATH.get());
         if (!path.exists() || !path.isDirectory()) {
             return;
         }
@@ -221,7 +220,7 @@ public class FilesMigrationService extends Service {
             return;
         }
 
-        File path = new File(NekoConfig.cachePath.String());
+        File path = new File(GeneralConfig.CACHE_PATH.get());
         if (!path.exists() || !path.isDirectory()) {
             return;
         }

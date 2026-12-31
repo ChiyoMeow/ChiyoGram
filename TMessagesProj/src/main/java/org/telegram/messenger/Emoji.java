@@ -45,10 +45,9 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Objects;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiConfig;
 public class Emoji {
 
     private final static HashMap<CharSequence, DrawableInfo> rects = new HashMap<>();
@@ -97,7 +96,7 @@ public class Emoji {
     }
 
     public static boolean isSelectedCustomPack() {
-        return isSelectedEmojiPack || NekoConfig.useSystemEmoji.Bool();
+        return isSelectedEmojiPack || EmojiConfig.USE_SYSTEM_EMOJI.get();
     }
 
     public static void reloadEmoji() {
@@ -149,7 +148,7 @@ public class Emoji {
             loadingEmoji[page][page2] = true;
             Utilities.globalQueue.postRunnable(() -> {
                 Bitmap bitmap = null;
-                if (NekoConfig.useSystemEmoji.Bool() || isSelectedEmojiPack) {
+                if (EmojiConfig.USE_SYSTEM_EMOJI.get() || isSelectedEmojiPack) {
                     int emojiSize = 66;
                     bitmap = Bitmap.createBitmap(emojiSize, emojiSize, Bitmap.Config.ARGB_8888);
                     Canvas canvas = new Canvas(bitmap);
@@ -715,7 +714,7 @@ public class Emoji {
         if (cs == null || cs.length() == 0) {
             return cs;
         }
-        if (NekoConfig.useSystemEmoji.Bool() && !EmojiPackManager.containsAppleLogo(cs)) {
+        if (EmojiConfig.USE_SYSTEM_EMOJI.get() && !EmojiPackManager.containsAppleLogo(cs)) {
             return cs;
         }
 
@@ -726,7 +725,7 @@ public class Emoji {
             s = Spannable.Factory.getInstance().newSpannable(cs.toString());
         }
         boolean replacedAppleLogo = EmojiPackManager.replaceAppleLogo(s, fontMetrics);
-        if (NekoConfig.useSystemEmoji.Bool()) {
+        if (EmojiConfig.USE_SYSTEM_EMOJI.get()) {
             return replacedAppleLogo ? s : cs;
         }
         final int currentAccount = UserConfig.selectedAccount;

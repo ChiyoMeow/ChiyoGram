@@ -10,8 +10,7 @@ import org.webrtc.VideoSink;
 
 import java.util.concurrent.CountDownLatch;
 
-import tw.nekomimi.nekogram.NekoConfig;
-
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 public class NativeInstance {
 
     private Instance.OnStateUpdatedListener onStateUpdatedListener;
@@ -95,7 +94,7 @@ public class NativeInstance {
         instance.audioLevelsCallback = audioLevelsCallback;
         instance.unknownParticipantsCallback = unknownParticipantsCallback;
         instance.isGroup = true;
-        instance.nativePtr = makeGroupNativeInstance(instance, logPath, SharedConfig.disableVoiceAudioEffects, videoCapturer, screencast, noiseSupression, isConference, audioDeviceMode, referenceEngine, dred.weightsPath, dred.fixedPacketLossPercent, dred.receiveEnabled, (short) NekoConfig.customAudioBitrate.Int());
+        instance.nativePtr = makeGroupNativeInstance(instance, logPath, SharedConfig.disableVoiceAudioEffects, videoCapturer, screencast, noiseSupression, isConference, audioDeviceMode, referenceEngine, dred.weightsPath, dred.fixedPacketLossPercent, dred.receiveEnabled, ExperimentalConfig.CUSTOM_AUDIO_BITRATE.get().shortValue());
         return instance;
     }
 

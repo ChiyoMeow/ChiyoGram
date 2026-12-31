@@ -143,8 +143,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import me.vkryl.core.BitwiseUtils;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
@@ -154,7 +152,6 @@ import io.github.chiyomeow.chiyogram.features.filters.FilteredMessageLookup;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
 import io.github.chiyomeow.chiyogram.features.messages.TelegramMessageStoreQuery;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
-import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPremiumStatusHelper;
 
 import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
@@ -165,6 +162,15 @@ import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 import io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenController;
 import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptController;
 
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConfig;
+import io.github.chiyomeow.chiyogram.features.messages.MessageBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.SpyPrivacyConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 public class MessagesController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
 
     public int lastKnownSessionsCount;
@@ -726,7 +732,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (dialogFilters.isEmpty()) {
             return;
         }
-        if (!premium && !NekoConfig.localPremium.Bool()) {
+        if (!premium && !LocalPeerAppearanceConfig.LOCAL_PREMIUM.get()) {
             if (!dialogFilters.get(0).isDefault()) {
                 for (int i = 1; i < dialogFilters.size(); i++) {
                     if (dialogFilters.get(i).isDefault()) {
@@ -759,7 +765,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (!filtersSortedById.get(i).locked) {
                         changed = true;
                     }
-                    filtersSortedById.get(i).locked = !NekoConfig.localPremium.Bool();
+                    filtersSortedById.get(i).locked = !LocalPeerAppearanceConfig.LOCAL_PREMIUM.get();
                 } else {
                     if (filtersSortedById.get(i).locked) {
                         changed = true;
@@ -798,7 +804,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isPremiumUser(TLRPC.User currentUser) {
-        return currentUser != null && (currentUser.premium || currentUser.id == getUserConfig().getClientUserId() && NekoConfig.localPremium.Bool()) && !isSupportUser(currentUser);
+        return currentUser != null && (currentUser.premium || currentUser.id == getUserConfig().getClientUserId() && LocalPeerAppearanceConfig.LOCAL_PREMIUM.get()) && !isSupportUser(currentUser);
     }
 
     public boolean didPressTranscribeButtonEnough() {
@@ -1506,7 +1512,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 return 0;
             }
         }
-        if (NaConfig.INSTANCE.getSortByUnread().Bool()) {
+        if (DialogAppearanceConfig.SORT_BY_UNREAD.get()) {
             boolean priority1 = ChatsHelper.getInstance(currentAccount).isUnreadSortPriority(dialog1);
             boolean priority2 = ChatsHelper.getInstance(currentAccount).isUnreadSortPriority(dialog2);
             if (priority1 != priority2) {
@@ -1549,7 +1555,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 return 0;
             }
         }
-        if (NaConfig.INSTANCE.getSortByUnread().Bool()) {
+        if (DialogAppearanceConfig.SORT_BY_UNREAD.get()) {
             boolean priority1 = ChatsHelper.getInstance(currentAccount).isUnreadSortPriority(dialog1);
             boolean priority2 = ChatsHelper.getInstance(currentAccount).isUnreadSortPriority(dialog2);
             if (priority1 != priority2) {
@@ -2366,7 +2372,7 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (response instanceof TLRPC.TL_messages_dialogFilters) {
                 TLRPC.TL_messages_dialogFilters res = (TLRPC.TL_messages_dialogFilters) response;
                 if (folderTags != res.tags_enabled) {
-                    setFolderTags(res.tags_enabled || !getUserConfig().isPremium() && NekoConfig.localPremium.Bool());
+                    setFolderTags(res.tags_enabled || !getUserConfig().isPremium() && LocalPeerAppearanceConfig.LOCAL_PREMIUM.get());
                     AndroidUtilities.runOnUIThread(() -> {
                         getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
                     });
@@ -4860,7 +4866,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         fromCache = fromCache && user.id / 1000 != 333 && user.id != 777000;
         TLRPC.User oldUser = users.get(user.id);
-        if (NaConfig.INSTANCE.getSaveLocalLastSeen().Bool() && user.id != getUserConfig().getClientUserId() && user.status instanceof TLRPC.TL_userStatusOffline) {
+        if (SpyPrivacyConfig.SAVE_LOCAL_LAST_SEEN.get() && user.id != getUserConfig().getClientUserId() && user.status instanceof TLRPC.TL_userStatusOffline) {
             int lastSeen = user.status.expires;
             if (lastSeen > 0) {
                 LastSeenController.saveLastSeen(user.id, lastSeen);
@@ -7175,7 +7181,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 loadingBlockedPeers = false;
                 getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad);
-                if (!reset && !blockedEndReached && NekoConfig.ignoreBlocked.Bool()) {
+                if (!reset && !blockedEndReached && FilterConfig.IGNORE_BLOCKED.get()) {
                     getBlockedPeers(false);
                 }
             }
@@ -7595,7 +7601,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
         // --- AyuGram hook
         int ayuDeletedMessagesCount = 0;
-        if (!scheduled && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!scheduled && SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
             var ayuMessagesController = MessageHistoryController.getInstance();
             if (DialogObject.isEncryptedDialog(dialogId) && messages != null && !messages.isEmpty()) { // process TTL messages from secrets
                 final ArrayList<Integer> messagesCopy = new ArrayList<>(messages);
@@ -8198,7 +8204,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (dialogs == null) {
             return new ArrayList<>();
         }
-        if (NaConfig.INSTANCE.getHideArchive().Bool() && folderId != 1) {
+        if (DialogAppearanceConfig.HIDE_ARCHIVE.get() && folderId != 1) {
             removeFolder(1);
         }
         return dialogs;
@@ -8407,7 +8413,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     protected void deleteDialog(long did, int first, int onlyHistory, int max_id, boolean revoke, TLRPC.InputPeer peer, long taskId) {
-        if (onlyHistory == 3 && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (onlyHistory == 3 && SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
             return;
         }
         if (onlyHistory == 2) {
@@ -9574,7 +9580,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 Integer threadId = threadEntry.getKey();
                 ArrayList<PrintingUser> arr = threadEntry.getValue();
                 // ignoreBlocked start
-                if (NekoConfig.ignoreBlocked.Bool()) {
+                if (FilterConfig.IGNORE_BLOCKED.get()) {
                     LongSparseIntArray blockePeersCopy = blockePeers.clone();
                     ArrayList<PrintingUser> filteredArr = new ArrayList<>();
                     for (PrintingUser pu : arr) {
@@ -9853,7 +9859,7 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (action == 9) {
                 req.action = new TLRPC.TL_sendMessageUploadAudioAction();
             } else if (action == 10) {
-                if (NekoConfig.disableChoosingSticker.Bool())
+                if (ExperimentalConfig.DISABLE_CHOOSING_STICKER.get())
                     req.action = new TLRPC.TL_sendMessageTypingAction();
                 else
                     req.action = new TLRPC.TL_sendMessageChooseStickerAction();
@@ -15853,7 +15859,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     newTaskId = taskId;
                 }
 
-                if (!NekoConfig.unlimitedPinnedDialogs.Bool()) getConnectionsManager().sendRequest(req, (response, error) -> {
+                if (!ExperimentalConfig.UNLIMITED_PINNED_DIALOGS.get()) getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (newTaskId != 0) {
                         getMessagesStorage().removePendingTask(newTaskId);
                     }
@@ -15865,7 +15871,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void loadPinnedDialogs(final int folderId, long newDialogId, ArrayList<Long> order) {
-        if (NekoConfig.unlimitedPinnedDialogs.Bool()) {
+        if (ExperimentalConfig.UNLIMITED_PINNED_DIALOGS.get()) {
             return;
         }
         if (loadingPinnedDialogs.indexOfKey(folderId) >= 0 || getUserConfig().isPinnedDialogsLoaded(folderId)) {
@@ -18150,7 +18156,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 long dialogId = MessageObject.getPeerId(update.peer);
 
                 getMessagesStorage().updateMessageReactions(dialogId, update.msg_id, update.reactions);
-                if (NaConfig.INSTANCE.getSaveLocalLastSeen().Bool()) {
+                if (SpyPrivacyConfig.SAVE_LOCAL_LAST_SEEN.get()) {
                     LastSeenController.saveLastSeenFromMessageReactions(update.reactions, getUserConfig().getClientUserId());
                 }
 
@@ -18334,7 +18340,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         // --- AyuGram request hook
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && deletedMessages != null) {
+        if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get() && deletedMessages != null) {
             var ayuMessagesController = MessageHistoryController.getInstance();
             var deletedMessagesFinal = deletedMessages.clone();
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
@@ -18579,7 +18585,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         } else if (update.status instanceof TLRPC.TL_userStatusLastMonth) {
                             update.status.expires = -102;
                         }
-                        if (NaConfig.INSTANCE.getSaveLocalLastSeen().Bool() && update.status instanceof TLRPC.TL_userStatusOffline) {
+                        if (SpyPrivacyConfig.SAVE_LOCAL_LAST_SEEN.get() && update.status instanceof TLRPC.TL_userStatusOffline) {
                             int lastSeen = update.status.expires;
                             if (lastSeen > 0) {
                                 LastSeenController.saveLastSeen(update.user_id, lastSeen);
@@ -20325,7 +20331,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {
         // na: disable ad
-        if (NaConfig.INSTANCE.getDisableAds().Bool()) {
+        if (HistoryConfig.DISABLE_ADS.get()) {
             return null;
         }
         SponsoredMessagesInfo info = sponsoredMessages.get(dialogId);
@@ -21367,7 +21373,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public String getRestrictionReason(ArrayList<TLRPC.RestrictionReason> reasons) {
-        if (reasons.isEmpty() || NekoConfig.ignoreContentRestrictions.Bool()) {
+        if (reasons.isEmpty() || MessageBehaviorConfig.IGNORE_CONTENT_RESTRICTIONS.get()) {
             return null;
         }
         for (int a = 0, N = reasons.size(); a < N; a++) {
@@ -22476,7 +22482,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean storiesEnabled() {
-        if (NaConfig.INSTANCE.getDisableStories().Bool() || getUserConfig().isBot()) return false;
+        if (ExperimentalConfig.DISABLE_STORIES.get() || getUserConfig().isBot()) return false;
         switch (storiesPosting) {
             case "premium":
                 return getUserConfig().isPremium();
@@ -22507,7 +22513,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     /** The news_feed app config: the News main tab offered to this user (else Contacts, and the optional Calls tab, as before it). */
     public boolean newsFeedAllowed() {
-        if (NaConfig.INSTANCE.getDisableNewsFeed().Bool()) {
+        if (NavigationConfig.DISABLE_NEWS_FEED.get()) {
             return false;
         }
         final String v = config.newsFeed.get();

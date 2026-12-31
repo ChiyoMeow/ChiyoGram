@@ -85,15 +85,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.net.ssl.SSLException;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.integrations.telegram.RpcErrorToastHelper;
 
 import io.github.chiyomeow.chiyogram.core.config.CustomApiConfig;
 import io.github.chiyomeow.chiyogram.core.network.ChiyoDnsResolver;
 import io.github.chiyomeow.chiyogram.core.network.IpAddressUtils;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 public class ConnectionsManager extends BaseController {
 
     public final static int ConnectionTypeGeneric = 1;
@@ -510,7 +509,7 @@ public class ConnectionsManager extends BaseController {
                         if (BuildVars.LOGS_ENABLED && error.code != -2000) {
                             FileLog.e(object + " got error " + error.code + " " + error.text);
                         }
-                        if (NaConfig.INSTANCE.getShowRPCError().Bool()) {
+                        if (ExperimentalConfig.SHOW_RPC_ERROR.get()) {
                             RpcErrorToastHelper.showErrorToast(object, errorText);
                         }
                     }
@@ -971,7 +970,7 @@ public class ConnectionsManager extends BaseController {
                 }
                 lastDnsRequestTime = System.currentTimeMillis();
 
-                if (NekoConfig.dnsType.Int() == NekoConfig.DNS_TYPE_NAX || NekoConfig.dnsType.Int() == NekoConfig.DNS_TYPE_CUSTOM_DOH) {
+                if (NetworkConfig.DNS_TYPE.get() == NetworkConfig.DNS_TYPE_NAX || NetworkConfig.DNS_TYPE.get() == NetworkConfig.DNS_TYPE_CUSTOM_DOH) {
                     FileLog.d("start custom dns txt task");
                     DnsTxtLoadTask task = new DnsTxtLoadTask(currentAccount);
                     task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
@@ -1228,7 +1227,7 @@ public class ConnectionsManager extends BaseController {
                 }
             }
             if (hasIpv6) {
-                if (!hasIpv4 || forceTryIpV6 || NekoConfig.useIPv6.Bool()) {
+                if (!hasIpv4 || forceTryIpV6 || NetworkConfig.USE_IPV6.get()) {
                     return USE_IPV6_ONLY;
                 } else if (hasStrangeIpv4) {
                     return USE_IPV4_IPV6_RANDOM;
@@ -1274,7 +1273,7 @@ public class ConnectionsManager extends BaseController {
         }
 
         protected ResolvedDomain doInBackground(Void... voids) {
-            if (NekoConfig.dnsType.Int() != NekoConfig.DNS_TYPE_DEFAULT) {
+            if (NetworkConfig.DNS_TYPE.get() != NetworkConfig.DNS_TYPE_DEFAULT) {
                 return dnsFactoryLookup();
             }
             ByteArrayOutputStream outbuf = null;

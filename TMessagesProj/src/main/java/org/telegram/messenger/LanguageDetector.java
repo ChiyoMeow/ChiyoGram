@@ -1,7 +1,7 @@
 package org.telegram.messenger;
 
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 public class LanguageDetector {
     public interface StringCallback {
         void run(String str);
@@ -11,7 +11,7 @@ public class LanguageDetector {
     }
 
     public static boolean hasSupport() {
-        return NaConfig.INSTANCE.getEnableLanguageDetection().Bool();
+        return TranslatorConfig.ENABLE_LANGUAGE_DETECTION.get();
     }
 
     public static void detectLanguage(String text, StringCallback onSuccess, ExceptionCallback onFail) {

@@ -628,18 +628,24 @@ public class FileLoader extends BaseController {
     public void cancel(FileLoadOperation operation) {
         if (operation == null) return;
         final String fileName = operation.getFileName();
-        LoadOperationUIObject uiObject = loadOperationPathsUI.remove(fileName);
-        Runnable runnable = uiObject != null ? uiObject.loadInternalRunnable : null;
-        boolean removed = uiObject != null;
-        if (runnable != null) {
-            fileLoaderQueue.cancelRunnable(runnable);
-        }
-        fileLoaderQueue.postRunnable(() -> cancelActiveOperationOnQueue(fileName, null));
-        if (removed) {
-            AndroidUtilities.runOnUIThread(() -> {
-                getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
-            });
-        }
+        if (TextUtils.isEmpty(fileName)) return;
+        fileLoaderQueue.postRunnable(() -> {
+            if (loadOperationPaths.get(fileName) != operation) {
+                return;
+            }
+            LoadOperationUIObject uiObject = loadOperationPathsUI.remove(fileName);
+            Runnable runnable = uiObject != null ? uiObject.loadInternalRunnable : null;
+            boolean removed = uiObject != null;
+            if (runnable != null) {
+                fileLoaderQueue.cancelRunnable(runnable);
+            }
+            cancelActiveOperationOnQueue(fileName, operation);
+            if (removed) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
+                });
+            }
+        });
     }
 
     /**
@@ -1403,20 +1409,6 @@ public class FileLoader extends BaseController {
                 } else {
                     listeners.get(i).onOperationFailed(resolvedName, operation, failReason);
                 }
-            }
-        }, delay);
-    }
-
-    private void checkDownloadQueue(FileLoadOperation operation, FileLoaderPriorityQueue queue) {
-        checkDownloadQueue(operation, queue, 0);
-    }
-
-    private void checkDownloadQueue(FileLoadOperation operation, FileLoaderPriorityQueue queue, long delay) {
-        fileLoaderQueue.postRunnable(() -> {
-            if (queue.remove(operation)) {
-                loadOperationPaths.remove(operation.getFileName(), operation);
-                sharedDownloadOwnership.onOperationRemoved(operation.getFileName(), operation);
-                queue.checkLoadingOperations(operation.isStory);
             }
         }, delay);
     }

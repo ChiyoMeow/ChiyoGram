@@ -140,9 +140,9 @@ import io.github.chiyomeow.chiyogram.features.messages.copy.CopyMediaCacheCoordi
 import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopyPolicy;
 import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopySender;
 import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
 public class SendMessagesHelper extends BaseController implements NotificationCenter.NotificationCenterDelegate {
 
     public static final int MEDIA_TYPE_DICE = 11;
@@ -2561,7 +2561,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     newMsg.message = "";
                 }
 
-                if (!((newMsg.params.containsKey("fwd_id") || newMsg.params.containsKey("fwd_peer")) || msgObj.isForwarded() || MessageObject.isForwardedMessage(newMsg)) && NaConfig.INSTANCE.getEnablePanguOnSending().Bool()) {
+                if (!((newMsg.params.containsKey("fwd_id") || newMsg.params.containsKey("fwd_peer")) || msgObj.isForwarded() || MessageObject.isForwardedMessage(newMsg)) && ExperimentalConfig.ENABLE_PANGU_ON_SENDING.get()) {
                     TextSpacingUtils.SpacedText spaced = TextSpacingUtils.spacingText(newMsg.message, msgObj.messageOwner.entities);
                     newMsg.message = spaced.text();
                     newMsg.entities = spaced.entities();
@@ -4792,7 +4792,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         TL_iv.RichMessage richMessage = sendMessageParams.richMessage;
 
         boolean canSendGames = sendMessageParams.canSendGames;
-        boolean canUsePangu = sendMessageParams.canUsePangu == null ? NaConfig.INSTANCE.getEnablePanguOnSending().Bool() : sendMessageParams.canUsePangu;
+        boolean canUsePangu = sendMessageParams.canUsePangu == null ? ExperimentalConfig.ENABLE_PANGU_ON_SENDING.get() : sendMessageParams.canUsePangu;
 
         if (sendMessageChatArguments.welcomeMessageChatId != 0) {
             peer = -sendMessageChatArguments.welcomeMessageChatId;
@@ -11653,7 +11653,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             videoEditedInfo = info.videoEditedInfo != null ? info.videoEditedInfo : createCompressionSettings(info.path, info.livePhotoVideoOffset);
                         }
 
-                        if (NaConfig.INSTANCE.getSendMp4DocumentAsVideo().Bool() || (!forceDocument && (videoEditedInfo != null || info.path.endsWith("mp4")) || info.isLivePhoto)) {
+                        if (ExperimentalConfig.SEND_MP4_DOCUMENT_AS_VIDEO.get() || (!forceDocument && (videoEditedInfo != null || info.path.endsWith("mp4")) || info.isLivePhoto)) {
                             if (info.path == null && info.searchImage != null) {
                                 if (info.searchImage.photo instanceof TLRPC.TL_photo) {
                                     info.path = FileLoader.getInstance(accountInstance.getCurrentAccount()).getPathToAttach(info.searchImage.photo, true).getAbsolutePath();
@@ -12738,7 +12738,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         public MessageObject replyToMsg;
         public MessageObject replyToTopMsg;
         public TLRPC.WebPage webPage;
-        public boolean searchLinks = !NekoConfig.disableLinkPreviewByDefault.Bool();
+        public boolean searchLinks = !ChatBehaviorConfig.DISABLE_LINK_PREVIEW_BY_DEFAULT.get();
         public MessageObject retryMessageObject;
         public ArrayList<TLRPC.MessageEntity> entities;
         public TLRPC.ReplyMarkup replyMarkup;

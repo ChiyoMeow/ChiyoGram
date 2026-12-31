@@ -24,8 +24,8 @@ import java.util.Arrays;
 
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationDispatcher;
-import tw.nekomimi.nekogram.NekoConfig;
 
+import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 public class UserConfig extends BaseController {
 
     public static int selectedAccount;
@@ -640,7 +640,7 @@ public class UserConfig extends BaseController {
         if (user == null) {
             return false;
         }
-        return user.premium || NekoConfig.localPremium.Bool();
+        return user.premium || LocalPeerAppearanceConfig.LOCAL_PREMIUM.get();
     }
 
     public Long getEmojiStatus() {

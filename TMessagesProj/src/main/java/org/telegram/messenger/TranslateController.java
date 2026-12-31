@@ -62,8 +62,6 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslationTaskHandle;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
 import io.github.chiyomeow.chiyogram.features.translator.messages.MessageTranslationContextBuilder;
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
 
 public class TranslateController extends BaseController {
 
@@ -389,7 +387,7 @@ public class TranslateController extends BaseController {
     public String getDialogTranslateTo(long dialogId) {
         String lang = translateDialogLanguage.get(dialogId);
         if (TextUtils.isEmpty(lang)) {
-            String nekoTranslateToLang = NekoConfig.translateToLang.String();
+            String nekoTranslateToLang = TranslatorConfig.TRANSLATE_TO_LANG.get();
             if (!TextUtils.isEmpty(nekoTranslateToLang)) {
                 lang = nekoTranslateToLang;
             } else {

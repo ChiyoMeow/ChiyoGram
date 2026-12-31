@@ -93,8 +93,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 /**
  * image filter types
  * suffixes:
@@ -1741,7 +1740,7 @@ public class ImageLoader {
         private void onPostExecute(final Drawable drawable) {
             AndroidUtilities.runOnUIThread(() -> {
                 // save deleted media from cache
-                if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && cacheImage.finalFilePath != null && cacheImage.parentObject instanceof MessageObject messageObject) {
+                if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get() && cacheImage.finalFilePath != null && cacheImage.parentObject instanceof MessageObject messageObject) {
                     if (messageObject.isAyuDeleted()) {
                         String fileName = cacheImage.finalFilePath.getName();
                         if (fileName.endsWith(".jpg") || fileName.endsWith(".mp4")) {
@@ -2303,7 +2302,7 @@ public class ImageLoader {
                             }
                         }
                         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.fileLoaded, location, finalFile);
-                        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && ayuDeleted) {
+                        if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get() && ayuDeleted) {
                             NotificationCenter.getInstance(currentAccount).postNotificationName(HistoryConstants.DELETED_MEDIA_LOADED_NOTIFICATION, location, finalFile);
                         }
                         ImageLoader.this.fileDidLoaded(location, finalFile, type);

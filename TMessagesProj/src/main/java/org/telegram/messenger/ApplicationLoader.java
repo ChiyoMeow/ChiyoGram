@@ -68,11 +68,11 @@ import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateBottomSheet;
 import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateLayout;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import org.telegram.ui.LaunchActivity;
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 
 import static android.os.Build.VERSION.SDK_INT;
 
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 public class ApplicationLoader extends Application {
 
     public static ApplicationLoader applicationLoaderInstance;
@@ -127,7 +127,7 @@ public class ApplicationLoader extends Application {
 
     public static IMapsProvider getMapsProvider() {
         if (mapsProvider == null) {
-            if (NekoConfig.useOSMDroidMap.Bool())
+            if (GeneralConfig.USE_OSMDROID_MAP.get())
                 mapsProvider = new OSMDroidMapsProvider();
             else {
                 mapsProvider = new GoogleMapsProvider();

@@ -100,12 +100,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Consumer;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.ui.theme.NotificationThemeColors;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.appearance.icons.IconConfig;
+import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeConfig;
 public class NotificationsController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
 
     public static final String EXTRA_VOICE_REPLY = "extra_voice_reply";
@@ -1153,7 +1156,7 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     continue;
                 }
-                if (NekoConfig.ignoreBlocked.Bool() && (getMessagesController().blockePeers.indexOfKey(messageObject.getFromChatId()) >= 0 || FilterEngine.isCustomFilteredPeer(messageObject.getFromChatId()))) {
+                if (FilterConfig.IGNORE_BLOCKED.get() && (getMessagesController().blockePeers.indexOfKey(messageObject.getFromChatId()) >= 0 || FilterEngine.isCustomFilteredPeer(messageObject.getFromChatId()))) {
                     continue;
                 }
                 if (FilterEngine.isBlockedChannel(messageObject.getFromChatId())) {
@@ -1882,7 +1885,7 @@ public class NotificationsController extends BaseController implements Notificat
 
     private boolean shouldHideNotificationContentForPasscode() {
         return (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter) &&
-                !NaConfig.INSTANCE.getShowNotificationPreviewWhenLocked().Bool();
+                !PasscodeConfig.SHOW_NOTIFICATION_PREVIEW_WHEN_LOCKED.get();
     }
 
     public String getShortStringForMessage(MessageObject messageObject, String[] userName, boolean[] preview) {
@@ -2567,7 +2570,7 @@ public class NotificationsController extends BaseController implements Notificat
             return null;
         }
         StringBuilder stringBuilder = new StringBuilder(text);
-        if (NekoConfig.showSpoilersDirectly.Bool())
+        if (MediaConfig.SHOW_SPOILERS_DIRECTLY.get())
             return stringBuilder.toString();
         if (messageObject != null && messageObject.didSpoilLoginCode()) {
             return stringBuilder.toString();
@@ -3749,7 +3752,7 @@ public class NotificationsController extends BaseController implements Notificat
             } else {
                 icon = IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.book_group);
             }
-            if (supportsBubble && !NekoConfig.disableNotificationBubbles.Bool()) {
+            if (supportsBubble && !GeneralConfig.DISABLE_NOTIFICATION_BUBBLES.get()) {
                 NotificationCompat.BubbleMetadata.Builder bubbleBuilder =
                         new NotificationCompat.BubbleMetadata.Builder(
                                 PendingIntent.getActivity(ApplicationLoader.applicationContext, 0, intent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT),
@@ -4282,7 +4285,7 @@ public class NotificationsController extends BaseController implements Notificat
             }
             SharedPreferences preferences = getAccountInstance().getNotificationsSettings();
             int dismissDate = preferences.getInt("dismissDate", 0);
-            if (!lastMessageObject.isStoryPush && (lastMessageObject.messageOwner.date <= dismissDate && NaConfig.INSTANCE.getPushServiceType().Int() != 3)) {
+            if (!lastMessageObject.isStoryPush && (lastMessageObject.messageOwner.date <= dismissDate && PushServiceCoordinator.PUSH_SERVICE_TYPE.get() != 3)) {
                 dismissNotification();
                 return;
             }
@@ -4428,7 +4431,7 @@ public class NotificationsController extends BaseController implements Notificat
                 for (int i = 0; i < count; i++) {
                     MessageObject messageObject = pushMessages.get(i);
                     String message = getStringForMessage(messageObject, false, text, null);
-                    if (message == null || !messageObject.isStoryPush && (messageObject.messageOwner.date <= dismissDate && NaConfig.INSTANCE.getPushServiceType().Int() != 3)) {
+                    if (message == null || !messageObject.isStoryPush && (messageObject.messageOwner.date <= dismissDate && PushServiceCoordinator.PUSH_SERVICE_TYPE.get() != 3)) {
                         continue;
                     }
                     if (silent == 2) {
@@ -5157,7 +5160,7 @@ public class NotificationsController extends BaseController implements Notificat
             long dialog_id = messageObject.getDialogId();
             long topicId = MessageObject.getTopicId(currentAccount, messageObject.messageOwner, getMessagesController().isForum(messageObject));
             int dismissDate = preferences.getInt("dismissDate" + dialog_id, 0);
-            if (!messageObject.isStoryPush && (messageObject.messageOwner.date <= dismissDate && NaConfig.INSTANCE.getPushServiceType().Int() != 3)) {
+            if (!messageObject.isStoryPush && (messageObject.messageOwner.date <= dismissDate && PushServiceCoordinator.PUSH_SERVICE_TYPE.get() != 3)) {
                 FileLog.d("showExtraNotifications: dialog " + dialog_id + " is skipped, message date (" + messageObject.messageOwner.date + " <= " + dismissDate + ")");
                 continue;
             }
@@ -5230,7 +5233,7 @@ public class NotificationsController extends BaseController implements Notificat
 
         long selfUserId = getUserConfig().getClientUserId();
         boolean waitingForPasscode = AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter;
-        boolean hideNotificationContent = waitingForPasscode && !NaConfig.INSTANCE.getShowNotificationPreviewWhenLocked().Bool();
+        boolean hideNotificationContent = waitingForPasscode && !PasscodeConfig.SHOW_NOTIFICATION_PREVIEW_WHEN_LOCKED.get();
         boolean passcode = SharedConfig.passcodeHash.length() > 0;
         FileLog.d("showExtraNotifications: passcode="+passcode+" waitingForPasscode=" + waitingForPasscode + " hideNotificationContent=" + hideNotificationContent + " selfUserId=" + selfUserId + " useSummaryNotification=" + useSummaryNotification);
 
@@ -5592,7 +5595,7 @@ public class NotificationsController extends BaseController implements Notificat
                         FileLog.d("showExtraNotifications: ["+dialogId+"] continue; topic id is not equal: topicId=" + topicId + " messageTopicId=" + messageTopicId + "; selfId=" + getUserConfig().getClientUserId());
                         continue;
                     }
-                    if (NekoConfig.ignoreBlocked.Bool() && (getMessagesController().blockePeers.indexOfKey(messageObject.getFromChatId()) >= 0 || FilterEngine.isCustomFilteredPeer(messageObject.getFromChatId()))) {
+                    if (FilterConfig.IGNORE_BLOCKED.get() && (getMessagesController().blockePeers.indexOfKey(messageObject.getFromChatId()) >= 0 || FilterEngine.isCustomFilteredPeer(messageObject.getFromChatId()))) {
                         continue;
                     }
                     if (FilterEngine.isBlockedChannel(messageObject.getFromChatId())) {
@@ -6683,7 +6686,7 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     public static int getNotificationIconResId() {
-        int notificationIconConfigValue = NaConfig.INSTANCE.getNotificationIcon().Int();
+        int notificationIconConfigValue = IconConfig.NOTIFICATION_ICON.get();
         if (notificationIconConfigValue == 0) {
             return R.drawable.notification;
         }
