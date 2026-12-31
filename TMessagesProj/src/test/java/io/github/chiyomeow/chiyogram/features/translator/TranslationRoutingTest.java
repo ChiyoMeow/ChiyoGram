@@ -4,7 +4,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -30,8 +29,6 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmPresetRegistry;
 import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
-import tw.nekomimi.nekogram.config.ConfigItem;
-import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
 
 public class TranslationRoutingTest {
 
@@ -120,21 +117,21 @@ public class TranslationRoutingTest {
     }
 
     @Test
-    public void legacyConfigItemAdapterPreservesIdentityAndSingleSourceOfTruth() {
-        LegacyConfigItemAdapter<Integer> adapter =
-                LegacyConfigItemAdapter.forInt(TranslatorConfig.TRANSLATION_PROVIDER);
-        ConfigItem asConfigItem = adapter;
+    public void translatorProviderKeySharesSingleSourceOfTruthWithRawMainStore() {
+        assertEquals(TranslationProviderId.GOOGLE,
+                TranslatorConfig.TRANSLATION_PROVIDER.get().intValue());
 
-        assertSame(adapter, asConfigItem);
-        assertEquals(TranslationProviderId.GOOGLE, adapter.Int());
-
-        // Write through new TranslatorConfig -> immediately visible through legacy adapter.
+        // Write through TranslatorConfig -> immediately visible in raw main store.
         TranslatorConfig.setDefaultProvider(TranslationProviderId.LLM);
-        assertEquals(TranslationProviderId.LLM, adapter.Int());
+        assertEquals(TranslationProviderId.LLM,
+                ConfigStores.main().getInt(TranslatorConfig.KEY_TRANSLATION_PROVIDER, -1));
 
-        // Write through legacy adapter -> immediately visible through TranslatorConfig.
-        adapter.setConfigInt(TranslationProviderId.REAL_MICROSOFT);
+        // Write through raw main store -> immediately visible through TranslatorConfig.
+        ConfigStores.main().putInt(TranslatorConfig.KEY_TRANSLATION_PROVIDER,
+                TranslationProviderId.REAL_MICROSOFT);
         assertEquals(TranslationProviderId.REAL_MICROSOFT, TranslatorConfig.getDefaultProvider());
+        assertEquals(TranslationProviderId.REAL_MICROSOFT,
+                TranslatorConfig.TRANSLATION_PROVIDER.get().intValue());
     }
 
     @Test

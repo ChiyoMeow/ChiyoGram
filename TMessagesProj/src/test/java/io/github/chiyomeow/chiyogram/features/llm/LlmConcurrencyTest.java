@@ -34,7 +34,6 @@ import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
-import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
 
 public class LlmConcurrencyTest {
 
@@ -217,11 +216,9 @@ public class LlmConcurrencyTest {
     }
 
     @Test
-    public void revokingSecondaryKeyInMultiKeyPoolInvalidatesRetryAttemptAndLegacyAdapterBumpsEpoch() {
+    public void revokingSecondaryKeyInMultiKeyPoolInvalidatesRetryAttemptAndConfigKeyEditBumpsEpoch() {
         LlmConfig.setActivePreset(LlmPresetRegistry.OPENAI);
-        LegacyConfigItemAdapter<String> legacyKeyAdapter =
-                LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_OPENAI_KEY);
-        legacyKeyAdapter.setConfigString("sk-key-A, sk-key-B");
+        LlmConfig.LLM_PROVIDER_OPENAI_KEY.set("sk-key-A, sk-key-B");
 
         LlmProviderConfig session = LlmConfig.captureRequestConfig(
                 null, new LlmApiKeyRotator(), "https://default.example/v1", "gpt-5-mini");
@@ -237,15 +234,15 @@ public class LlmConcurrencyTest {
         assertFalse("Key pool mutation removing B must invalidate entire session",
                 LlmConfig.isSnapshotStillValid(session, 0, "https://default.example/v1"));
 
-        // 2. Re-capture with [A, B], then revoke B via LegacyConfigItemAdapter -> MUST bump CONFIG_EPOCH too.
-        legacyKeyAdapter.setConfigString("sk-key-A, sk-key-B");
+        // 2. Re-capture with [A, B], then revoke B via ConfigKey.set -> MUST bump CONFIG_EPOCH too.
+        LlmConfig.LLM_PROVIDER_OPENAI_KEY.set("sk-key-A, sk-key-B");
         LlmProviderConfig session2 = LlmConfig.captureRequestConfig(
                 null, new LlmApiKeyRotator(), "https://default.example/v1", "gpt-5-mini");
         long epochBefore = LlmConfig.getConfigEpoch();
         assertTrue(LlmConfig.isSnapshotStillValid(session2, 1, "https://default.example/v1"));
 
-        legacyKeyAdapter.setConfigString("sk-key-A");
-        assertTrue("LegacyConfigItemAdapter credential edit must bump CONFIG_EPOCH",
+        LlmConfig.LLM_PROVIDER_OPENAI_KEY.set("sk-key-A");
+        assertTrue("ConfigKey credential edit must bump CONFIG_EPOCH",
                 LlmConfig.getConfigEpoch() > epochBefore);
         assertFalse(LlmConfig.isSnapshotStillValid(session2, 1, "https://default.example/v1"));
     }

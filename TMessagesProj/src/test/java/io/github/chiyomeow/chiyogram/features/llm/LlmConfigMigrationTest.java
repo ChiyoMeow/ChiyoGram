@@ -4,7 +4,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -30,8 +29,6 @@ import io.github.chiyomeow.chiyogram.features.llm.net.OpenAICompatClient;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 import okhttp3.OkHttpClient;
-import tw.nekomimi.nekogram.config.ConfigItem;
-import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
 
 public class LlmConfigMigrationTest {
 
@@ -199,17 +196,14 @@ public class LlmConfigMigrationTest {
     }
 
     @Test
-    public void legacyConfigItemAdapterMaintainsIdentityAndZeroDualCacheForLlmKeys() {
-        LegacyConfigItemAdapter<String> geminiAdapter =
-                LegacyConfigItemAdapter.forString(LlmConfig.LLM_PROVIDER_GEMINI_KEY);
-        ConfigItem asLegacy = geminiAdapter;
-        assertSame(geminiAdapter, asLegacy);
-
-        geminiAdapter.setConfigString("AIza-test-key-1, AIza-test-key-2");
+    public void llmKeysReadAndWriteDirectlyAgainstMainStoreWithoutDualCache() {
+        ConfigStores.main().putString("LlmProviderGeminiKey", "AIza-test-key-1, AIza-test-key-2");
         assertEquals("AIza-test-key-1", LlmConfig.getFirstApiKey(LlmPresetRegistry.GOOGLE_AI_STUDIO));
+        assertEquals("AIza-test-key-1, AIza-test-key-2", LlmConfig.LLM_PROVIDER_GEMINI_KEY.get());
 
         LlmConfig.LLM_PROVIDER_GEMINI_KEY.set("AIza-updated-key");
-        assertEquals("AIza-updated-key", geminiAdapter.String());
+        assertEquals("AIza-updated-key", ConfigStores.main().getString("LlmProviderGeminiKey", ""));
+        assertEquals("AIza-updated-key", LlmConfig.getFirstApiKey(LlmPresetRegistry.GOOGLE_AI_STUDIO));
     }
 
     @Test

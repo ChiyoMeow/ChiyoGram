@@ -37,13 +37,11 @@ import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationCo
 import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
-import tw.nekomimi.nekogram.config.ConfigItem;
-import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
 
 /**
  * Verifies all 47 domain-split appearance configuration keys, legacy compatibility
  * migrations, {@code CenterActionBarTitle}/{@code CenterActionBarTitleType} invariants,
- * {@link LegacyConfigItemAdapter} single-source-of-truth bridging, and backup round-trips.
+ * direct {@link ConfigStores#main()} single-source-of-truth access, and backup round-trips.
  */
 public class AppearanceConfigTest {
 
@@ -194,25 +192,23 @@ public class AppearanceConfigTest {
     }
 
     @Test
-    public void legacyConfigItemAdapterSharesSingleSourceOfTruthWithDomainKeys() {
-        ConfigItem radiusAdapter = LegacyConfigItemAdapter.forInt(AvatarConfig.AVATAR_RADIUS);
-        ConfigItem titleAdapter = LegacyConfigItemAdapter.forString(DialogAppearanceConfig.CUSTOM_TITLE);
-        ConfigItem typefaceAdapter = LegacyConfigItemAdapter.forBoolean(FontConfig.USE_SYSTEM_TYPEFACE);
-
-        assertEquals(28, radiusAdapter.Int());
+    public void domainKeysShareSingleSourceOfTruthWithRawMainStore() {
+        assertEquals(28, AvatarConfig.AVATAR_RADIUS.get().intValue());
         AvatarConfig.setAvatarRadiusDp(12);
-        assertEquals(12, radiusAdapter.Int());
-        radiusAdapter.setConfigInt(6);
+        assertEquals(12, ConfigStores.main().getInt(AvatarConfig.KEY_AVATAR_RADIUS, -1));
+        ConfigStores.main().putInt(AvatarConfig.KEY_AVATAR_RADIUS, 6);
         assertEquals(6, AvatarConfig.getAvatarRadiusDp());
 
-        titleAdapter.setConfigString("MyChiyo");
+        ConfigStores.main().putString(DialogAppearanceConfig.KEY_CUSTOM_TITLE, "MyChiyo");
         assertEquals("MyChiyo", DialogAppearanceConfig.getEffectiveCustomTitle());
         DialogAppearanceConfig.setCustomTitle("");
-        assertEquals(DialogAppearanceConfig.DEFAULT_CUSTOM_TITLE, titleAdapter.String());
+        assertEquals(DialogAppearanceConfig.DEFAULT_CUSTOM_TITLE,
+                DialogAppearanceConfig.CUSTOM_TITLE.get());
 
-        assertFalse(typefaceAdapter.Bool());
-        typefaceAdapter.toggleConfigBool();
+        assertFalse(FontConfig.USE_SYSTEM_TYPEFACE.get());
+        assertTrue(FontConfig.USE_SYSTEM_TYPEFACE.toggle());
         assertTrue(FontConfig.isUseSystemTypeface());
+        assertTrue(ConfigStores.main().getBoolean(FontConfig.USE_SYSTEM_TYPEFACE.getKey(), false));
     }
 
     @Test
