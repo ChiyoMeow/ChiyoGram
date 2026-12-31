@@ -38,7 +38,7 @@ public class GcmPushListenerService extends FirebaseMessagingService {
         if (isGooglePushDisabled()) return;
         AndroidUtilities.runOnUIThread(() -> {
             if (BuildVars.LOGS_ENABLED) {
-                FileLog.d("Refreshed FCM token (len=" + token.length() + ")");
+                FileLog.d(PushServiceCoordinator.formatEndpointPresenceDiagnostic("FCM refresh", token));
             }
             ApplicationLoader.postInitApplication();
             PushListenerController.sendRegistrationToServer(PushListenerController.PUSH_TYPE_FIREBASE, token);

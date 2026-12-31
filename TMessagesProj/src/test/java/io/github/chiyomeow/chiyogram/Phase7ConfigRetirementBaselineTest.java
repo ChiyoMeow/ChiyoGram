@@ -399,6 +399,82 @@ public class Phase7ConfigRetirementBaselineTest {
                 shareAlert.contains("boolean sendWithoutSoundNax = GhostConfig.isSilentMessageByDefaultEffective();"));
     }
 
+    @Test
+    public void pushDiagnosticsSanitizerNeverLeaksKeysPayloadsEndpointsOrExceptionMessages() throws Exception {
+        String sentinelKey = "DEADBEEF_SENTINEL_AUTH_KEY_998877";
+        String sentinelPayload = "{\"loc_key\":\"MESSAGE_TEXT\",\"body\":\"SENTINEL_SECRET_CHAT_BODY\"}";
+        String sentinelEndpoint = "https://ntfy.example/SENTINEL_SECRET_TOPIC_12345";
+        String sentinelFcmToken = "fcm_SENTINEL_SECRET_DEVICE_TOKEN_67890";
+
+        String decryptLog = PushServiceCoordinator.formatDecryptFailureDiagnostic(
+                "FCM", "DECRYPT_ERROR_2_AUTH_KEY_ID_MISMATCH");
+        assertTrue(decryptLog.contains("FCM"));
+        assertTrue(decryptLog.contains("DECRYPT_ERROR_2_AUTH_KEY_ID_MISMATCH"));
+        assertFalse(decryptLog.contains(sentinelKey));
+
+        Throwable jsonLikeError = new IllegalStateException("Malformed JSON near " + sentinelPayload);
+        String procLog = PushServiceCoordinator.formatProcessingFailureDiagnostic(
+                "WP", "MESSAGE_TEXT", jsonLikeError);
+        assertTrue(procLog.contains("WP"));
+        assertTrue(procLog.contains("loc_key=MESSAGE_TEXT"));
+        assertTrue(procLog.contains("error=IllegalStateException"));
+        assertFalse("Processing diagnostic must never echo exception message / payload",
+                procLog.contains("SENTINEL_SECRET_CHAT_BODY"));
+        assertFalse(procLog.contains("Malformed JSON"));
+
+        // Crafted loc_key containing payload characters must be redacted.
+        String craftedLocLog = PushServiceCoordinator.formatProcessingFailureDiagnostic(
+                "FCM", "bad {\"secret\":1}", jsonLikeError);
+        assertTrue(craftedLocLog.contains("loc_key=redacted"));
+        assertFalse(craftedLocLog.contains("secret"));
+
+        String upEndpointLog = PushServiceCoordinator.formatEndpointPresenceDiagnostic(
+                "UnifiedPush", sentinelEndpoint);
+        assertTrue(upEndpointLog.contains("UnifiedPush token present (len=" + sentinelEndpoint.length() + ")"));
+        assertFalse(upEndpointLog.contains("SENTINEL_SECRET_TOPIC_12345"));
+        assertFalse(upEndpointLog.contains("https://"));
+
+        String fcmTokenLog = PushServiceCoordinator.formatEndpointPresenceDiagnostic(
+                "FCM", sentinelFcmToken);
+        assertTrue(fcmTokenLog.contains("FCM token present (len=" + sentinelFcmToken.length() + ")"));
+        assertFalse(fcmTokenLog.contains("SENTINEL_SECRET_DEVICE_TOKEN_67890"));
+
+        assertEquals("FCM token absent", PushServiceCoordinator.formatEndpointPresenceDiagnostic("FCM", ""));
+        assertEquals("UnifiedPush token absent",
+                PushServiceCoordinator.formatEndpointPresenceDiagnostic("UnifiedPush", null));
+
+        // Verify all 5 push classes use sanitized diagnostics and retain zero sensitive log templates.
+        java.nio.file.Path messengerRoot = locateTelegramSourceRoot().resolve("messenger");
+        String plc = java.nio.file.Files.readString(messengerRoot.resolve("PushListenerController.java"));
+        String upProvider = java.nio.file.Files.readString(
+                messengerRoot.resolve("UnifiedPushListenerServiceProvider.java"));
+        String gcmProvider = java.nio.file.Files.readString(
+                messengerRoot.resolve("GooglePushListenerServiceProvider.java"));
+        String upService = java.nio.file.Files.readString(messengerRoot.resolve("UnifiedPushService.java"));
+        String gcmService = java.nio.file.Files.readString(messengerRoot.resolve("GcmPushListenerService.java"));
+
+        assertFalse("PushListenerController must never log SharedConfig.pushAuthKey",
+                plc.contains("Utilities.bytesToHex(SharedConfig.pushAuthKey)"));
+        assertFalse("PushListenerController must never log decrypted jsonString",
+                plc.contains("\" json \" + jsonString"));
+        assertTrue(plc.contains("PushServiceCoordinator.formatDecryptFailureDiagnostic("));
+        assertTrue(plc.contains("PushServiceCoordinator.formatProcessingFailureDiagnostic("));
+
+        assertFalse("UnifiedPushListenerServiceProvider must never log raw endpoint",
+                upProvider.contains("\"UnifiedPush endpoint = \""));
+        assertTrue(upProvider.contains("PushServiceCoordinator.formatEndpointPresenceDiagnostic("));
+
+        assertFalse("GooglePushListenerServiceProvider must never log raw FCM regId",
+                gcmProvider.contains("\"FCM regId = \""));
+        assertTrue(gcmProvider.contains("PushServiceCoordinator.formatEndpointPresenceDiagnostic("));
+
+        assertFalse("UnifiedPushService must never append raw exception message on decrypt fallback",
+                upService.contains("\"WP DECRYPT ERROR, falling back to wake-up: \" + e.getMessage()"));
+        assertTrue(upService.contains("PushServiceCoordinator.formatProcessingFailureDiagnostic("));
+
+        assertTrue(gcmService.contains("PushServiceCoordinator.formatEndpointPresenceDiagnostic("));
+    }
+
     private static java.nio.file.Path locateTelegramSourceRoot() {
         java.nio.file.Path direct = java.nio.file.Paths.get("TMessagesProj/src/main/java/org/telegram");
         if (java.nio.file.Files.isDirectory(direct)) {

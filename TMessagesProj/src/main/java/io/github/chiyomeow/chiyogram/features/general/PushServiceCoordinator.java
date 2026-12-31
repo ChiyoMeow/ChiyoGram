@@ -151,6 +151,77 @@ public final class PushServiceCoordinator {
         return getEffectiveBackendPushServiceType() == PUSH_UNIFIED;
     }
 
+    /**
+     * Formats a sanitized push decryption failure diagnostic containing only the push channel tag
+     * and fixed stage/reason code — never {@code pushAuthKey}, key IDs, or ciphertext.
+     */
+    public static String formatDecryptFailureDiagnostic(String channelTag, String stageCode) {
+        String safeTag = sanitizeDiagnosticToken(channelTag, "PUSH");
+        String safeStage = sanitizeDiagnosticToken(stageCode, "DECRYPT_ERROR");
+        return safeTag + " " + safeStage;
+    }
+
+    /**
+     * Formats a sanitized push processing failure diagnostic containing only channel tag,
+     * safe {@code loc_key} (or {@code none}/{@code redacted}), and exception simple class name —
+     * never decrypted JSON payloads or exception messages that may echo payload contents.
+     */
+    public static String formatProcessingFailureDiagnostic(
+            String channelTag,
+            String locKey,
+            Throwable error
+    ) {
+        String safeTag = sanitizeDiagnosticToken(channelTag, "PUSH");
+        String safeLocKey = sanitizeLocKey(locKey);
+        String errorType = error != null ? error.getClass().getSimpleName() : "UnknownError";
+        return safeTag + " processing error (loc_key=" + safeLocKey + ", error=" + errorType + ")";
+    }
+
+    /**
+     * Formats a sanitized push token/endpoint presence diagnostic containing only channel name
+     * and character length — never raw FCM registration tokens or UnifiedPush endpoint URLs.
+     */
+    public static String formatEndpointPresenceDiagnostic(String channelName, String tokenOrEndpoint) {
+        String safeChannel = sanitizeDiagnosticToken(channelName, "Push");
+        int len = tokenOrEndpoint != null ? tokenOrEndpoint.length() : 0;
+        return len > 0
+                ? safeChannel + " token present (len=" + len + ")"
+                : safeChannel + " token absent";
+    }
+
+    private static String sanitizeDiagnosticToken(String value, String fallback) {
+        if (value == null || value.isEmpty()) {
+            return fallback;
+        }
+        StringBuilder sb = new StringBuilder(Math.min(value.length(), 48));
+        for (int i = 0; i < value.length() && sb.length() < 48; i++) {
+            char ch = value.charAt(i);
+            if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
+                    || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == ' ') {
+                sb.append(ch);
+            }
+        }
+        String cleaned = sb.toString().trim();
+        return cleaned.isEmpty() ? fallback : cleaned;
+    }
+
+    private static String sanitizeLocKey(String locKey) {
+        if (locKey == null || locKey.isEmpty()) {
+            return "none";
+        }
+        StringBuilder sb = new StringBuilder(Math.min(locKey.length(), 48));
+        for (int i = 0; i < locKey.length() && sb.length() < 48; i++) {
+            char ch = locKey.charAt(i);
+            if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
+                    || (ch >= '0' && ch <= '9') || ch == '_') {
+                sb.append(ch);
+            } else {
+                return "redacted";
+            }
+        }
+        return sb.length() > 0 ? sb.toString() : "none";
+    }
+
     public static void setPushService(boolean fcm) {
         if (fcm) {
             ConfigStores.main().edit(editor -> {

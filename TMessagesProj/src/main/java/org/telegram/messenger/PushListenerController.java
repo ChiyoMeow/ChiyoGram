@@ -133,7 +133,8 @@ public class PushListenerController {
                     if (!Arrays.equals(SharedConfig.pushAuthKeyId, inAuthKeyId)) {
                         onDecryptError(countDownLatch);
                         if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d(String.format(Locale.US, tag + " DECRYPT ERROR 2 k1=%s k2=%s, key=%s", Utilities.bytesToHex(SharedConfig.pushAuthKeyId), Utilities.bytesToHex(inAuthKeyId), Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                            FileLog.d(PushServiceCoordinator.formatDecryptFailureDiagnostic(
+                                    tag, "DECRYPT_ERROR_2_AUTH_KEY_ID_MISMATCH"));
                         }
                         return;
                     }
@@ -148,7 +149,8 @@ public class PushListenerController {
                     if (!Utilities.arraysEquals(messageKey, 0, messageKeyFull, 8)) {
                         onDecryptError(countDownLatch);
                         if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d(String.format(tag + " DECRYPT ERROR 3, key = %s", Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                            FileLog.d(PushServiceCoordinator.formatDecryptFailureDiagnostic(
+                                    tag, "DECRYPT_ERROR_3_MESSAGE_KEY_MISMATCH"));
                         }
                         return;
                     }
@@ -1541,9 +1543,8 @@ public class PushListenerController {
                         onDecryptError(countDownLatch);
                     }
                     if (BuildVars.LOGS_ENABLED) {
-                        FileLog.e("error in loc_key = " + loc_key + " json " + jsonString);
+                        FileLog.e(PushServiceCoordinator.formatProcessingFailureDiagnostic(tag, loc_key, e));
                     }
-                    FileLog.e(e);
                 }
             });
         });

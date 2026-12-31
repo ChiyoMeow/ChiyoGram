@@ -117,7 +117,7 @@ public class UnifiedPushService extends PushService {
                 });
                 return;
             } catch (Exception e) {
-                FileLog.e("WP DECRYPT ERROR, falling back to wake-up: " + e.getMessage());
+                FileLog.e(PushServiceCoordinator.formatProcessingFailureDiagnostic("WP", "decrypt_fallback", e));
             }
         }
 

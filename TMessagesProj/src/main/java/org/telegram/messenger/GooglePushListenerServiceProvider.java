@@ -8,6 +8,8 @@ import com.google.android.gms.common.GoogleApiAvailability;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.FirebaseMessaging;
 
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
+
 public class GooglePushListenerServiceProvider implements PushListenerController.IPushListenerServiceProvider {
 
     private Boolean hasServices;
@@ -28,8 +30,8 @@ public class GooglePushListenerServiceProvider implements PushListenerController
     public void onRequestPushToken() {
         String currentPushString = SharedConfig.pushString;
         if (!TextUtils.isEmpty(currentPushString)) {
-            if (BuildVars.DEBUG_PRIVATE_VERSION) {
-                FileLog.d("FCM regId = " + currentPushString);
+            if (BuildVars.DEBUG_PRIVATE_VERSION && BuildVars.LOGS_ENABLED) {
+                FileLog.d(PushServiceCoordinator.formatEndpointPresenceDiagnostic("FCM", currentPushString));
             }
         } else {
             FileLog.d("FCM Registration not found.");
