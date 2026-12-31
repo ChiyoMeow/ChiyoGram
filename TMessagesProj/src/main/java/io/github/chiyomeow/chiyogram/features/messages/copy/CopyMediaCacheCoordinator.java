@@ -25,9 +25,11 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -52,8 +54,102 @@ public final class CopyMediaCacheCoordinator {
     }
 
     /**
+     * Reference-counted per-(account, fileName) coordinator tracking active copy-cache waiters and
+     * whether a file load was already running externally in {@link FileLoader}. Ensures cancelling
+     * or failing one copy session never cancels a download shared by another session or started
+     * outside this coordinator.
+     */
+    public static final class SharedFileLoadRegistry {
+        private static final class Entry {
+            int waiters;
+            boolean externallyStarted;
+        }
+
+        private final Map<String, Entry> activeByKey = new HashMap<>();
+
+        private static String key(int account, @NonNull String fileName) {
+            return account + ":" + fileName;
+        }
+
+        /**
+         * Registers a copy-cache session waiter right as downloads are dispatched.
+         *
+         * @param alreadyLoadingExternally {@code true} if {@link FileLoader#isLoadingFile} was
+         *                                 already true before this coordinator dispatched a load
+         * @return {@code true} if the caller should dispatch {@code fileLoader.loadFile(...)}
+         *         (first waiter for this key and not already running externally)
+         */
+        public synchronized boolean acquire(
+                int account,
+                @NonNull String fileName,
+                boolean alreadyLoadingExternally
+        ) {
+            String k = key(account, fileName);
+            Entry entry = activeByKey.get(k);
+            if (entry == null) {
+                entry = new Entry();
+                entry.waiters = 1;
+                entry.externallyStarted = alreadyLoadingExternally;
+                activeByKey.put(k, entry);
+                return !alreadyLoadingExternally;
+            }
+            entry.waiters++;
+            return false;
+        }
+
+        /**
+         * Releases one waiter for {@code (account, fileName)}.
+         *
+         * @param cancelIfSoleOwner {@code true} when the session is aborting/cancelling;
+         *                          {@code false} when the file completed, reconciled, or failed
+         * @return {@code true} ONLY when {@code cancelIfSoleOwner} is true, this was the final
+         *         waiter, and the load was exclusively initiated by this coordinator
+         */
+        public synchronized boolean release(
+                int account,
+                @NonNull String fileName,
+                boolean cancelIfSoleOwner
+        ) {
+            String k = key(account, fileName);
+            Entry entry = activeByKey.get(k);
+            if (entry == null) {
+                return false;
+            }
+            entry.waiters--;
+            boolean shouldCancel = false;
+            if (entry.waiters <= 0) {
+                activeByKey.remove(k);
+                shouldCancel = cancelIfSoleOwner && !entry.externallyStarted;
+            }
+            return shouldCancel;
+        }
+
+        public synchronized int getActiveWaiterCount(int account, @NonNull String fileName) {
+            Entry entry = activeByKey.get(key(account, fileName));
+            return entry != null ? entry.waiters : 0;
+        }
+    }
+
+    private static final SharedFileLoadRegistry SHARED_FILE_LOADS = new SharedFileLoadRegistry();
+
+    private static final class PendingLoad {
+        final String fileName;
+        final Runnable startAction;
+
+        PendingLoad(@NonNull String fileName, @NonNull Runnable startAction) {
+            this.fileName = fileName;
+            this.startAction = startAction;
+        }
+    }
+
+    /**
      * Pure-Java single-settlement caching state machine testable off-device without Android
      * {@link NotificationCenter} or dialogs.
+     *
+     * <p>Separates waiting files ({@code pendingByFileName}), files whose load this session
+     * actually started ({@code startedFiles}), and files with exclusive cancellation ownership
+     * ({@code exclusivelyOwnedFiles}) so pre-check failures or shared downloads never cancel
+     * unrelated loads in {@link FileLoader}.
      */
     public static final class CacheSession<T> {
         public interface Listener<T> {
@@ -67,8 +163,12 @@ public final class CopyMediaCacheCoordinator {
         private final Map<T, String> resolvedPaths = new IdentityHashMap<>();
         private final Map<String, List<T>> pendingByFileName = new HashMap<>();
         private final Map<String, Float> progressByFileName = new HashMap<>();
+        private final Set<String> startedFiles = new LinkedHashSet<>();
+        private final Set<String> exclusivelyOwnedFiles = new LinkedHashSet<>();
         private final AtomicBoolean settled = new AtomicBoolean(false);
         private final Consumer<String> fileCanceller;
+        @Nullable
+        private final Consumer<String> fileCompletedReleaser;
         private final Runnable cleanup;
         @Nullable
         private final BiConsumer<Integer, Integer> progressReporter;
@@ -83,7 +183,18 @@ public final class CopyMediaCacheCoordinator {
                 @Nullable BiConsumer<Integer, Integer> progressReporter,
                 @NonNull Listener<T> listener
         ) {
+            this(fileCanceller, null, cleanup, progressReporter, listener);
+        }
+
+        public CacheSession(
+                @NonNull Consumer<String> fileCanceller,
+                @Nullable Consumer<String> fileCompletedReleaser,
+                @NonNull Runnable cleanup,
+                @Nullable BiConsumer<Integer, Integer> progressReporter,
+                @NonNull Listener<T> listener
+        ) {
             this.fileCanceller = Objects.requireNonNull(fileCanceller, "fileCanceller");
+            this.fileCompletedReleaser = fileCompletedReleaser;
             this.cleanup = Objects.requireNonNull(cleanup, "cleanup");
             this.progressReporter = progressReporter;
             this.listener = Objects.requireNonNull(listener, "listener");
@@ -94,7 +205,8 @@ public final class CopyMediaCacheCoordinator {
         }
 
         /**
-         * Registers a message waiting on {@code fileName}.
+         * Registers a message waiting on {@code fileName}. Does NOT imply that a load has been
+         * dispatched or that this session owns cancellation for {@code fileName}.
          *
          * @return {@code true} if this is the first message waiting on {@code fileName} (caller
          *         should schedule a single load for {@code fileName})
@@ -111,6 +223,34 @@ public final class CopyMediaCacheCoordinator {
             }
             bucket.add(message);
             return firstForFile;
+        }
+
+        /**
+         * Records that this session has transitioned {@code fileName} from pre-check into active
+         * load waiting with exclusive cancellation eligibility (delegated to {@code fileCanceller}
+         * or a backing {@link SharedFileLoadRegistry}).
+         */
+        public void markFileLoadStarted(@NonNull String fileName) {
+            markFileLoadStarted(fileName, true);
+        }
+
+        /**
+         * Records that this session has actively started waiting on {@code fileName}.
+         *
+         * @param ownsExclusiveCancel {@code true} if aborting this session may pass
+         *                            {@code fileName} to {@code fileCanceller}; {@code false} if
+         *                            the load is shared/external and must only detach this session
+         */
+        public void markFileLoadStarted(@NonNull String fileName, boolean ownsExclusiveCancel) {
+            if (settled.get() || !pendingByFileName.containsKey(fileName)) {
+                return;
+            }
+            startedFiles.add(fileName);
+            if (ownsExclusiveCancel) {
+                exclusivelyOwnedFiles.add(fileName);
+            } else {
+                exclusivelyOwnedFiles.remove(fileName);
+            }
         }
 
         public boolean isPendingEmpty() {
@@ -146,6 +286,7 @@ public final class CopyMediaCacheCoordinator {
                 return;
             }
             progressByFileName.remove(fileName);
+            releaseCompletedFile(fileName);
             boolean resolvedAll = true;
             for (T msg : bucket) {
                 String path = (loadedFilePath != null && !loadedFilePath.isEmpty())
@@ -180,6 +321,7 @@ public final class CopyMediaCacheCoordinator {
                 return;
             }
             progressByFileName.remove(fileName);
+            releaseCompletedFile(fileName);
             boolean recoveredAll = true;
             for (T msg : bucket) {
                 String fallback = fallbackResolver.apply(msg);
@@ -230,6 +372,7 @@ public final class CopyMediaCacheCoordinator {
                     resolvedPaths.putAll(batchPaths);
                     pendingByFileName.remove(fn);
                     progressByFileName.remove(fn);
+                    releaseCompletedFile(fn);
                     completedFiles++;
                 }
             }
@@ -244,7 +387,7 @@ public final class CopyMediaCacheCoordinator {
             if (!settled.compareAndSet(false, true)) {
                 return;
             }
-            cancelPendingFiles();
+            cancelStartedPendingFiles();
             cleanup.run();
             listener.onCancelled();
         }
@@ -253,6 +396,7 @@ public final class CopyMediaCacheCoordinator {
             if (!settled.compareAndSet(false, true)) {
                 return;
             }
+            releaseAllRemainingWithoutCancel();
             cleanup.run();
             listener.onReady(resolvedPaths);
         }
@@ -265,15 +409,43 @@ public final class CopyMediaCacheCoordinator {
             if (!settled.compareAndSet(false, true)) {
                 return;
             }
-            cancelPendingFiles();
+            cancelStartedPendingFiles();
             cleanup.run();
             listener.onFailed();
         }
 
-        private void cancelPendingFiles() {
-            for (String fn : new ArrayList<>(pendingByFileName.keySet())) {
-                fileCanceller.accept(fn);
+        private void releaseCompletedFile(@NonNull String fileName) {
+            exclusivelyOwnedFiles.remove(fileName);
+            if (startedFiles.remove(fileName) && fileCompletedReleaser != null) {
+                fileCompletedReleaser.accept(fileName);
             }
+        }
+
+        private void releaseAllRemainingWithoutCancel() {
+            for (String fn : new ArrayList<>(startedFiles)) {
+                if (fileCompletedReleaser != null) {
+                    fileCompletedReleaser.accept(fn);
+                }
+            }
+            startedFiles.clear();
+            exclusivelyOwnedFiles.clear();
+            pendingByFileName.clear();
+            progressByFileName.clear();
+        }
+
+        private void cancelStartedPendingFiles() {
+            // ONLY files that this session actually started waiting on can be released/cancelled!
+            // Unstarted pre-check entries in pendingByFileName are merely discarded so we NEVER
+            // cancel an unrelated download in FileLoader on pre-check failure.
+            for (String fn : new ArrayList<>(startedFiles)) {
+                if (exclusivelyOwnedFiles.remove(fn)) {
+                    fileCanceller.accept(fn);
+                } else if (fileCompletedReleaser != null) {
+                    fileCompletedReleaser.accept(fn);
+                }
+            }
+            startedFiles.clear();
+            exclusivelyOwnedFiles.clear();
             pendingByFileName.clear();
             progressByFileName.clear();
         }
@@ -291,6 +463,35 @@ public final class CopyMediaCacheCoordinator {
             int pct = Math.max(0, Math.min(100, Math.round((sum / totalFiles) * 100f)));
             progressReporter.accept(pct, completedFiles);
         }
+    }
+
+    /**
+     * Creates a {@link CacheSession} wired to {@code registry} so cancellation is forwarded to
+     * {@code underlyingCanceller} ONLY when this session is the last waiter for an exclusively
+     * coordinator-initiated download.
+     */
+    @NonNull
+    public static <T> CacheSession<T> createRegistryBackedSession(
+            int account,
+            @NonNull SharedFileLoadRegistry registry,
+            @NonNull Consumer<String> underlyingCanceller,
+            @NonNull Runnable cleanup,
+            @Nullable BiConsumer<Integer, Integer> progressReporter,
+            @NonNull CacheSession.Listener<T> listener
+    ) {
+        Objects.requireNonNull(registry, "registry");
+        Objects.requireNonNull(underlyingCanceller, "underlyingCanceller");
+        return new CacheSession<>(
+                fn -> {
+                    if (registry.release(account, fn, true)) {
+                        underlyingCanceller.accept(fn);
+                    }
+                },
+                fn -> registry.release(account, fn, false),
+                cleanup,
+                progressReporter,
+                listener
+        );
     }
 
     private CopyMediaCacheCoordinator() {
@@ -315,7 +516,7 @@ public final class CopyMediaCacheCoordinator {
             @NonNull MediaCacheCallback callback
     ) {
         final FileLoader fileLoader = FileLoader.getInstance(account);
-        final ArrayList<Runnable> startLoads = new ArrayList<>();
+        final ArrayList<PendingLoad> pendingLoads = new ArrayList<>();
         final NotificationCenter.NotificationCenterDelegate[] delegateHolder =
                 new NotificationCenter.NotificationCenterDelegate[1];
         final AlertDialog[] progressDialogHolder = new AlertDialog[1];
@@ -338,7 +539,9 @@ public final class CopyMediaCacheCoordinator {
             }
         };
 
-        final CacheSession<MessageObject> session = new CacheSession<>(
+        final CacheSession<MessageObject> session = createRegistryBackedSession(
+                account,
+                SHARED_FILE_LOADS,
                 fileLoader::cancelLoadFile,
                 cleanup,
                 (pct, completed) -> {
@@ -404,7 +607,9 @@ public final class CopyMediaCacheCoordinator {
                 }
                 final int cacheType = media.ttl_seconds != 0 ? 1 : 0;
                 if (session.enqueuePending(fileName, msg)) {
-                    startLoads.add(() -> fileLoader.loadFile(imageLocation, msg, null, FileLoader.PRIORITY_HIGH, cacheType));
+                    pendingLoads.add(new PendingLoad(
+                            fileName,
+                            () -> fileLoader.loadFile(imageLocation, msg, null, FileLoader.PRIORITY_HIGH, cacheType)));
                 }
             } else if (msg.getDocument() != null) {
                 final TLRPC.Document doc = msg.getDocument();
@@ -422,7 +627,9 @@ public final class CopyMediaCacheCoordinator {
                 }
                 final int cacheType = (media != null && media.ttl_seconds != 0) ? 1 : 0;
                 if (session.enqueuePending(fileName, msg)) {
-                    startLoads.add(() -> fileLoader.loadFile(doc, msg, FileLoader.PRIORITY_HIGH, cacheType));
+                    pendingLoads.add(new PendingLoad(
+                            fileName,
+                            () -> fileLoader.loadFile(doc, msg, FileLoader.PRIORITY_HIGH, cacheType)));
                 }
             } else {
                 session.failImmediate();
@@ -495,8 +702,17 @@ public final class CopyMediaCacheCoordinator {
             }
         }
 
-        for (int i = 0; i < startLoads.size(); i++) {
-            startLoads.get(i).run();
+        for (int i = 0; i < pendingLoads.size(); i++) {
+            if (session.isSettled()) {
+                break;
+            }
+            PendingLoad load = pendingLoads.get(i);
+            boolean alreadyLoading = fileLoader.isLoadingFile(load.fileName);
+            boolean shouldDispatch = SHARED_FILE_LOADS.acquire(account, load.fileName, alreadyLoading);
+            session.markFileLoadStarted(load.fileName, true);
+            if (shouldDispatch) {
+                load.startAction.run();
+            }
         }
 
         session.reconcileAlreadyAvailable(msg -> MessageMediaPathResolver.resolvePath(msg, account));

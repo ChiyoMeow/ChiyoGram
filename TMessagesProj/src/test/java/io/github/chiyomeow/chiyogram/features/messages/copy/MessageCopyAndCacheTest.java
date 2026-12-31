@@ -190,6 +190,8 @@ public class MessageCopyAndCacheTest {
         );
         sessionA.enqueuePending("f1.jpg", a1);
         sessionA.enqueuePending("f2.jpg", a2);
+        sessionA.markFileLoadStarted("f1.jpg");
+        sessionA.markFileLoadStarted("f2.jpg");
         sessionA.cancel();
         // Late fileLoaded after cancel must NOT invoke onReady!
         sessionA.onFileLoaded("f1.jpg", "/cache/f1.jpg", m -> null);
@@ -228,6 +230,8 @@ public class MessageCopyAndCacheTest {
         );
         sessionB.enqueuePending("f1.jpg", b1);
         sessionB.enqueuePending("f2.jpg", b2);
+        sessionB.markFileLoadStarted("f1.jpg");
+        sessionB.markFileLoadStarted("f2.jpg");
         sessionB.onFileFailed("f1.jpg", m -> null);
         // Late failure on f2 must be ignored
         sessionB.onFileFailed("f2.jpg", m -> null);
@@ -235,5 +239,137 @@ public class MessageCopyAndCacheTest {
         assertEquals(Collections.singletonList("f2.jpg"), cancelledB);
         assertEquals(1, cleanupB.get());
         assertEquals(1, failCbB.get());
+    }
+
+    @Test
+    public void rejectedSelectionMustNotCancelAnUnstartedFile() {
+        List<String> cancelled = new ArrayList<>();
+        AtomicInteger failures = new AtomicInteger();
+        var session = new CopyMediaCacheCoordinator.CacheSession<Object>(
+                cancelled::add, () -> {
+        }, null,
+                new CopyMediaCacheCoordinator.CacheSession.Listener<Object>() {
+                    @Override
+                    public void onReady(Map<Object, String> paths) {
+                        throw new AssertionError();
+                    }
+
+                    @Override
+                    public void onFailed() {
+                        failures.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        throw new AssertionError();
+                    }
+                });
+        session.enqueuePending("already-in-another-download.jpg", new Object());
+        // The second message fails validation before startLoads runs.
+        session.failImmediate();
+        assertEquals(1, failures.get());
+        assertTrue("cancel request for a file this operation never started: " + cancelled,
+                cancelled.isEmpty());
+    }
+
+    @Test
+    public void concurrentSessionsSharingFilePreserveActiveDownloadAndRespectExternalLoads() {
+        var registry = new CopyMediaCacheCoordinator.SharedFileLoadRegistry();
+        List<String> fileLoaderCancels = new ArrayList<>();
+
+        // Case 1: Session 1 and Session 2 both wait on shared.jpg; Session 1 cancels ->
+        // FileLoader MUST NOT be cancelled, and Session 2 still receives the file cleanly!
+        Object msg1 = new Object();
+        Object msg2 = new Object();
+        AtomicInteger s1Cancelled = new AtomicInteger();
+        AtomicInteger s1Cleaned = new AtomicInteger();
+        AtomicReference<Map<Object, String>> s2Paths = new AtomicReference<>();
+        AtomicInteger s2Cleaned = new AtomicInteger();
+
+        var session1 = CopyMediaCacheCoordinator.createRegistryBackedSession(
+                0, registry, fileLoaderCancels::add, s1Cleaned::incrementAndGet, null,
+                new CopyMediaCacheCoordinator.CacheSession.Listener<Object>() {
+                    @Override public void onReady(Map<Object, String> p) { throw new AssertionError(); }
+                    @Override public void onFailed() { throw new AssertionError(); }
+                    @Override public void onCancelled() { s1Cancelled.incrementAndGet(); }
+                });
+        var session2 = CopyMediaCacheCoordinator.createRegistryBackedSession(
+                0, registry, fileLoaderCancels::add, s2Cleaned::incrementAndGet, null,
+                new CopyMediaCacheCoordinator.CacheSession.Listener<Object>() {
+                    @Override public void onReady(Map<Object, String> p) { s2Paths.set(p); }
+                    @Override public void onFailed() { throw new AssertionError(); }
+                    @Override public void onCancelled() { throw new AssertionError(); }
+                });
+
+        session1.enqueuePending("shared.jpg", msg1);
+        assertTrue("First session dispatches download", registry.acquire(0, "shared.jpg", false));
+        session1.markFileLoadStarted("shared.jpg");
+
+        session2.enqueuePending("shared.jpg", msg2);
+        assertFalse("Second session attaches to existing download", registry.acquire(0, "shared.jpg", true));
+        session2.markFileLoadStarted("shared.jpg");
+        assertEquals(2, registry.getActiveWaiterCount(0, "shared.jpg"));
+
+        // Cancel Session 1 -> only detaches Session 1's observer; 0 cancels sent to FileLoader!
+        session1.cancel();
+        assertEquals(1, s1Cancelled.get());
+        assertEquals(1, s1Cleaned.get());
+        assertTrue("Cancelling shared download must NOT cancel FileLoader while Session 2 waits",
+                fileLoaderCancels.isEmpty());
+        assertEquals(1, registry.getActiveWaiterCount(0, "shared.jpg"));
+
+        // Shared download finishes -> Session 2 resolves cleanly and releases the final waiter!
+        session2.onFileLoaded("shared.jpg", "/cache/shared.jpg", m -> null);
+        assertNotNull(s2Paths.get());
+        assertEquals("/cache/shared.jpg", s2Paths.get().get(msg2));
+        assertEquals(1, s2Cleaned.get());
+        assertEquals(0, registry.getActiveWaiterCount(0, "shared.jpg"));
+
+        // Case 2: Both sessions sharing a coordinator-owned file cancel -> FileLoader cancelled ONLY on final cancel!
+        var session3 = CopyMediaCacheCoordinator.createRegistryBackedSession(
+                0, registry, fileLoaderCancels::add, () -> {}, null,
+                new CopyMediaCacheCoordinator.CacheSession.Listener<Object>() {
+                    @Override public void onReady(Map<Object, String> p) { throw new AssertionError(); }
+                    @Override public void onFailed() { throw new AssertionError(); }
+                    @Override public void onCancelled() {}
+                });
+        var session4 = CopyMediaCacheCoordinator.createRegistryBackedSession(
+                0, registry, fileLoaderCancels::add, () -> {}, null,
+                new CopyMediaCacheCoordinator.CacheSession.Listener<Object>() {
+                    @Override public void onReady(Map<Object, String> p) { throw new AssertionError(); }
+                    @Override public void onFailed() { throw new AssertionError(); }
+                    @Override public void onCancelled() {}
+                });
+        session3.enqueuePending("both.mp4", new Object());
+        assertTrue(registry.acquire(0, "both.mp4", false));
+        session3.markFileLoadStarted("both.mp4");
+        session4.enqueuePending("both.mp4", new Object());
+        assertFalse(registry.acquire(0, "both.mp4", true));
+        session4.markFileLoadStarted("both.mp4");
+
+        session3.cancel();
+        assertTrue(fileLoaderCancels.isEmpty());
+        session4.cancel();
+        assertEquals(Collections.singletonList("both.mp4"), fileLoaderCancels);
+        assertEquals(0, registry.getActiveWaiterCount(0, "both.mp4"));
+
+        // Case 3: Pre-existing external FileLoader download -> cancelling the sole copy session
+        // must NEVER cancel the external download!
+        fileLoaderCancels.clear();
+        var session5 = CopyMediaCacheCoordinator.createRegistryBackedSession(
+                0, registry, fileLoaderCancels::add, () -> {}, null,
+                new CopyMediaCacheCoordinator.CacheSession.Listener<Object>() {
+                    @Override public void onReady(Map<Object, String> p) { throw new AssertionError(); }
+                    @Override public void onFailed() { throw new AssertionError(); }
+                    @Override public void onCancelled() {}
+                });
+        session5.enqueuePending("external-chat-download.mp4", new Object());
+        assertFalse("Pre-existing external load must not be re-dispatched as coordinator-owned",
+                registry.acquire(0, "external-chat-download.mp4", true));
+        session5.markFileLoadStarted("external-chat-download.mp4");
+        session5.cancel();
+        assertTrue("Cancelling waiter on external download must NOT call FileLoader.cancelLoadFile",
+                fileLoaderCancels.isEmpty());
+        assertEquals(0, registry.getActiveWaiterCount(0, "external-chat-download.mp4"));
     }
 }
