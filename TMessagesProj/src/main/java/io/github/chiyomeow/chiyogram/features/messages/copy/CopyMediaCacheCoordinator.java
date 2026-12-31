@@ -516,6 +516,7 @@ public final class CopyMediaCacheCoordinator {
             @NonNull MediaCacheCallback callback
     ) {
         final FileLoader fileLoader = FileLoader.getInstance(account);
+        final Object copyConsumerToken = new Object();
         final ArrayList<PendingLoad> pendingLoads = new ArrayList<>();
         final NotificationCenter.NotificationCenterDelegate[] delegateHolder =
                 new NotificationCenter.NotificationCenterDelegate[1];
@@ -539,10 +540,9 @@ public final class CopyMediaCacheCoordinator {
             }
         };
 
-        final CacheSession<MessageObject> session = createRegistryBackedSession(
-                account,
-                SHARED_FILE_LOADS,
-                fileLoader::cancelLoadFile,
+        final CacheSession<MessageObject> session = new CacheSession<>(
+                fn -> fileLoader.releaseCopySessionLoad(copyConsumerToken, fn, true),
+                fn -> fileLoader.releaseCopySessionLoad(copyConsumerToken, fn, false),
                 cleanup,
                 (pct, completed) -> {
                     AlertDialog dialog = progressDialogHolder[0];
@@ -609,7 +609,7 @@ public final class CopyMediaCacheCoordinator {
                 if (session.enqueuePending(fileName, msg)) {
                     pendingLoads.add(new PendingLoad(
                             fileName,
-                            () -> fileLoader.loadFile(imageLocation, msg, null, FileLoader.PRIORITY_HIGH, cacheType)));
+                            () -> fileLoader.loadFileForCopySession(copyConsumerToken, imageLocation, msg, null, FileLoader.PRIORITY_HIGH, cacheType)));
                 }
             } else if (msg.getDocument() != null) {
                 final TLRPC.Document doc = msg.getDocument();
@@ -629,7 +629,7 @@ public final class CopyMediaCacheCoordinator {
                 if (session.enqueuePending(fileName, msg)) {
                     pendingLoads.add(new PendingLoad(
                             fileName,
-                            () -> fileLoader.loadFile(doc, msg, FileLoader.PRIORITY_HIGH, cacheType)));
+                            () -> fileLoader.loadFileForCopySession(copyConsumerToken, doc, msg, FileLoader.PRIORITY_HIGH, cacheType)));
                 }
             } else {
                 session.failImmediate();
@@ -707,12 +707,8 @@ public final class CopyMediaCacheCoordinator {
                 break;
             }
             PendingLoad load = pendingLoads.get(i);
-            boolean alreadyLoading = fileLoader.isLoadingFile(load.fileName);
-            boolean shouldDispatch = SHARED_FILE_LOADS.acquire(account, load.fileName, alreadyLoading);
             session.markFileLoadStarted(load.fileName, true);
-            if (shouldDispatch) {
-                load.startAction.run();
-            }
+            load.startAction.run();
         }
 
         session.reconcileAlreadyAvailable(msg -> MessageMediaPathResolver.resolvePath(msg, account));

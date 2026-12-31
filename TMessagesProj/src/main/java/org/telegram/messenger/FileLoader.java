@@ -11,6 +11,9 @@ package org.telegram.messenger;
 import android.text.TextUtils;
 import android.util.SparseArray;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
@@ -218,6 +221,8 @@ public class FileLoader extends BaseController {
 
     private final ConcurrentHashMap<String, FileLoadOperation> loadOperationPaths = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, LoadOperationUIObject> loadOperationPathsUI = new ConcurrentHashMap<>(10, 1, 2);
+    private final io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger sharedDownloadOwnership =
+            new io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger();
     private final HashMap<String, Long> uploadSizes = new HashMap<>();
 
     private final HashMap<String, Boolean> loadingVideos = new HashMap<>();
@@ -615,6 +620,7 @@ public class FileLoader extends BaseController {
         fileLoaderQueue.postRunnable(() -> {
             FileLoadOperation operation = loadOperationPaths.remove(fileName);
             if (operation != null) {
+                sharedDownloadOwnership.onOperationRemoved(fileName, operation);
                 FileLoaderPriorityQueue queue = operation.getQueue();
                 queue.cancel(operation);
             }
@@ -638,6 +644,7 @@ public class FileLoader extends BaseController {
         fileLoaderQueue.postRunnable(() -> {
             FileLoadOperation operation2 = loadOperationPaths.remove(fileName);
             if (operation2 != null) {
+                sharedDownloadOwnership.onOperationRemoved(fileName, operation2);
                 operation2.getQueue().cancel(operation2);
             }
         });
@@ -693,6 +700,7 @@ public class FileLoader extends BaseController {
             fileLoaderQueue.postRunnable(() -> {
                 FileLoadOperation operation = loadOperationPaths.remove(fileName);
                 if (operation != null) {
+                    sharedDownloadOwnership.onOperationRemoved(fileName, operation);
                     FileLoaderPriorityQueue queue = operation.getQueue();
                     queue.cancel(operation);
                 }
@@ -821,7 +829,89 @@ public class FileLoader extends BaseController {
     }
 
 
+    public void loadFileForCopySession(@NonNull Object copyConsumerToken, ImageLocation imageLocation, Object parentObject, String ext, int priority, int cacheType) {
+        if (imageLocation == null) {
+            return;
+        }
+        if (cacheType == 0 && (imageLocation.isEncrypted() || imageLocation.photoSize != null && imageLocation.getSize() == 0)) {
+            cacheType = 1;
+        }
+        loadFileForCopySessionInternal(copyConsumerToken, imageLocation.document, imageLocation.secureDocument, imageLocation.webFile, imageLocation.location, imageLocation, parentObject, ext, imageLocation.getSize(), priority, cacheType);
+    }
+
+    public void loadFileForCopySession(@NonNull Object copyConsumerToken, TLRPC.Document document, Object parentObject, int priority, int cacheType) {
+        if (document == null) {
+            return;
+        }
+        if (cacheType == 0 && document.key != null) {
+            cacheType = 1;
+        }
+        loadFileForCopySessionInternal(copyConsumerToken, document, null, null, null, null, parentObject, null, 0, priority, cacheType);
+    }
+
+    /**
+     * Releases a copy-send session consumer on {@code fileLoaderQueue} without mutating
+     * {@code loadOperationPathsUI} on the caller thread. Cancels the underlying
+     * {@link FileLoadOperation} ONLY when {@link io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger}
+     * proves that the live operation instance has zero external or remaining copy consumers.
+     */
+    public void releaseCopySessionLoad(@NonNull Object copyConsumerToken, @Nullable String fileName, boolean cancelIfExclusive) {
+        if (TextUtils.isEmpty(fileName)) {
+            return;
+        }
+        fileLoaderQueue.postRunnable(() -> {
+            if (!cancelIfExclusive) {
+                sharedDownloadOwnership.releaseCopyConsumerWithoutCancel(fileName, copyConsumerToken);
+                return;
+            }
+            FileLoadOperation operation = loadOperationPaths.get(fileName);
+            boolean hasActiveStream = operation != null && operation.stream != null;
+            io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CancelDecision decision =
+                    sharedDownloadOwnership.releaseCopyConsumerAndCheckExclusiveCancel(
+                            fileName, operation, copyConsumerToken, hasActiveStream);
+            if (!decision.shouldCancelOperation || operation == null) {
+                return;
+            }
+            if (loadOperationPaths.get(fileName) == operation) {
+                loadOperationPaths.remove(fileName);
+                for (Object token : decision.copyUiTokensToRemove) {
+                    if (token instanceof LoadOperationUIObject expectedUi) {
+                        loadOperationPathsUI.remove(fileName, expectedUi);
+                    }
+                }
+                FileLoaderPriorityQueue queue = operation.getQueue();
+                queue.cancel(operation);
+            }
+        });
+    }
+
+    private void loadFileForCopySessionInternal(@NonNull final Object copyConsumerToken, final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, final Object parentObject, final String locationExt, final long locationSize, final int priority, final int cacheType) {
+        String fileName;
+        if (location != null) {
+            fileName = getAttachFileName(location, locationExt);
+        } else if (document != null) {
+            fileName = getAttachFileName(document);
+        } else if (webDocument != null) {
+            fileName = getAttachFileName(webDocument);
+        } else {
+            fileName = null;
+        }
+        final LoadOperationUIObject copyUiObject = (cacheType != 10 && !TextUtils.isEmpty(fileName) && !fileName.contains("" + Integer.MIN_VALUE))
+                ? new FileLoader.LoadOperationUIObject()
+                : null;
+        Runnable runnable = () -> loadFileInternal(document, secureDocument, webDocument, location, imageLocation, parentObject, locationExt, locationSize, priority, null, 0, false, cacheType, copyConsumerToken, copyUiObject);
+        if (copyUiObject != null) {
+            copyUiObject.loadInternalRunnable = runnable;
+            loadOperationPathsUI.putIfAbsent(fileName, copyUiObject);
+        }
+        fileLoaderQueue.postRunnable(runnable);
+    }
+
     private FileLoadOperation loadFileInternal(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, Object parentObject, final String locationExt, final long locationSize, int priority, FileLoadOperationStream stream, final long streamOffset, boolean streamPriority, final int cacheType) {
+        return loadFileInternal(document, secureDocument, webDocument, location, imageLocation, parentObject, locationExt, locationSize, priority, stream, streamOffset, streamPriority, cacheType, null, null);
+    }
+
+    private FileLoadOperation loadFileInternal(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, Object parentObject, final String locationExt, final long locationSize, int priority, FileLoadOperationStream stream, final long streamOffset, boolean streamPriority, final int cacheType, @Nullable final Object copyConsumerToken, @Nullable final LoadOperationUIObject copyUiObject) {
         String fileName;
         if (location != null) {
             fileName = getAttachFileName(location, locationExt);
@@ -842,7 +932,11 @@ public class FileLoader extends BaseController {
             return null;
         }
         if (cacheType != 10 && !TextUtils.isEmpty(fileName) && !fileName.contains("" + Integer.MIN_VALUE)) {
-            loadOperationPathsUI.put(fileName, new LoadOperationUIObject());
+            if (copyConsumerToken != null) {
+                loadOperationPathsUI.putIfAbsent(fileName, copyUiObject != null ? copyUiObject : new LoadOperationUIObject());
+            } else {
+                loadOperationPathsUI.put(fileName, new LoadOperationUIObject());
+            }
         }
 
         if (document != null && parentObject instanceof MessageObject && ((MessageObject) parentObject).putInDownloadsStore && !((MessageObject) parentObject).isAnyKindOfSticker()) {
@@ -869,6 +963,11 @@ public class FileLoader extends BaseController {
             operation.updateProgress();
             if (priorityChanged) {
                 operation.getQueue().checkLoadingOperations();
+            }
+            if (copyConsumerToken != null) {
+                sharedDownloadOwnership.recordCopyLoad(finalFileName, operation, copyConsumerToken, copyUiObject, stream != null || operation.stream != null);
+            } else {
+                sharedDownloadOwnership.recordExternalLoad(finalFileName, operation);
             }
 //            FileLog.d("load operation update position fileName=" + finalFileName + " position in queue " + operation.getPositionInQueue() + " preloadFinish " + operation.isPreloadFinished() + " priority=" + operation.getPriority());
             return operation;
@@ -1076,6 +1175,11 @@ public class FileLoader extends BaseController {
         if (stream != null) {
             operation.setStream(stream, streamPriority, streamOffset);
         }
+        if (copyConsumerToken != null) {
+            sharedDownloadOwnership.recordCopyLoad(finalFileName, operation, copyConsumerToken, copyUiObject, stream != null);
+        } else {
+            sharedDownloadOwnership.recordExternalLoad(finalFileName, operation);
+        }
 
         loaderQueue.add(operation);
         loaderQueue.checkLoadingOperations(operation.isStory && priority >= FileLoaderPriorityQueue.PRIORITY_VALUE_MAX);
@@ -1219,6 +1323,7 @@ public class FileLoader extends BaseController {
         fileLoaderQueue.postRunnable(() -> {
             if (queue.remove(operation)) {
                 loadOperationPaths.remove(operation.getFileName());
+                sharedDownloadOwnership.onOperationRemoved(operation.getFileName(), operation);
                 queue.checkLoadingOperations(operation.isStory);
             }
         }, delay);

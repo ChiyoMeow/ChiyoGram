@@ -372,4 +372,93 @@ public class MessageCopyAndCacheTest {
                 fileLoaderCancels.isEmpty());
         assertEquals(0, registry.getActiveWaiterCount(0, "external-chat-download.mp4"));
     }
+
+    @Test
+    public void sharedDownloadOwnershipProtectsBothStartOrdersAndRepeatedStreams() {
+        SharedDownloadOwnershipLedger ledger = new SharedDownloadOwnershipLedger();
+
+        // Order 1: Video streaming starts FIRST -> Copy joins same FileLoadOperation -> Copy cancels.
+        Object streamOp = new Object();
+        Object copy1 = new Object();
+        Object ui1 = new Object();
+        ledger.recordExternalLoad("video_stream_first.mp4", streamOp);
+        ledger.recordCopyLoad("video_stream_first.mp4", streamOp, copy1, ui1, true);
+        SharedDownloadOwnershipLedger.CancelDecision d1 =
+                ledger.releaseCopyConsumerAndCheckExclusiveCancel("video_stream_first.mp4", streamOp, copy1, true);
+        assertFalse("Copy cancel MUST NOT cancel pre-existing video stream", d1.shouldCancelOperation);
+        assertTrue(ledger.hasExternalConsumer("video_stream_first.mp4"));
+        assertEquals(0, ledger.getCopyConsumerCount("video_stream_first.mp4"));
+
+        // Order 2: Copy starts FIRST -> Video streaming joins SECOND (with repeated loadStreamFile seeks) -> Copy cancels.
+        Object copyFirstOp = new Object();
+        Object copy2 = new Object();
+        Object ui2 = new Object();
+        ledger.recordCopyLoad("copy_first_stream_later.mp4", copyFirstOp, copy2, ui2, false);
+        for (int i = 0; i < 10; i++) {
+            ledger.recordExternalLoad("copy_first_stream_later.mp4", copyFirstOp);
+        }
+        SharedDownloadOwnershipLedger.CancelDecision d2 =
+                ledger.releaseCopyConsumerAndCheckExclusiveCancel("copy_first_stream_later.mp4", copyFirstOp, copy2, false);
+        assertFalse("Copy cancel MUST NOT cancel stream that joined AFTER copy started", d2.shouldCancelOperation);
+        assertTrue(ledger.hasExternalConsumer("copy_first_stream_later.mp4"));
+
+        // Order 3: Copy starts FIRST -> Regular UI download joins SECOND -> Copy cancels -> NOT cancelled!
+        Object copyFirstRegularOp = new Object();
+        Object copy3 = new Object();
+        ledger.recordCopyLoad("copy_first_regular_later.jpg", copyFirstRegularOp, copy3, new Object(), false);
+        ledger.recordExternalLoad("copy_first_regular_later.jpg", copyFirstRegularOp);
+        SharedDownloadOwnershipLedger.CancelDecision d3 =
+                ledger.releaseCopyConsumerAndCheckExclusiveCancel("copy_first_regular_later.jpg", copyFirstRegularOp, copy3, false);
+        assertFalse("Copy cancel MUST NOT cancel regular download that joined AFTER copy started", d3.shouldCancelOperation);
+
+        // Order 4: Two copy sessions share an exclusively copy-started download -> ONLY final cancel cancels!
+        Object copyOnlyOp = new Object();
+        Object cA = new Object();
+        Object cB = new Object();
+        Object uiA = new Object();
+        Object uiB = new Object();
+        ledger.recordCopyLoad("copy_only.mp4", copyOnlyOp, cA, uiA, false);
+        ledger.recordCopyLoad("copy_only.mp4", copyOnlyOp, cB, uiB, false);
+        SharedDownloadOwnershipLedger.CancelDecision dA =
+                ledger.releaseCopyConsumerAndCheckExclusiveCancel("copy_only.mp4", copyOnlyOp, cA, false);
+        assertFalse("First of two copy sessions must NOT cancel shared operation", dA.shouldCancelOperation);
+        SharedDownloadOwnershipLedger.CancelDecision dB =
+                ledger.releaseCopyConsumerAndCheckExclusiveCancel("copy_only.mp4", copyOnlyOp, cB, false);
+        assertTrue("Final exclusive copy consumer may cancel unused operation", dB.shouldCancelOperation);
+        assertTrue("Final cancel must return BOTH copy UI tokens so putIfAbsent entry from cA is cleaned",
+                dB.copyUiTokensToRemove.contains(uiA) && dB.copyUiTokensToRemove.contains(uiB));
+        assertEquals(0, ledger.getCopyConsumerCount("copy_only.mp4"));
+    }
+
+    @Test
+    public void sharedDownloadOwnershipEnforcesOperationInstanceIdentityAndCleanup() {
+        SharedDownloadOwnershipLedger ledger = new SharedDownloadOwnershipLedger();
+        Object op1 = new Object();
+        Object op2 = new Object();
+        Object copy1 = new Object();
+        Object copy2 = new Object();
+
+        // Copy1 starts op1; op1 completes and is replaced by op2 (external stream).
+        ledger.recordCopyLoad("replaced.mp4", op1, copy1, new Object(), false);
+        ledger.onOperationRemoved("replaced.mp4", op1);
+        ledger.recordExternalLoad("replaced.mp4", op2);
+
+        // Late cancel from copy1 MUST NOT cancel op2!
+        SharedDownloadOwnershipLedger.CancelDecision staleDecision =
+                ledger.releaseCopyConsumerAndCheckExclusiveCancel("replaced.mp4", op2, copy1, false);
+        assertFalse("Stale cancel from previous operation must NEVER cancel replacement operation",
+                staleDecision.shouldCancelOperation);
+
+        // Stale onOperationRemoved for op1 MUST NOT remove op2's ledger entry!
+        ledger.onOperationRemoved("replaced.mp4", op1);
+        assertTrue("Stale removal callback for op1 must preserve op2 ownership",
+                ledger.hasExternalConsumer("replaced.mp4"));
+
+        // Completing without cancel removes copy consumer cleanly and frees entry when sole owner.
+        ledger.recordCopyLoad("completed.jpg", op2, copy2, new Object(), false);
+        ledger.releaseCopyConsumerWithoutCancel("completed.jpg", copy2);
+        assertEquals(0, ledger.getCopyConsumerCount("completed.jpg"));
+        ledger.onOperationRemoved("replaced.mp4", op2);
+        assertEquals(0, ledger.getTrackedFileCount());
+    }
 }
