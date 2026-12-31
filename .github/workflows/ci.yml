@@ -132,7 +132,8 @@ jobs:
         run: |
           python -B Tools/scripts/verify_junit_reports.py \
             --report-dir TMessagesProj/build/test-results/testDebugUnitTest \
-            --min-total 619 \
+            --min-total 627 \
+            --require-suite io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoStateMachineTest \
             --require-suite io.github.chiyomeow.chiyogram.Phase6CBehaviorBaselineTest \
             --require-suite io.github.chiyomeow.chiyogram.settings.SettingsBackupAndResetTest \
             --require-suite io.github.chiyomeow.chiyogram.settings.SettingsRouterTest \
