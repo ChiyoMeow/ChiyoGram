@@ -20,12 +20,28 @@ DEFAULT_RULES_PATH = REPO_ROOT / "Tools" / "architecture" / "dependency-rules.js
 DEFAULT_ALLOWLIST_PATH = REPO_ROOT / "Tools" / "architecture" / "migration-allowlist.json"
 
 TELEGRAM = "org.telegram"
-PACKAGE_RE = re.compile(r"^[ \t]*package[ \t]+([\w.]+)", re.MULTILINE)
-IMPORT_RE = re.compile(r"^[ \t]*import[ \t]+(?:(static)[ \t]+)?([\w.*]+)", re.MULTILINE)
+_IDENT = r"[A-Za-z_]\w*"
+_QUALIFIED_NAME = rf"{_IDENT}(?:\s*\.\s*{_IDENT})*"
+_IMPORT_TARGET = rf"{_IDENT}(?:\s*\.\s*(?:{_IDENT}|\*))*"
+PACKAGE_RE = re.compile(rf"^[ \t]*package\s+({_QUALIFIED_NAME})(?:[ \t]*;)?", re.MULTILINE)
+IMPORT_RE = re.compile(
+    rf"(?:^[ \t]*|(?<=;)[ \t]*)import\s+(?:(static)\s+)?({_IMPORT_TARGET})(?:[ \t]*;)?",
+    re.MULTILINE,
+)
 JAVA_STRIP_RE = re.compile(
     r'//[^\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'',
     re.MULTILINE,
 )
+
+
+def collapse_qualified_name(raw: str) -> str:
+    """Collapse whitespace/newlines around dots inside a parsed Java/Kotlin qualified name."""
+    return re.sub(r"\s+", "", raw)
+
+
+def _prefix_to_flexible_regex(prefix: str) -> str:
+    """Build a regex matching a dotted package prefix even when split by whitespace/comments."""
+    return r"\s*\.\s*".join(re.escape(part) for part in prefix.split("."))
 
 
 def _blank_preserving_newlines(match: re.Match[str]) -> str:
@@ -159,14 +175,16 @@ def normalize_imported_target(is_static: bool, target: str) -> str:
 
 
 def extract_fqn_references(code_without_comments_and_imports: str, prefixes: Sequence[str]) -> Set[str]:
-    """Find fully-qualified references starting with any of the given package prefixes."""
+    """Find fully-qualified references starting with any of the given package prefixes,
+    including references split across lines or separated by whitespace/comments around dots.
+    """
     if not prefixes:
         return set()
-    escaped = "|".join(re.escape(p) for p in prefixes)
-    pattern = re.compile(rf"(?<![\w.])(?:{escaped})(?:\.[A-Za-z_]\w*)+")
+    escaped = "|".join(_prefix_to_flexible_regex(p) for p in prefixes)
+    pattern = re.compile(rf"(?<![\w.])(?:{escaped})(?:\s*\.\s*[A-Za-z_]\w*)+")
     refs: Set[str] = set()
     for match in pattern.finditer(code_without_comments_and_imports):
-        token = match.group(0)
+        token = collapse_qualified_name(match.group(0))
         refs.add(normalize_fqn_class(token, prefixes))
     return refs
 
@@ -201,13 +219,8 @@ def normalize_fqn_class(token: str, prefixes: Sequence[str]) -> str:
 
 
 def strip_package_and_import_lines(code: str) -> str:
-    lines = []
-    for line in code.splitlines():
-        if PACKAGE_RE.match(line) or IMPORT_RE.match(line):
-            lines.append("")
-        else:
-            lines.append(line)
-    return "\n".join(lines)
+    stripped = PACKAGE_RE.sub(_blank_preserving_newlines, code)
+    return IMPORT_RE.sub(_blank_preserving_newlines, stripped)
 
 
 def parse_chiyo_layer_and_feature(pkg_or_fqn: str, root_pkg: str) -> Tuple[Optional[str], Optional[str]]:
@@ -363,8 +376,10 @@ def audit(
     mentions: List[str] = []
     telegram_mentions = 0
 
-    old_name_re = re.compile(r"(?<![\w.])(?:" + "|".join(map(re.escape, legacy_pkgs)) + r")\.")
-    target_re = re.compile(r"(?<![\w.])" + re.escape(focus) + r"(?!\w)") if focus else None
+    old_name_re = re.compile(
+        r"(?<![\w.])(?:" + "|".join(_prefix_to_flexible_regex(lp) for lp in legacy_pkgs) + r")\s*\."
+    )
+    target_re = re.compile(r"(?<![\w.])" + _prefix_to_flexible_regex(focus) + r"(?!\w)") if focus else None
 
     # First pass over src/main to collect metadata and references.
     chiyo_root_rel = root_pkg.replace(".", "/")
@@ -385,7 +400,7 @@ def audit(
             clean_code = strip_comments_and_strings(raw_text, is_kotlin=is_kt)
 
             pkg_match = PACKAGE_RE.search(clean_code)
-            pkg_name = pkg_match.group(1) if pkg_match else ""
+            pkg_name = collapse_qualified_name(pkg_match.group(1)) if pkg_match else ""
             fqn_class = f"{pkg_name}.{file.stem}" if pkg_name else file.stem
             known_main_files[rel_path] = fqn_class
 
@@ -409,7 +424,10 @@ def audit(
                 lines[owner] += len(raw_text.splitlines())
 
             raw_imports = IMPORT_RE.findall(clean_code)
-            imports = {normalize_imported_target(bool(st), tgt) for st, tgt in raw_imports}
+            imports = {
+                normalize_imported_target(bool(st), collapse_qualified_name(tgt))
+                for st, tgt in raw_imports
+            }
             body_code = strip_package_and_import_lines(clean_code)
 
             legacy_imports = {imp for imp in imports if owner_of(imp) in legacy_pkgs}
@@ -606,7 +624,7 @@ def audit(
                 raw_text = file.read_text(encoding="utf-8-sig")
                 clean_code = strip_comments_and_strings(raw_text, is_kotlin=is_kt)
                 pkg_match = PACKAGE_RE.search(clean_code)
-                pkg_name = pkg_match.group(1) if pkg_match else ""
+                pkg_name = collapse_qualified_name(pkg_match.group(1)) if pkg_match else ""
                 in_chiyo_path = f"/{chiyo_root_rel}/" in f"/{rel_path}" or rel_path.startswith(
                     f"{source_root}/{chiyo_root_rel}/"
                 )
@@ -623,7 +641,10 @@ def audit(
                         )
                         continue
                     raw_imports = IMPORT_RE.findall(clean_code)
-                    imports = {normalize_imported_target(bool(st), tgt) for st, tgt in raw_imports}
+                    imports = {
+                        normalize_imported_target(bool(st), collapse_qualified_name(tgt))
+                        for st, tgt in raw_imports
+                    }
                     body_code = strip_package_and_import_lines(clean_code)
                     legacy_imports = {imp for imp in imports if owner_of(imp) in legacy_pkgs}
                     legacy_fqns = extract_fqn_references(body_code, legacy_pkgs)
@@ -970,7 +991,73 @@ def run_self_test() -> None:
         f"Case 11c (Phase 7 allowlist rejection) failed: {v_p7_tests}"
     )
 
-    print("audit_fork_packages.py self-test passed (11 scenarios verified).")
+    # 12. Phase 7 multiline legacy package declaration in non-legacy directory & multiline import -> FAIL
+    v_p7_multiline_pkg = run_case(
+        {
+            "src/main/java/org/telegram/DemoPkg.java": """
+                package tw.nekomimi.
+                    nekogram;
+                public class DemoPkg {}
+            """,
+            "src/main/java/org/telegram/DemoImp.java": """
+                package org.telegram;
+                import xyz.nextalone.
+                    /* comment */ nagram.NaConfig;
+                public class DemoImp {}
+            """,
+        },
+        phase=7,
+    )
+    assert any("DemoPkg.java" in x and "package=tw.nekomimi.nekogram" in x for x in v_p7_multiline_pkg), (
+        f"Case 12a (Phase 7 multiline legacy package) failed: {v_p7_multiline_pkg}"
+    )
+    assert any("DemoImp.java" in x and "import" in x and "NaConfig" in x for x in v_p7_multiline_pkg), (
+        f"Case 12b (Phase 7 multiline legacy import) failed: {v_p7_multiline_pkg}"
+    )
+
+    # 13. Phase 7 multiline FQN in src/test -> FAIL
+    v_p7_test_multiline = run_case(
+        {
+            "src/test/java/org/telegram/MultilineFqnTest.java": """
+                package org.telegram;
+                public class MultilineFqnTest {
+                    tw.nekomimi.nekogram.
+                        NekoConfig c;
+                }
+            """
+        },
+        phase=7,
+    )
+    assert any("MultilineFqnTest.java" in x and "fqn" in x and "NekoConfig" in x for x in v_p7_test_multiline), (
+        f"Case 13 (Phase 7 test multiline FQN) failed: {v_p7_test_multiline}"
+    )
+
+    # 14. Phase 7 comment-separated FQN in src/androidTest -> FAIL (while historical string in same module passes)
+    v_p7_android_comment_fqn = run_case(
+        {
+            "src/androidTest/java/org/telegram/CommentFqnAndroidTest.java": """
+                package org.telegram;
+                public class CommentFqnAndroidTest {
+                    tw.nekomimi.nekogram /* legacy */ .NekoConfig c;
+                }
+            """,
+            "src/androidTest/java/io/github/chiyomeow/chiyogram/AllowedSchemaStringTest.java": """
+                package io.github.chiyomeow.chiyogram;
+                public class AllowedSchemaStringTest {
+                    String asset = "com.radolyn.ayugram.database.AyuDatabase/27.json";
+                }
+            """,
+        },
+        phase=7,
+    )
+    assert any("CommentFqnAndroidTest.java" in x and "fqn" in x and "NekoConfig" in x for x in v_p7_android_comment_fqn), (
+        f"Case 14a (Phase 7 androidTest comment-split FQN) failed: {v_p7_android_comment_fqn}"
+    )
+    assert not any("AllowedSchemaStringTest.java" in x for x in v_p7_android_comment_fqn), (
+        f"Case 14b (Phase 7 allowed Room schema string) failed: {v_p7_android_comment_fqn}"
+    )
+
+    print("audit_fork_packages.py self-test passed (14 scenarios verified).")
 
 
 def main() -> int:
