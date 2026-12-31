@@ -78,6 +78,15 @@ public interface ConfigStore {
     Map<String, ?> getAll();
 
     /**
+     * Applies multiple mutations as a single synchronous commit and returns whether persistence
+     * succeeded. Implementations backed by {@code SharedPreferences} use {@code Editor.commit()}.
+     */
+    default boolean editCommit(Consumer<BatchEditor> mutations) {
+        edit(mutations);
+        return true;
+    }
+
+    /**
      * Applies multiple mutations as a single batch commit. Implementations backed by
      * {@code SharedPreferences} commit via a single {@code Editor.apply()} call.
      */

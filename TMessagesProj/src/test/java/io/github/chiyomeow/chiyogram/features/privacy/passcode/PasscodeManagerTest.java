@@ -1,13 +1,17 @@
 package io.github.chiyomeow.chiyogram.features.privacy.passcode;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.SharedConfig;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -382,6 +386,89 @@ public class PasscodeManagerTest {
         assertFalse(PasscodeManager.hasPasscodeForAccount(1));
         assertFalse(PasscodeManager.isAccountHidden(1, true));
         assertFalse(PasscodeManager.hasPanicCode());
+        assertFalse("Pending cleanup marker must be cleared after atomic commit",
+                passcodeStore.contains(PasscodeManager.KEY_PENDING_PIN_CLEANUP_HASH));
+    }
+
+    @Test
+    public void preparationSucceededButProductionStoreIsUnavailable() {
+        assertNull(ApplicationLoader.applicationContext);
+        assertTrue(PasscodeManager.setPasscodeForAccount("legacy-example", 1));
+        PasscodeManager.setHideAccount(1, true);
+        assertTrue(PasscodeManager.setPasscodeForAccount("panic-example", PasscodeManager.PANIC_ACCOUNT_ID));
+
+        byte[] previousSalt = SharedConfig.passcodeSalt;
+        String previousHash = SharedConfig.passcodeHash;
+        int previousType = SharedConfig.passcodeType;
+        boolean previousCapture = SharedConfig.allowScreenCapture;
+        try {
+            boolean applied = PasscodeManager.applyMainPasscodeChange(
+                    "4321",
+                    PasscodeManager.MAIN_TYPE_PIN,
+                    4,
+                    true,
+                    PasscodeManager::commitProductionMainPasscode
+            );
+            assertFalse("unavailable store, applied=" + applied
+                    + ", previous credential present=" + PasscodeManager.hasPasscodeForAccount(1), applied);
+            assertTrue("Original incompatible account passcode must survive failed production commit",
+                    PasscodeManager.hasPasscodeForAccount(1));
+            assertTrue("Original hidden account flag must survive failed production commit",
+                    PasscodeManager.isAccountHidden(1, true));
+            assertTrue("Original panic code must survive failed production commit",
+                    PasscodeManager.hasPanicCode());
+            assertArrayEquals("SharedConfig.passcodeSalt must remain untouched", previousSalt, SharedConfig.passcodeSalt);
+            assertEquals("SharedConfig.passcodeHash must remain untouched", previousHash, SharedConfig.passcodeHash);
+            assertEquals("SharedConfig.passcodeType must remain untouched", previousType, SharedConfig.passcodeType);
+            assertEquals("SharedConfig.allowScreenCapture must remain untouched",
+                    previousCapture, SharedConfig.allowScreenCapture);
+            assertFalse("Pending cleanup marker must be removed when production commit fails",
+                    passcodeStore.contains(PasscodeManager.KEY_PENDING_PIN_CLEANUP_HASH));
+        } finally {
+            SharedConfig.passcodeSalt = previousSalt;
+            SharedConfig.passcodeHash = previousHash;
+            SharedConfig.passcodeType = previousType;
+            SharedConfig.allowScreenCapture = previousCapture;
+        }
+    }
+
+    @Test
+    public void twoStoreCrashRecoveryReconcilesOnlyWhenNewMainPinCommitted() {
+        assertTrue(PasscodeManager.setPasscodeForAccount("1234", 0));
+        PasscodeManager.setHideAccount(0, true);
+        assertTrue(PasscodeManager.setPasscodeForAccount("AlphaSecret99", 1));
+        PasscodeManager.setHideAccount(1, true);
+        assertTrue(PasscodeManager.setPasscodeForAccount("panic-alpha", PasscodeManager.PANIC_ACCOUNT_ID));
+
+        String candidatePinHash = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+        String oldPasswordHash = "FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210";
+
+        // Case 1: Crash BEFORE userconfing persisted the new PIN -> marker exists, but loaded main
+        // hash is still the old password hash. Startup recovery MUST drop stale marker and KEEP credentials!
+        passcodeStore.putString(PasscodeManager.KEY_PENDING_PIN_CLEANUP_HASH, candidatePinHash);
+        assertFalse(PasscodeManager.reconcilePendingPinCleanup(
+                oldPasswordHash, PasscodeManager.MAIN_TYPE_PASSWORD, 4));
+        assertFalse(passcodeStore.contains(PasscodeManager.KEY_PENDING_PIN_CLEANUP_HASH));
+        assertTrue("Uncommitted switch must preserve incompatible account credential",
+                PasscodeManager.hasPasscodeForAccount(1));
+        assertTrue(PasscodeManager.isAccountHidden(1, true));
+        assertTrue("Uncommitted switch must preserve panic code", PasscodeManager.hasPanicCode());
+
+        // Case 2: Crash AFTER userconfing persisted the new PIN, BEFORE nekopasscode finished cleanup ->
+        // loaded main hash matches marker & type is PIN. Startup recovery finishes removing incompatible
+        // credentials while keeping compatible 4-digit PIN account intact!
+        passcodeStore.putString(PasscodeManager.KEY_PENDING_PIN_CLEANUP_HASH, candidatePinHash);
+        assertTrue(PasscodeManager.reconcilePendingPinCleanup(
+                candidatePinHash, PasscodeManager.MAIN_TYPE_PIN, 4));
+        assertFalse(passcodeStore.contains(PasscodeManager.KEY_PENDING_PIN_CLEANUP_HASH));
+        assertTrue("Compatible 4-digit PIN account must stay intact after crash recovery",
+                PasscodeManager.hasPasscodeForAccount(0));
+        assertTrue(PasscodeManager.isAccountHidden(0, true));
+        assertFalse("Incompatible account must be cleared by crash recovery",
+                PasscodeManager.hasPasscodeForAccount(1));
+        assertFalse(PasscodeManager.isAccountHidden(1, true));
+        assertFalse("Incompatible panic code must be cleared by crash recovery",
+                PasscodeManager.hasPanicCode());
     }
 
     private static String flipCase(String input) {

@@ -47,6 +47,7 @@ public final class PasscodeManager {
     private static final String PREFIX_ALLOW_PANIC = "allowPanic";
     private static final String KEY_SETTINGS_HASH = "settingsHash";
     private static final String KEY_HIDE_SETTINGS = "hideSettings";
+    static final String KEY_PENDING_PIN_CLEANUP_HASH = "pendingIncompatiblePinCleanupHash";
 
     public enum AuthContext {
         /** Lockscreen unlock ({@code PasscodeView}): allows account switch and panic code. */
@@ -246,9 +247,40 @@ public final class PasscodeManager {
     }
 
     /**
+     * Production main-passcode committer used by {@code PasscodeActivity}. Synchronously commits
+     * only the four main-passcode fields in {@code userconfing} BEFORE updating {@link SharedConfig}
+     * in-memory fields, returning {@code false} cleanly if storage is unavailable or commit fails.
+     */
+    public static boolean commitProductionMainPasscode(
+            @NonNull PasscodeHasher.PreparedMainPasscode prepared,
+            int targetMainPasscodeType
+    ) {
+        if (prepared == null) {
+            return false;
+        }
+        return SharedConfig.commitMainPasscodeSync(
+                prepared.salt,
+                prepared.hashHex,
+                targetMainPasscodeType,
+                true
+        );
+    }
+
+    /**
      * Prepares and validates the new main passcode salt/hash BEFORE committing the new main lock
-     * and BEFORE removing incompatible account/panic credentials. If preparation or commit fails,
-     * the original main passcode, account credentials, hidden flags, and panic code remain intact.
+     * and BEFORE removing incompatible account/panic credentials.
+     *
+     * <p>When {@code clearIncompatibleOnCommit} is {@code true} for {@link #MAIN_TYPE_PIN}, writes
+     * a durable write-ahead marker keyed to the candidate main-lock hash in {@code nekopasscode}
+     * before committing {@code userconfing}:
+     * <ul>
+     *   <li>If preparation, marker persistence, or main-lock commit fails, the marker is cleared
+     *       and the original main lock, account credentials, hidden flags, and panic code remain
+     *       completely untouched.</li>
+     *   <li>If the process crashes after {@code userconfing} commits but before incompatible
+     *       credentials finish clearing, {@link #reconcilePendingPinCleanup} finishes cleanup on
+     *       the next startup because the loaded main hash matches the marker.</li>
+     * </ul>
      */
     public static boolean applyMainPasscodeChange(
             @Nullable String passcode,
@@ -290,20 +322,113 @@ public final class PasscodeManager {
                 || PasscodeHasher.decodeHex32(prepared.hashHex) == null) {
             return false;
         }
+
+        boolean needsIncompatibleCleanup = clearIncompatibleOnCommit
+                && targetMainPasscodeType == MAIN_TYPE_PIN
+                && hasCredentialsIncompatibleWithMainPasscodeType(targetMainPasscodeType, maxAccountCount);
+
+        if (needsIncompatibleCleanup) {
+            boolean markerCommitted;
+            try {
+                markerCommitted = store().putStringCommit(KEY_PENDING_PIN_CLEANUP_HASH, prepared.hashHex);
+            } catch (Exception e) {
+                FileLog.e(e);
+                markerCommitted = false;
+            }
+            if (!markerCommitted) {
+                return false;
+            }
+        }
+
         boolean committed;
         try {
             committed = committer.commit(prepared, targetMainPasscodeType);
         } catch (Exception e) {
             FileLog.e(e);
-            return false;
+            committed = false;
         }
         if (!committed) {
+            if (needsIncompatibleCleanup) {
+                try {
+                    store().removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
+                } catch (Exception ignore) {
+                }
+            }
             return false;
         }
-        if (clearIncompatibleOnCommit) {
-            removeCredentialsIncompatibleWithMainPasscodeType(targetMainPasscodeType, maxAccountCount);
+        if (needsIncompatibleCleanup) {
+            removeIncompatibleCredentialsAndClearMarkerCommit(targetMainPasscodeType, maxAccountCount);
         }
         return true;
+    }
+
+    /**
+     * Completes or discards an interrupted two-store PIN switch on startup.
+     *
+     * <p>If the persisted pending marker matches {@code currentMainPasscodeHash} and the active
+     * main passcode type is {@link #MAIN_TYPE_PIN}, finishes removing incompatible credentials and
+     * clears the marker. Otherwise the main PIN switch never committed, so only the stale marker
+     * is removed and all existing credentials are preserved.
+     */
+    public static boolean reconcilePendingPinCleanup(
+            @Nullable String currentMainPasscodeHash,
+            int currentMainPasscodeType,
+            int maxAccountCount
+    ) {
+        ConfigStore s = store();
+        if (!s.contains(KEY_PENDING_PIN_CLEANUP_HASH)) {
+            return false;
+        }
+        String pendingHash = s.getString(KEY_PENDING_PIN_CLEANUP_HASH, "");
+        if (pendingHash == null || pendingHash.isEmpty()) {
+            s.removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
+            return false;
+        }
+        if (currentMainPasscodeType == MAIN_TYPE_PIN
+                && currentMainPasscodeHash != null
+                && pendingHash.equals(currentMainPasscodeHash)) {
+            return removeIncompatibleCredentialsAndClearMarkerCommit(MAIN_TYPE_PIN, maxAccountCount);
+        }
+        // Main PIN switch never committed to userconfing: drop stale marker, preserve credentials.
+        s.removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
+        return false;
+    }
+
+    private static boolean removeIncompatibleCredentialsAndClearMarkerCommit(
+            int targetMainPasscodeType,
+            int maxAccountCount
+    ) {
+        if (targetMainPasscodeType != MAIN_TYPE_PIN) {
+            return store().removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
+        }
+        boolean removePanic = isCredentialIncompatibleWithMainPasscodeType(PANIC_ACCOUNT_ID, targetMainPasscodeType);
+        int limit = Math.max(0, maxAccountCount);
+        java.util.List<Integer> accountsToRemove = new java.util.ArrayList<>();
+        for (int a = 0; a < limit; a++) {
+            if (isCredentialIncompatibleWithMainPasscodeType(a, targetMainPasscodeType)) {
+                accountsToRemove.add(a);
+            }
+        }
+        try {
+            return store().editCommit(batch -> {
+                if (removePanic) {
+                    batch.remove(PREFIX_HASH + PANIC_ACCOUNT_ID);
+                    batch.remove(PREFIX_SALT + PANIC_ACCOUNT_ID);
+                    batch.remove(PREFIX_TYPE + PANIC_ACCOUNT_ID);
+                    batch.remove(PREFIX_HIDE + PANIC_ACCOUNT_ID);
+                }
+                for (int a : accountsToRemove) {
+                    batch.remove(PREFIX_HASH + a);
+                    batch.remove(PREFIX_SALT + a);
+                    batch.remove(PREFIX_TYPE + a);
+                    batch.remove(PREFIX_HIDE + a);
+                }
+                batch.remove(KEY_PENDING_PIN_CLEANUP_HASH);
+            });
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
     }
 
     /**

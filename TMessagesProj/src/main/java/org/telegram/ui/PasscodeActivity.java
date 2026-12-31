@@ -1010,6 +1010,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
     }
 
     private void processDone() {
+        if (committingPasscode) {
+            return;
+        }
         if (isPassword() && passwordEditText.getText().length() == 0) {
             onPasscodeError();
             return;
@@ -1151,33 +1154,41 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
         updateFields();
     }
 
+    private boolean committingPasscode;
+
     private void commitMainPasscodeSetup(String passcode, boolean clearIncompatibleOnCommit) {
-        boolean isFirst = SharedConfig.passcodeHash.isEmpty();
-        boolean applied = PasscodeManager.applyMainPasscodeChange(
-                passcode,
-                currentPasswordType,
-                UserConfig.MAX_ACCOUNT_COUNT,
-                clearIncompatibleOnCommit,
-                (prepared, targetMainPasscodeType) -> {
-                    SharedConfig.passcodeSalt = prepared.salt.clone();
-                    SharedConfig.passcodeHash = prepared.hashHex;
-                    SharedConfig.allowScreenCapture = true;
-                    SharedConfig.passcodeType = targetMainPasscodeType;
-                    SharedConfig.saveConfig();
-                    return true;
-                }
-        );
-        if (!applied) {
-            onPasscodeError();
-            if (getParentActivity() != null) {
-                Toast.makeText(getParentActivity(), LocaleController.getString(R.string.ErrorOccurred), Toast.LENGTH_SHORT).show();
-            }
+        if (committingPasscode) {
             return;
         }
-        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
-        }
-        finishPasscodeSetup(isFirst);
+        committingPasscode = true;
+        final boolean isFirst = SharedConfig.passcodeHash.isEmpty();
+        final int targetType = currentPasswordType;
+        Utilities.globalQueue.postRunnable(() -> {
+            boolean applied = PasscodeManager.applyMainPasscodeChange(
+                    passcode,
+                    targetType,
+                    UserConfig.MAX_ACCOUNT_COUNT,
+                    clearIncompatibleOnCommit,
+                    PasscodeManager::commitProductionMainPasscode
+            );
+            AndroidUtilities.runOnUIThread(() -> {
+                committingPasscode = false;
+                if (isFinished) {
+                    return;
+                }
+                if (!applied) {
+                    onPasscodeError();
+                    if (getParentActivity() != null) {
+                        Toast.makeText(getParentActivity(), LocaleController.getString(R.string.ErrorOccurred), Toast.LENGTH_SHORT).show();
+                    }
+                    return;
+                }
+                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
+                }
+                finishPasscodeSetup(isFirst);
+            });
+        });
     }
 
     private void finishPasscodeSetup(boolean isFirst) {

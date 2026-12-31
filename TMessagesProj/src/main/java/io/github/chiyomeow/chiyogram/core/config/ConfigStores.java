@@ -392,6 +392,20 @@ public final class ConfigStores {
             if (mutations == null) {
                 return;
             }
+            SharedPreferences.Editor editor = buildBatchEditor(mutations);
+            editor.apply();
+        }
+
+        @Override
+        public boolean editCommit(Consumer<BatchEditor> mutations) {
+            if (mutations == null) {
+                return true;
+            }
+            SharedPreferences.Editor editor = buildBatchEditor(mutations);
+            return editor.commit();
+        }
+
+        private SharedPreferences.Editor buildBatchEditor(Consumer<BatchEditor> mutations) {
             SharedPreferences.Editor editor = prefs().edit();
             mutations.accept(new BatchEditor() {
                 @Override
@@ -444,7 +458,7 @@ public final class ConfigStores {
                     return this;
                 }
             });
-            editor.apply();
+            return editor;
         }
     }
 }
