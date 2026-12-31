@@ -196,4 +196,55 @@ public class ChiyoSettingsActivityTest {
         assertFalse(SettingsSearchIndex.isGuidVisible(15001));
         assertTrue("Unrelated General GUID must stay visible", SettingsSearchIndex.isGuidVisible(12001));
     }
+
+    @Test
+    public void hidingPasscodeInvalidatesAlreadyRenderedRowsImmediately() {
+        var visible = new AtomicBoolean(true);
+        var row = new SettingsSearchResult(15001, "Passcode", "Root", "Lock", 0, () -> {
+        });
+        var visibleRow = new SettingsSearchResult(12001, "General", "Root", "General", 0, () -> {
+        });
+        Queue<Runnable> bg = new ArrayDeque<>();
+        AtomicInteger uiNotifications = new AtomicInteger(0);
+        var search = new ChiyoSettingsSearchController(
+                () -> visible.get() ? Collections.singletonList(row) : Collections.emptyList(),
+                guid -> guid != 15001 || visible.get(),
+                bg::add,
+                Runnable::run,
+                uiNotifications::incrementAndGet
+        );
+        search.onSearchExpanded();
+        bg.remove().run();
+        assertEquals(1, search.getResults().size());
+        int notificationsBeforeHide = uiNotifications.get();
+
+        visible.set(false);
+        search.refreshSnapshotAndRerunIfActive();
+        // UI can draw again before the background queue runs.
+        assertTrue("hidden title still in deliveredResults", search.getResults().isEmpty());
+        assertEquals("UI must be notified synchronously when hidden rows are pruned",
+                notificationsBeforeHide + 1, uiNotifications.get());
+
+        // Also verify mixed visible + hidden rows keep visible rows while pruning hidden rows immediately.
+        visible.set(true);
+        Queue<Runnable> mixedBg = new ArrayDeque<>();
+        AtomicInteger mixedUiNotifies = new AtomicInteger(0);
+        var mixedSearch = new ChiyoSettingsSearchController(
+                () -> visible.get() ? Arrays.asList(visibleRow, row) : Collections.singletonList(visibleRow),
+                guid -> guid != 15001 || visible.get(),
+                mixedBg::add,
+                Runnable::run,
+                mixedUiNotifies::incrementAndGet
+        );
+        mixedSearch.onSearchExpanded();
+        mixedBg.remove().run();
+        assertEquals(2, mixedSearch.getResults().size());
+        int beforeMixedHide = mixedUiNotifies.get();
+
+        visible.set(false);
+        mixedSearch.refreshSnapshotAndRerunIfActive();
+        assertEquals(1, mixedSearch.getResults().size());
+        assertEquals(12001, mixedSearch.getResults().get(0).guid);
+        assertEquals(beforeMixedHide + 1, mixedUiNotifies.get());
+    }
 }

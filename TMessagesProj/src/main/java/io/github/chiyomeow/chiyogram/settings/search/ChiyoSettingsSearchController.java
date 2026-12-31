@@ -85,15 +85,41 @@ public final class ChiyoSettingsSearchController {
 
     /**
      * Rebuilds the immutable snapshot and invalidates all in-flight searches. When the search
-     * field is open, immediately re-runs the active query against the fresh snapshot.
+     * field is open, synchronously prunes any now-invisible rows from {@code deliveredResults}
+     * and notifies the UI BEFORE dispatching the background re-match against the fresh snapshot.
      */
     public void refreshSnapshotAndRerunIfActive() {
         snapshot = loadImmutableSnapshot();
         if (searchActive) {
+            pruneInvisibleDeliveredResults();
             search(currentQuery);
         } else {
             generation.incrementAndGet();
-            deliveredResults = Collections.emptyList();
+            if (!deliveredResults.isEmpty()) {
+                deliveredResults = Collections.emptyList();
+                onResultsUpdated.run();
+            }
+        }
+    }
+
+    private void pruneInvisibleDeliveredResults() {
+        if (deliveredResults.isEmpty()) {
+            return;
+        }
+        List<SettingsSearchResult> stillVisible = new ArrayList<>(deliveredResults.size());
+        boolean removedAny = false;
+        for (SettingsSearchResult item : deliveredResults) {
+            if (item != null && visibilityPredicate.test(item.guid)) {
+                stillVisible.add(item);
+            } else {
+                removedAny = true;
+            }
+        }
+        if (removedAny) {
+            deliveredResults = stillVisible.isEmpty()
+                    ? Collections.emptyList()
+                    : Collections.unmodifiableList(stillVisible);
+            onResultsUpdated.run();
         }
     }
 

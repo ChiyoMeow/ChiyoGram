@@ -226,19 +226,21 @@ public class ChiyoSettingsActivity extends BaseChiyoSettingsActivity
 
     @Override
     public void onResume() {
-        super.onResume();
+        // Invalidate hidden search results BEFORE super.onResume() triggers updateItems(false).
         if (searchController != null) {
             searchController.refreshSnapshotAndRerunIfActive();
         }
+        super.onResume();
     }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.updateSearchSettings) {
-            updateItems(false);
+            // Prune invisible results BEFORE redrawing so hidden Passcode titles disappear immediately.
             if (searchController != null) {
                 searchController.refreshSnapshotAndRerunIfActive();
             }
+            updateItems(false);
         }
     }
 
