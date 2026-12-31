@@ -63,12 +63,8 @@ object NaConfig {
             if (initialized) return
             if (ApplicationLoader.applicationContext == null) return
 
+            io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoConfigBootstrap.initialize()
             loadConfig(false)
-            updatePreferredTranslateTargetLangList()
-            fixConfig()
-            if (!BuildVars.LOGS_ENABLED) {
-                ExperimentalConfig.enforceLogsEnabledGuard(false)
-            }
             initialized = true
         }
     }
@@ -528,43 +524,6 @@ object NaConfig {
             preferredTranslateTargetLangList.clear()
             preferredTranslateTargetLangList.addAll(TranslatorConfig.getPreferredTranslateTargetLanguages())
         }, 1000)
-    }
-
-    private fun fixConfig() {
-        if (ApplicationLoader.applicationContext == null) {
-            return
-        }
-        AppearanceConfig.registerAll()
-        AppearanceConfig.migrateLegacy(
-            SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW
-        )
-        TranslatorConfig.registerAll()
-        TranslatorConfig.migrateLegacy()
-        GeneralConfig.registerAll()
-        GeneralConfig.migrateLegacy()
-        MediaConfig.registerAll()
-        MediaConfig.migrateLegacy()
-        ExperimentalConfig.registerAll()
-        ExperimentalConfig.migrateLegacy()
-        GhostConfig.registerAll()
-        GhostConfig.migrateLegacy()
-        HistoryConfig.registerAll()
-        SpyPrivacyConfig.registerAll()
-
-        val mainPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
-        if (!mainPreferences.contains("photoHighQualityDefault") && getPreferences().contains("SendHighQualityPhoto")) {
-            val highQuality = getPreferences().getBoolean("SendHighQualityPhoto", true)
-            mainPreferences.edit {
-                putBoolean("photoHighQualityDefault", highQuality)
-            }
-            SharedConfig.photoHighQualityDefault = highQuality
-        }
-
-        val currentLlmApiUrl = llmApiUrl.String()
-        val normalizedLlmApiUrl = LlmUrlNormalizer.normalizeBaseUrl(currentLlmApiUrl)
-        if (normalizedLlmApiUrl != currentLlmApiUrl && LlmUrlNormalizer.isValidBaseUrl(normalizedLlmApiUrl)) {
-            llmApiUrl.setConfigString(normalizedLlmApiUrl)
-        }
     }
 
     private fun resetInvalidConfig(o: ConfigItem, e: RuntimeException) {

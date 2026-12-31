@@ -60,6 +60,7 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
 import io.github.chiyomeow.chiyogram.core.AppRestartBridge;
+import io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoConfigBootstrap;
 import io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoFeatureWiring;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateBottomSheet;
@@ -280,8 +281,7 @@ public class ApplicationLoader extends Application {
         }
 
         SharedConfig.loadConfig();
-        NekoConfig.init();
-        NaConfig.init();
+        ChiyoConfigBootstrap.initialize();
         AppRestartBridge.setHandler(ctx ->
                 AppRestartActivity.triggerRebirth(ctx, new Intent(ctx, LaunchActivity.class)));
         ChiyoFeatureWiring.initialize();

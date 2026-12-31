@@ -224,8 +224,7 @@ public class NekoConfig {
     }
 
     public static void init() {
-        AppearanceConfig.registerAll();
-        GhostConfig.registerAll();
+        io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoConfigBootstrap.initialize();
         loadConfig(false);
     }
 

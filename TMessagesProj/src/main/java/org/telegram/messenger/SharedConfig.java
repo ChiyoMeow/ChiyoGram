@@ -67,8 +67,7 @@ import java.util.LinkedList;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.stream.Collectors;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 
 import java.util.List;
 import java.util.Locale;
@@ -1852,7 +1851,7 @@ public class SharedConfig {
             return overrideDevicePerformanceClass;
         }
         if (devicePerformanceClass == -1) {
-            switch (NaConfig.INSTANCE.getPerformanceClass().Int()) {
+            switch (ExperimentalConfig.PERFORMANCE_CLASS.get()) {
                 case 1:
                     devicePerformanceClass = PERFORMANCE_CLASS_HIGH;
                     break;

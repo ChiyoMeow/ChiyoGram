@@ -255,6 +255,10 @@ public final class GeneralConfig {
         }
     }
 
+    public static boolean fixDriftingForGoogleMaps() {
+        return !USE_OSMDROID_MAP.get() && MAP_DRIFTING_FIX_FOR_GOOGLE_MAPS.get();
+    }
+
     public static boolean isSafeCustomSavePath(@Nullable String value) {
         if (value == null) {
             return false;
