@@ -1,0 +1,221 @@
+package io.github.chiyomeow.chiyogram;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import io.github.chiyomeow.chiyogram.core.ChiyoUiBridge;
+import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
+import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.core.config.ConfigValueType;
+import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
+import io.github.chiyomeow.chiyogram.settings.backup.BackupConfigRegistry;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
+
+/**
+ * Step 7.0a behavior baseline freezing configuration semantics, backup policies, silent-send
+ * privacy behavior, bridge defaults, and constant parity prior to retiring the final 4 legacy
+ * config shim files ({@code NekoConfig}, {@code NaConfig}, {@code ConfigItem},
+ * {@code LegacyConfigItemAdapter}).
+ */
+public class Phase7ConfigRetirementBaselineTest {
+
+    private static final List<String> PUSH_DEVICE_KEYS = Arrays.asList(
+            "PushServiceTypeUnifiedSimple",
+            "PushServiceTypeUnifiedWebPushPrivateKey",
+            "PushServiceTypeUnifiedWebPushPublicKey",
+            "PushServiceTypeUnifiedWebPushAuthSecret"
+    );
+
+    private ConfigStores.InMemoryConfigStore mainStore;
+
+    @Before
+    public void setUp() {
+        mainStore = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAIN);
+        ConfigStores.setFactoryForTesting(name ->
+                ConfigStores.STORE_MAIN.equals(name)
+                        ? mainStore
+                        : new ConfigStores.InMemoryConfigStore(name));
+        ConfigRegistry.clearForTesting();
+        ChiyoUiBridge.setVibrationDisabledSupplier(null);
+    }
+
+    @After
+    public void tearDown() {
+        ChiyoUiBridge.setVibrationDisabledSupplier(null);
+        ConfigRegistry.clearForTesting();
+        ConfigStores.resetForTesting();
+    }
+
+    @Test
+    public void mainConfigRegistryFreezesPushDevicePoliciesAndFiveHistoricalBooleans() {
+        BackupConfigRegistry.registerAll();
+        // Idempotent second registration must never throw duplicate-registration IllegalStateException.
+        BackupConfigRegistry.registerAll();
+
+        Map<String, ConfigKey<?>> staticKeys = ConfigRegistry.getKeysForStore(ConfigStores.STORE_MAIN);
+        Map<String, Integer> restorableTypes = BackupConfigRegistry.getRestorableMainConfigTypes();
+        Set<String> blockedPush = BackupConfigRegistry.getDeviceSpecificPushKeys();
+
+        assertEquals("Baseline registered nkmrcfg static keys", 345, staticKeys.size());
+        assertEquals("Baseline restorable nkmrcfg key types", 337, restorableTypes.size());
+
+        // 1) All 4 device-specific UnifiedPush/WebPush keys must be DEVICE_ONLY + DEVICE + "" default.
+        for (String keyName : PUSH_DEVICE_KEYS) {
+            ConfigKey<?> key = staticKeys.get(keyName);
+            assertNotNull("Missing registered push key: " + keyName, key);
+            assertEquals(ConfigValueType.STRING, key.getValueType());
+            assertEquals("", key.getDefaultValue());
+            assertEquals(BackupPolicy.DEVICE_ONLY, key.getBackupPolicy());
+            assertEquals(ConfigScope.DEVICE, key.getScope());
+            assertTrue("Blocked set must contain " + keyName, blockedPush.contains(keyName));
+            assertFalse("DEVICE_ONLY push key must not appear in restorable types: " + keyName,
+                    restorableTypes.containsKey(keyName));
+        }
+
+        // 2) Historical 5 unused boolean keys remain registered with exact defaults & NORMAL round-trip.
+        Map<String, Boolean> legacyBools = new LinkedHashMap<>();
+        legacyBools.put("useCustomEmoji", false);
+        legacyBools.put("sort_by_unread", false);
+        legacyBools.put("sort_by_unmuted", true);
+        legacyBools.put("sort_by_user", true);
+        legacyBools.put("sort_by_contacts", true);
+
+        Map<String, Object> storeSnapshot = new HashMap<>();
+        for (Map.Entry<String, Boolean> entry : legacyBools.entrySet()) {
+            ConfigKey<?> key = staticKeys.get(entry.getKey());
+            assertNotNull("Missing legacy boolean key: " + entry.getKey(), key);
+            assertEquals(ConfigValueType.BOOLEAN, key.getValueType());
+            assertEquals(entry.getValue(), key.getDefaultValue());
+            assertEquals(BackupPolicy.NORMAL, key.getBackupPolicy());
+            assertTrue(restorableTypes.containsKey(entry.getKey()));
+            storeSnapshot.put(entry.getKey(), !entry.getValue());
+        }
+        for (String pushKey : PUSH_DEVICE_KEYS) {
+            storeSnapshot.put(pushKey, "device-secret-token");
+        }
+
+        for (boolean isCloud : new boolean[]{false, true}) {
+            String exported = SettingsBackupCodec.exportSettingsToJson(
+                    store -> ConfigStores.STORE_MAIN.equals(store) ? storeSnapshot : Collections.emptyMap(),
+                    blockedPush,
+                    isCloud,
+                    0,
+                    true // Even when includeApiKeys=true, DEVICE_ONLY push keys MUST stay excluded!
+            );
+            JsonObject root = JsonParser.parseString(exported).getAsJsonObject();
+            JsonObject mainObj = root.getAsJsonObject(ConfigStores.STORE_MAIN);
+            for (String pushKey : PUSH_DEVICE_KEYS) {
+                assertFalse("Export must exclude " + pushKey + " (cloud=" + isCloud + ")",
+                        mainObj.has(pushKey));
+                mainObj.addProperty(pushKey, "injected-device-secret");
+            }
+            Map<String, Object> importedMain = SettingsBackupCodec
+                    .decodeImport(root, restorableTypes, blockedPush, PushServiceCoordinator.KEY_PUSH_SERVICE_TYPE)
+                    .get(ConfigStores.STORE_MAIN);
+            for (String pushKey : PUSH_DEVICE_KEYS) {
+                assertFalse("Import must exclude " + pushKey + " (cloud=" + isCloud + ")",
+                        importedMain.containsKey(pushKey));
+            }
+            for (Map.Entry<String, Boolean> entry : legacyBools.entrySet()) {
+                assertEquals("Legacy bool round-trip failed for " + entry.getKey(),
+                        !entry.getValue(), importedMain.get(entry.getKey()));
+            }
+        }
+    }
+
+    @Test
+    public void silentMessageEffectiveMatrixDistinguishesGhostOnlyModeFromRawBoolean() {
+        // All 6 combinations of (SILENT_SEND_NEVER/IN_GHOST_MODE/ALWAYS) x (ghost OFF/ON).
+        int[] modes = {
+                GhostConfig.SILENT_SEND_NEVER,
+                GhostConfig.SILENT_SEND_IN_GHOST_MODE,
+                GhostConfig.SILENT_SEND_ALWAYS
+        };
+        for (int mode : modes) {
+            GhostConfig.setSilentMessageByDefaultMode(mode);
+            for (boolean ghostOn : new boolean[]{false, true}) {
+                GhostConfig.setGhostMode(ghostOn);
+                boolean raw = GhostConfig.SILENT_MESSAGE_BY_DEFAULT.get();
+                boolean effective = GhostConfig.isSilentMessageByDefaultEffective();
+
+                boolean expectedRaw = (mode == GhostConfig.SILENT_SEND_ALWAYS);
+                boolean expectedEffective = (mode == GhostConfig.SILENT_SEND_ALWAYS)
+                        || (mode == GhostConfig.SILENT_SEND_IN_GHOST_MODE && ghostOn);
+
+                assertEquals("Raw bool mismatch for mode=" + mode + " ghost=" + ghostOn,
+                        expectedRaw, raw);
+                assertEquals("Effective silent-send mismatch for mode=" + mode + " ghost=" + ghostOn,
+                        expectedEffective, effective);
+                // Critical privacy regression guard: IN_GHOST_MODE + ghostOn MUST differ from raw!
+                if (mode == GhostConfig.SILENT_SEND_IN_GHOST_MODE && ghostOn) {
+                    assertFalse("Raw boolean is false in IN_GHOST_MODE", raw);
+                    assertTrue("Effective silent send MUST be true when ghost mode is active", effective);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void vibrationBridgeDefaultsFalseBeforeWiringAndReflectsConfigAfterWiring() {
+        assertFalse("Before ChiyoFeatureWiring, vibration disabled must default to false",
+                ChiyoUiBridge.isVibrationDisabled());
+
+        ChiyoUiBridge.setVibrationDisabledSupplier(ChatInteractionConfig.DISABLE_VIBRATION::get);
+        assertFalse(ChiyoUiBridge.isVibrationDisabled());
+
+        ChatInteractionConfig.DISABLE_VIBRATION.set(true);
+        assertTrue(ChiyoUiBridge.isVibrationDisabled());
+
+        ChatInteractionConfig.DISABLE_VIBRATION.set(false);
+        assertFalse(ChiyoUiBridge.isVibrationDisabled());
+    }
+
+    @Test
+    public void domainConstantsPreserveLegacyNumericParity() {
+        assertEquals(0, ThemeConfig.TABLET_MODE_AUTO);
+        assertEquals(1, ThemeConfig.TABLET_MODE_ON);
+
+        assertEquals(0, DialogAppearanceConfig.UNREAD_EXCLUDE_NONE);
+        assertEquals(1, DialogAppearanceConfig.UNREAD_EXCLUDE_MUTED);
+        assertEquals(2, DialogAppearanceConfig.UNREAD_EXCLUDE_ALL);
+
+        assertEquals(0, ChatBehaviorConfig.MARKDOWN_PARSER_TELEGRAM);
+        assertEquals(1, ChatBehaviorConfig.MARKDOWN_PARSER_NEKO);
+
+        assertEquals(0, NetworkConfig.DNS_TYPE_DEFAULT);
+        assertEquals(1, NetworkConfig.DNS_TYPE_NAX);
+        assertEquals(2, NetworkConfig.DNS_TYPE_SYSTEM);
+        assertEquals(3, NetworkConfig.DNS_TYPE_CUSTOM_DOH);
+
+        assertEquals(0, GeneralConfig.ID_TYPE_HIDDEN);
+        assertEquals(1, GeneralConfig.ID_TYPE_API);
+        assertEquals(2, GeneralConfig.ID_TYPE_BOT_API);
+    }
+}
