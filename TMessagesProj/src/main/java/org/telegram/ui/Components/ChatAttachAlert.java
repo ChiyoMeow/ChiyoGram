@@ -193,7 +193,6 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import kotlin.Unit;
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
@@ -212,6 +211,7 @@ import me.vkryl.android.animator.ListAnimator;
 import me.vkryl.android.animator.ReplaceAnimator;
 import me.vkryl.core.BitwiseUtils;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class ChatAttachAlert extends AttachSheetDialog implements NotificationCenter.NotificationCenterDelegate, BottomSheet.BottomSheetDelegateInterface, FactorAnimator.Target {
 
     public static final int LAYOUT_TYPE_PHOTO = 1;
@@ -3612,7 +3612,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     AndroidUtilities.shakeView(captionLimitView);
                     AndroidUtilities.shakeView(topCaptionLimitView);
                     try {
-                        if (!NekoConfig.disableVibration.Bool()) writeButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) writeButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignored) {}
                     if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get() > codepointCount) {
                         showCaptionLimitBulletin(parentFragment);
@@ -4092,7 +4092,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             messageSendPreview.show();
 
             try {
-                if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             } catch (Exception ignored) {}
 
             return true;
@@ -4298,7 +4298,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             AndroidUtilities.shakeView(captionLimitView);
             AndroidUtilities.shakeView(topCaptionLimitView);
             try {
-                if (!NekoConfig.disableVibration.Bool()) writeButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) writeButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             } catch (Exception ignored) {}
 
             if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get() > codepointCount) {

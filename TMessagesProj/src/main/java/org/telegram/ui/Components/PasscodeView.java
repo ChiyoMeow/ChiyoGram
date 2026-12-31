@@ -88,10 +88,9 @@ import java.util.List;
 import java.util.concurrent.Executor;
 
 import me.vkryl.core.reference.ReferenceList;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class PasscodeView extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
     private final static float BACKGROUND_SPRING_STIFFNESS = 300f;
 
@@ -176,7 +175,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                 return;
             }
             try {
-                if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -299,7 +298,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                 return false;
             }
             try {
-                if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -1567,7 +1566,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                     showPin(true);
                     AndroidUtilities.runOnUIThread(() -> {
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) imageView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) imageView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                         } catch (Exception ignore) {}
                     }, 350);
                     AnimatorSet animatorSet = showAnimator = new AnimatorSet();

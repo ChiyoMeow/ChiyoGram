@@ -110,8 +110,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 @SuppressLint("NewApi")
 @OptIn(markerClass = UnstableApi.class)
 public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsListener, NotificationCenter.NotificationCenterDelegate {
@@ -245,7 +245,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     private int getPlayerExtensionRendererMode() {
-        return switch (NaConfig.INSTANCE.getPlayerDecoder().Int()) {
+        return switch (ExperimentalConfig.VIDEO_PLAYER_DECODER.get()) {
             case 0 -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF;
             case 1 -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON;
             default -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER;
@@ -461,7 +461,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public static Quality getDefaultSavedQuality(ArrayList<Quality> qualities) {
-        int v = NaConfig.INSTANCE.getDefaultHlsVideoQuality().Int();
+        int v = GeneralConfig.DEFAULT_HLS_VIDEO_QUALITY.get();
         Quality q1;
         switch (v) {
             case 0:

@@ -68,8 +68,8 @@ import java.util.HashMap;
 import java.util.Objects;
 
 import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
 public class ReactionsLayoutInBubble {
 
     private final static int ANIMATION_TYPE_IN = 1;
@@ -242,7 +242,7 @@ public class ReactionsLayoutInBubble {
                         reactionCount = visibleReactionCounts.get(i);
                     }
                     ReactionButton old = null;
-                    if (!NaConfig.INSTANCE.getPremiumItemStarInReactions().Bool() && reactionCount.reaction instanceof TLRPC.TL_reactionPaid) {
+                    if (!ChatBehaviorConfig.PREMIUM_ITEM_STAR_IN_REACTIONS.get() && reactionCount.reaction instanceof TLRPC.TL_reactionPaid) {
                         continue;
                     }
                     for (int j = 0; j < oldButtons.size(); ++j) {

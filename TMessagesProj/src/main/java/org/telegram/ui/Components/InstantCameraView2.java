@@ -56,8 +56,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 /** Telegram UI adapter for the standalone Camera2 round-video session. */
 public final class InstantCameraView2 extends InstantCameraViewBase {
 
@@ -392,7 +391,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         showInitialPlaceholder();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
         activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
-        int cameraMode = NaConfig.INSTANCE.getCameraInVideoMessages().Int();
+        int cameraMode = MediaConfig.CAMERA_IN_VIDEO_MESSAGES.get();
         RoundVideoSession.CameraFacing initialFacing = cameraMode == 0
                 ? RoundVideoSession.CameraFacing.FRONT
                 : cameraMode == 1

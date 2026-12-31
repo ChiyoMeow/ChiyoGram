@@ -32,8 +32,8 @@ import java.util.ArrayList;
 
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 @SuppressLint("ViewConstructor")
 public class FragmentFloatingButton extends FrameLayout implements FactorAnimator.Target, Theme.Colorable {
     private final int ANIMATOR_ID_BUTTON_VISIBLE = 0;
@@ -210,7 +210,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             progressView.setProgressColor(Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider));
             final int color = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
             final int pressedColor = Theme.getColor(Theme.key_featuredStickers_addButtonPressed, resourcesProvider);
-            final boolean squareStyle = NaConfig.INSTANCE.getFabStyleSquare().Bool();
+            final boolean squareStyle = DialogAppearanceConfig.FAB_STYLE_SQUARE.get();
             setOutlineProvider(squareStyle ? BOUNDS_ROUNDED_SQUARE : ViewOutlineProviderImpl.BOUNDS_OVAL);
             if (recolorBackground && themedStyleSquare == squareStyle) {
                 if (color != themedBackgroundColor || pressedColor != themedBackgroundPressedColor) {

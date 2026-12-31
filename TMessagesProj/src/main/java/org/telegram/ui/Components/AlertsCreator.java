@@ -180,14 +180,15 @@ import java.util.stream.Collectors;
 import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults;
 import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.features.messages.ScheduleTimeHelper;
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
 
 import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
 import io.github.chiyomeow.chiyogram.features.history.HistorySavePreferences;
 import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 public class AlertsCreator {
 
     /** {@code cell.setCheckColor(color(key), color(checkedKey))}, following theme changes */
@@ -990,7 +991,7 @@ public class AlertsCreator {
                     s.delete(maxLength, s.length());
                     AndroidUtilities.shakeView(editText);
                     try {
-                        if (!NekoConfig.disableVibration.Bool()) editText.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) editText.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignore) {}
                     ignoreTextChange = false;
                 }
@@ -1812,7 +1813,7 @@ public class AlertsCreator {
     public static void showOpenUrlAlert(Context context, String url, boolean punycode, boolean tryTelegraph, boolean ask, boolean forceNotInternalForApps, long inlineReturn, Browser.Progress progress, @Nullable TLRPC.WebPage webPage, Theme.ResourcesProvider resourcesProvider) {
         if (!AndroidUtilities.isContextSafe(context)) return;
         final String scheme = url == null ? null : Uri.parse(url).getScheme();
-        if ((Browser.isInternalUrl(url, null) || !ask || "mailto".equalsIgnoreCase(scheme) || NekoConfig.skipOpenLinkConfirm.Bool()) && !NaConfig.INSTANCE.getConfirmAllLinks().Bool()) {
+        if ((Browser.isInternalUrl(url, null) || !ask || "mailto".equalsIgnoreCase(scheme) || ChatInteractionConfig.SKIP_OPEN_LINK_CONFIRM.get()) && !ChatInteractionConfig.CONFIRM_ALL_LINKS.get()) {
             Browser.openUrl(context, Uri.parse(url), inlineReturn == 0, tryTelegraph, forceNotInternalForApps && checkInternalBotApp(url), progress, null, false, true, false);
             return;
         }
@@ -2782,7 +2783,7 @@ public class AlertsCreator {
             } else if (clear) {
                 cell[0].setText(LocaleController.formatString(R.string.ClearHistoryOptionAlso, UserObject.getFirstName(user)), "", false, false);
             } else {
-                deleteForAll[0] = NaConfig.INSTANCE.getDeleteChatForBothSides().Bool();
+                deleteForAll[0] = ChatBehaviorConfig.DELETE_CHAT_FOR_BOTH_SIDES.get();
                 cell[0].setText(LocaleController.formatString(R.string.DeleteMessagesOptionAlso, UserObject.getFirstName(user)), "", deleteForAll[0], false);
             }
             cell[0].setMultiline(true);
@@ -3095,7 +3096,7 @@ public class AlertsCreator {
         textView.setSingleLine(true);
         textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         textView.setEllipsize(TextUtils.TruncateAt.END);
-        deleteForAll[0] = NaConfig.INSTANCE.getDeleteChatForBothSides().Bool();
+        deleteForAll[0] = ChatBehaviorConfig.DELETE_CHAT_FOR_BOTH_SIDES.get();
         if (canDeleteHistory) {
             if (hasDialogsToRevoke) {
                 cell[0] = new CheckBoxCell(context, 1, resourcesProvider);
@@ -8093,7 +8094,7 @@ public class AlertsCreator {
                 ayuFrameLayout = frameLayout;
                 CheckBoxCell cell = new CheckBoxCell(activity, 1, resourcesProvider);
                 cell.setBackgroundDrawable(Theme.getSelectorDrawable(false));
-                deleteForAll[0] = NaConfig.INSTANCE.getDeleteChatForBothSides().Bool();
+                deleteForAll[0] = ChatBehaviorConfig.DELETE_CHAT_FOR_BOTH_SIDES.get();
                 if (canDeleteInbox) {
                     cell.setVisibility(hasAyuDeletedMessages ? View.GONE : View.VISIBLE);
                     cell.setText(LocaleController.formatString("DeleteMessagesOptionAlso", R.string.DeleteMessagesOptionAlso, UserObject.getFirstName(user)), "", deleteForAll[0], false);
@@ -8116,7 +8117,7 @@ public class AlertsCreator {
 
         // --- AyuGram hook
         final boolean[] keepLocally = {false};
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && (selectedMessage == null || !selectedMessage.isEphemeral())) {
+        if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get() && (selectedMessage == null || !selectedMessage.isEphemeral())) {
             if (ayuFrameLayout == null) {
                 ayuFrameLayout = new FrameLayout(activity);
                 builder.setView(ayuFrameLayout);
@@ -8207,7 +8208,7 @@ public class AlertsCreator {
                     }
                 }
                 // --- AyuGram hook
-                if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                     ArrayList<Integer> finalIds = ids;
                     long finalNotifyDialogId = thisDialogId;
                     AndroidUtilities.runOnUIThread(() -> {
@@ -8249,7 +8250,7 @@ public class AlertsCreator {
                         }
                     }
                     // --- AyuGram hook
-                    if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                    if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                         ArrayList<Integer> finalIds = ids;
                         long finalNotifyDialogId = targetDialogId;
                         AndroidUtilities.runOnUIThread(() -> {

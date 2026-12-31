@@ -28,8 +28,8 @@ import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.AvatarDrawable;
 
 import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.appearance.icons.IconConfig;
 class QuickShareAvatarCell implements ValueAnimator.AnimatorUpdateListener {
     private static final long DURATION = 180L;
 
@@ -129,7 +129,7 @@ class QuickShareAvatarCell implements ValueAnimator.AnimatorUpdateListener {
         if (blurredAvatarDrawable != null) {
             blurredAvatarDrawable.recycle();
         }
-        if (NaConfig.INSTANCE.getIconReplacements().Int() == IconsResources.ICON_REPLACE_SOLAR) {
+        if (IconConfig.ICON_REPLACEMENTS.get() == IconsResources.ICON_REPLACE_SOLAR) {
             if (imageReceiver != null) {
                 imageReceiver.onDetachedFromWindow();
             }

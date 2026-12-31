@@ -70,10 +70,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.HashMap;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 @SuppressWarnings("FieldCanBeLocal")
 // @Deprecated // use Bulletin instead
 public class UndoView extends FrameLayout implements Theme.Colorable {
@@ -1247,7 +1246,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
             if (hapticDelay > 0) {
                 leftImageView.postDelayed(() -> {
                     try {
-                        if (!NekoConfig.disableVibration.Bool()) leftImageView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) leftImageView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignored) {}
                 }, hapticDelay);
             }

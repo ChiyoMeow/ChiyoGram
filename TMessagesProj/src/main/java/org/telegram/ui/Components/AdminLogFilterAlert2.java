@@ -29,8 +29,7 @@ import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 import java.util.ArrayList;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 public class AdminLogFilterAlert2 extends BottomSheetWithRecyclerListView {
 
     private UniversalAdapter adapter;
@@ -420,7 +419,7 @@ public class AdminLogFilterAlert2 extends BottomSheetWithRecyclerListView {
     @Override
     protected void onPreDraw(Canvas canvas, int top, float progressToFullView) {
         super.onPreDraw(canvas, top, progressToFullView);
-        if (!NaConfig.INSTANCE.getCenterActionBarTitle().Bool() || NaConfig.INSTANCE.getCenterActionBarTitleType().Int() == 3) {
+        if (!DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE.get() || DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE.get() == 3) {
             return;
         }
         final SimpleTextView titleTextView = actionBar.getTitleTextView();

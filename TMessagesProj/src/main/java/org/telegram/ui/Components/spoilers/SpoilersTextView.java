@@ -39,8 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Stack;
 
-import tw.nekomimi.nekogram.NekoConfig;
-
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 public class SpoilersTextView extends TextView implements TextSelectionHelper.SimpleSelectabeleView {
     private SpoilersClickDetector clickDetector;
     protected List<SpoilerEffect> spoilers = new ArrayList<>();
@@ -219,7 +218,7 @@ public class SpoilersTextView extends TextView implements TextSelectionHelper.Si
         revealGeneration++;
         revealPending = false;
         revealInProgress = false;
-        isSpoilersRevealed = NekoConfig.showSpoilersDirectly.Bool();
+        isSpoilersRevealed = MediaConfig.SHOW_SPOILERS_DIRECTLY.get();
         super.setText(text, type);
     }
 

@@ -28,9 +28,8 @@ import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 public class SnowflakesEffect {
     private final BatchParticlesDrawHelper.BatchParticlesBuffer batchParticlesBuffer;
     private final Paint batchParticlesPaint;
@@ -172,7 +171,7 @@ public class SnowflakesEffect {
     }
 
     public void onDraw(View parent, Canvas canvas) {
-        final boolean forcedSnow = NekoConfig.actionBarDecoration.Int() == 1 || NaConfig.INSTANCE.getChatDecoration().Int() == 1;
+        final boolean forcedSnow = DialogAppearanceConfig.ACTION_BAR_DECORATION.get() == 1 || ThemeConfig.CHAT_DECORATION.get() == 1;
         if (parent == null || canvas == null || (!forcedSnow && !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND))) {
             return;
         }

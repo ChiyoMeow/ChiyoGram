@@ -43,12 +43,11 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.BaseCell;
 
 import me.vkryl.android.animator.BoolAnimator;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.theme.MonetThemeController;
 import io.github.chiyomeow.chiyogram.ui.theme.MonetColors;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class Switch extends View implements Theme.Colorable {
 
     @Override
@@ -136,7 +135,7 @@ public class Switch extends View implements Theme.Colorable {
         checkDrawable = ContextCompat.getDrawable(context, R.drawable.floating_check).mutate();
         checkDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(trackCheckedColorKey, resourcesProvider), PorterDuff.Mode.MULTIPLY));
 
-        setHapticFeedbackEnabled(!NekoConfig.disableVibration.Bool());
+        setHapticFeedbackEnabled(!ChatInteractionConfig.DISABLE_VIBRATION.get());
     }
 
     @Keep
@@ -408,7 +407,7 @@ public class Switch extends View implements Theme.Colorable {
             return;
         }
 
-        int switchStyle = NaConfig.INSTANCE.getSwitchStyle().Int();
+        int switchStyle = ThemeConfig.SWITCH_STYLE.get();
         if (switchStyle != SWITCH_STYLE_DEFAULT) {
             drawCustomSwitch(canvas, switchStyle);
             return;
