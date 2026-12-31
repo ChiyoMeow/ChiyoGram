@@ -89,8 +89,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.NekoConfig;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate {
 
     private final View shadowView;
@@ -431,7 +430,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                 itemOptions.show();
 
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                 } catch (Exception ignore) {}
 
                 return true;
