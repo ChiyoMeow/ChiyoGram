@@ -53,9 +53,41 @@ public final class SharedDownloadOwnershipLedger {
         final Set<Object> copyUiTokens = Collections.newSetFromMap(new IdentityHashMap<>());
         final Map<Object, CopyLoadListener> copyListeners = new IdentityHashMap<>();
         boolean hasExternalConsumer;
+        boolean terminal;
+        boolean terminalLoaded;
+        @Nullable
+        String terminalLoadedPath;
+        int terminalFailReason;
 
         OperationOwnership(@NonNull Object operationToken) {
             this.operationToken = operationToken;
+        }
+    }
+
+    /**
+     * Latched terminal outcome of an operation that already completed or failed before its active
+     * entry left the lookup map.
+     */
+    public static final class TerminalOutcome {
+        public final boolean loaded;
+        @Nullable
+        public final String loadedFilePath;
+        public final int failReason;
+
+        private TerminalOutcome(boolean loaded, @Nullable String loadedFilePath, int failReason) {
+            this.loaded = loaded;
+            this.loadedFilePath = loadedFilePath;
+            this.failReason = failReason;
+        }
+
+        @NonNull
+        public static TerminalOutcome loaded(@Nullable String loadedFilePath) {
+            return new TerminalOutcome(true, loadedFilePath, 0);
+        }
+
+        @NonNull
+        public static TerminalOutcome failed(int failReason) {
+            return new TerminalOutcome(false, null, failReason);
         }
     }
 
@@ -98,9 +130,42 @@ public final class SharedDownloadOwnershipLedger {
 
     /**
      * Records a copy-session consumer and optional operation-bound {@link CopyLoadListener}
-     * attached to {@code operationToken} for {@code fileName}.
+     * attached to {@code operationToken} for {@code fileName}. If {@code operationToken} has
+     * ALREADY reached a terminal state before being removed, does NOT strand the listener and
+     * immediately delivers the latched outcome outside the ledger lock.
      */
-    public synchronized void recordCopyLoad(
+    public void recordCopyLoad(
+            @NonNull String fileName,
+            @NonNull Object operationToken,
+            @NonNull Object copyConsumerToken,
+            @Nullable Object copyUiToken,
+            boolean operationAlreadyHasStream,
+            @Nullable CopyLoadListener copyLoadListener
+    ) {
+        TerminalOutcome alreadyTerminal = recordCopyLoadOrGetTerminalOutcome(
+                fileName,
+                operationToken,
+                copyConsumerToken,
+                copyUiToken,
+                operationAlreadyHasStream,
+                copyLoadListener
+        );
+        if (alreadyTerminal != null && copyLoadListener != null) {
+            copyLoadListener.onOperationBound(fileName, operationToken);
+            if (alreadyTerminal.loaded) {
+                copyLoadListener.onOperationLoaded(fileName, operationToken, alreadyTerminal.loadedFilePath);
+            } else {
+                copyLoadListener.onOperationFailed(fileName, operationToken, alreadyTerminal.failReason);
+            }
+        }
+    }
+
+    /**
+     * Atomically attaches a copy consumer to {@code operationToken} if still live, or returns the
+     * latched {@link TerminalOutcome} if {@code operationToken} has already terminated.
+     */
+    @Nullable
+    public synchronized TerminalOutcome recordCopyLoadOrGetTerminalOutcome(
             @NonNull String fileName,
             @NonNull Object operationToken,
             @NonNull Object copyConsumerToken,
@@ -113,6 +178,11 @@ public final class SharedDownloadOwnershipLedger {
         Objects.requireNonNull(copyConsumerToken, "copyConsumerToken");
 
         OperationOwnership entry = getOrCreateForOperationLocked(fileName, operationToken);
+        if (entry.terminal) {
+            return entry.terminalLoaded
+                    ? TerminalOutcome.loaded(entry.terminalLoadedPath)
+                    : TerminalOutcome.failed(entry.terminalFailReason);
+        }
         entry.copyConsumers.add(copyConsumerToken);
         if (copyUiToken != null) {
             entry.copyUiTokens.add(copyUiToken);
@@ -123,6 +193,7 @@ public final class SharedDownloadOwnershipLedger {
         if (operationAlreadyHasStream) {
             entry.hasExternalConsumer = true;
         }
+        return null;
     }
 
     /**
@@ -199,25 +270,95 @@ public final class SharedDownloadOwnershipLedger {
     }
 
     /**
+     * Atomically marks {@code operationToken} as successfully completed, latches
+     * {@code loadedFilePath} for any late-joining copy consumer before removal, and returns all
+     * currently attached copy listeners.
+     */
+    @NonNull
+    public synchronized java.util.List<CopyLoadListener> completeOperationAndTakeListeners(
+            @Nullable String fileName,
+            @Nullable Object operationToken,
+            @Nullable String loadedFilePath
+    ) {
+        return markTerminalAndTakeListenersLocked(fileName, operationToken, true, loadedFilePath, 0, false);
+    }
+
+    /**
+     * Atomically marks {@code operationToken} as failed, latches {@code reason} for any
+     * late-joining copy consumer before removal, and returns all currently attached copy listeners.
+     */
+    @NonNull
+    public synchronized java.util.List<CopyLoadListener> failOperationAndTakeListeners(
+            @Nullable String fileName,
+            @Nullable Object operationToken,
+            int reason
+    ) {
+        return markTerminalAndTakeListenersLocked(fileName, operationToken, false, null, reason, false);
+    }
+
+    /**
+     * Atomically marks {@code operationToken} terminal, removes its active ownership entry, and
+     * returns all attached copy listeners — designed for single-queue terminal handling on
+     * {@code fileLoaderQueue} alongside {@code loadOperationPaths.remove(fileName, operation)}.
+     */
+    @NonNull
+    public synchronized java.util.List<CopyLoadListener> finishOperationAndRemove(
+            @Nullable String fileName,
+            @Nullable Object operationToken,
+            boolean loaded,
+            @Nullable String loadedFilePath,
+            int failReason
+    ) {
+        return markTerminalAndTakeListenersLocked(fileName, operationToken, loaded, loadedFilePath, failReason, true);
+    }
+
+    /**
      * Snapshots and detaches all copy listeners bound to the exact {@code operationToken} when it
-     * reaches a terminal completion or failure state. Returns an empty list if {@code operationToken}
-     * is stale or has already been superseded by a newer operation for {@code fileName}.
+     * reaches a terminal completion or failure state, latching the entry as terminal so no later
+     * attachment can silently hang.
      */
     @NonNull
     public synchronized java.util.List<CopyLoadListener> takeCopyListenersForTerminalOperation(
             @Nullable String fileName,
             @Nullable Object operationToken
     ) {
+        return markTerminalAndTakeListenersLocked(fileName, operationToken, false, null, 0, false);
+    }
+
+    @NonNull
+    private java.util.List<CopyLoadListener> markTerminalAndTakeListenersLocked(
+            @Nullable String fileName,
+            @Nullable Object operationToken,
+            boolean loaded,
+            @Nullable String loadedFilePath,
+            int failReason,
+            boolean removeEntry
+    ) {
         if (fileName == null || operationToken == null) {
             return Collections.emptyList();
         }
         OperationOwnership entry = ownershipByFile.get(fileName);
-        if (entry == null || entry.operationToken != operationToken || entry.copyListeners.isEmpty()) {
+        if (entry == null || entry.operationToken != operationToken) {
             return Collections.emptyList();
         }
-        java.util.List<CopyLoadListener> snapshot = new java.util.ArrayList<>(entry.copyListeners.values());
+        if (entry.terminal) {
+            if (removeEntry) {
+                ownershipByFile.remove(fileName);
+            }
+            return Collections.emptyList();
+        }
+        entry.terminal = true;
+        entry.terminalLoaded = loaded;
+        entry.terminalLoadedPath = loadedFilePath;
+        entry.terminalFailReason = failReason;
+        java.util.List<CopyLoadListener> snapshot = entry.copyListeners.isEmpty()
+                ? Collections.emptyList()
+                : new java.util.ArrayList<>(entry.copyListeners.values());
         entry.copyListeners.clear();
         entry.copyConsumers.clear();
+        if (removeEntry) {
+            ownershipByFile.remove(fileName);
+        }
         return snapshot;
     }
 
@@ -231,18 +372,7 @@ public final class SharedDownloadOwnershipLedger {
             @Nullable String fileName,
             @Nullable Object removedOperationToken
     ) {
-        if (fileName == null || removedOperationToken == null) {
-            return Collections.emptyList();
-        }
-        OperationOwnership entry = ownershipByFile.get(fileName);
-        if (entry == null || entry.operationToken != removedOperationToken) {
-            return Collections.emptyList();
-        }
-        ownershipByFile.remove(fileName);
-        if (entry.copyListeners.isEmpty()) {
-            return Collections.emptyList();
-        }
-        return new java.util.ArrayList<>(entry.copyListeners.values());
+        return markTerminalAndTakeListenersLocked(fileName, removedOperationToken, false, null, 1, true);
     }
 
     /**

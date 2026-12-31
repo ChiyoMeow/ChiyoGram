@@ -671,4 +671,149 @@ public class MessageCopyAndCacheTest {
         assertEquals(1, ready3.get());
         assertEquals(0, failed3.get());
     }
+
+    @Test
+    public void serializedTerminalDeliveryAndLatchedOutcomesPreventLateJoinCopyHangs() {
+        // 6D.4b (P2-2): Verify BOTH (A) serialized single-queue FIFO ordering matching FileLoader's
+        // finishOperationOnQueue + loadFileInternal, AND (B) cross-queue ledger terminal latching
+        // if a late join reaches the ledger before removal — for BOTH success and failure!
+        String fileName = "race_terminal.mp4";
+
+        // Part A: Controlled FIFO queue simulating fileLoaderQueue (both orders x both outcomes).
+        for (boolean joinBeforeTerminal : new boolean[]{true, false}) {
+            for (boolean success : new boolean[]{true, false}) {
+                SharedDownloadOwnershipLedger ledger = new SharedDownloadOwnershipLedger();
+                java.util.Map<String, Object> activeOps = new java.util.HashMap<>();
+                java.util.ArrayDeque<Runnable> fileLoaderQueue = new java.util.ArrayDeque<>();
+
+                Object op1 = new Object();
+                activeOps.put(fileName, op1);
+                ledger.recordExternalLoad(fileName, op1);
+
+                Object consumer = new Object();
+                AtomicInteger ready = new AtomicInteger(0);
+                AtomicInteger failed = new AtomicInteger(0);
+                AtomicInteger replacementStarted = new AtomicInteger(0);
+                CopyMediaCacheCoordinator.CacheSession<Object> session = new CopyMediaCacheCoordinator.CacheSession<>(
+                        name -> {}, name -> ledger.releaseCopyConsumerWithoutCancel(name, consumer), () -> {}, null,
+                        new CopyMediaCacheCoordinator.CacheSession.Listener<>() {
+                            @Override public void onReady(Map<Object, String> p) { ready.incrementAndGet(); }
+                            @Override public void onFailed() { failed.incrementAndGet(); }
+                            @Override public void onCancelled() { throw new AssertionError(); }
+                        });
+                SharedDownloadOwnershipLedger.CopyLoadListener listener = new SharedDownloadOwnershipLedger.CopyLoadListener() {
+                    @Override public void onOperationBound(String fn, Object op) { session.bindFileOperation(fn, op); }
+                    @Override public void onOperationLoaded(String fn, Object op, String path) { session.onFileLoaded(fn, op, path, m -> null); }
+                    @Override public void onOperationFailed(String fn, Object op, int reason) { session.onFileFailed(fn, op, m -> null); }
+                };
+                session.enqueuePending(fileName, new Object());
+                session.markFileLoadStarted(fileName, true);
+
+                Runnable queuedCopyJoin = () -> {
+                    Object existing = activeOps.get(fileName);
+                    if (existing != null) {
+                        SharedDownloadOwnershipLedger.TerminalOutcome latched =
+                                ledger.recordCopyLoadOrGetTerminalOutcome(fileName, existing, consumer, null, false, listener);
+                        listener.onOperationBound(fileName, existing);
+                        if (latched != null) {
+                            if (latched.loaded) {
+                                listener.onOperationLoaded(fileName, existing, latched.loadedFilePath);
+                            } else {
+                                listener.onOperationFailed(fileName, existing, latched.failReason);
+                            }
+                        }
+                    } else {
+                        // Active op1 was already removed -> clean handoff to fresh op2!
+                        Object op2 = new Object();
+                        replacementStarted.incrementAndGet();
+                        activeOps.put(fileName, op2);
+                        ledger.recordCopyLoad(fileName, op2, consumer, null, false, listener);
+                        listener.onOperationBound(fileName, op2);
+                        List<SharedDownloadOwnershipLedger.CopyLoadListener> op2Listeners =
+                                ledger.finishOperationAndRemove(fileName, op2, success, success ? "/cache/op2.mp4" : null, 0);
+                        activeOps.remove(fileName, op2);
+                        for (SharedDownloadOwnershipLedger.CopyLoadListener l : op2Listeners) {
+                            if (success) l.onOperationLoaded(fileName, op2, "/cache/op2.mp4");
+                            else l.onOperationFailed(fileName, op2, 0);
+                        }
+                    }
+                };
+                Runnable queuedTerminal = () -> {
+                    activeOps.remove(fileName, op1);
+                    List<SharedDownloadOwnershipLedger.CopyLoadListener> listeners =
+                            ledger.finishOperationAndRemove(fileName, op1, success, success ? "/cache/op1.mp4" : null, 0);
+                    for (SharedDownloadOwnershipLedger.CopyLoadListener l : listeners) {
+                        if (success) l.onOperationLoaded(fileName, op1, "/cache/op1.mp4");
+                        else l.onOperationFailed(fileName, op1, 0);
+                    }
+                };
+
+                if (joinBeforeTerminal) {
+                    fileLoaderQueue.add(queuedCopyJoin);
+                    fileLoaderQueue.add(queuedTerminal);
+                } else {
+                    fileLoaderQueue.add(queuedTerminal);
+                    fileLoaderQueue.add(queuedCopyJoin);
+                }
+                while (!fileLoaderQueue.isEmpty()) {
+                    fileLoaderQueue.poll().run();
+                }
+
+                assertTrue("Must settle in FIFO order joinBeforeTerminal=" + joinBeforeTerminal + " success=" + success,
+                        session.isSettled());
+                assertEquals(success ? 1 : 0, ready.get());
+                assertEquals(success ? 0 : 1, failed.get());
+                assertEquals(joinBeforeTerminal ? 0 : 1, replacementStarted.get());
+                assertEquals(0, ledger.getCopyConsumerCount(fileName));
+                assertEquals(0, ledger.getTrackedFileCount());
+            }
+        }
+
+        // Part B: Cross-queue ledger terminal latching (complete/fail snapshot before onOperationRemoved).
+        for (boolean success : new boolean[]{true, false}) {
+            SharedDownloadOwnershipLedger ledger = new SharedDownloadOwnershipLedger();
+            Object op = new Object();
+            ledger.recordExternalLoad(fileName, op);
+
+            if (success) {
+                assertTrue(ledger.completeOperationAndTakeListeners(fileName, op, "/cache/latched.mp4").isEmpty());
+            } else {
+                assertTrue(ledger.failOperationAndTakeListeners(fileName, op, 0).isEmpty());
+            }
+
+            Object lateConsumer = new Object();
+            AtomicInteger lateReady = new AtomicInteger(0);
+            AtomicInteger lateFailed = new AtomicInteger(0);
+            AtomicReference<Map<Object, String>> delivered = new AtomicReference<>();
+            Object msg = new Object();
+            CopyMediaCacheCoordinator.CacheSession<Object> lateSession = new CopyMediaCacheCoordinator.CacheSession<>(
+                    name -> {}, name -> ledger.releaseCopyConsumerWithoutCancel(name, lateConsumer), () -> {}, null,
+                    new CopyMediaCacheCoordinator.CacheSession.Listener<>() {
+                        @Override public void onReady(Map<Object, String> p) { lateReady.incrementAndGet(); delivered.set(p); }
+                        @Override public void onFailed() { lateFailed.incrementAndGet(); }
+                        @Override public void onCancelled() { throw new AssertionError(); }
+                    });
+            SharedDownloadOwnershipLedger.CopyLoadListener lateListener = new SharedDownloadOwnershipLedger.CopyLoadListener() {
+                @Override public void onOperationBound(String fn, Object o) { lateSession.bindFileOperation(fn, o); }
+                @Override public void onOperationLoaded(String fn, Object o, String path) { lateSession.onFileLoaded(fn, o, path, m -> null); }
+                @Override public void onOperationFailed(String fn, Object o, int reason) { lateSession.onFileFailed(fn, o, m -> null); }
+            };
+            lateSession.enqueuePending(fileName, msg);
+            lateSession.markFileLoadStarted(fileName, true);
+
+            // Late join hits the ALREADY-terminal ledger entry before onOperationRemoved -> settles immediately!
+            ledger.recordCopyLoad(fileName, op, lateConsumer, null, false, lateListener);
+            ledger.onOperationRemoved(fileName, op);
+
+            assertTrue("Latched terminal outcome must settle late join immediately (success=" + success + ")",
+                    lateSession.isSettled());
+            assertEquals(success ? 1 : 0, lateReady.get());
+            assertEquals(success ? 0 : 1, lateFailed.get());
+            if (success) {
+                assertEquals("/cache/latched.mp4", delivered.get().get(msg));
+            }
+            assertEquals(0, ledger.getCopyConsumerCount(fileName));
+            assertEquals(0, ledger.getTrackedFileCount());
+        }
+    }
 }
