@@ -320,4 +320,62 @@ public class SelfHistoryDeletionPlannerTest {
         assertFalse(SelfHistoryDeletionDialog.shouldDeliverDeletionBulletin(false, false));
         assertFalse(SelfHistoryDeletionDialog.shouldDeliverDeletionBulletin(true, true));
     }
+
+    @Test
+    public void detachedAfterArmingMustNotRunDelayedDelete() {
+        var active = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var pending = new AtomicReference<Runnable>();
+        var deleted = new AtomicInteger();
+        SelfHistoryDeletionPlanner.searchAndPlanDeletionAsync(
+                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                (req, cb) -> cb.onResult(req.offset_id == Integer.MAX_VALUE
+                        ? Collections.singletonList(msg(12, true, false, 100))
+                        : Collections.emptyList(), false, null),
+                (id, ids) -> deleted.addAndGet(ids.size()),
+                Runnable::run, Runnable::run, active::get,
+                err -> {
+                    throw new AssertionError(err);
+                },
+                (n, action) -> pending.set(action));
+        assertNotNull(pending.get());
+        active.set(false);
+        pending.get().run();
+        assertEquals("owner became invalid after plan delivery", 0, deleted.get());
+        assertFalse("GhostState permit must NOT be granted when delayed delete aborts",
+                GhostState.isDeletePermitted(0, -100L, 12));
+
+        // Flipping validity back to true must NOT revive an already-consumed action.
+        active.set(true);
+        pending.get().run();
+        assertEquals(0, deleted.get());
+        assertFalse(GhostState.isDeletePermitted(0, -100L, 12));
+    }
+
+    @Test
+    public void delayedDeleteExecutesAtMostOnceWhenTriggeredRepeatedly() {
+        var active = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var pending = new AtomicReference<Runnable>();
+        var batchCalls = new AtomicInteger();
+        var deletedCount = new AtomicInteger();
+        SelfHistoryDeletionPlanner.searchAndPlanDeletionAsync(
+                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                (req, cb) -> cb.onResult(req.offset_id == Integer.MAX_VALUE
+                        ? Collections.singletonList(msg(42, true, false, 100))
+                        : Collections.emptyList(), false, null),
+                (id, ids) -> {
+                    batchCalls.incrementAndGet();
+                    deletedCount.addAndGet(ids.size());
+                },
+                Runnable::run, Runnable::run, active::get,
+                err -> {
+                    throw new AssertionError(err);
+                },
+                (n, action) -> pending.set(action));
+        assertNotNull(pending.get());
+        pending.get().run();
+        pending.get().run();
+        assertEquals("Delayed delete must execute at most once", 1, batchCalls.get());
+        assertEquals(1, deletedCount.get());
+        assertTrue(GhostState.isDeletePermitted(0, -100L, 42));
+    }
 }

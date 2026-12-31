@@ -527,7 +527,20 @@ public final class SelfHistoryDeletionPlanner {
         MessagesController messagesController = MessagesController.getInstance(account);
         MessagesStorage messagesStorage = MessagesStorage.getInstance(account);
         ConnectionsManager connectionsManager = ConnectionsManager.getInstance(account);
-        TLRPC.InputPeer fromId = MessagesController.getInputPeer(UserConfig.getInstance(account).getCurrentUser());
+        UserConfig initialUserConfig = UserConfig.getInstance(account);
+        final long expectedUserId = initialUserConfig.getClientUserId();
+        if (expectedUserId == 0L || !initialUserConfig.isClientActivated()) {
+            return;
+        }
+        TLRPC.InputPeer fromId = MessagesController.getInputPeer(initialUserConfig.getCurrentUser());
+
+        BooleanSupplier effectiveStillValid = () -> {
+            UserConfig current = UserConfig.getInstance(account);
+            if (!current.isClientActivated() || current.getClientUserId() != expectedUserId) {
+                return false;
+            }
+            return stillValid == null || stillValid.getAsBoolean();
+        };
 
         PeerResolver peerResolver = new PeerResolver() {
             @Override
@@ -565,7 +578,7 @@ public final class SelfHistoryDeletionPlanner {
                 deleter,
                 Utilities.globalQueue::postRunnable,
                 AndroidUtilities::runOnUIThread,
-                stillValid != null ? stillValid : () -> true,
+                effectiveStillValid,
                 onSearchErrorOnUi,
                 onPlanReadyOnUi
         );
@@ -643,7 +656,18 @@ public final class SelfHistoryDeletionPlanner {
                     if (!plan.isExecutable()) {
                         return;
                     }
-                    Runnable executeDelete = () -> executePlan(plan, deleter);
+                    // Single-shot guard + final validity/account-ownership check right before
+                    // granting any GhostState deletion permit or invoking BatchDeleter.
+                    AtomicBoolean executed = new AtomicBoolean(false);
+                    Runnable executeDelete = () -> {
+                        if (!executed.compareAndSet(false, true)) {
+                            return;
+                        }
+                        if (!stillValid.getAsBoolean()) {
+                            return;
+                        }
+                        executePlan(plan, deleter);
+                    };
                     if (onPlanReadyOnUi != null) {
                         onPlanReadyOnUi.onPlanReady(plan.totalMessageCount, executeDelete);
                     } else {
