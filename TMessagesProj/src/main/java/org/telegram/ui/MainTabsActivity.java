@@ -102,8 +102,9 @@ import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.features.bookmarks.ui.BookmarkManagerActivity;
 import io.github.chiyomeow.chiyogram.utils.BrowserUtils;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
 
     public static final int TABS_COUNT = 4;
@@ -177,7 +178,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private MainTabsLayout tabsView;
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
-    private boolean lastHideContacts = NaConfig.INSTANCE.getMainTabsHideContacts().Bool();
+    private boolean lastHideContacts = NavigationConfig.MAIN_TABS_HIDE_CONTACTS.get();
     private boolean lastNewsTabShown;
     private String lastTabsSignature = MainTabsHelper.getTabsSignature();
 
@@ -201,7 +202,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
             @Override
             public int getBottomOffset(int tag) {
-                return navigationBarHeight + (NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? 0 : dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()));
+                return navigationBarHeight + (NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get() ? 0 : dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()));
             }
         };
 
@@ -1070,7 +1071,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private boolean canScrollInternal(MotionEvent ev, boolean forward) {
-        if (NaConfig.INSTANCE.getHideBottomNavigationBar().Bool()) {
+        if (NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get()) {
             return false;
         }
         final BaseFragment fragment = getCurrentVisibleFragment();
@@ -1105,7 +1106,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         ViewGroup.MarginLayoutParams lp;
         {
-            final int height = navigationBarHeight + updateLayoutHeight + (NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? 0 : dp(MainTabsHelper.getMainTabsHeightWithMargins()));
+            final int height = navigationBarHeight + updateLayoutHeight + (NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get() ? 0 : dp(MainTabsHelper.getMainTabsHeightWithMargins()));
             lp = (ViewGroup.MarginLayoutParams) fadeView.getLayoutParams();
             if (lp.height != height) {
                 lp.height = height;
@@ -1606,7 +1607,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
             presentFragment(new ChatActivity(args));
         });
-        if (NaConfig.INSTANCE.getShowAddToBookmark().Bool()) {
+        if (BookmarkConfig.SHOW_ADD_TO_BOOKMARK.get()) {
             o.add(R.drawable.msg_fave, getString(R.string.BookmarksManager), () -> presentFragment(new BookmarkManagerActivity()));
         }
         o.addGap();

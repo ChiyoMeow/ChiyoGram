@@ -171,10 +171,10 @@ import java.util.HashSet;
 import me.vkryl.core.BitwiseUtils;
 
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class ChannelAdminLogActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private final @NonNull GlassSourceWrapped navbarContentSourceWallpaper;
@@ -2802,7 +2802,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     }
 
     public void showOpenUrlAlert(final String url, boolean ask) {
-        if (Browser.isInternalUrl(url, null) || !ask || NekoConfig.skipOpenLinkConfirm.Bool()) {
+        if (Browser.isInternalUrl(url, null) || !ask || ChatInteractionConfig.SKIP_OPEN_LINK_CONFIRM.get()) {
             Browser.openUrl(getParentActivity(), url, true);
         } else {
             AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());

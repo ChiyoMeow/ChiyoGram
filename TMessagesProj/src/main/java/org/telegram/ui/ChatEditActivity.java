@@ -122,11 +122,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class ChatEditActivity extends BaseFragment implements ImageUpdater.ImageUpdaterDelegate, NotificationCenter.NotificationCenterDelegate {
 
     private SimpleActionBarDoneButton doneButton;
@@ -1151,7 +1150,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                         }
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.topics, text).show();
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) frameLayout.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) frameLayout.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         } catch (Exception ignored) {}
                         return;
                     }
@@ -2883,7 +2882,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         currentUser.last_name = "";
         getMessagesController().putUser(currentUser, false);
         AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME), 200);
-        InputFeedback.performHapticFeedback(!tw.nekomimi.nekogram.NekoConfig.disableVibration.Bool());
+        InputFeedback.performHapticFeedback(!ChatInteractionConfig.DISABLE_VIBRATION.get());
         finishFragment();
     }
 
@@ -2915,7 +2914,7 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
         currentChat.title = newName;
         getMessagesController().putChat(currentChat, false);
         AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_CHAT_NAME), 200);
-        InputFeedback.performHapticFeedback(!tw.nekomimi.nekogram.NekoConfig.disableVibration.Bool());
+        InputFeedback.performHapticFeedback(!ChatInteractionConfig.DISABLE_VIBRATION.get());
         finishFragment();
     }
     // local name override end

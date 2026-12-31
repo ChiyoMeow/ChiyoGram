@@ -377,7 +377,6 @@ import me.vkryl.core.reference.ReferenceList;
 
 import io.github.chiyomeow.chiyogram.settings.screens.DatacenterStatusActivity;
 import io.github.chiyomeow.chiyogram.features.messages.BackButtonMenuRecent;
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.filters.RegexFiltersExclusionPopupWrapper;
 import io.github.chiyomeow.chiyogram.settings.screens.filters.RegexChatFiltersListActivity;
@@ -406,8 +405,16 @@ import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
 import io.github.chiyomeow.chiyogram.utils.ShareUtils;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 public class ProfileActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate, SharedMediaLayout.SharedMediaPreloaderDelegate, ImageUpdater.ImageUpdaterDelegate, SharedMediaLayout.Delegate, MainTabsActivity.TabFragmentDelegate {
     private RecyclerListView listView;
     private RecyclerListView searchListView;
@@ -1003,7 +1010,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         public void createBlurEffect(int actionsSize) {
             this.actionsSize = actionsSize;
-            this.blurEnabled = !NaConfig.INSTANCE.getDisableAvatarBlur().Bool(); // actionsSize > 0;
+            this.blurEnabled = !AvatarConfig.DISABLE_AVATAR_BLUR.get(); // actionsSize > 0;
         }
 
         public AvatarImageView(Context context) {
@@ -1719,7 +1726,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 actionBarBackgroundColor = currentColor;
                 hasColorById = false;
                 if (AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_actionBarDefault)) > .8f) {
-                    if (NaConfig.INSTANCE.getDisableAvatarBlur().Bool()) {
+                    if (AvatarConfig.DISABLE_AVATAR_BLUR.get()) {
                         if (Theme.getActiveTheme().isMonet()) {
                             emojiColor = getThemedColor(Theme.key_chat_botKeyboardButtonBackground);
                             btnColor = Theme.multAlpha(getThemedColor(Theme.key_chat_botKeyboardButtonBackground), .15f * 3);
@@ -4258,7 +4265,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             protected boolean isStoriesView() {
-                return myProfile && !NaConfig.INSTANCE.getDisableStories().Bool();
+                return myProfile && !ExperimentalConfig.DISABLE_STORIES.get();
             }
 
             @Override
@@ -6189,7 +6196,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 //        }
         overlaysView = new OverlaysView(context);
         avatarsBlurView = new ProfileGalleryBlurView(context);
-        avatarsBlurView.setSize(NaConfig.INSTANCE.getDisableAvatarBlur().Bool() ? 0 : getActionsExtraHeight());
+        avatarsBlurView.setSize(AvatarConfig.DISABLE_AVATAR_BLUR.get() ? 0 : getActionsExtraHeight());
         avatarsViewPager = new ProfileGalleryView(context, userId != 0 ? userId : -chatId, actionBar, listView, avatarImage, getClassGuid(), overlaysView, avatarsBlurView) {
             @Override
             protected void setCustomAvatarProgress(float progress) {
@@ -9739,7 +9746,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         avatarsViewPager.setVisibility(View.VISIBLE);
 
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) avatarContainer.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) avatarContainer.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignore) {
                         }
                     }
@@ -9822,7 +9829,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         expandAnimator.start();
                         ignoreScrollOnFullExpand = false;
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) avatarContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) avatarContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignore) {
                         }
                     }
@@ -10445,7 +10452,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             resumeDelayedFragmentAnimation();
                             needLayout(true);
                         }
-                        if (NaConfig.INSTANCE.getPreferCommonGroupsTab().Bool() && userInfo.common_chats_count > 0 && sharedMediaLayout.scrollSlidingTextTabStrip != null && sharedMediaLayout.scrollSlidingTextTabStrip.getCurrentTabId() == SharedMediaLayout.TAB_GIFTS) {
+                        if (GeneralConfig.PREFER_COMMON_GROUPS_TAB.get() && userInfo.common_chats_count > 0 && sharedMediaLayout.scrollSlidingTextTabStrip != null && sharedMediaLayout.scrollSlidingTextTabStrip.getCurrentTabId() == SharedMediaLayout.TAB_GIFTS) {
                             AndroidUtilities.runOnUIThread(() -> {
                                 sharedMediaLayout.scrollToPage(SharedMediaLayout.TAB_COMMON_GROUPS);
                                 sharedMediaLayout.scrollSlidingTextTabStrip.selectTabWithId(SharedMediaLayout.TAB_COMMON_GROUPS, 1.0f, true);
@@ -10715,7 +10722,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public boolean needDelayOpenAnimation() {
-        if (NaConfig.INSTANCE.getBackAnimationStyle().Int() == ActionBarLayout.BACK_ANIMATION_SPRING || NaConfig.INSTANCE.getCenterActionBarTitle().Bool() && NaConfig.INSTANCE.getCenterActionBarTitleType().Int() != 2) {
+        if (ExperimentalConfig.BACK_ANIMATION_STYLE.get() == ActionBarLayout.BACK_ANIMATION_SPRING || DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE.get() && DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE.get() != 2) {
             return false;
         } else {
             return playProfileAnimation == 0;
@@ -11998,7 +12005,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     numberRow = rowCount++;
                 }
                 setUsernameRow = rowCount++;
-                if (NaConfig.INSTANCE.getIdDcType().Int() != 0) {
+                if (GeneralConfig.ID_DC_TYPE.get() != 0) {
                     idDcRow = rowCount++;
                 }
                 bioRow = rowCount++;
@@ -12032,8 +12039,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 devicesRow = rowCount++;
                 languageRow = rowCount++;
                 // hide premium / help
-                boolean hidePremium = NaConfig.INSTANCE.getHidePremiumSection().Bool();
-                boolean hideHelp = NaConfig.INSTANCE.getHideHelpSection().Bool();
+                boolean hidePremium = NavigationConfig.HIDE_PREMIUM_SECTION.get();
+                boolean hideHelp = NavigationConfig.HIDE_HELP_SECTION.get();
                 if (!(hidePremium && hideHelp)) {
                     devicesSectionRow = rowCount++;
                 }
@@ -12109,7 +12116,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (user != null && username != null) {
                     usernameRow = rowCount++;
                 }
-                if (NaConfig.INSTANCE.getIdDcType().Int() != 0) {
+                if (GeneralConfig.ID_DC_TYPE.get() != 0) {
                     idDcRow = rowCount++;
                 }
                 if (userInfo != null) {
@@ -12291,7 +12298,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     restrictionReasonRow = rowCount++;
                 }
             }
-            if (NaConfig.INSTANCE.getIdDcType().Int() != 0) {
+            if (GeneralConfig.ID_DC_TYPE.get() != 0) {
                 idDcRow = rowCount++;
             }
             if (actionsView == null) {
@@ -12776,7 +12783,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        if (!NekoConfig.sendOnlinePackets.Bool() || NekoConfig.sendOfflinePacketAfterOnline.Bool()) {
+                        if (!GhostConfig.SEND_ONLINE_PACKETS.get() || GhostConfig.SEND_OFFLINE_PACKET_AFTER_ONLINE.get()) {
                             newString2 = getString(R.string.VoipOfflineTitle);
                         } else {
                             newString2 = LocaleController.getString(R.string.Online);
@@ -13456,7 +13463,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             } else {
                                 otherItem.hideSubItem(bot_privacy);
                             }
-                            if (NekoConfig.ignoreBlocked.Bool()) {
+                            if (FilterConfig.IGNORE_BLOCKED.get()) {
                                 boolean customFiltered = FilterEngine.getCustomFilteredUsersList().contains(userId);
                                 otherItem.addSubItem(shadow_ban, R.drawable.hide_title, getString(customFiltered ? R.string.UnshadowBan : R.string.ShadowBan));
                             }
@@ -13467,7 +13474,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 otherItem.addSubItem(block_contact, R.drawable.msg_retry, LocaleController.getString(R.string.BotRestart));
                             }
                         } else {
-                            if (NekoConfig.ignoreBlocked.Bool()) {
+                            if (FilterConfig.IGNORE_BLOCKED.get()) {
                                 boolean customFiltered = FilterEngine.getCustomFilteredUsersList().contains(userId);
                                 otherItem.addSubItem(shadow_ban, R.drawable.hide_title, getString(customFiltered ? R.string.UnshadowBan : R.string.ShadowBan));
                             }
@@ -13485,7 +13492,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (!TextUtils.isEmpty(user.phone)) {
                         otherItem.addSubItem(share_contact, R.drawable.msg_share, LocaleController.getString(R.string.ShareContact));
                     }
-                    if (NekoConfig.ignoreBlocked.Bool()) {
+                    if (FilterConfig.IGNORE_BLOCKED.get()) {
                         boolean customFiltered = FilterEngine.getCustomFilteredUsersList().contains(userId);
                         otherItem.addSubItem(shadow_ban, R.drawable.hide_title, getString(customFiltered ? R.string.UnshadowBan : R.string.ShadowBan));
                     }
@@ -13720,7 +13727,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void createGhostModeExclusionItem(long dialogId) {
-        if (!NekoConfig.showGhostInDrawer.Bool() || ChatObject.isChannelAndNotMegaGroup(currentChat)) {
+        if (!GhostConfig.SHOW_GHOST_IN_DRAWER.get() || ChatObject.isChannelAndNotMegaGroup(currentChat)) {
             return;
         }
         if (currentEncryptedChat instanceof TLRPC.TL_encryptedChat) {
@@ -13731,7 +13738,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void createSaveExclusionItem(long dialogId) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) return;
+        if (!SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) return;
         if (currentEncryptedChat instanceof TLRPC.TL_encryptedChat) {
             dialogId = DialogObject.makeEncryptedDialogId(currentEncryptedChat.id);
         }
@@ -13740,7 +13747,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void createMessageFilterItem() {
-        if (!NaConfig.INSTANCE.getRegexFiltersEnabled().Bool()) {
+        if (!FilterConfig.REGEX_FILTERS_ENABLED.get()) {
             return;
         }
         var popupLayout = otherItem.getPopupLayout();
@@ -14818,7 +14825,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         String text;
                         TLRPC.User user = getMessagesController().getUser(userId);
                         String phoneNumber;
-                        boolean shouldHide = NekoConfig.hidePhone.Bool() && (myProfile || (user != null && user.self));
+                        boolean shouldHide = GeneralConfig.HIDE_PHONE.get() && (myProfile || (user != null && user.self));
                         if (!shouldHide && user != null && !TextUtils.isEmpty(vcardPhone)) {
                             text = PhoneFormat.getInstance().format("+" + vcardPhone);
                             phoneNumber = vcardPhone;
@@ -14942,7 +14949,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     } else if (position == numberRow) {
                         TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
                         String value;
-                        if (user != null && user.phone != null && user.phone.length() != 0 && !NekoConfig.hidePhone.Bool()) {
+                        if (user != null && user.phone != null && user.phone.length() != 0 && !GeneralConfig.HIDE_PHONE.get()) {
                             value = PhoneFormat.getInstance().format("+" + user.phone);
                         } else {
                             value = LocaleController.getString(R.string.NumberUnknown);
@@ -18603,7 +18610,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private long getId(boolean styled) {
         long id = userId != 0 ? userId : chatId != 0 ? chatId : 0;
-        if (styled && chatId != 0 && NaConfig.INSTANCE.getIdDcType().Int() == NekoConfig.ID_TYPE_BOT_API) {
+        if (styled && chatId != 0 && GeneralConfig.ID_DC_TYPE.get() == GeneralConfig.ID_TYPE_BOT_API) {
             var chat = getMessagesController().getChat(chatId);
             if (chat != null) {
                 if (ChatObject.isChannel(chat)) {
@@ -18737,7 +18744,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                     updateProfileData(true);
                     getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
-                    InputFeedback.performHapticFeedback(!NekoConfig.disableVibration.Bool());
+                    InputFeedback.performHapticFeedback(!ChatInteractionConfig.DISABLE_VIBRATION.get());
                 });
         builder.setNeutralButton(getString(R.string.Restore), null);
         builder.setNegativeButton(getString(R.string.Cancel), null);

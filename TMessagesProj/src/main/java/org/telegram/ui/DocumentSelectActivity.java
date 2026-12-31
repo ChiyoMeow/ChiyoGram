@@ -100,8 +100,6 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.StringTokenizer;
 import java.util.concurrent.atomic.AtomicBoolean;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
@@ -110,6 +108,7 @@ import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationCon
 import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class DocumentSelectActivity extends BaseFragment {
 
     public interface DocumentSelectActivityDelegate {
@@ -782,7 +781,7 @@ public class DocumentSelectActivity extends BaseFragment {
             view.getLocationInWindow(location);
             sendPopupWindow.showAtLocation(view, Gravity.LEFT | Gravity.TOP, location[0] + view.getMeasuredWidth() - sendPopupLayout.getMeasuredWidth() + AndroidUtilities.dp(8), location[1] - sendPopupLayout.getMeasuredHeight() - AndroidUtilities.dp(2));
             sendPopupWindow.dimBehind();
-            if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
 
             return false;
         });

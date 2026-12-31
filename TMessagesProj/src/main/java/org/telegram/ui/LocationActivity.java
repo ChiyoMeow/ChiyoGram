@@ -144,10 +144,9 @@ import java.util.HashSet;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.integrations.maps.LocationTransformHelper;
 
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 public class LocationActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private ImageView locationButton;
@@ -2433,7 +2432,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
             for (int i = providers.size() - 1; i >= 0; i--) {
                 l = lm.getLastKnownLocation(providers.get(i));
                 if (l != null) {
-                    if (NekoConfig.fixDriftingForGoogleMaps()) {
+                    if (GeneralConfig.fixDriftingForGoogleMaps()) {
                         LocationTransformHelper.transform(l);
                     }
                     break;

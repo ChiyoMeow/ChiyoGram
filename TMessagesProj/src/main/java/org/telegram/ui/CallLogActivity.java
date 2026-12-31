@@ -116,8 +116,7 @@ import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
 public class CallLogActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, MainTabsActivity.TabFragmentDelegate {
 
 	private EmptyTextProgressView emptyView;
@@ -893,7 +892,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
 		final boolean hasActiveCalls = !activeGroupCalls.isEmpty();
 		final boolean hasCalls = !calls.isEmpty();
-		final boolean hasVisibleBottomNavigationBar = !NaConfig.INSTANCE.getHideBottomNavigationBar().Bool();
+		final boolean hasVisibleBottomNavigationBar = !NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get();
 
 		if (hasActiveCalls || hasCalls) {
 			items.add(UItem.asButton(ID_CREATE_CALL, R.drawable.menu_call_create, getString(R.string.GroupCallCreate2)).accent());
@@ -982,7 +981,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 	private void onClick(UItem item, View view, int position, float x, float y) {
 		if (item.id == ID_SHOW_IN_MAIN_TABS) {
-			if (NaConfig.INSTANCE.getHideBottomNavigationBar().Bool()) {
+			if (NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get()) {
 				return;
 			}
 			setCallsTabVisible(true);
@@ -1060,7 +1059,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	public void onBecomeFullyVisible() {
 		super.onBecomeFullyVisible();
 
-		if (false && !hideCallTabsHintWasShown && !NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() && getUserConfig().showCallsTab && MessagesController.getGlobalMainSettings().getInt("hidecallshint", 0) < 2) {
+		if (false && !hideCallTabsHintWasShown && !NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get() && getUserConfig().showCallsTab && MessagesController.getGlobalMainSettings().getInt("hidecallshint", 0) < 2) {
 			hideCallTabsHintView = new HintView2(getContext(), HintView2.DIRECTION_TOP);
 			hideCallTabsHintView.setDuration(3000);
 			hideCallTabsHintView.setJoint(1, -(12 + 13));

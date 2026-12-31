@@ -293,7 +293,6 @@ import me.vkryl.android.util.ClickHelper;
 import me.vkryl.core.BitwiseUtils;
 
 import io.github.chiyomeow.chiyogram.features.messages.BackButtonMenuRecent;
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.fonts.TypefaceHelper;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
@@ -301,8 +300,13 @@ import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeControl
 import io.github.chiyomeow.chiyogram.settings.screens.privacy.GhostModeSettingsActivity;
 import io.github.chiyomeow.chiyogram.features.bookmarks.ui.BookmarkManagerActivity;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class DialogsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, FloatingDebugProvider, FactorAnimator.Target, MainTabsActivity.TabFragmentDelegate {
     private final int ADDITIONAL_LIST_HEIGHT_DP = Build.VERSION.SDK_INT >= 31 ? 48 : 0;
 
@@ -2279,7 +2283,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 if (!canShowHiddenArchive) {
                                     canShowHiddenArchive = true;
                                     try {
-                                        if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                                        if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                                     } catch (Exception ignored) {}
                                     if (parentPage.pullForegroundDrawable != null) {
                                         parentPage.pullForegroundDrawable.colorize(true);
@@ -2291,7 +2295,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                     AndroidUtilities.makeAccessibilityAnnouncement(LocaleController.getString(R.string.AccDescrArchivedChatsShown));
                                 }
 
-                                if (NekoConfig.openArchiveOnPull.Bool()) {
+                                if (DialogAppearanceConfig.OPEN_ARCHIVE_ON_PULL.get()) {
                                     AndroidUtilities.runOnUIThread(() -> {
                                         // Open the folder.
                                         // Delay was taken from PullForegroundDrawable::startOutAnimation().
@@ -2466,7 +2470,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         currentDialogsType = parentPage.dialogsAdapter.getDialogsType();
                     } catch (Exception ignore) {
                     }
-                    if (folderId != 0 && NaConfig.INSTANCE.getDoNotUnarchiveBySwipe().Bool() && !DialogObject.isFolderDialogId(dialogId)) {
+                    if (folderId != 0 && DialogAppearanceConfig.DO_NOT_UNARCHIVE_BY_SWIPE.get() && !DialogObject.isFolderDialogId(dialogId)) {
                         dialogCell.setSliding(false);
                         return 0;
                     }
@@ -2931,8 +2935,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         BirthdayController.getInstance(currentAccount).check();
-        additionNavigationBarHeight = hasMainTabs && !NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? dp(MainTabsHelper.getMainTabsHeightWithMargins()) : 0;
-        additionFloatingButtonOffset = hasMainTabs && !NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()) : 0;
+        additionNavigationBarHeight = hasMainTabs && !NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get() ? dp(MainTabsHelper.getMainTabsHeightWithMargins()) : 0;
+        additionFloatingButtonOffset = hasMainTabs && !NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get() ? dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()) : 0;
 
         LastSeenController.preload();
 
@@ -2964,7 +2968,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (optionsItem == null || initialDialogsType != DIALOGS_TYPE_DEFAULT) {
             return;
         }
-        final boolean ghostActive = !getUserConfig().isBot() && NekoConfig.isGhostModeActive();
+        final boolean ghostActive = !getUserConfig().isBot() && GhostConfig.isGhostModeActive();
         optionsItem.setIcon(ghostActive ? R.drawable.ayu_ghost : R.drawable.ic_ab_other, animated);
         optionsItem.setContentDescription(ghostActive
                 ? LocaleController.getString(R.string.AccDescrMoreOptions) + ", " + LocaleController.getString(R.string.GhostModeEnabled)
@@ -2980,7 +2984,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (statusDrawable == null || actionBar == null) {
             return;
         }
-        if (NekoConfig.isGhostModeActive() && NekoConfig.showGhostModeStatus.Bool()) {
+        if (GhostConfig.isGhostModeActive() && GhostConfig.SHOW_GHOST_MODE_STATUS.get()) {
             if (ghostDrawable == null) {
                 ghostDrawable = getContext().getResources().getDrawable(R.drawable.ayu_ghost).mutate();
                 ghostDrawable = new AnimatedEmojiDrawable.WrapSizeDrawable(ghostDrawable, dp(20), dp(20)) {
@@ -2999,7 +3003,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             statusDrawableGiftId = null;
             actionBar.setRightDrawableOnClick(null);
             boolean isOnDefaultTab = filterTabsView == null || filterTabsView.getCurrentTabId() == filterTabsView.getDefaultTabId();
-            if (!NaConfig.INSTANCE.getFolderNameAsTitle().Bool() || isOnDefaultTab) {
+            if (!DialogAppearanceConfig.FOLDER_NAME_AS_TITLE.get() || isOnDefaultTab) {
                 SimpleTextView titleTextView = actionBar.getTitleTextView();
                 if (titleTextView != null && titleTextView.getRightDrawable() != statusDrawable) {
                     titleTextView.setRightDrawable(statusDrawable);
@@ -3224,8 +3228,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         filterTabsView = null;
         selectedDialogs.clear();
 
-        additionNavigationBarHeight = hasMainTabs && !NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? dp(MainTabsHelper.getMainTabsHeightWithMargins()) : 0;
-        additionFloatingButtonOffset = hasMainTabs && !NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()) : 0;
+        additionNavigationBarHeight = hasMainTabs && !NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get() ? dp(MainTabsHelper.getMainTabsHeightWithMargins()) : 0;
+        additionFloatingButtonOffset = hasMainTabs && !NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get() ? dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()) : 0;
 
         maximumVelocity = ViewConfiguration.get(context).getScaledMaximumFlingVelocity();
 
@@ -3539,7 +3543,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             ThemeBind.backgroundColor(actionBar, Theme.key_windowBackgroundWhite, getResourceProvider());
             actionBar.setOnLongClickListener(v -> {
-                if (NekoConfig.hideAllTab.Bool() && filterTabsView != null && filterTabsView.getDefaultTabId() != filterTabsView.getCurrentTabId()) {
+                if (DialogAppearanceConfig.HIDE_ALL_TAB.get() && filterTabsView != null && filterTabsView.getDefaultTabId() != filterTabsView.getCurrentTabId()) {
                     filterTabsView.toggleAllTabs(true);
                     filterTabsView.selectDefaultTab();
                 }
@@ -3560,14 +3564,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 communityAvatarImage.setForUserOrChat(community, communityAvatarDrawable);
                 actionBar.addView(communityAvatarImage, LayoutHelper.createFrame(32, 32, Gravity.BOTTOM | Gravity.LEFT, 58, 0, 0, 12f));
             } else {
-                if (NaConfig.INSTANCE.getCustomTitleUserName().Bool() && actionBar != null) {
+                if (DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME.get() && actionBar != null) {
                     actionBar.setTitleScrollNonFitText(true);
                 }
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
                 actionBar.setTitle(actionBarTitleNax = TypefaceHelper.getTitleText(currentAccount), statusDrawable);
                 actionBar.setOnLongClickListener(v -> {
-                    if (NekoConfig.hideAllTab.Bool() && filterTabsView != null && filterTabsView.getCurrentTabId() != Integer.MAX_VALUE) {
+                    if (DialogAppearanceConfig.HIDE_ALL_TAB.get() && filterTabsView != null && filterTabsView.getCurrentTabId() != Integer.MAX_VALUE) {
                         filterTabsView.toggleAllTabs(true);
                         filterTabsView.selectDefaultTab();
                     }
@@ -3611,7 +3615,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 protected void onDefaultTabMoved() {
                     if (!getMessagesController().premiumFeaturesBlocked()) {
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignore) {}
                         topBulletin = BulletinFactory.of(DialogsActivity.this).createSimpleBulletin(R.raw.filter_reorder, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.LimitReachedReorderFolder, LocaleController.getString(R.string.FilterAllChats))), LocaleController.getString(R.string.PremiumMore), Bulletin.DURATION_PROLONG, () -> {
                             showDialog(new PremiumFeatureBottomSheet(DialogsActivity.this, PremiumPreviewFragment.PREMIUM_FEATURE_ADVANCED_CHAT_MANAGEMENT, true));
@@ -3724,7 +3728,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 @Override
                 public int getTabCounter(int tabId) {
-                    if (NaConfig.INSTANCE.getIgnoreUnreadCount().Int() == NekoConfig.DIALOG_FILTER_EXCLUDE_ALL) {
+                    if (DialogAppearanceConfig.IGNORE_UNREAD_COUNT.get() == DialogAppearanceConfig.UNREAD_EXCLUDE_ALL) {
                         return 0;
                     }
 
@@ -3923,7 +3927,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 @Override
                 public void onTabSelected(FilterTabsView.Tab tab, boolean forward, boolean animated) {
                     if (actionBar == null) return;
-                    if (NaConfig.INSTANCE.getFolderNameAsTitle().Bool()) {
+                    if (DialogAppearanceConfig.FOLDER_NAME_AS_TITLE.get()) {
                         CharSequence title = tab.isDefault ? actionBarTitleNax : EmojiPackManager.removeEmojiSpans(tab.realTitle);
                         actionBar.setTitleAnimatedX(title, tab.isDefault ? statusDrawable : null, forward, 250);
                         if (dialogStoriesCell != null) {
@@ -4407,7 +4411,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 canShowHiddenArchive = canShowInternal;
                                 if (viewPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN) {
                                     try {
-                                        if (!NekoConfig.disableVibration.Bool()) viewPage.listView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                                        if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) viewPage.listView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                                     } catch (Exception ignored) {}
                                     if (viewPage.pullForegroundDrawable != null) {
                                         viewPage.pullForegroundDrawable.colorize(canShowInternal);
@@ -5281,7 +5285,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     fragmentView.invalidate();
                 }
             });
-            final boolean tabsAtBottom = NaConfig.INSTANCE.getFolderTabsAtBottom().Bool();
+            final boolean tabsAtBottom = DialogAppearanceConfig.FOLDER_TABS_AT_BOTTOM.get();
             contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, tabsAtBottom ? Gravity.BOTTOM : Gravity.TOP, 4, 0, 4, 0));
         }
 
@@ -5305,7 +5309,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     return;
                 }
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 } catch (Exception ignored) {}
                 if (dialogId == UserConfig.getInstance(currentAccount).getClientUserId()) {
                     if (!storiesEnabled) {
@@ -5444,7 +5448,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         };
         dialogStoriesCell.setActionBar(actionBar);
-        if (NaConfig.INSTANCE.getFolderNameAsTitle().Bool() && filterTabsView != null) {
+        if (DialogAppearanceConfig.FOLDER_NAME_AS_TITLE.get() && filterTabsView != null) {
             for (int i = 0; i < filterTabsView.getTabsCount(); i++) {
                 FilterTabsView.Tab tab = filterTabsView.getTab(i);
                 if (tab != null && tab.id == filterTabsView.getCurrentTabId() && !tab.isDefault) {
@@ -5483,7 +5487,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         undoView[1] = null;
 
         if (hasMainTabs) {
-            actionBar.getTitlesContainer().setTranslationX(NaConfig.INSTANCE.getCenterActionBarTitle().Bool() && NaConfig.INSTANCE.getCenterActionBarTitleType().Int() != 3 ? 0 : dp(4));
+            actionBar.getTitlesContainer().setTranslationX(DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE.get() && DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE.get() != 3 ? 0 : dp(4));
             ThemeBind.actionBarTitleColor(actionBar, Theme.key_telegram_color_dialogsLogo, getResourceProvider());
         }
 
@@ -7040,7 +7044,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         filterTabsView.addTab(a, filter.localId, filter.name, filter.emoticon, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
                     }
                 }
-                if (NekoConfig.hideAllTab.Bool() && stableId <= 0) {
+                if (DialogAppearanceConfig.HIDE_ALL_TAB.get() && stableId <= 0) {
                     id = filterTabsView.getFirstTabId();
                     updateCurrentTab = true;
                     viewPages[0].selectedType = id;
@@ -7115,10 +7119,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 // NagramX: use folder name as title
                 if (dialogStoriesCell != null) {
-                    dialogStoriesCell.setLogoTitle(actionBarTitleNax, true, animated && NaConfig.INSTANCE.getFolderNameAsTitle().Bool(), false);
+                    dialogStoriesCell.setLogoTitle(actionBarTitleNax, true, animated && DialogAppearanceConfig.FOLDER_NAME_AS_TITLE.get(), false);
                 }
                 if (!actionBarTitleNax.equals(actionBar.getTitle())) {
-                    if (NaConfig.INSTANCE.getFolderNameAsTitle().Bool()) {
+                    if (DialogAppearanceConfig.FOLDER_NAME_AS_TITLE.get()) {
                         actionBar.setTitleAnimatedX(actionBarTitleNax, statusDrawable, false, 250);
                     } else {
                         actionBar.setTitle(actionBarTitleNax, statusDrawable);
@@ -7432,7 +7436,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         updateVisibleRows(0, false);
         updateProxyButton(false, true);
         updateStoriesVisibility(false);
-        if (NaConfig.INSTANCE.getDisableDialogsFloatingButton().Bool()) {
+        if (DialogAppearanceConfig.DISABLE_DIALOGS_FLOATING_BUTTON.get()) {
             hideFloatingButton(true);
         }
         checkSuggestClearDatabase();
@@ -8677,7 +8681,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void onArchiveLongPress(View view) {
         try {
-            if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } catch (Exception ignored) {}
         BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity());
         final boolean hasUnread = getMessagesStorage().getArchiveUnreadCount() != 0;
@@ -9116,7 +9120,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             floatingButton3.setButtonVisible(isVisible, animated);
         }
         if (floatingButtonStories != null) {
-            floatingButtonStories.setButtonVisible(isVisible && !NaConfig.INSTANCE.getDisableStories().Bool() && !getUserConfig().isBot(), animated);
+            floatingButtonStories.setButtonVisible(isVisible && !ExperimentalConfig.DISABLE_STORIES.get() && !getUserConfig().isBot(), animated);
         }
     }
 
@@ -9137,7 +9141,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
-    public boolean storiesEnabled = !NaConfig.INSTANCE.getDisableStories().Bool();
+    public boolean storiesEnabled = !ExperimentalConfig.DISABLE_STORIES.get();
     private void updateStoriesPosting() {
         final boolean storiesEnabled = getMessagesController().storiesEnabled();
         if (this.storiesEnabled != storiesEnabled) {
@@ -9251,7 +9255,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             if (isOpen && afterSignup) {
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignored) {}
                 if (getParentActivity() instanceof LaunchActivity) {
                     ((LaunchActivity) getParentActivity()).getFireworksOverlay().start();
@@ -9639,7 +9643,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             int maxPinnedCount;
             if (containsFilter) {
                 maxPinnedCount = 100 - filter.alwaysShow.size();
-            } else if (NekoConfig.unlimitedPinnedDialogs.Bool() || folderId != 0 || filter != null) {
+            } else if (ExperimentalConfig.UNLIMITED_PINNED_DIALOGS.get() || folderId != 0 || filter != null) {
                 if (UserConfig.getInstance(currentAccount).isPremium()) {
                     maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountPremium;
                 } else {
@@ -10651,7 +10655,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 break;
             }
         }
-        if (NaConfig.INSTANCE.getAlwaysShowDownloadIcon().Bool()) {
+        if (ThemeConfig.ALWAYS_SHOW_DOWNLOAD_ICON.get()) {
             showDownloads = true;
         }
         if ((getDownloadController().hasUnviewedDownloads() || showDownloads || (downloadsItem.getVisibility() == View.VISIBLE && downloadsItem.getAlpha() == 1 && !force))) {
@@ -11612,7 +11616,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     boolean floatingButtonHidden;
 
     private void hideFloatingButton(boolean hide) {
-        if (NaConfig.INSTANCE.getDisableDialogsFloatingButton().Bool()) {
+        if (DialogAppearanceConfig.DISABLE_DIALOGS_FLOATING_BUTTON.get()) {
             floatingForceVisible = false;
             hide = true;
         }
@@ -12968,7 +12972,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     public void updateStoriesVisibility(boolean animated) {
-        if (NaConfig.INSTANCE.getHideStoriesFromHeader().Bool()) {
+        if (ExperimentalConfig.HIDE_STORIES_FROM_HEADER.get()) {
             return;
         }
         if (dialogStoriesCell == null || storiesVisibilityAnimator != null || rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment() || searchIsShowed || actionBar == null || actionBar.isActionModeShowed() || onlySelect) {
@@ -12991,7 +12995,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         hasOnlySlefStories = onlySelfStories;
 
         boolean oldStoriesCellVisibility = dialogStoriesCellVisible;
-        dialogStoriesCellVisible = !NaConfig.INSTANCE.getHideStoriesFromHeader().Bool() && (onlySelfStories || newVisibility);
+        dialogStoriesCellVisible = !ExperimentalConfig.HIDE_STORIES_FROM_HEADER.get() && (onlySelfStories || newVisibility);
 
         if (newVisibility || dialogStoriesCellVisible) {
             dialogStoriesCell.updateItems(animated, dialogStoriesCellVisible != oldStoriesCellVisibility);
@@ -13809,7 +13813,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 Bulletin.make(DialogsActivity.this, layout, duration).show();
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignored) {}
 
             }, () -> getMessagesController().removeSuggestion(0, "SETUP_LOGIN_EMAIL"),
@@ -13903,7 +13907,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         final boolean isCurrentThemeDark;
-        final boolean hideBottomNavigationBar = NaConfig.INSTANCE.getHideBottomNavigationBar().Bool();
+        final boolean hideBottomNavigationBar = NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get();
             if (resourceProvider != null) {
                 isCurrentThemeDark = resourceProvider.isDark();
             } else {
@@ -13946,8 +13950,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_NIGHT));
                     });
                 });
-        if (!getUserConfig().isBot() && NekoConfig.showGhostInDrawer.Bool()) {
-            final boolean ghostActive = NekoConfig.isGhostModeActive();
+        if (!getUserConfig().isBot() && GhostConfig.SHOW_GHOST_IN_DRAWER.get()) {
+            final boolean ghostActive = GhostConfig.isGhostModeActive();
             final String ghostModeText = ghostActive
                     ? getString(R.string.DisableGhostMode)
                     : getString(R.string.EnableGhostMode);
@@ -13958,7 +13962,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     ? Theme.key_windowBackgroundWhiteBlueText4
                     : Theme.key_actionBarDefaultSubmenuItem;
             io.add(R.drawable.ayu_ghost, ghostModeText, ghostIconColor, ghostTextColor, () -> presentFragment(new GhostModeSettingsActivity()), () -> {
-                final String toggleMsg = NekoConfig.isGhostModeActive()
+                final String toggleMsg = GhostConfig.isGhostModeActive()
                         ? getString(R.string.GhostModeDisabled)
                         : getString(R.string.GhostModeEnabled);
                 GhostModeController.toggleGhostMode(currentAccount);
@@ -14048,7 +14052,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 BackButtonMenuRecent.show(currentAccount, this, optionsItem);
             });
         }
-        if (hideBottomNavigationBar && NaConfig.INSTANCE.getHideArchive().Bool()) {
+        if (hideBottomNavigationBar && DialogAppearanceConfig.HIDE_ARCHIVE.get()) {
             io.add(R.drawable.msg_archive, getString(R.string.ArchivedChats), () -> {
                 Bundle args = new Bundle();
                 args.putInt("folderId", 1);
@@ -14060,7 +14064,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
             presentFragment(new ChatActivity(args));
         });
-        if (hideBottomNavigationBar && NaConfig.INSTANCE.getShowAddToBookmark().Bool()) {
+        if (hideBottomNavigationBar && BookmarkConfig.SHOW_ADD_TO_BOOKMARK.get()) {
             io.add(R.drawable.msg_fave, getString(R.string.BookmarksManager), () -> presentFragment(new BookmarkManagerActivity()));
         }
         io.addGapIf(hideBottomNavigationBar);
@@ -14376,7 +14380,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private boolean isFolderTabsAtBottom() {
-        return filterTabsView != null && NaConfig.INSTANCE.getFolderTabsAtBottom().Bool();
+        return filterTabsView != null && DialogAppearanceConfig.FOLDER_TABS_AT_BOTTOM.get();
     }
 
     private float getBottomFilterTabsHeight() {
@@ -14829,7 +14833,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private boolean shouldShowIdleSearchField() {
-        return !NaConfig.INSTANCE.getHideDialogsSearchField().Bool();
+        return !DialogAppearanceConfig.HIDE_DIALOGS_SEARCH_FIELD.get();
     }
 
     private int getIdleSearchFieldHeight() {
