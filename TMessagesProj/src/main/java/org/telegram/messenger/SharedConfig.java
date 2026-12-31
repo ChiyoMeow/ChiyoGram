@@ -552,8 +552,9 @@ public class SharedConfig {
      * static fields. Should be called off the UI thread.
      *
      * <p>If storage is unavailable or {@code commit()} returns {@code false}, static fields are
-     * left untouched and a best-effort rollback restores the previous {@code SharedPreferences}
-     * entries so memory and disk stay consistent.
+     * left untouched and a best-effort asynchronous rollback attempts to restore the previous
+     * {@code SharedPreferences} in-memory entries (this is best-effort per-store mitigation, not
+     * a cross-store atomic transaction).
      */
     @SuppressLint("ApplySharedPref")
     public static boolean commitMainPasscodeSync(

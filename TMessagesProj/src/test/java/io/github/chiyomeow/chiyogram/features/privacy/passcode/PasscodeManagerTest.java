@@ -471,6 +471,138 @@ public class PasscodeManagerTest {
                 PasscodeManager.hasPanicCode());
     }
 
+    @Test
+    public void mainCommitSuccessWithCleanupFailureReportsPendingAndRecoversIdempotentlyOnRetry() {
+        var allowCleanupCommit = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var local = new ConfigStores.InMemoryConfigStore(PasscodeConfig.STORE_PASSCODE);
+        io.github.chiyomeow.chiyogram.core.config.ConfigStore flakyPasscodeStore =
+                (io.github.chiyomeow.chiyogram.core.config.ConfigStore) java.lang.reflect.Proxy.newProxyInstance(
+                        io.github.chiyomeow.chiyogram.core.config.ConfigStore.class.getClassLoader(),
+                        new Class<?>[]{io.github.chiyomeow.chiyogram.core.config.ConfigStore.class},
+                        (proxy, method, args) -> {
+                            if ("editCommit".equals(method.getName()) && !allowCleanupCommit.get()) {
+                                return false;
+                            }
+                            return method.invoke(local, args);
+                        }
+                );
+        ConfigStores.setFactoryForTesting(name -> PasscodeConfig.STORE_PASSCODE.equals(name) ? flakyPasscodeStore : mainStore);
+
+        assertTrue(PasscodeManager.setPasscodeForAccount("1234", 0));
+        PasscodeManager.setHideAccount(0, true);
+        assertTrue(PasscodeManager.setPasscodeForAccount("test-password", 1));
+        PasscodeManager.setHideAccount(1, true);
+
+        String[] savedHash = new String[1];
+        PasscodeManager.MainPasscodeChangeResult outcome = PasscodeManager.applyMainPasscodeChangeDetailed(
+                "4321",
+                PasscodeManager.MAIN_TYPE_PIN,
+                4,
+                true,
+                (prepared, type) -> {
+                    savedHash[0] = prepared.hashHex;
+                    return true;
+                }
+        );
+
+        assertEquals("Main commit succeeded but cleanup failed -> must report APPLIED_CLEANUP_PENDING",
+                PasscodeManager.MainPasscodeChangeResult.APPLIED_CLEANUP_PENDING, outcome);
+        assertTrue("Pending marker must remain persisted for retry/recovery",
+                PasscodeManager.hasPendingPinCleanup());
+        assertTrue("Incompatible credential remains until cleanup succeeds",
+                PasscodeManager.hasPasscodeForAccount(1));
+        assertTrue(PasscodeManager.isAccountHidden(1, true));
+
+        // Now allow cleanup commit -> retry succeeds cleanly and preserves compatible PIN account 0!
+        allowCleanupCommit.set(true);
+        assertTrue(PasscodeManager.reconcilePendingPinCleanup(savedHash[0], PasscodeManager.MAIN_TYPE_PIN, 4));
+        assertFalse(PasscodeManager.hasPendingPinCleanup());
+        assertFalse(PasscodeManager.hasPasscodeForAccount(1));
+        assertFalse(PasscodeManager.isAccountHidden(1, true));
+        assertTrue(PasscodeManager.hasPasscodeForAccount(0));
+        assertTrue(PasscodeManager.isAccountHidden(0, true));
+
+        // Repeated reconciliation is strictly idempotent with zero side effects!
+        assertFalse(PasscodeManager.reconcilePendingPinCleanup(savedHash[0], PasscodeManager.MAIN_TYPE_PIN, 4));
+        assertTrue(PasscodeManager.hasPasscodeForAccount(0));
+    }
+
+    @Test
+    public void asyncMainPasscodeChangeStillDispatchesGlobalNotificationsOnceWhenUiFinishesMidCommit() {
+        java.util.Queue<Runnable> bg = new java.util.ArrayDeque<>();
+        java.util.Queue<Runnable> ui = new java.util.ArrayDeque<>();
+        var uiActive = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var globalNotifyCount = new java.util.concurrent.atomic.AtomicInteger();
+        var uiResultCount = new java.util.concurrent.atomic.AtomicInteger();
+        List<PasscodeManager.MainPasscodeChangeResult> deliveredUiResults = new ArrayList<>();
+
+        PasscodeManager.applyMainPasscodeChangeAsync(
+                "4321",
+                PasscodeManager.MAIN_TYPE_PIN,
+                4,
+                false,
+                (prepared, type) -> true,
+                bg::add,
+                ui::add,
+                uiActive::get,
+                new PasscodeManager.MainPasscodeUiCallbacks() {
+                    @Override
+                    public void onGlobalPasscodeChanged() {
+                        globalNotifyCount.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onUiResult(PasscodeManager.MainPasscodeChangeResult result) {
+                        uiResultCount.incrementAndGet();
+                        deliveredUiResults.add(result);
+                    }
+                }
+        );
+
+        // Background commit finishes, then user exits PasscodeActivity BEFORE UI callback runs!
+        bg.remove().run();
+        uiActive.set(false);
+        Runnable uiTask = ui.remove();
+        uiTask.run();
+        // Re-running a duplicate/late UI delivery must be ignored!
+        uiTask.run();
+
+        assertEquals("Global notifications (mainUserInfoChanged + didSetPasscode) MUST fire once even after UI exit",
+                1, globalNotifyCount.get());
+        assertEquals("UI-only animation/navigation callback must NOT fire after fragment destroyed",
+                0, uiResultCount.get());
+
+        // Verify NOT_APPLIED fires 0 global notifications and delivers NOT_APPLIED to active UI.
+        uiActive.set(true);
+        PasscodeManager.applyMainPasscodeChangeAsync(
+                "4321",
+                PasscodeManager.MAIN_TYPE_PIN,
+                4,
+                false,
+                (prepared, type) -> false,
+                bg::add,
+                ui::add,
+                uiActive::get,
+                new PasscodeManager.MainPasscodeUiCallbacks() {
+                    @Override
+                    public void onGlobalPasscodeChanged() {
+                        globalNotifyCount.incrementAndGet();
+                    }
+
+                    @Override
+                    public void onUiResult(PasscodeManager.MainPasscodeChangeResult result) {
+                        uiResultCount.incrementAndGet();
+                        deliveredUiResults.add(result);
+                    }
+                }
+        );
+        bg.remove().run();
+        ui.remove().run();
+        assertEquals(1, globalNotifyCount.get());
+        assertEquals(1, uiResultCount.get());
+        assertEquals(List.of(PasscodeManager.MainPasscodeChangeResult.NOT_APPLIED), deliveredUiResults);
+    }
+
     private static String flipCase(String input) {
         char[] chars = input.toCharArray();
         boolean flippedAny = false;

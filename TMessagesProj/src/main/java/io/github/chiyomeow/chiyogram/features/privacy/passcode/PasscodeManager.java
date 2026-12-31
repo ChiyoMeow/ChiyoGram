@@ -12,6 +12,9 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.ui.LaunchActivity;
 
 import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
@@ -247,6 +250,39 @@ public final class PasscodeManager {
     }
 
     /**
+     * Explicit outcome of a main-passcode switch across {@code userconfing} and
+     * {@code nekopasscode}.
+     */
+    public enum MainPasscodeChangeResult {
+        /** Preparation, write-ahead marker, or main-lock commit failed; nothing changed. */
+        NOT_APPLIED,
+        /**
+         * New main passcode was durably committed, but clearing incompatible account/panic
+         * credentials failed. The recovery marker remains persisted for immediate retry or
+         * automatic startup reconciliation.
+         */
+        APPLIED_CLEANUP_PENDING,
+        /** New main passcode was durably committed and all required cleanup completed. */
+        APPLIED
+    }
+
+    public interface MainPasscodeUiCallbacks {
+        /**
+         * Invoked on the UI thread EXACTLY ONCE whenever the new main passcode committed
+         * ({@link MainPasscodeChangeResult#APPLIED} or
+         * {@link MainPasscodeChangeResult#APPLIED_CLEANUP_PENDING}), even if the originating UI
+         * fragment already finished, so global observers ({@code mainUserInfoChanged},
+         * {@code didSetPasscode}, window {@code FLAG_SECURE}) always refresh.
+         */
+        void onGlobalPasscodeChanged();
+
+        /**
+         * Invoked on the UI thread ONLY if the originating UI fragment is still active.
+         */
+        void onUiResult(@NonNull MainPasscodeChangeResult result);
+    }
+
+    /**
      * Production main-passcode committer used by {@code PasscodeActivity}. Synchronously commits
      * only the four main-passcode fields in {@code userconfing} BEFORE updating {@link SharedConfig}
      * in-memory fields, returning {@code false} cleanly if storage is unavailable or commit fails.
@@ -267,20 +303,9 @@ public final class PasscodeManager {
     }
 
     /**
-     * Prepares and validates the new main passcode salt/hash BEFORE committing the new main lock
-     * and BEFORE removing incompatible account/panic credentials.
-     *
-     * <p>When {@code clearIncompatibleOnCommit} is {@code true} for {@link #MAIN_TYPE_PIN}, writes
-     * a durable write-ahead marker keyed to the candidate main-lock hash in {@code nekopasscode}
-     * before committing {@code userconfing}:
-     * <ul>
-     *   <li>If preparation, marker persistence, or main-lock commit fails, the marker is cleared
-     *       and the original main lock, account credentials, hidden flags, and panic code remain
-     *       completely untouched.</li>
-     *   <li>If the process crashes after {@code userconfing} commits but before incompatible
-     *       credentials finish clearing, {@link #reconcilePendingPinCleanup} finishes cleanup on
-     *       the next startup because the loaded main hash matches the marker.</li>
-     * </ul>
+     * Convenience wrapper returning {@code true} only when both main-lock persistence and any
+     * requested incompatible-credential cleanup fully succeeded ({@link MainPasscodeChangeResult#APPLIED}).
+     * Callers needing to distinguish partial cleanup should call {@link #applyMainPasscodeChangeDetailed}.
      */
     public static boolean applyMainPasscodeChange(
             @Nullable String passcode,
@@ -289,14 +314,14 @@ public final class PasscodeManager {
             boolean clearIncompatibleOnCommit,
             @NonNull MainPasscodeCommitter committer
     ) {
-        return applyMainPasscodeChange(
+        return applyMainPasscodeChangeDetailed(
                 passcode,
                 targetMainPasscodeType,
                 maxAccountCount,
                 clearIncompatibleOnCommit,
                 PasscodeHasher::prepareMainPasscode,
                 committer
-        );
+        ) == MainPasscodeChangeResult.APPLIED;
     }
 
     public static boolean applyMainPasscodeChange(
@@ -307,20 +332,62 @@ public final class PasscodeManager {
             @NonNull MainPasscodePreparer preparer,
             @NonNull MainPasscodeCommitter committer
     ) {
+        return applyMainPasscodeChangeDetailed(
+                passcode,
+                targetMainPasscodeType,
+                maxAccountCount,
+                clearIncompatibleOnCommit,
+                preparer,
+                committer
+        ) == MainPasscodeChangeResult.APPLIED;
+    }
+
+    /**
+     * Prepares and validates the new main passcode salt/hash BEFORE committing the new main lock
+     * and BEFORE removing incompatible account/panic credentials, returning an explicit 3-state
+     * {@link MainPasscodeChangeResult}.
+     */
+    @NonNull
+    public static MainPasscodeChangeResult applyMainPasscodeChangeDetailed(
+            @Nullable String passcode,
+            int targetMainPasscodeType,
+            int maxAccountCount,
+            boolean clearIncompatibleOnCommit,
+            @NonNull MainPasscodeCommitter committer
+    ) {
+        return applyMainPasscodeChangeDetailed(
+                passcode,
+                targetMainPasscodeType,
+                maxAccountCount,
+                clearIncompatibleOnCommit,
+                PasscodeHasher::prepareMainPasscode,
+                committer
+        );
+    }
+
+    @NonNull
+    public static MainPasscodeChangeResult applyMainPasscodeChangeDetailed(
+            @Nullable String passcode,
+            int targetMainPasscodeType,
+            int maxAccountCount,
+            boolean clearIncompatibleOnCommit,
+            @NonNull MainPasscodePreparer preparer,
+            @NonNull MainPasscodeCommitter committer
+    ) {
         if (passcode == null || passcode.isEmpty() || preparer == null || committer == null) {
-            return false;
+            return MainPasscodeChangeResult.NOT_APPLIED;
         }
         PasscodeHasher.PreparedMainPasscode prepared;
         try {
             prepared = preparer.prepare(passcode);
         } catch (Exception e) {
             FileLog.e(e);
-            return false;
+            return MainPasscodeChangeResult.NOT_APPLIED;
         }
         if (prepared == null
                 || prepared.salt.length != PasscodeHasher.SALT_BYTES
                 || PasscodeHasher.decodeHex32(prepared.hashHex) == null) {
-            return false;
+            return MainPasscodeChangeResult.NOT_APPLIED;
         }
 
         boolean needsIncompatibleCleanup = clearIncompatibleOnCommit
@@ -336,7 +403,7 @@ public final class PasscodeManager {
                 markerCommitted = false;
             }
             if (!markerCommitted) {
-                return false;
+                return MainPasscodeChangeResult.NOT_APPLIED;
             }
         }
 
@@ -354,12 +421,66 @@ public final class PasscodeManager {
                 } catch (Exception ignore) {
                 }
             }
-            return false;
+            return MainPasscodeChangeResult.NOT_APPLIED;
         }
         if (needsIncompatibleCleanup) {
-            removeIncompatibleCredentialsAndClearMarkerCommit(targetMainPasscodeType, maxAccountCount);
+            boolean cleaned = removeIncompatibleCredentialsAndClearMarkerCommit(targetMainPasscodeType, maxAccountCount);
+            if (!cleaned) {
+                return MainPasscodeChangeResult.APPLIED_CLEANUP_PENDING;
+            }
         }
-        return true;
+        return MainPasscodeChangeResult.APPLIED;
+    }
+
+    /**
+     * Runs {@link #applyMainPasscodeChangeDetailed} on {@code backgroundExecutor} and delivers
+     * decoupled global notifications and active-UI callbacks on {@code uiExecutor} at most once.
+     */
+    public static void applyMainPasscodeChangeAsync(
+            @Nullable String passcode,
+            int targetMainPasscodeType,
+            int maxAccountCount,
+            boolean clearIncompatibleOnCommit,
+            @NonNull MainPasscodeCommitter committer,
+            @NonNull Executor backgroundExecutor,
+            @NonNull Executor uiExecutor,
+            @NonNull BooleanSupplier uiStillActive,
+            @NonNull MainPasscodeUiCallbacks callbacks
+    ) {
+        Objects.requireNonNull(committer, "committer");
+        Objects.requireNonNull(backgroundExecutor, "backgroundExecutor");
+        Objects.requireNonNull(uiExecutor, "uiExecutor");
+        Objects.requireNonNull(uiStillActive, "uiStillActive");
+        Objects.requireNonNull(callbacks, "callbacks");
+        AtomicBoolean delivered = new AtomicBoolean(false);
+        backgroundExecutor.execute(() -> {
+            MainPasscodeChangeResult result = applyMainPasscodeChangeDetailed(
+                    passcode,
+                    targetMainPasscodeType,
+                    maxAccountCount,
+                    clearIncompatibleOnCommit,
+                    committer
+            );
+            uiExecutor.execute(() -> {
+                if (!delivered.compareAndSet(false, true)) {
+                    return;
+                }
+                if (result != MainPasscodeChangeResult.NOT_APPLIED) {
+                    callbacks.onGlobalPasscodeChanged();
+                }
+                if (uiStillActive.getAsBoolean()) {
+                    callbacks.onUiResult(result);
+                }
+            });
+        });
+    }
+
+    public static boolean hasPendingPinCleanup() {
+        return store().contains(KEY_PENDING_PIN_CLEANUP_HASH);
+    }
+
+    public static boolean retryPendingPinCleanupSync(int maxAccountCount) {
+        return reconcilePendingPinCleanup(SharedConfig.passcodeHash, SharedConfig.passcodeType, maxAccountCount);
     }
 
     /**

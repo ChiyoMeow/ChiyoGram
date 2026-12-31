@@ -131,6 +131,8 @@
     <string name="PasscodeSwitchToPinWarningMessage">Switching to a 4-digit PIN makes existing non-PIN account or panic passcodes unusable on the lock screen. Continue to clear incompatible passcodes and switch to PIN?</string>
     <string name="PasscodeSwitchToPinWarningHiddenMessage">Switching to a 4-digit PIN makes existing non-PIN account or panic passcodes unusable on the lock screen. Clearing them will also make hidden accounts visible again until reconfigured. Continue?</string>
     <string name="PasscodeSwitchToPinClearConfirm">Clear and switch</string>
+    <string name="PasscodeSwitchToPinCleanupPendingTitle">New PIN saved, cleanup pending</string>
+    <string name="PasscodeSwitchToPinCleanupPendingMessage">Your new 4-digit PIN is active, but old incompatible account or panic passcodes could not be cleared yet. You can retry now, or they will be cleared automatically on the next restart.</string>
     <string name="RestrictionReason">Restriction reason</string>
     <string name="InvalidCustomEmojiTypeface">Invalid font file.</string>
     <string name="DownloadEmojiSet">Download %s</string>

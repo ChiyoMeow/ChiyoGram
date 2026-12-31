@@ -1046,7 +1046,7 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                     }
                     return;
                 }
-                finishPasscodeSetup(false);
+                finishPasscodeSetup(false, true);
                 return;
             }
 
@@ -1163,35 +1163,77 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
         committingPasscode = true;
         final boolean isFirst = SharedConfig.passcodeHash.isEmpty();
         final int targetType = currentPasswordType;
-        Utilities.globalQueue.postRunnable(() -> {
-            boolean applied = PasscodeManager.applyMainPasscodeChange(
-                    passcode,
-                    targetType,
-                    UserConfig.MAX_ACCOUNT_COUNT,
-                    clearIncompatibleOnCommit,
-                    PasscodeManager::commitProductionMainPasscode
-            );
-            AndroidUtilities.runOnUIThread(() -> {
-                committingPasscode = false;
-                if (isFinished) {
-                    return;
-                }
-                if (!applied) {
-                    onPasscodeError();
-                    if (getParentActivity() != null) {
-                        Toast.makeText(getParentActivity(), LocaleController.getString(R.string.ErrorOccurred), Toast.LENGTH_SHORT).show();
+        PasscodeManager.applyMainPasscodeChangeAsync(
+                passcode,
+                targetType,
+                UserConfig.MAX_ACCOUNT_COUNT,
+                clearIncompatibleOnCommit,
+                PasscodeManager::commitProductionMainPasscode,
+                Utilities.globalQueue::postRunnable,
+                AndroidUtilities::runOnUIThread,
+                () -> !isFinished,
+                new PasscodeManager.MainPasscodeUiCallbacks() {
+                    @Override
+                    public void onGlobalPasscodeChanged() {
+                        // Always notify global listeners (including LaunchActivity FLAG_SECURE
+                        // refresh via didSetPasscode) even if this fragment closed mid-commit.
+                        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                            NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
+                        }
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
                     }
-                    return;
+
+                    @Override
+                    public void onUiResult(@NonNull PasscodeManager.MainPasscodeChangeResult result) {
+                        committingPasscode = false;
+                        if (result == PasscodeManager.MainPasscodeChangeResult.NOT_APPLIED) {
+                            onPasscodeError();
+                            if (getParentActivity() != null) {
+                                Toast.makeText(getParentActivity(), LocaleController.getString(R.string.ErrorOccurred), Toast.LENGTH_SHORT).show();
+                            }
+                            return;
+                        }
+                        if (result == PasscodeManager.MainPasscodeChangeResult.APPLIED_CLEANUP_PENDING) {
+                            showPinCleanupPendingDialog(isFirst);
+                            return;
+                        }
+                        finishPasscodeSetup(isFirst, false);
+                    }
                 }
-                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                    NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
-                }
-                finishPasscodeSetup(isFirst);
-            });
-        });
+        );
     }
 
-    private void finishPasscodeSetup(boolean isFirst) {
+    private void showPinCleanupPendingDialog(boolean isFirst) {
+        if (getParentActivity() == null) {
+            finishPasscodeSetup(isFirst, false);
+            return;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(LocaleController.getString(R.string.PasscodeSwitchToPinCleanupPendingTitle))
+                .setMessage(LocaleController.getString(R.string.PasscodeSwitchToPinCleanupPendingMessage))
+                .setNegativeButton(LocaleController.getString(R.string.OK), (d, which) ->
+                        finishPasscodeSetup(isFirst, false))
+                .setPositiveButton(LocaleController.getString(R.string.Retry), (d, which) -> {
+                    Utilities.globalQueue.postRunnable(() -> {
+                        boolean cleaned = PasscodeManager.retryPendingPinCleanupSync(UserConfig.MAX_ACCOUNT_COUNT);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (isFinished) {
+                                return;
+                            }
+                            if (cleaned) {
+                                finishPasscodeSetup(isFirst, false);
+                            } else {
+                                showPinCleanupPendingDialog(isFirst);
+                            }
+                        });
+                    });
+                })
+                .create();
+        dialog.setOnCancelListener(d -> finishPasscodeSetup(isFirst, false));
+        showDialog(dialog);
+    }
+
+    private void finishPasscodeSetup(boolean isFirst, boolean postGlobalDidSetPasscode) {
         passwordEditText.clearFocus();
         AndroidUtilities.hideKeyboard(passwordEditText);
         for (CodeNumberField f : codeFieldContainer.codeField) {
@@ -1211,7 +1253,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
             } else {
                 finishFragment();
             }
-            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
+            if (postGlobalDidSetPasscode) {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
+            }
         });
     }
 

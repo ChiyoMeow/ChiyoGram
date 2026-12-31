@@ -131,6 +131,8 @@
     <string name="PasscodeSwitchToPinWarningMessage">切換為 4 位數字 PIN 後，已設定的非 PIN 帳號解鎖碼或緊急密碼將無法在鎖定畫面輸入。是否清除這些不相容密碼並繼續切換？</string>
     <string name="PasscodeSwitchToPinWarningHiddenMessage">切換為 4 位數字 PIN 後，已設定的非 PIN 帳號解鎖碼或緊急密碼將無法在鎖定畫面輸入。清除後，受影響的隱藏帳號將恢復可見，需重新設定。是否繼續？</string>
     <string name="PasscodeSwitchToPinClearConfirm">清除並切換</string>
+    <string name="PasscodeSwitchToPinCleanupPendingTitle">新 PIN 已生效，舊憑證待清理</string>
+    <string name="PasscodeSwitchToPinCleanupPendingMessage">新的 4 位數字 PIN 已儲存生效，但舊的不相容帳號解鎖碼或緊急密碼暫未清理成功。您可以立即重試，或在下次重新啟動應用程式時自動完成清理。</string>
     <string name="RestrictionReason">限制原因</string>
     <string name="InvalidCustomEmojiTypeface">無效的字型檔案。</string>
     <string name="DownloadEmojiSet">下載 %s</string>
