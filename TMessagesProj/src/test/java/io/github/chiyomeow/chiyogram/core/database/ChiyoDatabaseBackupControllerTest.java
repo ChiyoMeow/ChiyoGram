@@ -6,7 +6,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConfig;
 import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
+import io.github.chiyomeow.chiyogram.settings.backup.SettingsResetController;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -1779,6 +1783,227 @@ public class ChiyoDatabaseBackupControllerTest {
         assertTrue(history.cleanAttachmentsOnly());
         assertFalse(oldCopy.get().isFile());
         assertFalse(history.hasRetryablePendingAttachments());
+    }
+
+    @Test
+    public void resetBeforeFirstHistoryReadMustPreserveLegacyQuarantine() throws Exception {
+        File root = tempFolder.newFolder("upgrade");
+        File dir = new File(root, ".attachments.cleanup." + "1".repeat(32));
+        assertTrue(dir.mkdir());
+        File old = new File(dir, "old.jpg");
+        Files.write(old.toPath(), new byte[]{1});
+        var main = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAIN);
+        var maintenance = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAINTENANCE);
+        ConfigStores.setFactoryForTesting(name -> ConfigStores.STORE_MAIN.equals(name)
+                ? main : maintenance);
+        try {
+            String key = "PendingAttachmentQuarantines";
+            var entry = new com.google.gson.JsonObject();
+            entry.addProperty("q", dir.getCanonicalPath());
+            entry.addProperty("p", root.getCanonicalPath());
+            main.putString(key, "[" + entry + "]");
+            var result = SettingsResetController.resetAll(name -> {
+                if (ConfigStores.STORE_MAIN.equals(name)) {
+                    main.removeAll(new ArrayList<>(main.getAll().keySet()));
+                }
+                return true;
+            });
+            assertTrue(result.isFullSuccess());
+            var records = new MessageHistoryController.ConfigBackedQuarantineStore().load();
+            assertFalse("reset succeeded while a legacy file was lost to retry",
+                    records.isEmpty() && old.exists());
+        } finally {
+            ConfigStores.resetForTesting();
+        }
+    }
+
+    @Test
+    public void corruptQuarantineDataDoesNotMeanThereIsNothingToRetry() throws Exception {
+        var main = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAIN);
+        var maintenance = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAINTENANCE);
+        ConfigStores.setFactoryForTesting(name -> ConfigStores.STORE_MAIN.equals(name)
+                ? main : maintenance);
+        try {
+            File dir = tempFolder.newFolder("corrupt-live");
+            File file = tempFolder.newFile("corrupt-data");
+            var manager = ChiyoDatabaseManager.createForTesting(
+                    () -> new FileBackedHandle(file, new AtomicInteger(), false));
+            maintenance.putString("PendingAttachmentQuarantines", "[{");
+            var ops = new MessageHistoryController.AttachmentCleanupFileOps() {
+                public boolean renameDirectory(File a, File b) { return false; }
+                public boolean deleteEntry(File f) { return false; }
+            };
+            var h = MessageHistoryController.createForTesting(manager, () -> dir,
+                    Runnable::run, () -> true, ops,
+                    new MessageHistoryController.ConfigBackedQuarantineStore());
+            boolean retryable = h.hasRetryablePendingAttachments();
+            assertTrue("corrupt JSON must keep retryable=true", retryable);
+            assertFalse("bad JSON, retryable=" + retryable + ", retry returned success",
+                    h.cleanAttachmentsOnly());
+            assertEquals("Raw corrupt JSON must be preserved untouched",
+                    "[{", maintenance.getString("PendingAttachmentQuarantines", ""));
+        } finally {
+            ConfigStores.resetForTesting();
+        }
+    }
+
+    @Test
+    public void preResetMigrationMergesCoexistingStoresFailsClosedOnCommitErrorAndRecoversOnRetry() throws Exception {
+        File root = tempFolder.newFolder("coexist-upgrade");
+        File legacyDir = new File(root, ".attachments.cleanup." + "a".repeat(32));
+        File maintDir = new File(root, ".attachments.cleanup." + "b".repeat(32));
+        assertTrue(legacyDir.mkdir());
+        assertTrue(maintDir.mkdir());
+        Files.write(new File(legacyDir, "legacy.jpg").toPath(), new byte[]{1});
+        Files.write(new File(maintDir, "maint.jpg").toPath(), new byte[]{2});
+
+        var main = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAIN);
+        var backingMaint = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAINTENANCE);
+        AtomicBoolean failMaintCommit = new AtomicBoolean(true);
+        ConfigStore flakyMaint = new ConfigStore() {
+            @Override public String getName() { return backingMaint.getName(); }
+            @Override public boolean contains(String key) { return backingMaint.contains(key); }
+            @Override public boolean getBoolean(String key, boolean defaultValue) { return backingMaint.getBoolean(key, defaultValue); }
+            @Override public void putBoolean(String key, boolean value) { backingMaint.putBoolean(key, value); }
+            @Override public int getInt(String key, int defaultValue) { return backingMaint.getInt(key, defaultValue); }
+            @Override public void putInt(String key, int value) { backingMaint.putInt(key, value); }
+            @Override public long getLong(String key, long defaultValue) { return backingMaint.getLong(key, defaultValue); }
+            @Override public void putLong(String key, long value) { backingMaint.putLong(key, value); }
+            @Override public float getFloat(String key, float defaultValue) { return backingMaint.getFloat(key, defaultValue); }
+            @Override public void putFloat(String key, float value) { backingMaint.putFloat(key, value); }
+            @Override public String getString(String key, String defaultValue) { return backingMaint.getString(key, defaultValue); }
+            @Override public void putString(String key, String value) { backingMaint.putString(key, value); }
+            @Override public boolean putStringCommit(String key, String value) {
+                if (failMaintCommit.get()) {
+                    return false;
+                }
+                return backingMaint.putStringCommit(key, value);
+            }
+            @Override public void remove(String key) { backingMaint.remove(key); }
+            @Override public boolean removeCommit(String key) { return backingMaint.removeCommit(key); }
+            @Override public void removeAll(java.util.Collection<String> keys) { backingMaint.removeAll(keys); }
+            @Override public java.util.Map<String, ?> getAll() { return backingMaint.getAll(); }
+        };
+
+        ConfigStores.setFactoryForTesting(name -> ConfigStores.STORE_MAIN.equals(name) ? main : flakyMaint);
+        try {
+            String key = HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES;
+            var legacyObj = new com.google.gson.JsonObject();
+            legacyObj.addProperty("q", legacyDir.getCanonicalPath());
+            legacyObj.addProperty("p", root.getCanonicalPath());
+            var maintObj = new com.google.gson.JsonObject();
+            maintObj.addProperty("q", maintDir.getCanonicalPath());
+            maintObj.addProperty("p", root.getCanonicalPath());
+            main.putString(key, "[" + legacyObj + "]");
+            main.putBoolean("someUserPref", true);
+            backingMaint.putString(key, "[" + maintObj + "]");
+
+            // Attempt 1: maintenance commit fails -> nkmrcfg MUST NOT be cleared and failure is reported!
+            var failedResult = SettingsResetController.resetAll(name -> {
+                if (ConfigStores.STORE_MAIN.equals(name)) {
+                    main.removeAll(new ArrayList<>(main.getAll().keySet()));
+                }
+                return true;
+            });
+            assertFalse("Reset must fail when legacy quarantine migration cannot commit",
+                    failedResult.isFullSuccess());
+            assertTrue(failedResult.failedStores.contains(ConfigStores.STORE_MAIN));
+            assertTrue("Legacy key must survive failed pre-reset migration", main.contains(key));
+            assertTrue("User store must remain uncleared when migration fails", main.contains("someUserPref"));
+
+            // Attempt 2: maintenance commit recovers -> both coexisting records are merged & nkmrcfg clears!
+            failMaintCommit.set(false);
+            var okResult = SettingsResetController.resetAll(name -> {
+                if (ConfigStores.STORE_MAIN.equals(name)) {
+                    main.removeAll(new ArrayList<>(main.getAll().keySet()));
+                }
+                return true;
+            });
+            assertTrue(okResult.isFullSuccess());
+            assertFalse(main.contains("someUserPref"));
+            var merged = new MessageHistoryController.ConfigBackedQuarantineStore().load();
+            assertEquals("Both coexisting quarantine records must be preserved after merge", 2, merged.size());
+        } finally {
+            ConfigStores.resetForTesting();
+        }
+    }
+
+    @Test
+    public void strictQuarantineDecodingDistinguishesAbsentEmptyWrongTypeAndMixedCorruptEntries() throws Exception {
+        var main = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAIN);
+        var maintenance = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAINTENANCE);
+        ConfigStores.setFactoryForTesting(name -> ConfigStores.STORE_MAIN.equals(name) ? main : maintenance);
+        try {
+            String key = HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES;
+            // 1. Absent vs valid empty list ("[]") vs non-string type vs non-array JSON
+            assertEquals(MessageHistoryController.DecodedQuarantineState.ABSENT,
+                    MessageHistoryController.readQuarantineStore(maintenance, key).state);
+            maintenance.putString(key, "[]");
+            assertEquals(MessageHistoryController.DecodedQuarantineState.EMPTY,
+                    MessageHistoryController.readQuarantineStore(maintenance, key).state);
+            maintenance.putInt(key, 12345);
+            var wrongType = MessageHistoryController.readQuarantineStore(maintenance, key);
+            assertEquals(MessageHistoryController.DecodedQuarantineState.CORRUPT, wrongType.state);
+            assertTrue(wrongType.errorDetail != null && wrongType.errorDetail.contains("non-string"));
+
+            // 2. Corrupt legacy key in nkmrcfg MUST NOT be deleted on read OR reset!
+            maintenance.remove(key);
+            main.putString(key, "{\"not\":\"an-array\"}");
+            var resetBlocked = SettingsResetController.resetAll(name -> {
+                if (ConfigStores.STORE_MAIN.equals(name)) {
+                    main.removeAll(new ArrayList<>(main.getAll().keySet()));
+                }
+                return true;
+            });
+            assertFalse("Corrupt legacy quarantine must block clearing STORE_MAIN", resetBlocked.isFullSuccess());
+            assertEquals("{\"not\":\"an-array\"}", main.getString(key, ""));
+
+            // 3. Mixed valid owned + untrusted + corrupt entry: cleans owned dir, spares untrusted dir,
+            //    preserves raw corrupt JSON untouched, keeps retryable=true, and returns false!
+            main.remove(key);
+            File parent = tempFolder.newFolder("mixed-parent");
+            File activeDir = new File(parent, "Saved Attachments");
+            assertTrue(activeDir.mkdir());
+            File ownedQ = new File(parent, ".Saved Attachments.cleanup." + "c".repeat(32));
+            assertTrue(ownedQ.mkdir());
+            File ownedFile = new File(ownedQ, "stale.jpg");
+            Files.write(ownedFile.toPath(), new byte[]{9});
+            File untrustedDir = new File(parent, "PersonalPhotos");
+            assertTrue(untrustedDir.mkdir());
+            File personalFile = new File(untrustedDir, "precious.jpg");
+            Files.write(personalFile.toPath(), new byte[]{7});
+
+            var ownedObj = new com.google.gson.JsonObject();
+            ownedObj.addProperty("q", ownedQ.getCanonicalPath());
+            ownedObj.addProperty("p", parent.getCanonicalPath());
+            var untrustedObj = new com.google.gson.JsonObject();
+            untrustedObj.addProperty("q", untrustedDir.getCanonicalPath());
+            untrustedObj.addProperty("p", parent.getCanonicalPath());
+            String mixedRaw = "[" + ownedObj + "," + untrustedObj + ",{\"broken\":1}]";
+            maintenance.putString(key, mixedRaw);
+
+            var decodedMixed = MessageHistoryController.readQuarantineStore(maintenance, key);
+            assertEquals(MessageHistoryController.DecodedQuarantineState.CORRUPT, decodedMixed.state);
+            assertEquals(1, decodedMixed.corruptEntries);
+            assertEquals(2, decodedMixed.records.size());
+
+            File dbFile = tempFolder.newFile("mixed-data");
+            var manager = ChiyoDatabaseManager.createForTesting(
+                    () -> new FileBackedHandle(dbFile, new AtomicInteger(), false));
+            var history = MessageHistoryController.createForTesting(
+                    manager, () -> activeDir, Runnable::run, () -> true,
+                    MessageHistoryController.DEFAULT_ATTACHMENT_FILE_OPS,
+                    new MessageHistoryController.ConfigBackedQuarantineStore());
+
+            assertTrue(history.hasRetryablePendingAttachments());
+            assertFalse("Mixed corrupt payload must never confirm completion", history.cleanAttachmentsOnly());
+            assertFalse("Valid owned quarantine inside mixed payload should still be cleaned", ownedQ.exists());
+            assertTrue("Untrusted path inside mixed payload MUST still be protected", personalFile.isFile());
+            assertEquals("Raw mixed corrupt JSON must be preserved untouched",
+                    mixedRaw, maintenance.getString(key, ""));
+        } finally {
+            ConfigStores.resetForTesting();
+        }
     }
 
     private static class DelegatingFileOps implements ChiyoDatabaseBackupController.FileOperations {

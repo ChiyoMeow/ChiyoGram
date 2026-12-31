@@ -29,6 +29,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -66,6 +67,8 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     private static volatile boolean lruCleanupScheduled;
     private static volatile MessageHistoryController instance;
     private static volatile LongConsumer accountCleanedListener;
+    private static final ReentrantReadWriteLock SHARED_ATTACHMENT_IO_LOCK = new ReentrantReadWriteLock(true);
+    private static final ReentrantReadWriteLock QUARANTINE_STORE_LOCK = new ReentrantReadWriteLock(true);
 
     public interface AttachmentCleanupFileOps {
         boolean renameDirectory(@NonNull File source, @NonNull File target);
@@ -128,32 +131,118 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         }
     }
 
+    public enum DecodedQuarantineState {
+        ABSENT,
+        EMPTY,
+        RECORDS,
+        CORRUPT
+    }
+
+    public static final class DecodedQuarantines {
+        @NonNull
+        public final DecodedQuarantineState state;
+        @NonNull
+        public final List<QuarantineRecord> records;
+        public final int corruptEntries;
+        @Nullable
+        public final String errorDetail;
+
+        private DecodedQuarantines(
+                @NonNull DecodedQuarantineState state,
+                @NonNull List<QuarantineRecord> records,
+                int corruptEntries,
+                @Nullable String errorDetail
+        ) {
+            this.state = state;
+            this.records = Collections.unmodifiableList(new ArrayList<>(records));
+            this.corruptEntries = corruptEntries;
+            this.errorDetail = errorDetail;
+        }
+
+        @NonNull
+        public static DecodedQuarantines absent() {
+            return new DecodedQuarantines(DecodedQuarantineState.ABSENT, Collections.emptyList(), 0, null);
+        }
+
+        @NonNull
+        public static DecodedQuarantines empty() {
+            return new DecodedQuarantines(DecodedQuarantineState.EMPTY, Collections.emptyList(), 0, null);
+        }
+
+        @NonNull
+        public static DecodedQuarantines records(@NonNull List<QuarantineRecord> records) {
+            return new DecodedQuarantines(DecodedQuarantineState.RECORDS, records, 0, null);
+        }
+
+        @NonNull
+        public static DecodedQuarantines corrupt(
+                @NonNull List<QuarantineRecord> validRecords,
+                int corruptEntries,
+                @NonNull String errorDetail
+        ) {
+            return new DecodedQuarantines(
+                    DecodedQuarantineState.CORRUPT,
+                    validRecords,
+                    Math.max(1, corruptEntries),
+                    errorDetail
+            );
+        }
+    }
+
+    /**
+     * Raised when persisted quarantine metadata is malformed, wrong-typed, or contains invalid
+     * entries so callers fail closed without overwriting raw state.
+     */
+    public static final class QuarantineCorruptException extends RuntimeException {
+        @Nullable
+        private final DecodedQuarantines decodedQuarantines;
+
+        public QuarantineCorruptException(
+                @NonNull String message,
+                @Nullable DecodedQuarantines decodedQuarantines
+        ) {
+            super(message);
+            this.decodedQuarantines = decodedQuarantines;
+        }
+
+        @Nullable
+        public DecodedQuarantines getDecodedQuarantines() {
+            return decodedQuarantines;
+        }
+    }
+
     public static final class ConfigBackedQuarantineStore implements PendingQuarantineStore {
         @NonNull
         @Override
         public List<QuarantineRecord> load() {
-            ConfigStore maintenance = ConfigStores.get(ConfigStores.STORE_MAINTENANCE);
-            List<QuarantineRecord> primary = decodeQuarantineRecords(
-                    maintenance.getString(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES, ""));
+            QUARANTINE_STORE_LOCK.writeLock().lock();
+            try {
+                ConfigStore maintenance = ConfigStores.get(ConfigStores.STORE_MAINTENANCE);
+                DecodedQuarantines primary = readQuarantineStore(
+                        maintenance, HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
+                if (primary.state == DecodedQuarantineState.CORRUPT) {
+                    throw new QuarantineCorruptException(
+                            "Corrupt quarantine records in " + ConfigStores.STORE_MAINTENANCE
+                                    + ": " + primary.errorDetail,
+                            primary);
+                }
 
-            // Seamlessly migrate any legacy Phase 6B.1 records that were written to nkmrcfg.
-            ConfigStore legacyMain = ConfigStores.get(ConfigStores.STORE_MAIN);
-            String legacyRaw = legacyMain.getString(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES, "");
-            if (legacyRaw != null && !legacyRaw.trim().isEmpty()) {
-                List<QuarantineRecord> legacy = decodeQuarantineRecords(legacyRaw);
-                if (!legacy.isEmpty()) {
-                    Set<String> seen = new LinkedHashSet<>();
-                    List<QuarantineRecord> merged = new ArrayList<>(primary.size() + legacy.size());
-                    for (QuarantineRecord r : primary) {
-                        if (seen.add(r.quarantinePath)) {
-                            merged.add(r);
-                        }
-                    }
-                    for (QuarantineRecord r : legacy) {
-                        if (seen.add(r.quarantinePath)) {
-                            merged.add(r);
-                        }
-                    }
+                // Seamlessly migrate any legacy Phase 6B.1 records that were written to nkmrcfg.
+                ConfigStore legacyMain = ConfigStores.get(ConfigStores.STORE_MAIN);
+                DecodedQuarantines legacy = readQuarantineStore(
+                        legacyMain, HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
+                if (legacy.state == DecodedQuarantineState.CORRUPT) {
+                    List<QuarantineRecord> combinedValid = mergeUniqueRecords(primary.records, legacy.records);
+                    DecodedQuarantines combined = DecodedQuarantines.corrupt(
+                            combinedValid, legacy.corruptEntries,
+                            legacy.errorDetail != null ? legacy.errorDetail : "corrupt legacy quarantine");
+                    throw new QuarantineCorruptException(
+                            "Corrupt legacy quarantine records in " + ConfigStores.STORE_MAIN
+                                    + ": " + legacy.errorDetail,
+                            combined);
+                }
+                if (legacy.state == DecodedQuarantineState.RECORDS) {
+                    List<QuarantineRecord> merged = mergeUniqueRecords(primary.records, legacy.records);
                     if (!maintenance.putStringCommit(
                             HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES,
                             encodeQuarantineRecords(merged))) {
@@ -162,39 +251,112 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
                     legacyMain.removeCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
                     return merged;
                 }
-                legacyMain.removeCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
+                if (legacy.state == DecodedQuarantineState.EMPTY) {
+                    legacyMain.removeCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
+                }
+                return new ArrayList<>(primary.records);
+            } finally {
+                QUARANTINE_STORE_LOCK.writeLock().unlock();
             }
-            return primary;
         }
 
         @Override
         public void save(@NonNull List<QuarantineRecord> records) {
-            ConfigStore maintenance = ConfigStores.get(ConfigStores.STORE_MAINTENANCE);
-            String encoded = encodeQuarantineRecords(records);
-            boolean committed = encoded.isEmpty()
-                    ? maintenance.removeCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES)
-                    : maintenance.putStringCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES, encoded);
-            if (!committed) {
-                throw new IllegalStateException("Failed to commit pending attachment quarantines");
+            QUARANTINE_STORE_LOCK.writeLock().lock();
+            try {
+                ConfigStore maintenance = ConfigStores.get(ConfigStores.STORE_MAINTENANCE);
+                String encoded = encodeQuarantineRecords(records);
+                boolean committed = encoded.isEmpty()
+                        ? maintenance.removeCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES)
+                        : maintenance.putStringCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES, encoded);
+                if (!committed) {
+                    throw new IllegalStateException("Failed to commit pending attachment quarantines");
+                }
+            } finally {
+                QUARANTINE_STORE_LOCK.writeLock().unlock();
+            }
+        }
+
+        /**
+         * Idempotently migrates any legacy Phase 6B.1 quarantine records stored in {@code nkmrcfg}
+         * into {@code chiyogram_maintenance} before {@code nkmrcfg} is cleared during settings reset.
+         * Never removes the legacy key unless the merged records are durably committed to
+         * {@code chiyogram_maintenance}; throws on corruption or commit failure.
+         */
+        static boolean migrateLegacyIfPresent() {
+            QUARANTINE_STORE_LOCK.writeLock().lock();
+            try {
+                ConfigStore legacyMain = ConfigStores.get(ConfigStores.STORE_MAIN);
+                DecodedQuarantines legacy = readQuarantineStore(
+                        legacyMain, HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
+                if (legacy.state == DecodedQuarantineState.ABSENT) {
+                    return true;
+                }
+                if (legacy.state == DecodedQuarantineState.CORRUPT) {
+                    throw new QuarantineCorruptException(
+                            "Corrupt legacy quarantine records in " + ConfigStores.STORE_MAIN
+                                    + ": " + legacy.errorDetail,
+                            legacy);
+                }
+                if (legacy.state == DecodedQuarantineState.EMPTY) {
+                    legacyMain.removeCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
+                    return true;
+                }
+                ConfigStore maintenance = ConfigStores.get(ConfigStores.STORE_MAINTENANCE);
+                DecodedQuarantines primary = readQuarantineStore(
+                        maintenance, HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
+                if (primary.state == DecodedQuarantineState.CORRUPT) {
+                    throw new QuarantineCorruptException(
+                            "Cannot merge legacy quarantine records into corrupt "
+                                    + ConfigStores.STORE_MAINTENANCE + ": " + primary.errorDetail,
+                            primary);
+                }
+                List<QuarantineRecord> merged = mergeUniqueRecords(primary.records, legacy.records);
+                if (!maintenance.putStringCommit(
+                        HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES,
+                        encodeQuarantineRecords(merged))) {
+                    throw new IllegalStateException("Failed to commit migrated quarantine records");
+                }
+                legacyMain.removeCommit(HistoryConfig.KEY_PENDING_ATTACHMENT_QUARANTINES);
+                return true;
+            } finally {
+                QUARANTINE_STORE_LOCK.writeLock().unlock();
             }
         }
     }
 
     private static final class QuarantineLoadResult {
         final boolean ok;
+        final boolean corrupt;
         final List<QuarantineRecord> records;
+        @Nullable
+        final String errorDetail;
 
-        private QuarantineLoadResult(boolean ok, @NonNull List<QuarantineRecord> records) {
+        private QuarantineLoadResult(
+                boolean ok,
+                boolean corrupt,
+                @NonNull List<QuarantineRecord> records,
+                @Nullable String errorDetail
+        ) {
             this.ok = ok;
+            this.corrupt = corrupt;
             this.records = records;
+            this.errorDetail = errorDetail;
         }
 
         static QuarantineLoadResult success(@NonNull List<QuarantineRecord> records) {
-            return new QuarantineLoadResult(true, records);
+            return new QuarantineLoadResult(true, false, records, null);
         }
 
-        static QuarantineLoadResult failed() {
-            return new QuarantineLoadResult(false, Collections.emptyList());
+        static QuarantineLoadResult corrupt(
+                @NonNull List<QuarantineRecord> partialValidRecords,
+                @Nullable String errorDetail
+        ) {
+            return new QuarantineLoadResult(false, true, partialValidRecords, errorDetail);
+        }
+
+        static QuarantineLoadResult failed(@Nullable String errorDetail) {
+            return new QuarantineLoadResult(false, false, Collections.emptyList(), errorDetail);
         }
     }
 
@@ -204,8 +366,40 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     private final BooleanSupplier allDatabaseCleaner;
     private final AttachmentCleanupFileOps attachmentFileOps;
     private final PendingQuarantineStore quarantineStore;
-    private final ReentrantReadWriteLock attachmentIoLock = new ReentrantReadWriteLock(true);
+    private final ReentrantReadWriteLock attachmentIoLock;
     private final List<PendingAttachmentCleanup> pendingSnapshots = new ArrayList<>();
+
+    /**
+     * Executes {@code action} while holding the shared attachment cleanup write lock so external
+     * store-maintenance flows (such as settings reset) cannot race with attachment quarantine ops.
+     */
+    public static boolean runWithAttachmentWriteLock(@NonNull BooleanSupplier action) {
+        Objects.requireNonNull(action, "action");
+        SHARED_ATTACHMENT_IO_LOCK.writeLock().lock();
+        try {
+            return action.getAsBoolean();
+        } finally {
+            SHARED_ATTACHMENT_IO_LOCK.writeLock().unlock();
+        }
+    }
+
+    /**
+     * Ensures any legacy Phase 6B.1 quarantine records in {@code nkmrcfg} are durably migrated
+     * into {@code chiyogram_maintenance} under the same attachment write lock used by cleanup jobs.
+     *
+     * @return {@code true} if no legacy records existed or migration committed durably;
+     *         {@code false} if legacy/maintenance data is corrupt or persistence failed.
+     */
+    public static boolean migrateLegacyPendingQuarantinesSync() {
+        return runWithAttachmentWriteLock(() -> {
+            try {
+                return ConfigBackedQuarantineStore.migrateLegacyIfPresent();
+            } catch (RuntimeException e) {
+                FileLog.e("migrateLegacyPendingQuarantinesSync", e);
+                return false;
+            }
+        });
+    }
 
     public static void setAccountCleanedListener(@Nullable LongConsumer listener) {
         accountCleanedListener = listener;
@@ -293,6 +487,7 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         this.allDatabaseCleaner = HistoryDatabaseActions::cleanAllDatabaseFiles;
         this.attachmentFileOps = DEFAULT_ATTACHMENT_FILE_OPS;
         this.quarantineStore = new ConfigBackedQuarantineStore();
+        this.attachmentIoLock = SHARED_ATTACHMENT_IO_LOCK;
         initializeAttachmentsFolder();
         HistoryExclusionPolicy.Holder.get().preloadAsync();
         enforceAttachmentsSizeLimitAsync();
@@ -312,6 +507,7 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         this.allDatabaseCleaner = allDatabaseCleaner != null ? allDatabaseCleaner : HistoryDatabaseActions::cleanAllDatabaseFiles;
         this.attachmentFileOps = attachmentFileOps != null ? attachmentFileOps : DEFAULT_ATTACHMENT_FILE_OPS;
         this.quarantineStore = quarantineStore != null ? quarantineStore : new InMemoryQuarantineStore();
+        this.attachmentIoLock = new ReentrantReadWriteLock(true);
     }
 
     public static MessageHistoryController createForTesting(
@@ -1403,7 +1599,31 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     private boolean tryCleanPersistedQuarantinesLocked(@Nullable File activeDir) {
         QuarantineLoadResult loaded = loadQuarantineRecordsChecked();
         if (!loaded.ok) {
-            // Read failure MUST fail closed without overwriting or falsely succeeding!
+            // If payload was partially corrupt (mixed valid + malformed entries), still validate
+            // path ownership and clean any valid owned quarantines while preserving the raw
+            // corrupt value untouched and failing closed so completion is never falsely reported.
+            if (loaded.corrupt && !loaded.records.isEmpty()) {
+                Set<String> seenValid = new LinkedHashSet<>();
+                for (QuarantineRecord record : loaded.records) {
+                    if (record == null || record.quarantinePath.isEmpty()) {
+                        continue;
+                    }
+                    File qDir = new File(record.quarantinePath);
+                    if (!qDir.exists()) {
+                        continue;
+                    }
+                    if (!isOwnedQuarantineDir(record, activeDir)) {
+                        FileLog.e("Skipping untrusted attachment quarantine record in corrupt payload: "
+                                + record.quarantinePath);
+                        continue;
+                    }
+                    String key = canonicalOrAbsolutePath(qDir);
+                    if (seenValid.add(key)) {
+                        deleteTreeWithOps(qDir, attachmentFileOps);
+                    }
+                }
+            }
+            // Read or decode failure MUST fail closed without overwriting raw store state!
             return false;
         }
         if (loaded.records.isEmpty()) {
@@ -1517,9 +1737,15 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         try {
             List<QuarantineRecord> loaded = quarantineStore.load();
             return QuarantineLoadResult.success(loaded != null ? new ArrayList<>(loaded) : new ArrayList<>());
+        } catch (QuarantineCorruptException e) {
+            FileLog.e("loadQuarantineRecords: " + e.getMessage(), e);
+            List<QuarantineRecord> partialValid = e.getDecodedQuarantines() != null
+                    ? e.getDecodedQuarantines().records
+                    : Collections.emptyList();
+            return QuarantineLoadResult.corrupt(partialValid, e.getMessage());
         } catch (RuntimeException e) {
             FileLog.e("loadQuarantineRecords", e);
-            return QuarantineLoadResult.failed();
+            return QuarantineLoadResult.failed(e.getMessage());
         }
     }
 
@@ -1552,35 +1778,119 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
     }
 
     @NonNull
-    static List<QuarantineRecord> decodeQuarantineRecords(@Nullable String raw) {
-        List<QuarantineRecord> out = new ArrayList<>();
-        if (raw == null || raw.trim().isEmpty()) {
-            return out;
+    static List<QuarantineRecord> mergeUniqueRecords(
+            @NonNull List<QuarantineRecord> primary,
+            @NonNull List<QuarantineRecord> secondary
+    ) {
+        Set<String> seen = new LinkedHashSet<>();
+        List<QuarantineRecord> merged = new ArrayList<>(primary.size() + secondary.size());
+        for (QuarantineRecord r : primary) {
+            if (r != null && !r.quarantinePath.isEmpty() && seen.add(r.quarantinePath)) {
+                merged.add(r);
+            }
         }
+        for (QuarantineRecord r : secondary) {
+            if (r != null && !r.quarantinePath.isEmpty() && seen.add(r.quarantinePath)) {
+                merged.add(r);
+            }
+        }
+        return merged;
+    }
+
+    @NonNull
+    public static DecodedQuarantines readQuarantineStore(@NonNull ConfigStore store, @NonNull String key) {
+        Map<String, ?> all = store.getAll();
+        boolean inAll = all != null && all.containsKey(key);
+        boolean present = inAll || store.contains(key);
+        if (!present) {
+            return DecodedQuarantines.absent();
+        }
+        if (inAll) {
+            Object raw = all.get(key);
+            if (raw == null) {
+                return DecodedQuarantines.corrupt(
+                        Collections.emptyList(), 1, "Stored quarantine value is null");
+            }
+            if (!(raw instanceof String)) {
+                return DecodedQuarantines.corrupt(
+                        Collections.emptyList(), 1,
+                        "Stored quarantine value has non-string type: " + raw.getClass().getSimpleName());
+            }
+            return decodeQuarantineRecordsStrict((String) raw);
+        }
+        String raw = store.getString(key, null);
+        if (raw == null) {
+            return DecodedQuarantines.corrupt(
+                    Collections.emptyList(), 1, "Stored quarantine value is unreadable as string");
+        }
+        return decodeQuarantineRecordsStrict(raw);
+    }
+
+    @NonNull
+    public static DecodedQuarantines decodeQuarantineRecordsStrict(@Nullable String raw) {
+        if (raw == null) {
+            return DecodedQuarantines.corrupt(Collections.emptyList(), 1, "Null quarantine JSON");
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return DecodedQuarantines.empty();
+        }
+        JsonElement parsed;
         try {
-            JsonElement parsed = JsonParser.parseString(raw);
-            if (!parsed.isJsonArray()) {
-                return out;
-            }
-            for (JsonElement elem : parsed.getAsJsonArray()) {
-                if (!elem.isJsonObject()) {
-                    continue;
-                }
-                JsonObject obj = elem.getAsJsonObject();
-                JsonElement q = obj.get("q");
-                JsonElement p = obj.get("p");
-                if (q != null && q.isJsonPrimitive() && p != null && p.isJsonPrimitive()) {
-                    String qStr = q.getAsString();
-                    String pStr = p.getAsString();
-                    if (!qStr.isEmpty() && !pStr.isEmpty()) {
-                        out.add(new QuarantineRecord(qStr, pStr));
-                    }
-                }
-            }
+            parsed = JsonParser.parseString(trimmed);
         } catch (Exception e) {
-            FileLog.e("decodeQuarantineRecords", e);
+            return DecodedQuarantines.corrupt(
+                    Collections.emptyList(), 1, "Malformed quarantine JSON: " + e.getMessage());
         }
-        return out;
+        if (!parsed.isJsonArray()) {
+            return DecodedQuarantines.corrupt(
+                    Collections.emptyList(), 1, "Quarantine JSON root is not an array");
+        }
+        JsonArray arr = parsed.getAsJsonArray();
+        if (arr.size() == 0) {
+            return DecodedQuarantines.empty();
+        }
+        List<QuarantineRecord> valid = new ArrayList<>();
+        int corruptCount = 0;
+        String firstError = null;
+        for (int i = 0; i < arr.size(); i++) {
+            JsonElement elem = arr.get(i);
+            if (elem == null || !elem.isJsonObject()) {
+                corruptCount++;
+                if (firstError == null) {
+                    firstError = "Quarantine entry #" + i + " is not a JSON object";
+                }
+                continue;
+            }
+            JsonObject obj = elem.getAsJsonObject();
+            JsonElement q = obj.get("q");
+            JsonElement p = obj.get("p");
+            if (q == null || !q.isJsonPrimitive() || !q.getAsJsonPrimitive().isString()
+                    || p == null || !p.isJsonPrimitive() || !p.getAsJsonPrimitive().isString()) {
+                corruptCount++;
+                if (firstError == null) {
+                    firstError = "Quarantine entry #" + i + " is missing string q/p fields";
+                }
+                continue;
+            }
+            String qStr = q.getAsString();
+            String pStr = p.getAsString();
+            if (qStr.trim().isEmpty() || pStr.trim().isEmpty()) {
+                corruptCount++;
+                if (firstError == null) {
+                    firstError = "Quarantine entry #" + i + " has blank q/p path";
+                }
+                continue;
+            }
+            valid.add(new QuarantineRecord(qStr, pStr));
+        }
+        if (corruptCount > 0) {
+            return DecodedQuarantines.corrupt(
+                    valid,
+                    corruptCount,
+                    firstError + " (corrupt=" + corruptCount + ", valid=" + valid.size() + ")");
+        }
+        return DecodedQuarantines.records(valid);
     }
 
     @NonNull

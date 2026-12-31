@@ -38,10 +38,12 @@ public class SettingsBackupAndResetTest {
     @Before
     public void setUp() {
         ConfigRegistry.clearForTesting();
+        ConfigStores.setFactoryForTesting(ConfigStores.InMemoryConfigStore::new);
     }
 
     @After
     public void tearDown() {
+        ConfigStores.resetForTesting();
         ConfigRegistry.clearForTesting();
     }
 
@@ -164,5 +166,23 @@ public class SettingsBackupAndResetTest {
         assertEquals(List.of(ConfigStores.STORE_MAIN), partialFail.failedStores);
         assertEquals(List.of("nekocloud", ConfigStores.STORE_LEGACY_API), partialFail.clearedStores);
         assertEquals(0, resetHooksWhenMainFailed.get());
+
+        // Pre-reset migration failure MUST block clearing STORE_MAIN and report it in failedStores.
+        AtomicInteger mainClearCalls = new AtomicInteger(0);
+        AtomicInteger hooksWhenMigrationFails = new AtomicInteger(0);
+        SettingsResetController.ResetResult migrationFailed = SettingsResetController.resetAll(
+                store -> {
+                    if (ConfigStores.STORE_MAIN.equals(store)) {
+                        mainClearCalls.incrementAndGet();
+                    }
+                    return true;
+                },
+                hooksWhenMigrationFails::incrementAndGet,
+                () -> false
+        );
+        assertFalse(migrationFailed.isFullSuccess());
+        assertEquals(List.of(ConfigStores.STORE_MAIN), migrationFailed.failedStores);
+        assertEquals("STORE_MAIN must NOT be cleared when pre-reset migration fails", 0, mainClearCalls.get());
+        assertEquals(0, hooksWhenMigrationFails.get());
     }
 }
