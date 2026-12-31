@@ -18,6 +18,7 @@ import java.util.Set;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.gestures.DoubleTapAction;
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
 import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
@@ -88,6 +89,10 @@ public class ChatSettingsActivityTest {
         assertEquals("TextStyle", ChatSettingsActivity.mapLegacyRowIndex(57));
         assertEquals("DisableSwipeToNext", ChatSettingsActivity.mapLegacyRowIndex(76));
         assertEquals("SearchHashtagDefaultPageChat", ChatSettingsActivity.mapLegacyRowIndex(87));
+        assertNotNull("KeepVideoPlayingWhenScreenOff must be indexed in ChatSettingsActivity",
+                chat.findRowByKey(MediaConfig.KEY_KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF));
+        assertEquals(MediaConfig.KEY_KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF,
+                ChatSettingsActivity.mapLegacyRowIndex(120));
     }
 
     @Test

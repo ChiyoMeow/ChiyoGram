@@ -78,6 +78,11 @@
     <string name="MediaPreview">聊天列表中的媒體預覽</string>
     <string name="AutoPauseVideo">自動暫停影片</string>
     <string name="AutoPauseVideoAbout">當鎖定螢幕/切換至背景時</string>
+    <string name="KeepVideoPlayingWhenScreenOff">關閉螢幕時繼續播放影片</string>
+    <string name="KeepVideoPlayingWhenScreenOffAbout">關閉螢幕時繼續播放有聲影片的聲音；若已開啟「自動暫停影片」，將優先自動暫停。</string>
+    <string name="KeepVideoPlayingWhenScreenOffOverridden">目前已由「自動暫停影片」覆寫，您的偏好設定仍會保留。</string>
+    <string name="BackgroundVideoPlaying">正在播放影片</string>
+    <string name="BackgroundVideoPaused">影片已暫停</string>
     <string name="DisableProximityEvents">停用距離感應器事件</string>
     <string name="SelectBetween">選取範圍內的訊息</string>
     <string name="ProviderDeepLTranslate">DeepL 翻譯</string>

@@ -27,6 +27,7 @@ public final class MediaConfig {
     public static final String KEY_SHOW_SMALL_GIF = "ShowSmallGIF";
     public static final String KEY_TAKE_GIF_AS_VIDEO = "TakeGIFasVideo";
     public static final String KEY_AUTO_PAUSE_VIDEO = "AutoPauseVideo";
+    public static final String KEY_KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF = "KeepVideoPlayingWhenScreenOff";
     public static final String KEY_DISABLE_PREVIEW_VIDEO_SOUND_SHORTCUT = "DisablePreviewVideoSoundShortcut";
     public static final String KEY_DONT_AUTO_PLAY_NEXT_VOICE = "DontAutoPlayNextVoice";
     public static final String KEY_SHOW_SPOILERS_DIRECTLY = "showSpoilersDirectly";
@@ -85,6 +86,14 @@ public final class MediaConfig {
             ConfigScope.GLOBAL
     );
 
+    public static final ConfigKey.BooleanKey KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF = ConfigKey.booleanKey(
+            ConfigStores.STORE_MAIN,
+            KEY_KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF,
+            true,
+            BackupPolicy.NORMAL,
+            ConfigScope.GLOBAL
+    );
+
     public static final ConfigKey.BooleanKey DISABLE_PREVIEW_VIDEO_SOUND_SHORTCUT = ConfigKey.booleanKey(
             ConfigStores.STORE_MAIN,
             KEY_DISABLE_PREVIEW_VIDEO_SOUND_SHORTCUT,
@@ -116,6 +125,7 @@ public final class MediaConfig {
             SHOW_SMALL_GIF,
             TAKE_GIF_AS_VIDEO,
             AUTO_PAUSE_VIDEO,
+            KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF,
             DISABLE_PREVIEW_VIDEO_SOUND_SHORTCUT,
             DONT_AUTO_PLAY_NEXT_VOICE,
             SHOW_SPOILERS_DIRECTLY

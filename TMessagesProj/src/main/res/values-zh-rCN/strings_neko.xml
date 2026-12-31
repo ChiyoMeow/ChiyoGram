@@ -78,6 +78,11 @@
     <string name="MediaPreview">聊天列表中的媒体预览</string>
     <string name="AutoPauseVideo">自动暂停视频</string>
     <string name="AutoPauseVideoAbout">当锁定屏幕/切换到后台时。</string>
+    <string name="KeepVideoPlayingWhenScreenOff">熄屏时继续播放视频</string>
+    <string name="KeepVideoPlayingWhenScreenOffAbout">熄屏时继续播放有声视频的声音；若已开启「自动暂停视频」，将优先自动暂停。</string>
+    <string name="KeepVideoPlayingWhenScreenOffOverridden">当前已被「自动暂停视频」覆盖，您的开关偏好仍会保留。</string>
+    <string name="BackgroundVideoPlaying">正在播放视频</string>
+    <string name="BackgroundVideoPaused">视频已暂停</string>
     <string name="DisableProximityEvents">禁用距离传感器事件</string>
     <string name="SelectBetween">选择范围内消息</string>
     <string name="ProviderDeepLTranslate">DeepL 翻译</string>

@@ -126,8 +126,8 @@ public class Phase6CBehaviorBaselineTest {
             }
         }
         assertEquals("Expected all 14 baseline screen keys", new HashSet<>(EXPECTED_SCREENS), registeredKeys);
-        assertEquals("Expected exact 261 baseline rows", 261, totalRows);
-        assertEquals("All 261 rows must map to 261 distinct GUIDs", 261, uniqueGuids.size());
+        assertEquals("Expected exact 262 baseline rows", 262, totalRows);
+        assertEquals("All 262 rows must map to 262 distinct GUIDs", 262, uniqueGuids.size());
 
         // Public deep-link alias stability
         assertEquals(GeneralSettingsActivity.SCREEN_KEY, SettingsSearchIndex.findByAlias("general").screenKey);

@@ -168,6 +168,7 @@ public class ChatSettingsActivity extends BaseChiyoSettingsActivity
     private static final int ID_DISABLE_PREVIEW_SOUND = 53;
     private static final int ID_DONT_AUTO_PLAY_VOICE = 54;
     private static final int ID_SHOW_SPOILERS_DIRECTLY = 55;
+    private static final int ID_KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF = 56;
 
     private static final int ID_DONT_SEND_GREETING_STICKER = 60;
     private static final int ID_HIDE_GROUP_STICKER = 61;
@@ -309,10 +310,11 @@ public class ChatSettingsActivity extends BaseChiyoSettingsActivity
                             new SettingsSearchIndex.RowDescriptor(MediaConfig.KEY_DISABLE_INSTANT_CAMERA, R.string.DisableInstantCamera, 30),
                             new SettingsSearchIndex.RowDescriptor(MediaConfig.KEY_CAMERA_IN_VIDEO_MESSAGES, R.string.CameraInVideoMessages, 31),
 
-                            // Media (default indices 34..39)
+                            // Media (default indices 34..39 + Phase 6D screen-off video toggle 120)
                             new SettingsSearchIndex.RowDescriptor(MediaConfig.KEY_SHOW_SMALL_GIF, R.string.ShowSmallGIF, 34),
                             new SettingsSearchIndex.RowDescriptor(MediaConfig.KEY_TAKE_GIF_AS_VIDEO, R.string.TakeGIFasVideo, 35),
                             new SettingsSearchIndex.RowDescriptor(MediaConfig.KEY_AUTO_PAUSE_VIDEO, R.string.AutoPauseVideo, 36),
+                            new SettingsSearchIndex.RowDescriptor(MediaConfig.KEY_KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF, R.string.KeepVideoPlayingWhenScreenOff, 120),
                             new SettingsSearchIndex.RowDescriptor(MediaConfig.KEY_DISABLE_PREVIEW_VIDEO_SOUND_SHORTCUT, R.string.DisablePreviewVideoSoundShortcut, 37),
                             new SettingsSearchIndex.RowDescriptor(MediaConfig.KEY_DONT_AUTO_PLAY_NEXT_VOICE, R.string.DontAutoPlayNextVoice, 38),
                             new SettingsSearchIndex.RowDescriptor(MediaConfig.KEY_SHOW_SPOILERS_DIRECTLY, R.string.showSpoilersDirectly, 39),
@@ -778,6 +780,13 @@ public class ChatSettingsActivity extends BaseChiyoSettingsActivity
                         getString(R.string.AutoPauseVideo), getString(R.string.AutoPauseVideoAbout),
                         MediaConfig.AUTO_PAUSE_VIDEO.get()),
                 MediaConfig.KEY_AUTO_PAUSE_VIDEO, MediaConfig.AUTO_PAUSE_VIDEO);
+        addRow(items, SettingsItems.toggleWithSubtitle(ID_KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF,
+                        getString(R.string.KeepVideoPlayingWhenScreenOff),
+                        MediaConfig.AUTO_PAUSE_VIDEO.get()
+                                ? getString(R.string.KeepVideoPlayingWhenScreenOffOverridden)
+                                : getString(R.string.KeepVideoPlayingWhenScreenOffAbout),
+                        MediaConfig.KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF.get()),
+                MediaConfig.KEY_KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF, MediaConfig.KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF);
         addRow(items, SettingsItems.toggleWithSubtitle(ID_DISABLE_PREVIEW_SOUND,
                         getString(R.string.DisablePreviewVideoSoundShortcut),
                         getString(R.string.DisablePreviewVideoSoundShortcutNotice),
@@ -1124,6 +1133,10 @@ public class ChatSettingsActivity extends BaseChiyoSettingsActivity
                 break;
             case ID_AUTO_PAUSE_VIDEO:
                 MediaConfig.AUTO_PAUSE_VIDEO.toggle();
+                updateItems(true);
+                break;
+            case ID_KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF:
+                MediaConfig.KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF.toggle();
                 updateItems(true);
                 break;
             case ID_DISABLE_PREVIEW_SOUND:

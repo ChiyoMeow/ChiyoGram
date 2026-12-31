@@ -53,7 +53,7 @@ public class MediaAndStickerDisplayConfigTest {
 
     @Test
     public void all13KeysAreRegisteredWithExactLegacyDefaults() {
-        assertEquals(9, MediaConfig.ALL_KEYS.size());
+        assertEquals(10, MediaConfig.ALL_KEYS.size());
         assertEquals(6, StickerDisplayConfig.ALL_KEYS.size());
         for (ConfigKey<?> key : MediaConfig.ALL_KEYS) {
             assertNotNull("Missing MediaConfig key: " + key.getKey(),
@@ -69,6 +69,7 @@ public class MediaAndStickerDisplayConfigTest {
         assertFalse(MediaConfig.SHOW_SMALL_GIF.get());
         assertFalse(MediaConfig.TAKE_GIF_AS_VIDEO.get());
         assertFalse(MediaConfig.AUTO_PAUSE_VIDEO.get());
+        assertTrue(MediaConfig.KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF.get());
         assertTrue(MediaConfig.DISABLE_PREVIEW_VIDEO_SOUND_SHORTCUT.get());
         assertFalse(MediaConfig.DONT_AUTO_PLAY_NEXT_VOICE.get());
         assertFalse(MediaConfig.SHOW_SPOILERS_DIRECTLY.get());
@@ -143,6 +144,7 @@ public class MediaAndStickerDisplayConfigTest {
         neko.put("ShowSmallGIF", true);
         neko.put("TakeGIFasVideo", true);
         neko.put("AutoPauseVideo", true);
+        neko.put("KeepVideoPlayingWhenScreenOff", false);
         neko.put("DisablePreviewVideoSoundShortcut", false);
         neko.put("DontAutoPlayNextVoice", true);
         neko.put("showSpoilersDirectly", true);
@@ -171,7 +173,8 @@ public class MediaAndStickerDisplayConfigTest {
                 "PushServiceType"
         ).get(SettingsBackupCodec.STORE_NEKO_CONFIG);
         assertNotNull(decoded);
-        assertEquals(13, decoded.size());
+        assertEquals(14, decoded.size());
+        assertEquals(Boolean.FALSE, decoded.get("KeepVideoPlayingWhenScreenOff"));
         assertEquals(Integer.valueOf(2), decoded.get("CameraInVideoMessages"));
         assertEquals(11.25f, (Float) decoded.get("stickerSize"), 0.0001f);
         assertEquals(Integer.valueOf(120), decoded.get("maxRecentStickerCount"));

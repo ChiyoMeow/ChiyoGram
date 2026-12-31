@@ -78,6 +78,11 @@
     <string name="MediaPreview">Media Preview in Chat List</string>
     <string name="AutoPauseVideo">Auto Pause Video</string>
     <string name="AutoPauseVideoAbout">When lock screen/switch to background.</string>
+    <string name="KeepVideoPlayingWhenScreenOff">Keep Video Playing When Screen Off</string>
+    <string name="KeepVideoPlayingWhenScreenOffAbout">Continue audio playback for unmuted videos when the screen turns off. Overridden if Auto Pause Video is enabled.</string>
+    <string name="KeepVideoPlayingWhenScreenOffOverridden">Currently overridden by Auto Pause Video. Your preference is preserved.</string>
+    <string name="BackgroundVideoPlaying">Playing video</string>
+    <string name="BackgroundVideoPaused">Video paused</string>
     <string name="DisableProximityEvents">Disable Proximity Events</string>
     <string name="SelectBetween">Select Range</string>
     <string name="ProviderDeepLTranslate">DeepL Translate</string>
