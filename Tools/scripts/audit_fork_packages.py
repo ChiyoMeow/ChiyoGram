@@ -39,6 +39,15 @@ def under(name: str, root: str) -> bool:
     return name == root or name.startswith(root + ".")
 
 
+def matches_legacy_path(rel_path: str, legacy_pkgs: Sequence[str]) -> Optional[str]:
+    """Return the matching legacy package if rel_path resides under java/<pkg>/ or kotlin/<pkg>/."""
+    for lp in legacy_pkgs:
+        lp_rel = lp.replace(".", "/")
+        if rel_path.startswith(f"java/{lp_rel}/") or rel_path.startswith(f"kotlin/{lp_rel}/"):
+            return lp
+    return None
+
+
 def strip_comments_and_strings(text: str, is_kotlin: bool = False) -> str:
     """Strip Java/Kotlin comments and string/char literals while preserving newlines."""
     if not is_kotlin:
@@ -387,6 +396,14 @@ def audit(
             if owner == root_pkg or in_chiyo_path:
                 owner = root_pkg
 
+            legacy_path_hit = matches_legacy_path(rel_path, legacy_pkgs)
+            is_legacy_file = owner in legacy_pkgs or legacy_path_hit is not None
+            if current_phase >= 7 and is_legacy_file:
+                violations.append(
+                    f"[legacy-retired] Legacy source file forbidden in Phase 7+: src/main/{rel_path} "
+                    f"(package={pkg_name or '<default>'})"
+                )
+
             sizes[owner] += 1
             if owner in legacy_pkgs or owner == root_pkg:
                 lines[owner] += len(raw_text.splitlines())
@@ -400,6 +417,13 @@ def audit(
 
             for dest in {owner_of(item) for item in legacy_imports} - {owner}:
                 edges[(owner, dest)] += 1
+
+            if current_phase >= 7 and owner != root_pkg and not is_legacy_file:
+                for dep in sorted(legacy_imports | legacy_fqns):
+                    kind = "import" if dep in legacy_imports else "fqn"
+                    violations.append(
+                        f"[legacy-retired] Forbidden legacy {kind} in Phase 7+: src/main/{rel_path} -> {dep}"
+                    )
 
             if owner == TELEGRAM:
                 if old_name_re.search(clean_code):
@@ -493,6 +517,12 @@ def audit(
         seen_allowlist_pairs.add(pair)
         allowlist_display_source[pair] = source
 
+        if current_phase >= 7:
+            violations.append(
+                f"[allowlist] Legacy allowlist entries are forbidden in Phase 7+: {source} -> {dep}"
+            )
+            continue
+
         if remove_in <= current_phase:
             violations.append(
                 f"[allowlist] Expired entry (removeIn=Phase {remove_in}, currentPhase={current_phase}): {source} -> {dep}"
@@ -559,8 +589,8 @@ def audit(
                 f"[allowlist] Stale/unused allowlist entry (dependency no longer present): {allowlist_display_source[pair]} -> {dep}"
             )
 
-    # Third pass: check src/test and src/androidTest under io.github.chiyomeow.chiyogram for Java-only policy.
-    # Note: legacy references are explicitly permitted in test sources for pre-migration behavior tests.
+    # Third pass: check src/test and src/androidTest for Java-only policy (always)
+    # and zero compile-time legacy references (Phase 7+; historical strings/comments remain allowed).
     for scope_name, scope_dir in (("src/test", test_dir), ("src/androidTest", android_test_dir)):
         if not scope_dir.is_dir():
             continue
@@ -569,20 +599,39 @@ def audit(
             if not folder.is_dir():
                 continue
             for file in sorted(folder.rglob("*")):
-                if file.suffix != ".kt":
+                if file.suffix not in (".java", ".kt"):
                     continue
+                is_kt = file.suffix == ".kt"
                 rel_path = file.relative_to(scope_dir).as_posix()
                 raw_text = file.read_text(encoding="utf-8-sig")
-                clean_code = strip_comments_and_strings(raw_text, is_kotlin=True)
+                clean_code = strip_comments_and_strings(raw_text, is_kotlin=is_kt)
                 pkg_match = PACKAGE_RE.search(clean_code)
                 pkg_name = pkg_match.group(1) if pkg_match else ""
                 in_chiyo_path = f"/{chiyo_root_rel}/" in f"/{rel_path}" or rel_path.startswith(
                     f"{source_root}/{chiyo_root_rel}/"
                 )
-                if under(pkg_name, root_pkg) or in_chiyo_path:
+                if is_kt and (under(pkg_name, root_pkg) or in_chiyo_path):
                     violations.append(
                         f"[java-only] New Kotlin test file forbidden in ChiyoGram {scope_name}: {scope_name}/{rel_path}"
                     )
+                if current_phase >= 7:
+                    legacy_path_hit = matches_legacy_path(rel_path, legacy_pkgs)
+                    if owner_of(pkg_name) in legacy_pkgs or legacy_path_hit is not None:
+                        violations.append(
+                            f"[legacy-retired] Legacy test file forbidden in Phase 7+: {scope_name}/{rel_path} "
+                            f"(package={pkg_name or '<default>'})"
+                        )
+                        continue
+                    raw_imports = IMPORT_RE.findall(clean_code)
+                    imports = {normalize_imported_target(bool(st), tgt) for st, tgt in raw_imports}
+                    body_code = strip_package_and_import_lines(clean_code)
+                    legacy_imports = {imp for imp in imports if owner_of(imp) in legacy_pkgs}
+                    legacy_fqns = extract_fqn_references(body_code, legacy_pkgs)
+                    for dep in sorted(legacy_imports | legacy_fqns):
+                        kind = "import" if dep in legacy_imports else "fqn"
+                        violations.append(
+                            f"[legacy-retired] Forbidden legacy {kind} in {scope_name} (Phase 7+): {scope_name}/{rel_path} -> {dep}"
+                        )
 
     if not quiet:
         print("Source files by declared package (including subpackages)")
@@ -801,7 +850,127 @@ def run_self_test() -> None:
     assert any("features.llm -> features.translator" in x for x in v_layer_bad), f"Feature dep check failed: {v_layer_bad}"
     assert any("[feature-cycle]" in x for x in v_layer_bad), f"Feature cycle check failed: {v_layer_bad}"
 
-    print("audit_fork_packages.py self-test passed (7 scenarios verified).")
+    # 8. Phase 7 clean module with legitimate historical string/comment mentions (schema paths & negative manifest assertions) -> PASS
+    v_p7_ok = run_case(
+        {
+            "src/main/java/io/github/chiyomeow/chiyogram/core/database/SchemaDoc.java": """
+                package io.github.chiyomeow.chiyogram.core.database;
+                // Migrated from com.radolyn.ayugram.database.AyuDatabase
+                public final class SchemaDoc {
+                    public static final String ASSET = "com.radolyn.ayugram.database.AyuDatabase/27.json";
+                }
+            """,
+            "src/main/java/org/telegram/ui/CleanActivity.java": """
+                package org.telegram.ui;
+                import io.github.chiyomeow.chiyogram.core.database.SchemaDoc;
+                public class CleanActivity {
+                    String note = "tw.nekomimi.nekogram.NekoConfig";
+                }
+            """,
+            "src/test/java/io/github/chiyomeow/chiyogram/ManifestGuardTest.java": """
+                package io.github.chiyomeow.chiyogram;
+                public class ManifestGuardTest {
+                    boolean ok(String manifest) {
+                        return !manifest.contains("tw.nekomimi.nekogram.")
+                                && !manifest.contains("xyz.nextalone.nagram.");
+                    }
+                }
+            """,
+            "src/androidTest/java/io/github/chiyomeow/chiyogram/AyuSchemaTest.java": """
+                package io.github.chiyomeow.chiyogram;
+                public class AyuSchemaTest {
+                    String asset = "com.radolyn.ayugram.database.AyuDatabase/27.json";
+                }
+            """,
+        },
+        phase=7,
+    )
+    assert not v_p7_ok, f"Case 8 (Phase 7 legitimate strings/comments) failed: {v_p7_ok}"
+
+    # 9. Phase 7 re-adding legacy source files (matching package AND mismatched package in legacy dir) -> FAIL
+    v_p7_files = run_case(
+        {
+            "src/main/java/tw/nekomimi/nekogram/NekoConfig.java": """
+                package tw.nekomimi.nekogram;
+                public class NekoConfig {}
+            """,
+            "src/main/kotlin/xyz/nextalone/nagram/Sneaky.kt": """
+                package org.telegram.ui
+                object Sneaky
+            """,
+        },
+        phase=7,
+    )
+    assert len([x for x in v_p7_files if x.startswith("[legacy-retired]")]) == 2, (
+        f"Case 9 (Phase 7 re-added legacy files) failed: {v_p7_files}"
+    )
+
+    # 10. Phase 7 FQN-only bypass without import in org.telegram (FilterTabsView class) & other import -> FAIL
+    v_p7_fqn = run_case(
+        {
+            "src/main/java/org/telegram/ui/Components/FilterTabsView.java": """
+                package org.telegram.ui.Components;
+                public class FilterTabsView {
+                    boolean bad() {
+                        return xyz.nextalone.nagram.NaConfig.INSTANCE.getFolderTabIndicatorStroke().Bool();
+                    }
+                }
+            """,
+            "src/main/java/androidx/recyclerview/widget/Embedded.java": """
+                package androidx.recyclerview.widget;
+                import tw.nekomimi.nekogram.NekoConfig;
+                public class Embedded {}
+            """,
+        },
+        phase=7,
+    )
+    assert any("FilterTabsView.java" in x and "fqn" in x and "NaConfig" in x for x in v_p7_fqn), (
+        f"Case 10a (Phase 7 FQN-only bypass) failed: {v_p7_fqn}"
+    )
+    assert any("Embedded.java" in x and "import" in x and "NekoConfig" in x for x in v_p7_fqn), (
+        f"Case 10b (Phase 7 other import) failed: {v_p7_fqn}"
+    )
+
+    # 11. Phase 7 compile-time legacy imports/FQNs in src/test and src/androidTest + non-empty allowlist -> FAIL
+    v_p7_tests = run_case(
+        {
+            "src/main/java/io/github/chiyomeow/chiyogram/features/bot/CleanBot.java": """
+                package io.github.chiyomeow.chiyogram.features.bot;
+                public class CleanBot {}
+            """,
+            "src/test/java/io/github/chiyomeow/chiyogram/BadUnitTest.java": """
+                package io.github.chiyomeow.chiyogram;
+                import tw.nekomimi.nekogram.config.LegacyConfigItemAdapter;
+                public class BadUnitTest {}
+            """,
+            "src/androidTest/java/io/github/chiyomeow/chiyogram/BadInstrumentedTest.java": """
+                package io.github.chiyomeow.chiyogram;
+                public class BadInstrumentedTest {
+                    Object o = com.radolyn.ayugram.database.AyuDatabase.class;
+                }
+            """,
+        },
+        allowlist=[
+            {
+                "source": "io.github.chiyomeow.chiyogram.features.bot.CleanBot",
+                "dependency": "tw.nekomimi.nekogram.NekoConfig",
+                "removeIn": 99,
+                "reason": "Must be rejected in Phase 7 regardless of removeIn",
+            }
+        ],
+        phase=7,
+    )
+    assert any("src/test/java/io/github/chiyomeow/chiyogram/BadUnitTest.java" in x for x in v_p7_tests), (
+        f"Case 11a (Phase 7 unit test import) failed: {v_p7_tests}"
+    )
+    assert any("src/androidTest/java/io/github/chiyomeow/chiyogram/BadInstrumentedTest.java" in x and "fqn" in x for x in v_p7_tests), (
+        f"Case 11b (Phase 7 androidTest FQN) failed: {v_p7_tests}"
+    )
+    assert any("forbidden in Phase 7+" in x for x in v_p7_tests), (
+        f"Case 11c (Phase 7 allowlist rejection) failed: {v_p7_tests}"
+    )
+
+    print("audit_fork_packages.py self-test passed (11 scenarios verified).")
 
 
 def main() -> int:
