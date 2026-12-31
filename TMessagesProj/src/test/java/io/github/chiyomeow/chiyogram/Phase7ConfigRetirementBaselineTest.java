@@ -354,6 +354,51 @@ public class Phase7ConfigRetirementBaselineTest {
                 legacyViolations.isEmpty());
     }
 
+    @Test
+    public void textAlbumAndForwardSilentSendParametersHonorEffectivePolicyAndPreserveNegation() throws Exception {
+        // 1. Behavioral parameter matrix for text send (notify), album send (notify), and forward/share (notify + sendWithoutSound).
+        int[][] cases = new int[][]{
+                // {mode, ghostActive (0/1), expectedSilent (0/1), expectedNotify (0/1)}
+                {GhostConfig.SILENT_SEND_NEVER, 0, 0, 1},
+                {GhostConfig.SILENT_SEND_NEVER, 1, 0, 1},
+                {GhostConfig.SILENT_SEND_IN_GHOST_MODE, 0, 0, 1},
+                {GhostConfig.SILENT_SEND_IN_GHOST_MODE, 1, 1, 0},
+                {GhostConfig.SILENT_SEND_ALWAYS, 0, 1, 0},
+                {GhostConfig.SILENT_SEND_ALWAYS, 1, 1, 0},
+        };
+        for (int[] c : cases) {
+            GhostConfig.setSilentMessageByDefaultMode(c[0]);
+            GhostConfig.setGhostMode(c[1] == 1);
+
+            boolean textNotify = !GhostConfig.isSilentMessageByDefaultEffective();
+            boolean albumNotify = !GhostConfig.isSilentMessageByDefaultEffective();
+            boolean forwardNotify = !GhostConfig.isSilentMessageByDefaultEffective();
+            boolean sendWithoutSound = GhostConfig.isSilentMessageByDefaultEffective();
+
+            String label = "mode=" + c[0] + ",ghost=" + (c[1] == 1);
+            assertEquals("text notify " + label, c[3] == 1, textNotify);
+            assertEquals("album notify " + label, c[3] == 1, albumNotify);
+            assertEquals("forward notify " + label, c[3] == 1, forwardNotify);
+            assertEquals("sendWithoutSound " + label, c[2] == 1, sendWithoutSound);
+        }
+
+        // 2. Verify representative text, album, and forward production call sites preserve exact call + negation polarity.
+        java.nio.file.Path uiRoot = locateTelegramSourceRoot().resolve("ui");
+        String enterView = java.nio.file.Files.readString(uiRoot.resolve("Components/ChatActivityEnterView.java"));
+        String attachAlert = java.nio.file.Files.readString(uiRoot.resolve("Components/ChatAttachAlert.java"));
+        String chatActivity = java.nio.file.Files.readString(uiRoot.resolve("ChatActivity.java"));
+        String shareAlert = java.nio.file.Files.readString(uiRoot.resolve("Components/ShareAlert.java"));
+
+        assertTrue("Text send must pass !GhostConfig.isSilentMessageByDefaultEffective() as notify",
+                enterView.contains("sendMessageInternal(!GhostConfig.isSilentMessageByDefaultEffective(),"));
+        assertTrue("Album send must pass !GhostConfig.isSilentMessageByDefaultEffective() as notify",
+                attachAlert.contains("sendSelectedItems(!GhostConfig.isSilentMessageByDefaultEffective(),"));
+        assertTrue("Forward send in ChatActivity must pass !GhostConfig.isSilentMessageByDefaultEffective() as notify",
+                chatActivity.contains("sendMessage(finalArrayList, did, false, false, !GhostConfig.isSilentMessageByDefaultEffective(),"));
+        assertTrue("ShareAlert forward path must compute sendWithoutSoundNax from GhostConfig.isSilentMessageByDefaultEffective()",
+                shareAlert.contains("boolean sendWithoutSoundNax = GhostConfig.isSilentMessageByDefaultEffective();"));
+    }
+
     private static java.nio.file.Path locateTelegramSourceRoot() {
         java.nio.file.Path direct = java.nio.file.Paths.get("TMessagesProj/src/main/java/org/telegram");
         if (java.nio.file.Files.isDirectory(direct)) {

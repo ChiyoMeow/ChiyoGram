@@ -8,18 +8,28 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoConfigBootstrap;
+import io.github.chiyomeow.chiyogram.settings.backup.BackupConfigRegistry;
 
 /**
  * Step 7.0b unit tests for {@link ChiyoConfigBootstrap}: fresh install, legacy upgrade migrations,
@@ -149,5 +159,81 @@ public class ChiyoConfigBootstrapTest {
         GeneralConfig.USE_OSMDROID_MAP.set(false);
         GeneralConfig.MAP_DRIFTING_FIX_FOR_GOOGLE_MAPS.set(false);
         assertFalse(GeneralConfig.fixDriftingForGoogleMaps());
+    }
+
+    @Test
+    public void startupOrderAndDevicePerformanceMatrixMigratesAllLegacyKeysIdempotently() {
+        Set<String> expectedCompatOnlyKeys = new HashSet<>(Arrays.asList(
+                "sort_by_user",
+                "sort_by_contacts",
+                "sort_by_unread",
+                "sort_by_unmuted",
+                "useCustomEmoji"
+        ));
+
+        for (boolean fastDevice : new boolean[]{false, true}) {
+            for (boolean backupFirst : new boolean[]{false, true}) {
+                ChiyoConfigBootstrap.resetForTesting();
+                ConfigRegistry.clearForTesting();
+                ConfigStores.resetForTesting();
+                chiyoMainStore = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAIN);
+                tgMainConfigStore = new ConfigStores.InMemoryConfigStore(
+                        ChiyoConfigBootstrap.STORE_TELEGRAM_MAIN_CONFIG);
+                ConfigStores.setFactoryForTesting(name -> {
+                    if (ConfigStores.STORE_MAIN.equals(name)) {
+                        return chiyoMainStore;
+                    }
+                    if (ChiyoConfigBootstrap.STORE_TELEGRAM_MAIN_CONFIG.equals(name)) {
+                        return tgMainConfigStore;
+                    }
+                    return new ConfigStores.InMemoryConfigStore(name);
+                });
+
+                // Seed legacy translator mode (0 -> 1) and legacy spring animation (true -> BackAnimationStyle=1).
+                chiyoMainStore.putInt(TranslatorConfig.KEY_TRANSLATOR_MODE, 0);
+                chiyoMainStore.putBoolean("SpringAnimation", true);
+
+                if (backupFirst) {
+                    BackupConfigRegistry.registerAll();
+                }
+
+                ChiyoConfigBootstrap.runStartupMigrations(fastDevice, false, tgMainConfigStore, v -> {});
+
+                Map<String, ConfigKey<?>> domainKeys = new HashMap<>(
+                        ConfigRegistry.getKeysForStore(ConfigStores.STORE_MAIN));
+                BackupConfigRegistry.registerAll();
+                Map<String, ConfigKey<?>> fullKeys = new HashMap<>(
+                        ConfigRegistry.getKeysForStore(ConfigStores.STORE_MAIN));
+
+                Set<String> diff = new TreeSet<>(fullKeys.keySet());
+                diff.removeAll(domainKeys.keySet());
+                if (backupFirst) {
+                    assertEquals("fast=" + fastDevice + " backupFirst=true", 345, domainKeys.size());
+                    assertTrue("fast=" + fastDevice + " backupFirst=true diff=" + diff, diff.isEmpty());
+                } else {
+                    assertEquals("fast=" + fastDevice + " backupFirst=false", 340, domainKeys.size());
+                    assertEquals("fast=" + fastDevice + " backupFirst=false", expectedCompatOnlyKeys, diff);
+                }
+                assertEquals(345, fullKeys.size());
+
+                // Verify appearance, translator, and experimental migrations all executed cleanly.
+                assertEquals("StrokeOnViews must match device performance flag on first boot",
+                        fastDevice, chiyoMainStore.getBoolean(ThemeConfig.KEY_STROKE_ON_VIEWS, !fastDevice));
+                assertEquals("Legacy TranslatorMode=0 must migrate to 1",
+                        1, chiyoMainStore.getInt(TranslatorConfig.KEY_TRANSLATOR_MODE, -1));
+                assertTrue("TranslatorModeWithOriginalMigrated marker must be set",
+                        chiyoMainStore.getBoolean("TranslatorModeWithOriginalMigrated", false));
+                assertEquals("Legacy SpringAnimation=true must migrate to BackAnimationStyle=1",
+                        1, chiyoMainStore.getInt(ExperimentalConfig.KEY_BACK_ANIMATION_STYLE, -1));
+                assertFalse("Legacy SpringAnimation key must be removed after migration",
+                        chiyoMainStore.contains("SpringAnimation"));
+
+                // Re-running startup migrations with the opposite performance flag must remain a no-op.
+                Map<String, Object> snapshotBeforeRepeat = new HashMap<>(chiyoMainStore.getAll());
+                ChiyoConfigBootstrap.runStartupMigrations(!fastDevice, false, tgMainConfigStore, v -> {});
+                assertEquals("Repeat startup with opposite performance class must not mutate persisted config",
+                        snapshotBeforeRepeat, chiyoMainStore.getAll());
+            }
+        }
     }
 }
