@@ -51,6 +51,7 @@ public class BackgroundVideoStateMachineTest {
         int fgsStopCount;
         int videoTrackDisableCount;
         int videoTrackRestoreCount;
+        int videoTrackOnlyRestoreCount;
         int wakeAcquireCount;
         int wakeReleaseCount;
         int focusReleaseCount;
@@ -63,6 +64,7 @@ public class BackgroundVideoStateMachineTest {
         @Override public void stopForegroundService(long id) { fgsStopCount++; stoppedFgsSessionIds.add(id); log.add("fgs_stop:" + id); }
         @Override public void disableVideoTrack(long id) { videoTrackDisableCount++; log.add("video_off:" + id); }
         @Override public void restoreVideoTrackAndSurface(long id) { videoTrackRestoreCount++; log.add("video_on:" + id); }
+        @Override public void restoreVideoTrackOnly(long id) { videoTrackOnlyRestoreCount++; log.add("track_only_on:" + id); }
         @Override public void acquireWakeLock(long id) { wakeAcquireCount++; log.add("wake_acq:" + id); }
         @Override public void releaseWakeLock(long id) { wakeReleaseCount++; log.add("wake_rel:" + id); }
         @Override public void releaseAudioFocus(long id) { focusReleaseCount++; log.add("focus_rel:" + id); }
@@ -132,8 +134,14 @@ public class BackgroundVideoStateMachineTest {
         assertFalse(meta.allowArtwork);
         assertTrue(meta.lockscreenPrivateVisibility);
 
-        String diag = BackgroundVideoPolicy.formatAnonymousDiagnostic(1250L, 7L, "ACTIVE_PLAYING", "STOP_OK", 3);
-        assertEquals("bgvid+1250ms#7 state=ACTIVE_PLAYING event=STOP_OK res=3", diag);
+        String diag = BackgroundVideoPolicy.formatAnonymousDiagnostic(
+                1250L,
+                7L,
+                BackgroundVideoStateMachine.State.ACTIVE_PLAYING,
+                BackgroundVideoPolicy.DiagnosticEvent.TAKEOVER_COMMITTED,
+                3
+        );
+        assertEquals("bgvid+1250ms#7 state=ACTIVE_PLAYING event=TAKEOVER_COMMITTED res=3", diag);
     }
 
     @Test
@@ -317,14 +325,16 @@ public class BackgroundVideoStateMachineTest {
         sm5.onEnteredPictureInPicture();
         assertEquals(BackgroundVideoStateMachine.State.IDLE, sm5.getState());
         assertEquals(BackgroundVideoStateMachine.StopReason.ENTERED_PIP, sm5.getLastStopReason());
-        assertEquals(1, a5.videoTrackRestoreCount);
+        assertEquals(1, a5.videoTrackOnlyRestoreCount);
+        assertEquals(0, a5.videoTrackRestoreCount);
         assertEquals(1, a5.fgsStopCount);
         assertEquals("PiP handoff must NOT pause player", 0, a5.pauseCount);
     }
 
     @Test
     public void viewerOwnerMismatchAccountLogoutCompletionAndLockedResumeCleanUpDeterministically() {
-        // 1) Foreground return to a DIFFERENT video terminates old takeover instead of rebinding wrong media.
+        // 1) Foreground return to a DIFFERENT video terminates old takeover, restores video track on
+        //    the surviving old player, and MUST NOT rebind the new viewer's surface!
         RecordingActions a1 = new RecordingActions();
         BackgroundVideoStateMachine sm1 = new BackgroundVideoStateMachine(a1, 2_000L);
         Object oldPlayer = new Object();
@@ -337,6 +347,7 @@ public class BackgroundVideoStateMachineTest {
         assertEquals(BackgroundVideoStateMachine.StopReason.VIEWER_OWNER_CHANGED, sm1.getLastStopReason());
         assertEquals(1, a1.pauseCount);
         assertEquals(1, a1.fgsStopCount);
+        assertEquals(1, a1.videoTrackOnlyRestoreCount);
         assertEquals(0, a1.videoTrackRestoreCount);
 
         // 2) Playback completion releases all resources cleanly without redundant pause.
@@ -376,5 +387,219 @@ public class BackgroundVideoStateMachineTest {
         assertEquals(BackgroundVideoStateMachine.State.IDLE, sm3.getState());
         assertEquals(BackgroundVideoStateMachine.StopReason.APP_LOCKED, sm3.getLastStopReason());
         assertEquals(0, a3.resumeCount);
+    }
+
+    @Test
+    public void reentrantAppLockAndResourceExceptionsRollBackCleanlyWithoutNpeOrWedging() {
+        // 1) R1a: Synchronous reentrant onAppLocked() inside disableVideoTrack MUST NOT NPE or publish notify:true!
+        final BackgroundVideoStateMachine[] smHolder = new BackgroundVideoStateMachine[1];
+        final List<String> reentrantLog = new ArrayList<>();
+        final boolean[] trackDisabled = {false};
+        BackgroundVideoStateMachine smReentrant = new BackgroundVideoStateMachine(new BackgroundVideoStateMachine.ResourceActions() {
+            @Override public void requestStartForegroundService(long id) { reentrantLog.add("start"); }
+            @Override public void stopForegroundService(long id) { reentrantLog.add("stop"); }
+            @Override public void disableVideoTrack(long id) {
+                trackDisabled[0] = true;
+                reentrantLog.add("disable");
+                smHolder[0].onAppLocked();
+            }
+            @Override public void restoreVideoTrackAndSurface(long id) { trackDisabled[0] = false; reentrantLog.add("restore"); }
+            @Override public void acquireWakeLock(long id) { reentrantLog.add("wake"); }
+            @Override public void releaseWakeLock(long id) { reentrantLog.add("sleep"); }
+            @Override public void releaseAudioFocus(long id) { reentrantLog.add("unfocus"); }
+            @Override public void pauseNativePlayer(long id) { reentrantLog.add("pause"); }
+            @Override public void resumeNativePlayer(long id) { reentrantLog.add("play"); }
+            @Override public void publishNotificationState(long id, boolean playing) { reentrantLog.add("notify:" + playing); }
+        });
+        smHolder[0] = smReentrant;
+        Object p1 = new Object();
+        long s1 = smReentrant.beginPreparing(eligibleRequest().build(), p1, 0L);
+        assertTrue(smReentrant.onForegroundServiceConfirmed(s1, true, 10L));
+        boolean taken = smReentrant.onViewerStop(eligibleRequest().build(), p1, 30L);
+        assertFalse(taken);
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, smReentrant.getState());
+        assertFalse("Reentrant lock must not publish playing notification", reentrantLog.contains("notify:true"));
+        assertFalse("Track must be restored after reentrant lock", trackDisabled[0]);
+        assertEquals(0, smReentrant.getActiveResourceCount());
+
+        // 2) R1b: Exception during acquireWakeLock rolls back track, focus, and FGS cleanly to IDLE!
+        final List<String> wakeFailLog = new ArrayList<>();
+        final boolean[] wakeFailDisabled = {false};
+        BackgroundVideoStateMachine smWakeFail = new BackgroundVideoStateMachine(new BackgroundVideoStateMachine.ResourceActions() {
+            @Override public void requestStartForegroundService(long id) { wakeFailLog.add("start"); }
+            @Override public void stopForegroundService(long id) { wakeFailLog.add("stop"); }
+            @Override public void disableVideoTrack(long id) { wakeFailDisabled[0] = true; wakeFailLog.add("disable"); }
+            @Override public void restoreVideoTrackAndSurface(long id) { wakeFailDisabled[0] = false; wakeFailLog.add("restore"); }
+            @Override public void acquireWakeLock(long id) { throw new IllegalStateException("wake failed"); }
+            @Override public void releaseWakeLock(long id) { wakeFailLog.add("sleep"); }
+            @Override public void releaseAudioFocus(long id) { wakeFailLog.add("unfocus"); }
+            @Override public void pauseNativePlayer(long id) { wakeFailLog.add("pause"); }
+            @Override public void resumeNativePlayer(long id) { wakeFailLog.add("play"); }
+            @Override public void publishNotificationState(long id, boolean playing) { wakeFailLog.add("notify:" + playing); }
+        });
+        Object p2 = new Object();
+        long s2 = smWakeFail.beginPreparing(eligibleRequest().build(), p2, 0L);
+        assertTrue(smWakeFail.onForegroundServiceConfirmed(s2, true, 10L));
+        assertFalse(smWakeFail.onViewerStop(eligibleRequest().build(), p2, 30L));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, smWakeFail.getState());
+        assertEquals(BackgroundVideoStateMachine.StopReason.RESOURCE_ACQUISITION_FAILED, smWakeFail.getLastStopReason());
+        assertTrue(wakeFailLog.contains("stop"));
+        assertTrue(wakeFailLog.contains("unfocus"));
+        assertFalse("Disabled track must be rolled back when wake acquisition fails", wakeFailDisabled[0]);
+        assertEquals(0, smWakeFail.getActiveResourceCount());
+
+        // 3) R1c: Exception during releaseWakeLock MUST NOT block stop/unfocus OR wedge in STOPPING;
+        //    subsequent retry releases the remaining wake lock cleanly!
+        final List<String> relFailLog = new ArrayList<>();
+        final boolean[] failWakeRelease = {true};
+        BackgroundVideoStateMachine smRelFail = new BackgroundVideoStateMachine(new BackgroundVideoStateMachine.ResourceActions() {
+            @Override public void requestStartForegroundService(long id) { relFailLog.add("start"); }
+            @Override public void stopForegroundService(long id) { relFailLog.add("stop"); }
+            @Override public void disableVideoTrack(long id) { relFailLog.add("disable"); }
+            @Override public void restoreVideoTrackAndSurface(long id) { relFailLog.add("restore"); }
+            @Override public void acquireWakeLock(long id) { relFailLog.add("wake"); }
+            @Override public void releaseWakeLock(long id) {
+                if (failWakeRelease[0]) {
+                    throw new IllegalStateException("release failed");
+                }
+                relFailLog.add("sleep");
+            }
+            @Override public void releaseAudioFocus(long id) { relFailLog.add("unfocus"); }
+            @Override public void pauseNativePlayer(long id) { relFailLog.add("pause"); }
+            @Override public void resumeNativePlayer(long id) { relFailLog.add("play"); }
+            @Override public void publishNotificationState(long id, boolean playing) { relFailLog.add("notify:" + playing); }
+        });
+        Object p3 = new Object();
+        long s3 = smRelFail.beginPreparing(eligibleRequest().build(), p3, 0L);
+        assertTrue(smRelFail.onForegroundServiceConfirmed(s3, true, 10L));
+        assertTrue(smRelFail.onViewerStop(eligibleRequest().build(), p3, 30L));
+
+        smRelFail.onAppLocked();
+        assertEquals("Must transition to IDLE even when releaseWakeLock throws",
+                BackgroundVideoStateMachine.State.IDLE, smRelFail.getState());
+        assertTrue("stopForegroundService must still run after releaseWakeLock throws", relFailLog.contains("stop"));
+        assertTrue("releaseAudioFocus must still run after releaseWakeLock throws", relFailLog.contains("unfocus"));
+        assertEquals("Only the failed wake lock remains pending retry", 1, smRelFail.getActiveResourceCount());
+
+        failWakeRelease[0] = false;
+        smRelFail.onAppLocked();
+        assertTrue(relFailLog.contains("sleep"));
+        assertEquals(0, smRelFail.getActiveResourceCount());
+    }
+
+    @Test
+    public void safetyEventsAndOwnerChangesPreemptStateDeduplication() {
+        // 1) R2a: Headphones unplugged in READY aborts takeover before onViewerStop!
+        RecordingActions a1 = new RecordingActions();
+        BackgroundVideoStateMachine sm1 = new BackgroundVideoStateMachine(a1, 2_000L);
+        Object p1 = new Object();
+        long s1 = sm1.beginPreparing(eligibleRequest().build(), p1, 0L);
+        assertTrue(sm1.onForegroundServiceConfirmed(s1, true, 10L));
+        assertTrue(sm1.onPauseRequested(s1, BackgroundVideoStateMachine.PauseReason.BECOMING_NOISY));
+        assertFalse(sm1.onViewerStop(eligibleRequest().build(), p1, 30L));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm1.getState());
+        assertTrue(a1.pauseCount >= 1);
+        assertFalse(a1.publishedPlayingStates.contains(true));
+
+        // 2) R2b: Headphones unplugged during transient focus loss upgrades isPreservingPausedState=true!
+        RecordingActions a2 = new RecordingActions();
+        BackgroundVideoStateMachine sm2 = new BackgroundVideoStateMachine(a2, 2_000L);
+        Object p2 = new Object();
+        long s2 = sm2.beginPreparing(eligibleRequest().build(), p2, 0L);
+        assertTrue(sm2.onForegroundServiceConfirmed(s2, true, 10L));
+        assertTrue(sm2.onViewerStop(eligibleRequest().build(), p2, 30L));
+        assertTrue(sm2.onPauseRequested(s2, BackgroundVideoStateMachine.PauseReason.AUDIO_FOCUS_LOSS_TRANSIENT));
+        assertFalse(sm2.isPreservingPausedState());
+        assertTrue(sm2.onPauseRequested(s2, BackgroundVideoStateMachine.PauseReason.BECOMING_NOISY));
+        assertTrue("Unplugging during transient focus loss must latch preserving paused state",
+                sm2.isPreservingPausedState());
+
+        // 3) R2c: Account slot owner changes while READY -> onViewerStop immediately terminates and releases all resources!
+        RecordingActions a3 = new RecordingActions();
+        BackgroundVideoStateMachine sm3 = new BackgroundVideoStateMachine(a3, 2_000L);
+        Object p3 = new Object();
+        long s3 = sm3.beginPreparing(eligibleRequest().build(), p3, 0L);
+        assertTrue(sm3.onForegroundServiceConfirmed(s3, true, 10L));
+        assertFalse(sm3.onViewerStop(eligibleRequest().accountUserId(99999L).build(), p3, 30L));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm3.getState());
+        assertEquals(BackgroundVideoStateMachine.StopReason.ACCOUNT_MISMATCH, sm3.getLastStopReason());
+        assertEquals(0, sm3.getActiveResourceCount());
+
+        // 4) R2d: Repeat onViewerStop carrying appLocked=true terminates ACTIVE_PLAYING immediately!
+        RecordingActions a4 = new RecordingActions();
+        BackgroundVideoStateMachine sm4 = new BackgroundVideoStateMachine(a4, 2_000L);
+        Object p4 = new Object();
+        long s4 = sm4.beginPreparing(eligibleRequest().build(), p4, 0L);
+        assertTrue(sm4.onForegroundServiceConfirmed(s4, true, 10L));
+        assertTrue(sm4.onViewerStop(eligibleRequest().build(), p4, 30L));
+        assertFalse(sm4.onViewerStop(eligibleRequest().appLocked(true).build(), p4, 60L));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm4.getState());
+        assertEquals(BackgroundVideoStateMachine.StopReason.APP_LOCKED, sm4.getLastStopReason());
+        assertEquals(0, sm4.getActiveResourceCount());
+    }
+
+    @Test
+    public void duplicateConfirmationForActiveSessionIsIdempotentAndTimeoutBoundaryIsConsistent() {
+        // R3a: Duplicate confirmation for same active session MUST NOT stop FGS!
+        RecordingActions a1 = new RecordingActions();
+        BackgroundVideoStateMachine sm1 = new BackgroundVideoStateMachine(a1, 2_000L);
+        Object p1 = new Object();
+        long s1 = sm1.beginPreparing(eligibleRequest().build(), p1, 0L);
+        assertTrue(sm1.onForegroundServiceConfirmed(s1, true, 10L));
+        assertTrue(sm1.onViewerStop(eligibleRequest().build(), p1, 30L));
+        assertTrue(sm1.onForegroundServiceConfirmed(s1, true, 40L));
+        assertEquals(BackgroundVideoStateMachine.State.ACTIVE_PLAYING, sm1.getState());
+        assertEquals("Duplicate confirmation for live session must NOT call stopForegroundService",
+                0, a1.fgsStopCount);
+
+        // R3b: Timeout boundary is consistent (>= prepareTimeoutMs) in both confirm and check!
+        RecordingActions a2 = new RecordingActions();
+        BackgroundVideoStateMachine sm2 = new BackgroundVideoStateMachine(a2, 500L);
+        long s2 = sm2.beginPreparing(eligibleRequest().build(), new Object(), 100L);
+        assertFalse("Exact timeout boundary (elapsed == 500ms) must time out consistently",
+                sm2.onForegroundServiceConfirmed(s2, true, 600L));
+        assertEquals(BackgroundVideoStateMachine.StopReason.PREPARING_TIMEOUT, sm2.getLastStopReason());
+        assertEquals(0, sm2.getActiveResourceCount());
+    }
+
+    @Test
+    public void closingNotificationRestoresTrackWithoutTouchingSurfaceOnReusablePlayer() {
+        // R4: Closing notification restores video track via restoreVideoTrackOnly WITHOUT touching Surface!
+        final boolean[] trackDisabled = {false};
+        final int[] trackOnlyRestores = {0};
+        final int[] trackAndSurfaceRestores = {0};
+        BackgroundVideoStateMachine sm = new BackgroundVideoStateMachine(new BackgroundVideoStateMachine.ResourceActions() {
+            @Override public void requestStartForegroundService(long id) {}
+            @Override public void stopForegroundService(long id) {}
+            @Override public void disableVideoTrack(long id) { trackDisabled[0] = true; }
+            @Override public void restoreVideoTrackAndSurface(long id) { trackDisabled[0] = false; trackAndSurfaceRestores[0]++; }
+            @Override public void restoreVideoTrackOnly(long id) { trackDisabled[0] = false; trackOnlyRestores[0]++; }
+            @Override public void acquireWakeLock(long id) {}
+            @Override public void releaseWakeLock(long id) {}
+            @Override public void releaseAudioFocus(long id) {}
+            @Override public void pauseNativePlayer(long id) {}
+            @Override public void resumeNativePlayer(long id) {}
+            @Override public void publishNotificationState(long id, boolean playing) {}
+        });
+        Object player = new Object();
+        long s1 = sm.beginPreparing(eligibleRequest().build(), player, 0L);
+        assertTrue(sm.onForegroundServiceConfirmed(s1, true, 10L));
+        assertTrue(sm.onViewerStop(eligibleRequest().build(), player, 30L));
+        assertTrue(trackDisabled[0]);
+
+        assertTrue(sm.onUserCloseNotification(s1));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm.getState());
+        assertEquals(0, sm.getActiveResourceCount());
+        assertFalse("Track override must be undone on surviving reusable player", trackDisabled[0]);
+        assertEquals(1, trackOnlyRestores[0]);
+        assertEquals("Termination must NOT blindly rebind destroyed surface", 0, trackAndSurfaceRestores[0]);
+
+        // Contrast with PLAYER_RELEASED: dead player must NOT have restoreVideoTrackOnly invoked!
+        long s2 = sm.beginPreparing(eligibleRequest().build(), player, 100L);
+        assertTrue(sm.onForegroundServiceConfirmed(s2, true, 110L));
+        assertTrue(sm.onViewerStop(eligibleRequest().build(), player, 130L));
+        sm.onPlayerReleased(player);
+        assertEquals("Dead released player must NOT have restoreVideoTrackOnly called", 1, trackOnlyRestores[0]);
+        assertEquals(0, sm.getActiveResourceCount());
     }
 }

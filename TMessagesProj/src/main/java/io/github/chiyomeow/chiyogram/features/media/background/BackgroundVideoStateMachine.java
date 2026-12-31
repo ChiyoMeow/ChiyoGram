@@ -3,13 +3,16 @@ package io.github.chiyomeow.chiyogram.features.media.background;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Pure-Java asynchronous state machine governing screen-off background video playback ownership,
- * targetSdk-36-compatible two-step foreground-service confirmation, and at-most-once resource
- * cleanup.
+ * targetSdk-36-compatible two-step foreground-service confirmation, reentrancy/exception-safe
+ * handoff, and at-most-once per-resource cleanup.
  *
  * <p>Core guarantees:
  * <ul>
@@ -17,17 +20,18 @@ import java.util.concurrent.atomic.AtomicLong;
  *       {@link #onViewerStop} reaches the pause decision point while still {@link State#PREPARING},
  *       it cancels the unconfirmed session and returns {@code false} so the viewer runs stock
  *       {@code pauseVideoOrWeb()}.</li>
- *   <li>Stale or late confirmation / timeout / notification callbacks for superseded or ended
- *       sessions can never revive playback; a late confirmation for an already-abandoned session
- *       only triggers service cleanup for that stale {@code sessionId}.</li>
- *   <li>{@code onPause} / {@code onStop} handoff preparation is deduplicated per active session.</li>
- *   <li>Screen-on while still on lockscreen does not restore or rebind the video surface; surface
- *       restoration runs ONLY when unlocked, viewer visible, valid surface ready, and owner
- *       (account, userId, media, playerToken) matches.</li>
- *   <li>Manual pause or {@code BECOMING_NOISY} pause is preserved across foreground return (never
- *       auto-resumed).</li>
- *   <li>Every held resource (foreground service, wake lock, audio focus, disabled video track) is
- *       released at most once even under racing stop/error/logout/app-lock triggers.</li>
+ *   <li>Duplicate confirmation for the already-active session is idempotent (never stops the live
+ *       service); stale confirmation for a superseded/ended session only cleans up that stale
+ *       {@code sessionId} and never revives playback.</li>
+ *   <li>Safety events (app lock, logout, account slot reuse, headphones unplugged, secret/hidden
+ *       denial) always take precedence over state deduplication.</li>
+ *   <li>External {@link ResourceActions} invocations are guarded by a monotonic handoff epoch:
+ *       reentrant termination or thrown exceptions during handoff roll back cleanly without NPE or
+ *       leaked resources; each resource is released in its own isolated {@code try/catch} during
+ *       teardown and failed releases remain queued for controlled retry without wedging the state
+ *       machine in {@link State#STOPPING}.</li>
+ *   <li>Terminating while the original player is still alive restores the video track override via
+ *       {@link ResourceActions#restoreVideoTrackOnly(long)} without touching a destroyed Surface.</li>
  * </ul>
  */
 public final class BackgroundVideoStateMachine {
@@ -66,7 +70,10 @@ public final class BackgroundVideoStateMachine {
         ENTERED_PIP,
         SUPERSEDED,
         UNCONFIRMED_AT_STOP,
-        VIEWER_OWNER_CHANGED
+        VIEWER_OWNER_CHANGED,
+        PAUSED_BEFORE_HANDOFF,
+        SAFETY_POLICY_VIOLATED,
+        RESOURCE_ACQUISITION_FAILED
     }
 
     /**
@@ -82,6 +89,19 @@ public final class BackgroundVideoStateMachine {
 
         void restoreVideoTrackAndSurface(long sessionId);
 
+        /**
+         * Restores the ExoPlayer video track selection WITHOUT touching any UI Surface (used when
+         * terminating background takeover or handing off to PiP while the original player remains
+         * alive/reusable).
+         *
+         * <p>Defaults to {@link #restoreVideoTrackAndSurface(long)} for test doubles that only
+         * model track state; Android coordinators MUST override this separately from
+         * {@link #restoreVideoTrackAndSurface(long)} so destroyed Surfaces are never bound.
+         */
+        default void restoreVideoTrackOnly(long sessionId) {
+            restoreVideoTrackAndSurface(sessionId);
+        }
+
         void acquireWakeLock(long sessionId);
 
         void releaseWakeLock(long sessionId);
@@ -96,11 +116,16 @@ public final class BackgroundVideoStateMachine {
     }
 
     private static final class ResourceLedger {
+        final long sessionId;
         boolean fgsRequested;
         boolean fgsStopSent;
         boolean videoTrackDisabled;
         boolean wakeLockHeld;
         boolean audioFocusHeld;
+
+        ResourceLedger(long sessionId) {
+            this.sessionId = sessionId;
+        }
 
         int activeCount() {
             int count = 0;
@@ -115,6 +140,7 @@ public final class BackgroundVideoStateMachine {
     private final ResourceActions actions;
     private final long prepareTimeoutMs;
     private final AtomicLong sessionSequence = new AtomicLong(0L);
+    private final List<ResourceLedger> pendingCleanups = new ArrayList<>();
 
     private State state = State.IDLE;
     @Nullable
@@ -123,6 +149,7 @@ public final class BackgroundVideoStateMachine {
     private ResourceLedger ledger = null;
     @Nullable
     private StopReason lastStopReason = null;
+    private long stateEpoch = 0L;
     private boolean userOrNoisyPaused = false;
     private boolean handoffDecisionTaken = false;
 
@@ -154,7 +181,11 @@ public final class BackgroundVideoStateMachine {
     }
 
     public synchronized int getActiveResourceCount() {
-        return ledger != null ? ledger.activeCount() : 0;
+        int count = ledger != null ? ledger.activeCount() : 0;
+        for (ResourceLedger pending : pendingCleanups) {
+            count += pending.activeCount();
+        }
+        return count;
     }
 
     public synchronized boolean isPreservingPausedState() {
@@ -162,9 +193,18 @@ public final class BackgroundVideoStateMachine {
     }
 
     /**
+     * Retries releasing any resources whose previous cleanup attempt threw an exception.
+     *
+     * @return number of unreleased resources still remaining after this retry pass
+     */
+    public synchronized int retryPendingResourceCleanups() {
+        return retryPendingCleanupsLocked();
+    }
+
+    /**
      * Initiates asynchronous foreground-service preparation while the viewer is still visible (or
      * during {@code onPause} when transitioning to screen-off). Deduplicated when the same owner
-     * is already preparing or ready.
+     * is already preparing, ready, or active.
      *
      * @return the active session ID if preparation was started or already active for this owner,
      *         or {@code 0} if denied by {@link BackgroundVideoPolicy}
@@ -176,16 +216,20 @@ public final class BackgroundVideoStateMachine {
     ) {
         Objects.requireNonNull(eligibility, "eligibility");
         Objects.requireNonNull(playerToken, "playerToken");
+        retryPendingCleanupsLocked();
+
         if (!BackgroundVideoPolicy.isTakeoverEligible(eligibility)) {
+            if (activeSession != null && (eligibility.appLocked || eligibility.accountHidden
+                    || eligibility.callActive || eligibility.secretChat
+                    || eligibility.secretMedia || eligibility.ttlSeconds > 0)) {
+                terminateLocked(eligibility.appLocked ? StopReason.APP_LOCKED : StopReason.SAFETY_POLICY_VIOLATED, true);
+            }
             return 0L;
         }
         if (activeSession != null && activeSession.matchesOwner(
                 eligibility.account, eligibility.accountUserId, eligibility.mediaIdentity, playerToken)) {
-            if (state == State.PREPARING || state == State.READY) {
-                // Deduplicate repeated prepare calls across visible / onPause hooks.
-                return activeSession.sessionId;
-            }
-            if (state == State.ACTIVE_PLAYING || state == State.ACTIVE_PAUSED) {
+            if (state == State.PREPARING || state == State.READY
+                    || state == State.ACTIVE_PLAYING || state == State.ACTIVE_PAUSED) {
                 return activeSession.sessionId;
             }
         }
@@ -202,9 +246,10 @@ public final class BackgroundVideoStateMachine {
                 playerToken,
                 nowElapsedMs
         );
-        ResourceLedger newLedger = new ResourceLedger();
+        ResourceLedger newLedger = new ResourceLedger(id);
         newLedger.fgsRequested = true;
 
+        long myEpoch = ++stateEpoch;
         activeSession = session;
         ledger = newLedger;
         state = State.PREPARING;
@@ -212,7 +257,18 @@ public final class BackgroundVideoStateMachine {
         handoffDecisionTaken = false;
         lastStopReason = null;
 
-        actions.requestStartForegroundService(id);
+        try {
+            actions.requestStartForegroundService(id);
+        } catch (RuntimeException e) {
+            if (activeSession == session && stateEpoch == myEpoch) {
+                newLedger.fgsRequested = false;
+                terminateLocked(StopReason.FGS_START_FAILED, false);
+            }
+            return 0L;
+        }
+        if (activeSession != session || stateEpoch != myEpoch) {
+            return 0L;
+        }
         return id;
     }
 
@@ -220,41 +276,56 @@ public final class BackgroundVideoStateMachine {
      * Called asynchronously once {@code BackgroundVideoPlaybackService} completes
      * {@code startForeground()} and audio focus acquisition.
      *
-     * <p>If the session has already been abandoned, timed out, superseded, or failed at
-     * {@link #onViewerStop}, this callback does NOT revive playback and instead issues a cleanup
-     * {@link ResourceActions#stopForegroundService(long)} for the stale {@code sessionId}.
+     * <p>Duplicate confirmation for the ALREADY-ACTIVE session ({@link State#READY},
+     * {@link State#ACTIVE_PLAYING}, or {@link State#ACTIVE_PAUSED}) is strictly idempotent when
+     * {@code audioFocusGranted} is {@code true} and NEVER stops the live service. Confirmation for
+     * a stale/superseded session cleans up ONLY that stale {@code sessionId} without reviving
+     * playback.
      *
-     * @return {@code true} if the session transitioned to {@link State#READY}
+     * @return {@code true} if the session is now confirmed ready/active
      */
     public synchronized boolean onForegroundServiceConfirmed(
             long sessionId,
             boolean audioFocusGranted,
             long nowElapsedMs
     ) {
-        if (activeSession == null || activeSession.sessionId != sessionId || state != State.PREPARING) {
-            // Stale / late confirmation for an already-ended or superseded session: clean up FGS
-            // and never revive or alter current playback!
-            if (sessionId > 0L) {
+        if (activeSession != null && activeSession.sessionId == sessionId) {
+            if (state == State.READY || state == State.ACTIVE_PLAYING || state == State.ACTIVE_PAUSED) {
+                if (!audioFocusGranted) {
+                    terminateLocked(StopReason.FOCUS_DENIED, true);
+                    return false;
+                }
+                // Idempotent duplicate confirmation for the live session: do NOT stop FGS!
+                return true;
+            }
+            if (state == State.PREPARING) {
+                if (nowElapsedMs - activeSession.createdAtElapsedMs >= prepareTimeoutMs) {
+                    if (audioFocusGranted && ledger != null) {
+                        ledger.audioFocusHeld = true;
+                    }
+                    terminateLocked(StopReason.PREPARING_TIMEOUT, true);
+                    return false;
+                }
+                if (!audioFocusGranted) {
+                    terminateLocked(StopReason.FOCUS_DENIED, true);
+                    return false;
+                }
+                if (ledger != null) {
+                    ledger.audioFocusHeld = true;
+                }
+                state = State.READY;
+                return true;
+            }
+        }
+        // Stale / late confirmation for an already-ended or superseded session: clean up FGS
+        // without touching the current session or reviving playback.
+        if (sessionId > 0L) {
+            try {
                 actions.stopForegroundService(sessionId);
+            } catch (RuntimeException ignore) {
             }
-            return false;
         }
-        if (nowElapsedMs - activeSession.createdAtElapsedMs > prepareTimeoutMs) {
-            if (audioFocusGranted && ledger != null) {
-                ledger.audioFocusHeld = true;
-            }
-            terminateLocked(StopReason.PREPARING_TIMEOUT, true);
-            return false;
-        }
-        if (!audioFocusGranted) {
-            terminateLocked(StopReason.FOCUS_DENIED, true);
-            return false;
-        }
-        if (ledger != null) {
-            ledger.audioFocusHeld = true;
-        }
-        state = State.READY;
-        return true;
+        return false;
     }
 
     /**
@@ -270,6 +341,7 @@ public final class BackgroundVideoStateMachine {
 
     /**
      * Checks and enforces preparation timeout without blocking the main thread.
+     * Uses the same inclusive {@code >=} boundary as {@link #onForegroundServiceConfirmed}.
      *
      * @return {@code true} if an expired {@link State#PREPARING} session was terminated
      */
@@ -288,12 +360,12 @@ public final class BackgroundVideoStateMachine {
      * Decision point invoked from {@code PhotoViewer.onStop()}. Never blocks waiting for an
      * unconfirmed foreground service.
      *
-     * <p>Commits takeover ONLY when eligibility still holds AND the service already confirmed
-     * {@link State#READY}. If still {@link State#PREPARING} (unconfirmed), cancels the session and
-     * returns {@code false} so {@code PhotoViewer.onStop()} executes stock {@code pauseVideoOrWeb()}.
+     * <p>Safety conditions (app lock, hidden account, active call, secret/TTL media, PiP, and
+     * account-slot or owner changes) are ALWAYS evaluated BEFORE state deduplication so a live or
+     * ready session can never bypass safety enforcement.
      *
-     * @return {@code true} ONLY if background takeover succeeded and the viewer should skip its
-     *         native {@code pauseVideoOrWeb()} call
+     * @return {@code true} ONLY if background takeover is validly active and the viewer should
+     *         skip its native {@code pauseVideoOrWeb()} call
      */
     public synchronized boolean onViewerStop(
             @NonNull BackgroundVideoPolicy.EligibilityRequest currentEligibility,
@@ -302,17 +374,51 @@ public final class BackgroundVideoStateMachine {
     ) {
         Objects.requireNonNull(currentEligibility, "currentEligibility");
         Objects.requireNonNull(playerToken, "playerToken");
+        retryPendingCleanupsLocked();
 
-        if (activeSession == null || !activeSession.matchesOwner(
+        if (activeSession == null) {
+            return false;
+        }
+
+        // Priority 1: Safety & ownership checks ALWAYS preempt deduplication!
+        if (currentEligibility.appLocked) {
+            terminateLocked(StopReason.APP_LOCKED, true);
+            return false;
+        }
+        if (currentEligibility.accountHidden
+                || currentEligibility.callActive
+                || currentEligibility.secretChat
+                || currentEligibility.secretMedia
+                || currentEligibility.ttlSeconds > 0
+                || currentEligibility.castActive) {
+            terminateLocked(StopReason.SAFETY_POLICY_VIOLATED, true);
+            return false;
+        }
+        if (currentEligibility.inPictureInPicture) {
+            onEnteredPictureInPicture();
+            return false;
+        }
+        if (activeSession.account == currentEligibility.account
+                && activeSession.accountUserId != currentEligibility.accountUserId) {
+            terminateLocked(StopReason.ACCOUNT_MISMATCH, true);
+            return false;
+        }
+        if (!activeSession.matchesOwner(
                 currentEligibility.account,
                 currentEligibility.accountUserId,
                 currentEligibility.mediaIdentity,
                 playerToken)) {
+            if (activeSession.playerToken == playerToken
+                    || state == State.PREPARING
+                    || state == State.READY) {
+                terminateLocked(StopReason.VIEWER_OWNER_CHANGED, true);
+            }
             return false;
         }
 
+        // Priority 2: Already actively handed off -> idempotent keep-alive (do NOT re-check
+        // first-handoff-only flags like playIntent when legitimately in ACTIVE_PAUSED).
         if (state == State.ACTIVE_PLAYING || state == State.ACTIVE_PAUSED) {
-            // Duplicate onStop while already handed off: keep active takeover without re-triggering.
             return true;
         }
 
@@ -327,8 +433,6 @@ public final class BackgroundVideoStateMachine {
         }
 
         if (state == State.PREPARING) {
-            // Service did not confirm startForeground + audio focus in time: do NOT wait on main
-            // thread and do NOT commit takeover! Caller will run stock pauseVideoOrWeb().
             StopReason reason = (nowElapsedMs - activeSession.createdAtElapsedMs >= prepareTimeoutMs)
                     ? StopReason.PREPARING_TIMEOUT
                     : StopReason.UNCONFIRMED_AT_STOP;
@@ -340,18 +444,58 @@ public final class BackgroundVideoStateMachine {
             return false;
         }
 
-        long id = activeSession.sessionId;
+        final BackgroundVideoSession mySession = activeSession;
+        final ResourceLedger myLedger = ledger;
+        final long id = mySession.sessionId;
+        final long myEpoch = ++stateEpoch;
         state = State.ACTIVE_PLAYING;
-        if (!ledger.videoTrackDisabled) {
-            ledger.videoTrackDisabled = true;
-            actions.disableVideoTrack(id);
+
+        // Step 1: Disable video track (guard against both thrown exception & reentrant termination!)
+        if (!myLedger.videoTrackDisabled) {
+            myLedger.videoTrackDisabled = true;
+            try {
+                actions.disableVideoTrack(id);
+            } catch (RuntimeException e) {
+                myLedger.videoTrackDisabled = false;
+                if (activeSession == mySession && stateEpoch == myEpoch) {
+                    terminateLocked(StopReason.RESOURCE_ACQUISITION_FAILED, false);
+                }
+                return false;
+            }
+            if (activeSession != mySession || stateEpoch != myEpoch) {
+                // Reentrantly terminated (e.g. onAppLocked() fired inside disableVideoTrack):
+                // terminateLocked already restored track & released resources. Abort cleanly!
+                return false;
+            }
         }
-        if (!ledger.wakeLockHeld) {
-            ledger.wakeLockHeld = true;
-            actions.acquireWakeLock(id);
+
+        // Step 2: Acquire wake lock (guard against thrown exception & reentrant termination!)
+        if (!myLedger.wakeLockHeld) {
+            myLedger.wakeLockHeld = true;
+            try {
+                actions.acquireWakeLock(id);
+            } catch (RuntimeException e) {
+                myLedger.wakeLockHeld = false;
+                if (activeSession == mySession && stateEpoch == myEpoch) {
+                    terminateLocked(StopReason.RESOURCE_ACQUISITION_FAILED, false);
+                }
+                return false;
+            }
+            if (activeSession != mySession || stateEpoch != myEpoch) {
+                return false;
+            }
         }
-        actions.publishNotificationState(id, true);
-        return true;
+
+        // Step 3: Publish active playing notification (guard against thrown exception & reentrancy!)
+        try {
+            actions.publishNotificationState(id, true);
+        } catch (RuntimeException e) {
+            if (activeSession == mySession && stateEpoch == myEpoch) {
+                terminateLocked(StopReason.RESOURCE_ACQUISITION_FAILED, false);
+            }
+            return false;
+        }
+        return activeSession == mySession && stateEpoch == myEpoch && state == State.ACTIVE_PLAYING;
     }
 
     /**
@@ -380,16 +524,14 @@ public final class BackgroundVideoStateMachine {
             boolean deviceUnlocked,
             boolean surfaceReady
     ) {
+        retryPendingCleanupsLocked();
         if (activeSession == null) {
             return false;
         }
         if (!viewerVisible || !deviceUnlocked || !surfaceReady) {
-            // Still on lockscreen or surface not yet available: do not blindly restore.
             return false;
         }
         if (state == State.PREPARING || state == State.READY) {
-            // User returned before viewer ever stopped: cleanly abort pre-prepared FGS without
-            // pausing the already-playing foreground video.
             terminateLocked(StopReason.SUPERSEDED, false);
             return false;
         }
@@ -401,53 +543,101 @@ public final class BackgroundVideoStateMachine {
             return false;
         }
 
-        long id = activeSession.sessionId;
+        final ResourceLedger detachedLedger = ledger;
         state = State.RESTORING;
-        if (ledger != null) {
-            if (ledger.videoTrackDisabled) {
-                ledger.videoTrackDisabled = false;
-                actions.restoreVideoTrackAndSurface(id);
-            }
-            if (ledger.wakeLockHeld) {
-                ledger.wakeLockHeld = false;
-                actions.releaseWakeLock(id);
-            }
-            if (ledger.audioFocusHeld) {
-                ledger.audioFocusHeld = false;
-                actions.releaseAudioFocus(id);
-            }
-            if (ledger.fgsRequested && !ledger.fgsStopSent) {
-                ledger.fgsStopSent = true;
-                actions.stopForegroundService(id);
-            }
-        }
-        // Notice: if userOrNoisyPaused was true (ACTIVE_PAUSED), we NEVER call resumeNativePlayer!
+        stateEpoch++;
         activeSession = null;
         ledger = null;
         handoffDecisionTaken = false;
-        state = State.IDLE;
+
+        try {
+            if (detachedLedger != null) {
+                releaseResourcesIndependentlyLocked(detachedLedger, true, true);
+                if (detachedLedger.activeCount() > 0) {
+                    pendingCleanups.add(detachedLedger);
+                }
+            }
+        } finally {
+            // Preserve userOrNoisyPaused: if state was ACTIVE_PAUSED, NEVER auto-resume!
+            state = State.IDLE;
+        }
         return true;
     }
 
     /**
-     * Pauses an actively playing background session (notification Pause, headphones unplugged, or
+     * Handles pause events (notification Pause, headphones unplugged {@code BECOMING_NOISY}, or
      * transient audio focus loss).
+     *
+     * <p>Safety rules:
+     * <ul>
+     *   <li>{@code BECOMING_NOISY} or {@code USER_NOTIFICATION_PAUSE} during {@link State#PREPARING}
+     *       or {@link State#READY} immediately aborts takeover, pauses the player, and latches
+     *       {@code userOrNoisyPaused = true} so a subsequent {@link #onViewerStop} never starts
+     *       background audio.</li>
+     *   <li>{@code BECOMING_NOISY} or {@code USER_NOTIFICATION_PAUSE} while already paused for
+     *       {@link PauseReason#AUDIO_FOCUS_LOSS_TRANSIENT} upgrades {@code userOrNoisyPaused = true}
+     *       so later focus regain or foreground return never auto-resumes.</li>
+     * </ul>
      */
     public synchronized boolean onPauseRequested(long sessionId, @NonNull PauseReason reason) {
         Objects.requireNonNull(reason, "reason");
-        if (activeSession == null || activeSession.sessionId != sessionId || state != State.ACTIVE_PLAYING) {
+        if (activeSession == null || activeSession.sessionId != sessionId) {
             return false;
         }
+        boolean stickyUserOrNoisy = reason == PauseReason.USER_NOTIFICATION_PAUSE
+                || reason == PauseReason.BECOMING_NOISY;
+
+        if (state == State.PREPARING || state == State.READY) {
+            if (stickyUserOrNoisy) {
+                userOrNoisyPaused = true;
+                terminateLocked(StopReason.PAUSED_BEFORE_HANDOFF, true);
+                return true;
+            }
+            return false;
+        }
+
+        if (state == State.ACTIVE_PAUSED) {
+            if (stickyUserOrNoisy) {
+                userOrNoisyPaused = true;
+                return true;
+            }
+            return false;
+        }
+
+        if (state != State.ACTIVE_PLAYING) {
+            return false;
+        }
+
+        final BackgroundVideoSession mySession = activeSession;
+        final ResourceLedger myLedger = ledger;
+        final long myEpoch = ++stateEpoch;
         state = State.ACTIVE_PAUSED;
-        if (reason == PauseReason.USER_NOTIFICATION_PAUSE || reason == PauseReason.BECOMING_NOISY) {
+        if (stickyUserOrNoisy) {
             userOrNoisyPaused = true;
         }
-        actions.pauseNativePlayer(sessionId);
-        if (ledger != null && ledger.wakeLockHeld) {
-            ledger.wakeLockHeld = false;
-            actions.releaseWakeLock(sessionId);
+
+        try {
+            actions.pauseNativePlayer(sessionId);
+        } catch (RuntimeException ignore) {
         }
-        actions.publishNotificationState(sessionId, false);
+        if (activeSession != mySession || stateEpoch != myEpoch) {
+            return true;
+        }
+        if (myLedger != null && myLedger.wakeLockHeld) {
+            try {
+                actions.releaseWakeLock(sessionId);
+                myLedger.wakeLockHeld = false;
+            } catch (RuntimeException ignore) {
+                // Keep wakeLockHeld=true so termination/retry will release it.
+            }
+        }
+        if (activeSession != mySession || stateEpoch != myEpoch) {
+            return true;
+        }
+        try {
+            actions.publishNotificationState(sessionId, false);
+        } catch (RuntimeException ignore) {
+        }
         return true;
     }
 
@@ -476,21 +666,51 @@ public final class BackgroundVideoStateMachine {
         if (!audioFocusGranted) {
             return false;
         }
+
+        final BackgroundVideoSession mySession = activeSession;
+        final ResourceLedger myLedger = ledger;
+        final long myEpoch = ++stateEpoch;
         state = State.ACTIVE_PLAYING;
         userOrNoisyPaused = false;
-        if (ledger != null) {
-            ledger.audioFocusHeld = true;
-            if (!ledger.wakeLockHeld) {
-                ledger.wakeLockHeld = true;
-                actions.acquireWakeLock(sessionId);
+
+        if (myLedger != null) {
+            myLedger.audioFocusHeld = true;
+            if (!myLedger.wakeLockHeld) {
+                myLedger.wakeLockHeld = true;
+                try {
+                    actions.acquireWakeLock(sessionId);
+                } catch (RuntimeException e) {
+                    myLedger.wakeLockHeld = false;
+                    if (activeSession == mySession && stateEpoch == myEpoch) {
+                        terminateLocked(StopReason.RESOURCE_ACQUISITION_FAILED, true);
+                    }
+                    return false;
+                }
+                if (activeSession != mySession || stateEpoch != myEpoch) {
+                    return false;
+                }
             }
         }
-        actions.resumeNativePlayer(sessionId);
-        actions.publishNotificationState(sessionId, true);
-        return true;
+        try {
+            actions.resumeNativePlayer(sessionId);
+        } catch (RuntimeException e) {
+            if (activeSession == mySession && stateEpoch == myEpoch) {
+                terminateLocked(StopReason.PLAYER_ERROR, true);
+            }
+            return false;
+        }
+        if (activeSession != mySession || stateEpoch != myEpoch) {
+            return false;
+        }
+        try {
+            actions.publishNotificationState(sessionId, true);
+        } catch (RuntimeException ignore) {
+        }
+        return activeSession == mySession && stateEpoch == myEpoch && state == State.ACTIVE_PLAYING;
     }
 
     public synchronized boolean onUserCloseNotification(long sessionId) {
+        retryPendingCleanupsLocked();
         if (activeSession == null || activeSession.sessionId != sessionId) {
             return false;
         }
@@ -499,6 +719,7 @@ public final class BackgroundVideoStateMachine {
     }
 
     public synchronized boolean onPlaybackEnded(long sessionId) {
+        retryPendingCleanupsLocked();
         if (activeSession == null || activeSession.sessionId != sessionId) {
             return false;
         }
@@ -507,6 +728,7 @@ public final class BackgroundVideoStateMachine {
     }
 
     public synchronized boolean onPlayerError(long sessionId) {
+        retryPendingCleanupsLocked();
         if (activeSession == null || activeSession.sessionId != sessionId) {
             return false;
         }
@@ -515,24 +737,28 @@ public final class BackgroundVideoStateMachine {
     }
 
     public synchronized void onPlayerReleased(@NonNull Object playerToken) {
+        retryPendingCleanupsLocked();
         if (activeSession != null && activeSession.playerToken == playerToken) {
             terminateLocked(StopReason.PLAYER_RELEASED, false);
         }
     }
 
     public synchronized void onAppLocked() {
+        retryPendingCleanupsLocked();
         if (activeSession != null) {
             terminateLocked(StopReason.APP_LOCKED, true);
         }
     }
 
     public synchronized void onAccountLoggedOut(int account) {
+        retryPendingCleanupsLocked();
         if (activeSession != null && activeSession.account == account) {
             terminateLocked(StopReason.ACCOUNT_LOGOUT, true);
         }
     }
 
     public synchronized void onAccountSlotOwnerChanged(int account, long currentUserId) {
+        retryPendingCleanupsLocked();
         if (activeSession != null
                 && activeSession.account == account
                 && activeSession.accountUserId != currentUserId) {
@@ -541,19 +767,15 @@ public final class BackgroundVideoStateMachine {
     }
 
     public synchronized void onEnteredPictureInPicture() {
+        retryPendingCleanupsLocked();
         if (activeSession != null) {
-            // PiP takes over the player: release background service/wake lock/video-track override
-            // WITHOUT pausing the player!
-            long id = activeSession.sessionId;
-            if (ledger != null && ledger.videoTrackDisabled) {
-                ledger.videoTrackDisabled = false;
-                actions.restoreVideoTrackAndSurface(id);
-            }
+            // PiP takes over the player: restore video track and stop service WITHOUT pausing player!
             terminateLocked(StopReason.ENTERED_PIP, false);
         }
     }
 
     public synchronized void onAudioFocusLostPermanently(long sessionId) {
+        retryPendingCleanupsLocked();
         if (activeSession != null && activeSession.sessionId == sessionId) {
             terminateLocked(StopReason.AUDIO_FOCUS_LOSS_PERMANENT, true);
         }
@@ -565,11 +787,11 @@ public final class BackgroundVideoStateMachine {
      * takeover handoff never self-cancels.
      */
     public synchronized boolean onExternalMediaStarted(long sourceSessionId) {
+        retryPendingCleanupsLocked();
         if (activeSession == null) {
             return false;
         }
         if (sourceSessionId > 0L && sourceSessionId == activeSession.sessionId) {
-            // Own session event: never self-preempt!
             return false;
         }
         terminateLocked(StopReason.EXTERNAL_MEDIA_PREEMPTED, true);
@@ -580,32 +802,107 @@ public final class BackgroundVideoStateMachine {
         if (activeSession == null || state == State.IDLE || state == State.STOPPING) {
             return;
         }
-        long id = activeSession.sessionId;
+        final long id = activeSession.sessionId;
+        final ResourceLedger detachedLedger = ledger;
         state = State.STOPPING;
+        stateEpoch++;
         lastStopReason = reason;
-
-        if (pausePlayer) {
-            actions.pauseNativePlayer(id);
-        }
-        if (ledger != null) {
-            // Clear track disable flag without blindly rebinding surface if viewer closed/locked.
-            ledger.videoTrackDisabled = false;
-            if (ledger.wakeLockHeld) {
-                ledger.wakeLockHeld = false;
-                actions.releaseWakeLock(id);
-            }
-            if (ledger.audioFocusHeld) {
-                ledger.audioFocusHeld = false;
-                actions.releaseAudioFocus(id);
-            }
-            if (ledger.fgsRequested && !ledger.fgsStopSent) {
-                ledger.fgsStopSent = true;
-                actions.stopForegroundService(id);
-            }
-        }
         activeSession = null;
         ledger = null;
         handoffDecisionTaken = false;
-        state = State.IDLE;
+
+        try {
+            if (pausePlayer) {
+                try {
+                    actions.pauseNativePlayer(id);
+                } catch (RuntimeException ignore) {
+                }
+            }
+            if (detachedLedger != null) {
+                boolean playerStillAlive = reason != StopReason.PLAYER_RELEASED;
+                releaseResourcesIndependentlyLocked(detachedLedger, playerStillAlive, false);
+                if (detachedLedger.activeCount() > 0) {
+                    pendingCleanups.add(detachedLedger);
+                }
+            }
+        } finally {
+            state = State.IDLE;
+        }
+    }
+
+    /**
+     * Releases every held resource in {@code target} inside its own isolated {@code try/catch}
+     * block so an exception from one resource never blocks releasing the remaining resources.
+     *
+     * @param restoreTrackIfDisabled {@code true} when the underlying player is still alive/reusable;
+     *                               {@code false} only when the player was already released
+     * @param bindForegroundSurface  {@code true} ONLY on verified unlocked/visible foreground return;
+     *                               {@code false} on termination so destroyed surfaces are never bound
+     */
+    private void releaseResourcesIndependentlyLocked(
+            @NonNull ResourceLedger target,
+            boolean restoreTrackIfDisabled,
+            boolean bindForegroundSurface
+    ) {
+        final long id = target.sessionId;
+        if (target.videoTrackDisabled) {
+            if (!restoreTrackIfDisabled) {
+                target.videoTrackDisabled = false;
+            } else {
+                try {
+                    if (bindForegroundSurface) {
+                        actions.restoreVideoTrackAndSurface(id);
+                    } else {
+                        actions.restoreVideoTrackOnly(id);
+                    }
+                    target.videoTrackDisabled = false;
+                } catch (RuntimeException ignore) {
+                    // Retain videoTrackDisabled=true for retry.
+                }
+            }
+        }
+        if (target.wakeLockHeld) {
+            try {
+                actions.releaseWakeLock(id);
+                target.wakeLockHeld = false;
+            } catch (RuntimeException ignore) {
+                // Retain wakeLockHeld=true for retry; do NOT block focus or FGS cleanup!
+            }
+        }
+        if (target.audioFocusHeld) {
+            try {
+                actions.releaseAudioFocus(id);
+                target.audioFocusHeld = false;
+            } catch (RuntimeException ignore) {
+                // Retain audioFocusHeld=true for retry; do NOT block FGS cleanup!
+            }
+        }
+        if (target.fgsRequested && !target.fgsStopSent) {
+            try {
+                actions.stopForegroundService(id);
+                target.fgsStopSent = true;
+            } catch (RuntimeException ignore) {
+                // Retain fgsStopSent=false for retry.
+            }
+        }
+    }
+
+    private int retryPendingCleanupsLocked() {
+        int remaining = 0;
+        if (pendingCleanups.isEmpty()) {
+            return 0;
+        }
+        // Snapshot list to prevent CME if a retry callback reenters synchronously.
+        List<ResourceLedger> snapshot = new ArrayList<>(pendingCleanups);
+        pendingCleanups.clear();
+        for (ResourceLedger pending : snapshot) {
+            releaseResourcesIndependentlyLocked(pending, true, false);
+            int left = pending.activeCount();
+            if (left > 0) {
+                pendingCleanups.add(pending);
+                remaining += left;
+            }
+        }
+        return remaining;
     }
 }

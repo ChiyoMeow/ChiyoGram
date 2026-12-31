@@ -264,24 +264,47 @@ public final class BackgroundVideoPolicy {
     }
 
     /**
+     * Closed set of diagnostic event names permitted in anonymous playback telemetry logs so raw
+     * exception text, URLs, dialog titles, or file paths can never enter log lines.
+     */
+    public enum DiagnosticEvent {
+        PREPARE_STARTED,
+        PREPARE_DENIED,
+        FGS_CONFIRMED,
+        FGS_DUPLICATE_CONFIRM,
+        FGS_STALE_CONFIRM,
+        FGS_FAILED,
+        PREPARE_TIMEOUT,
+        TAKEOVER_COMMITTED,
+        TAKEOVER_ABORTED_AT_STOP,
+        PAUSE_REQUESTED,
+        RESUME_REQUESTED,
+        FOREGROUND_RESTORED,
+        TERMINATED,
+        CLEANUP_RETRIED
+    }
+
+    /**
      * Formats an anonymous diagnostic log line containing ONLY relative timestamp, anonymous
-     * session sequence number, state, event label, and active resource count — never account IDs,
-     * user IDs, dialog IDs, media URLs, titles, or file paths.
+     * session sequence number, closed state enum, closed event enum, and active resource count —
+     * never account IDs, user IDs, dialog IDs, media URLs, titles, or file paths.
      */
     @NonNull
     public static String formatAnonymousDiagnostic(
             long relativeElapsedMs,
             long sessionId,
-            @NonNull String state,
-            @NonNull String event,
+            @NonNull BackgroundVideoStateMachine.State state,
+            @NonNull DiagnosticEvent event,
             int activeResourceCount
     ) {
+        Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(event, "event");
         long clampedMs = Math.max(0L, relativeElapsedMs);
         long clampedSession = Math.max(0L, sessionId);
         int clampedRes = Math.max(0, activeResourceCount);
         return "bgvid+" + clampedMs + "ms#" + clampedSession
-                + " state=" + state
-                + " event=" + event
+                + " state=" + state.name()
+                + " event=" + event.name()
                 + " res=" + clampedRes;
     }
 }
