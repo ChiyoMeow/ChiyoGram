@@ -10751,6 +10751,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             isPlaying = false;
             AndroidUtilities.cancelRunOnUIThread(updateProgressRunnable);
             if (playbackState == ExoPlayer.STATE_ENDED) {
+                if (videoPlayer != null) {
+                    io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onPlayerCompleted(videoPlayer);
+                }
                 if (isCurrentVideo) {
                     if (!videoTimelineView.isDragging()) {
                         videoTimelineView.setProgress(videoTimelineView.getLeftProgress());
@@ -10784,9 +10787,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
                 if (pipSession != null) {
                     pipSession.onVideoCompleted();
-                }
-                if (videoPlayer != null && !playerLooping) {
-                    io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onPlayerCompleted(videoPlayer);
                 }
             }
         }
@@ -11401,6 +11401,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         hidePipFrame();
         usedSurfaceView = false;
         releasePipSession();
+        clearPendingBackgroundSurfaceRestoreCallback();
         if (videoPlayer != null) {
             io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onPlayerReleased(videoPlayer);
             cancelVideoPlayRunnable();
@@ -19445,13 +19446,18 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         redraw(0); //workaround for camera bug
         updateWindowHdrColorMode();
         boolean bgRestored = tryRestoreBackgroundVideoToForeground();
-        boolean bgStillActive = io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().isBackgroundTakeoverActive();
-        if (!bgRestored && bgStillActive
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator bgCoordinator =
+                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance();
+        boolean bgStillNeedsRestore = bgCoordinator.needsForegroundRestore();
+        boolean bgStillActive = bgCoordinator.isBackgroundTakeoverActive();
+        if (!bgRestored && bgStillNeedsRestore
                 && !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isDeviceLocked(parentActivity)) {
             backgroundVideoBridge.requestForegroundRestoreIfUnlocked();
         }
-        if (videoPlayer != null && !bgStillActive) {
-            videoPlayer.seekTo(videoPlayer.getCurrentPosition() + 1);
+        if (videoPlayer != null && !bgStillNeedsRestore) {
+            if (!bgRestored) {
+                videoPlayer.seekTo(videoPlayer.getCurrentPosition() + 1);
+            }
             if (playerLooping) {
                 videoPlayer.setLooping(true);
             }
@@ -19459,7 +19465,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (photoPaintView != null) {
             photoPaintView.onResume();
         }
-        if (!bgRestored && !bgStillActive && pausedOnPause && NekoConfig.autoPauseVideo.Bool() && videoPlayer != null && !videoPlayer.isPlaying()) {
+        if (!bgRestored && !bgStillActive && !bgStillNeedsRestore && pausedOnPause && NekoConfig.autoPauseVideo.Bool() && videoPlayer != null && !videoPlayer.isPlaying()) {
             pausedOnPause = false;
             videoPlayer.play();
         }
@@ -19605,14 +19611,104 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
                 @Override
                 public void requestForegroundRestoreIfUnlocked() {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (!tryRestoreBackgroundVideoToForeground() && containerView != null) {
-                            containerView.post(() -> tryRestoreBackgroundVideoToForeground());
-                            AndroidUtilities.runOnUIThread(PhotoViewer.this::tryRestoreBackgroundVideoToForeground, 250L);
-                        }
-                    });
+                    AndroidUtilities.runOnUIThread(PhotoViewer.this::scheduleBackgroundSurfaceRestoreWhenReady);
                 }
             };
+
+    @Nullable
+    private android.view.SurfaceHolder pendingBgRestoreSurfaceHolder;
+    @Nullable
+    private android.view.SurfaceHolder.Callback pendingBgRestoreSurfaceCallback;
+    @Nullable
+    private TextureView pendingBgRestoreTextureView;
+    @Nullable
+    private ViewTreeObserver.OnPreDrawListener pendingBgRestorePreDrawListener;
+
+    private void clearPendingBackgroundSurfaceRestoreCallback() {
+        if (pendingBgRestoreSurfaceHolder != null && pendingBgRestoreSurfaceCallback != null) {
+            try {
+                pendingBgRestoreSurfaceHolder.removeCallback(pendingBgRestoreSurfaceCallback);
+            } catch (Throwable ignore) {
+            }
+        }
+        pendingBgRestoreSurfaceHolder = null;
+        pendingBgRestoreSurfaceCallback = null;
+        if (pendingBgRestoreTextureView != null && pendingBgRestorePreDrawListener != null) {
+            try {
+                ViewTreeObserver vto = pendingBgRestoreTextureView.getViewTreeObserver();
+                if (vto != null && vto.isAlive()) {
+                    vto.removeOnPreDrawListener(pendingBgRestorePreDrawListener);
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        pendingBgRestoreTextureView = null;
+        pendingBgRestorePreDrawListener = null;
+    }
+
+    private void scheduleBackgroundSurfaceRestoreWhenReady() {
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator coordinator =
+                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance();
+        if (!coordinator.needsForegroundRestore()) {
+            clearPendingBackgroundSurfaceRestoreCallback();
+            return;
+        }
+        if (tryRestoreBackgroundVideoToForeground()) {
+            clearPendingBackgroundSurfaceRestoreCallback();
+            return;
+        }
+        if (videoSurfaceView != null && videoSurfaceView.getHolder() != null) {
+            android.view.SurfaceHolder holder = videoSurfaceView.getHolder();
+            if (pendingBgRestoreSurfaceHolder != holder || pendingBgRestoreSurfaceCallback == null) {
+                clearPendingBackgroundSurfaceRestoreCallback();
+                android.view.SurfaceHolder.Callback cb = new android.view.SurfaceHolder.Callback() {
+                    @Override
+                    public void surfaceCreated(android.view.SurfaceHolder h) {
+                        if (tryRestoreBackgroundVideoToForeground()
+                                || !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().needsForegroundRestore()) {
+                            clearPendingBackgroundSurfaceRestoreCallback();
+                        }
+                    }
+
+                    @Override
+                    public void surfaceChanged(android.view.SurfaceHolder h, int format, int width, int height) {
+                        if (width > 0 && height > 0 && (tryRestoreBackgroundVideoToForeground()
+                                || !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().needsForegroundRestore())) {
+                            clearPendingBackgroundSurfaceRestoreCallback();
+                        }
+                    }
+
+                    @Override
+                    public void surfaceDestroyed(android.view.SurfaceHolder h) {
+                    }
+                };
+                pendingBgRestoreSurfaceHolder = holder;
+                pendingBgRestoreSurfaceCallback = cb;
+                holder.addCallback(cb);
+            }
+        } else if (videoTextureView != null && videoTextureView.getViewTreeObserver() != null) {
+            if (pendingBgRestoreTextureView != videoTextureView || pendingBgRestorePreDrawListener == null) {
+                clearPendingBackgroundSurfaceRestoreCallback();
+                ViewTreeObserver.OnPreDrawListener listener = () -> {
+                    if (tryRestoreBackgroundVideoToForeground()
+                            || !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().needsForegroundRestore()) {
+                        clearPendingBackgroundSurfaceRestoreCallback();
+                    }
+                    return true;
+                };
+                pendingBgRestoreTextureView = videoTextureView;
+                pendingBgRestorePreDrawListener = listener;
+                videoTextureView.getViewTreeObserver().addOnPreDrawListener(listener);
+            }
+        }
+        if (containerView != null) {
+            containerView.post(() -> {
+                if (tryRestoreBackgroundVideoToForeground()) {
+                    clearPendingBackgroundSurfaceRestoreCallback();
+                }
+            });
+        }
+    }
 
     private boolean isCurrentVideoSurfaceReady() {
         if (videoSurfaceView != null && videoSurfaceView.getHolder() != null
@@ -19626,7 +19722,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private boolean tryRestoreBackgroundVideoToForeground() {
         io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator coordinator =
                 io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance();
-        if (coordinator.getState() == io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoStateMachine.State.IDLE) {
+        if (!coordinator.needsForegroundRestore()) {
+            clearPendingBackgroundSurfaceRestoreCallback();
             return false;
         }
         boolean unlocked = !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isDeviceLocked(parentActivity);
@@ -19644,15 +19741,21 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 surfaceReady,
                 backgroundVideoBridge
         );
-        if (restored && videoPlayer != null) {
-            if (!coordinator.isPreservingPausedState() && videoPlayer.isPlaying()) {
-                videoPlayer.seekTo(videoPlayer.getCurrentPosition() + 1);
-            }
-            if (playerLooping) {
-                videoPlayer.setLooping(true);
-            }
-            if (containerView != null) {
-                containerView.invalidate();
+        if (restored) {
+            clearPendingBackgroundSurfaceRestoreCallback();
+            if (videoPlayer != null) {
+                long pos = Math.max(0L, videoPlayer.getCurrentPosition());
+                if (!coordinator.isPreservingPausedState() && videoPlayer.isPlaying()) {
+                    videoPlayer.seekTo(pos + 1);
+                } else {
+                    videoPlayer.seekTo(pos);
+                }
+                if (playerLooping) {
+                    videoPlayer.setLooping(true);
+                }
+                if (containerView != null) {
+                    containerView.invalidate();
+                }
             }
         }
         return restored;

@@ -83,7 +83,10 @@ public final class BackgroundVideoPlaybackService extends Service {
 
     private long activeSessionId = 0L;
     private boolean foregroundStarted = false;
-    private boolean audioFocusHeld = false;
+    /** Whether an AudioFocusRequest is currently registered with AudioManager and must be abandoned. */
+    private boolean audioFocusRegistered = false;
+    /** Whether this service currently holds active playback focus permission (false during transient loss). */
+    private boolean audioFocusCurrentlyGranted = false;
     private boolean noisyReceiverRegistered = false;
     private boolean lastPublishedPlaying = true;
 
@@ -95,10 +98,12 @@ public final class BackgroundVideoPlaybackService extends Service {
         BackgroundVideoCoordinator coordinator = BackgroundVideoCoordinator.getInstance();
         switch (focusChange) {
             case AudioManager.AUDIOFOCUS_LOSS:
-                audioFocusHeld = false;
+                audioFocusRegistered = false;
+                audioFocusCurrentlyGranted = false;
                 coordinator.onAudioFocusLostPermanently(sessionId);
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+                audioFocusCurrentlyGranted = false;
                 coordinator.onPauseRequested(
                         sessionId,
                         BackgroundVideoStateMachine.PauseReason.AUDIO_FOCUS_LOSS_TRANSIENT);
@@ -107,6 +112,7 @@ public final class BackgroundVideoPlaybackService extends Service {
                 coordinator.onAudioDuckChanged(sessionId, true);
                 break;
             case AudioManager.AUDIOFOCUS_GAIN:
+                audioFocusCurrentlyGranted = true;
                 coordinator.onAudioDuckChanged(sessionId, false);
                 coordinator.onAudioFocusRegained(sessionId);
                 break;
@@ -171,7 +177,7 @@ public final class BackgroundVideoPlaybackService extends Service {
                 // and let the state machine's idempotent duplicate-confirmation path handle it.
                 try {
                     promoteForegroundNotification(sessionId, lastPublishedPlaying);
-                    coordinator.onServiceConfirmed(sessionId, audioFocusHeld, SystemClock.elapsedRealtime());
+                    coordinator.onServiceConfirmed(sessionId, audioFocusCurrentlyGranted, SystemClock.elapsedRealtime());
                 } catch (RuntimeException e) {
                     coordinator.onServiceStartFailed(sessionId);
                     teardownSession(sessionId, startId);
@@ -524,7 +530,7 @@ public final class BackgroundVideoPlaybackService extends Service {
     }
 
     private boolean requestAudioFocusInternal() {
-        if (audioFocusHeld) {
+        if (audioFocusCurrentlyGranted) {
             return true;
         }
         if (audioManager == null) {
@@ -552,20 +558,26 @@ public final class BackgroundVideoPlaybackService extends Service {
                         AudioManager.STREAM_MUSIC,
                         AudioManager.AUDIOFOCUS_GAIN);
             }
-            audioFocusHeld = (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
-            return audioFocusHeld;
+            boolean granted = (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+            if (granted) {
+                audioFocusRegistered = true;
+            }
+            audioFocusCurrentlyGranted = granted;
+            return granted;
         } catch (RuntimeException e) {
-            audioFocusHeld = false;
+            audioFocusCurrentlyGranted = false;
             return false;
         }
     }
 
     private void releaseAudioFocusInternal() {
-        if (!audioFocusHeld || audioManager == null) {
-            audioFocusHeld = false;
+        if (!audioFocusRegistered || audioManager == null) {
+            audioFocusRegistered = false;
+            audioFocusCurrentlyGranted = false;
             return;
         }
-        audioFocusHeld = false;
+        audioFocusRegistered = false;
+        audioFocusCurrentlyGranted = false;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
                 audioManager.abandonAudioFocusRequest(audioFocusRequest);

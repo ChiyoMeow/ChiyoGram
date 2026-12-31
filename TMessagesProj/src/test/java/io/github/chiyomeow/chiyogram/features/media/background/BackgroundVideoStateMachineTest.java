@@ -607,6 +607,134 @@ public class BackgroundVideoStateMachineTest {
         sm.onPlayerReleased(player);
         assertEquals("Dead released player must NOT have restoreVideoTrackOnly called", 1, trackOnlyRestores[0]);
         assertEquals(0, sm.getActiveResourceCount());
+        assertFalse("Released player must clear pending surface rebind", sm.hasPendingSurfaceRebind());
+    }
+
+    @Test
+    public void closingNotificationOrCompletingVideoRebindsSurfaceOnUnlockedForegroundReturnWithoutAutoResuming() {
+        // 1) Notification close: terminates to IDLE (res=0) with track-only restore, then rebinds
+        //    Surface cleanly once the unlocked foreground viewer has a valid Surface.
+        RecordingActions a1 = new RecordingActions();
+        BackgroundVideoStateMachine sm1 = new BackgroundVideoStateMachine(a1, 2_000L);
+        Object p1 = new Object();
+        var req = eligibleRequest().build();
+        long s1 = sm1.beginPreparing(req, p1, 0L);
+        assertTrue(sm1.onForegroundServiceConfirmed(s1, true, 10L));
+        assertTrue(sm1.onViewerStop(req, p1, 20L));
+        assertTrue(sm1.onUserCloseNotification(s1));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm1.getState());
+        assertEquals(0, sm1.getActiveResourceCount());
+        assertTrue("Surviving player after USER_CLOSE needs deferred surface rebind", sm1.hasPendingSurfaceRebind());
+        assertEquals(1, a1.videoTrackOnlyRestoreCount);
+        assertEquals(0, a1.videoTrackRestoreCount);
+
+        // Lockscreen or unready surface must keep pending rebind without touching Surface.
+        assertFalse(sm1.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", p1, true, false, true));
+        assertFalse(sm1.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", p1, true, true, false));
+        assertTrue(sm1.hasPendingSurfaceRebind());
+        assertEquals(0, a1.videoTrackRestoreCount);
+
+        // Unlocked visible foreground return with valid Surface rebinds Surface WITHOUT auto-resuming or starting FGS!
+        assertTrue(sm1.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", p1, true, true, true));
+        assertFalse(sm1.hasPendingSurfaceRebind());
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm1.getState());
+        assertEquals(0, sm1.getActiveResourceCount());
+        assertEquals(1, a1.videoTrackRestoreCount);
+        assertEquals(0, a1.resumeCount);
+        assertEquals(1, a1.fgsStartCount);
+        assertEquals(1, a1.fgsStopCount);
+
+        // Repeat foreground return is a strict no-op.
+        assertFalse(sm1.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", p1, true, true, true));
+        assertEquals(1, a1.videoTrackRestoreCount);
+
+        // 2) Playback completion: terminates to IDLE (res=0) and rebinds Surface on wake.
+        RecordingActions a2 = new RecordingActions();
+        BackgroundVideoStateMachine sm2 = new BackgroundVideoStateMachine(a2, 2_000L);
+        Object p2 = new Object();
+        long s2 = sm2.beginPreparing(req, p2, 0L);
+        assertTrue(sm2.onForegroundServiceConfirmed(s2, true, 10L));
+        assertTrue(sm2.onViewerStop(req, p2, 20L));
+        assertTrue(sm2.onPlaybackEnded(s2));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm2.getState());
+        assertEquals(0, sm2.getActiveResourceCount());
+        assertTrue(sm2.hasPendingSurfaceRebind());
+        assertTrue(sm2.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", p2, true, true, true));
+        assertFalse(sm2.hasPendingSurfaceRebind());
+        assertEquals(1, a2.videoTrackRestoreCount);
+        assertEquals(0, a2.resumeCount);
+
+        // 3) Owner mismatch, logout, and PiP clear pending surface rebind without binding wrong Surface!
+        RecordingActions a3 = new RecordingActions();
+        BackgroundVideoStateMachine sm3 = new BackgroundVideoStateMachine(a3, 2_000L);
+        Object p3 = new Object();
+        long s3 = sm3.beginPreparing(req, p3, 0L);
+        assertTrue(sm3.onForegroundServiceConfirmed(s3, true, 10L));
+        assertTrue(sm3.onViewerStop(req, p3, 20L));
+        assertTrue(sm3.onPlaybackEnded(s3));
+        assertFalse("Owner mismatch must clear pending rebind without touching new player's Surface",
+                sm3.onViewerForegroundReturn(0, 10001L, "msg:-100123:999", new Object(), true, true, true));
+        assertFalse(sm3.hasPendingSurfaceRebind());
+        assertEquals(0, a3.videoTrackRestoreCount);
+
+        long s4 = sm3.beginPreparing(req, p3, 100L);
+        assertTrue(sm3.onForegroundServiceConfirmed(s4, true, 110L));
+        assertTrue(sm3.onViewerStop(req, p3, 120L));
+        assertTrue(sm3.onUserCloseNotification(s4));
+        assertTrue(sm3.hasPendingSurfaceRebind());
+        sm3.onAccountLoggedOut(0);
+        assertFalse("Account logout must clear pending surface rebind", sm3.hasPendingSurfaceRebind());
+    }
+
+    @Test
+    public void transientAudioFocusLossWhilePreparingOrReadyAbortsTakeoverAndPausesPlayer() {
+        // 1) R4a: AUDIO_FOCUS_LOSS_TRANSIENT during READY aborts takeover and pauses native player.
+        RecordingActions a1 = new RecordingActions();
+        BackgroundVideoStateMachine sm1 = new BackgroundVideoStateMachine(a1, 2_000L);
+        Object p1 = new Object();
+        var req = eligibleRequest().build();
+        long s1 = sm1.beginPreparing(req, p1, 0L);
+        assertTrue(sm1.onForegroundServiceConfirmed(s1, true, 10L));
+        assertEquals(BackgroundVideoStateMachine.State.READY, sm1.getState());
+
+        assertTrue("Transient focus loss in READY must be handled",
+                sm1.onPauseRequested(s1, BackgroundVideoStateMachine.PauseReason.AUDIO_FOCUS_LOSS_TRANSIENT));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm1.getState());
+        assertEquals(BackgroundVideoStateMachine.StopReason.PAUSED_BEFORE_HANDOFF, sm1.getLastStopReason());
+        assertEquals(0, sm1.getActiveResourceCount());
+        assertEquals(1, a1.pauseCount);
+        assertEquals(1, a1.focusReleaseCount);
+        assertEquals(1, a1.fgsStopCount);
+
+        assertFalse("onViewerStop after transient focus loss must NOT enter ACTIVE_PLAYING",
+                sm1.onViewerStop(req, p1, 40L));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm1.getState());
+        assertEquals(0, a1.videoTrackDisableCount);
+        assertEquals(0, a1.wakeAcquireCount);
+
+        // 2) R4b: AUDIO_FOCUS_LOSS_TRANSIENT during PREPARING also aborts cleanly.
+        RecordingActions a2 = new RecordingActions();
+        BackgroundVideoStateMachine sm2 = new BackgroundVideoStateMachine(a2, 2_000L);
+        Object p2 = new Object();
+        long s2 = sm2.beginPreparing(req, p2, 0L);
+        assertTrue(sm2.onPauseRequested(s2, BackgroundVideoStateMachine.PauseReason.AUDIO_FOCUS_LOSS_TRANSIENT));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm2.getState());
+        assertEquals(1, a2.pauseCount);
+        assertFalse(sm2.onViewerStop(req, p2, 30L));
+
+        // 3) Duplicate confirmation arriving while ACTIVE_PAUSED due to transient focus loss does NOT kill session!
+        RecordingActions a3 = new RecordingActions();
+        BackgroundVideoStateMachine sm3 = new BackgroundVideoStateMachine(a3, 2_000L);
+        Object p3 = new Object();
+        long s3 = sm3.beginPreparing(req, p3, 0L);
+        assertTrue(sm3.onForegroundServiceConfirmed(s3, true, 10L));
+        assertTrue(sm3.onViewerStop(req, p3, 20L));
+        assertTrue(sm3.onPauseRequested(s3, BackgroundVideoStateMachine.PauseReason.AUDIO_FOCUS_LOSS_TRANSIENT));
+        assertEquals(BackgroundVideoStateMachine.State.ACTIVE_PAUSED, sm3.getState());
+        assertTrue("Duplicate FGS confirmation while transiently paused stays idempotent",
+                sm3.onForegroundServiceConfirmed(s3, false, 30L));
+        assertEquals(BackgroundVideoStateMachine.State.ACTIVE_PAUSED, sm3.getState());
+        assertEquals(0, a3.fgsStopCount);
     }
 
     @Test

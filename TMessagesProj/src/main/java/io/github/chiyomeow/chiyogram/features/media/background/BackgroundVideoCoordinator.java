@@ -276,6 +276,20 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
         return stateMachine.isPreservingPausedState();
     }
 
+    public boolean hasPendingSurfaceRebind() {
+        return stateMachine.hasPendingSurfaceRebind();
+    }
+
+    /**
+     * Returns {@code true} if the foreground viewer still needs to hand back an active background
+     * session OR rebind the Surface of a surviving player whose video track was detached before
+     * background playback ended/closed.
+     */
+    public boolean needsForegroundRestore() {
+        return stateMachine.getState() != BackgroundVideoStateMachine.State.IDLE
+                || stateMachine.hasPendingSurfaceRebind();
+    }
+
     void attachLiveService(@NonNull BackgroundVideoPlaybackService service) {
         this.liveService = service;
     }
@@ -410,8 +424,9 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
             boolean surfaceReady,
             @Nullable ViewerBridge bridge
     ) {
-        if (bridge != null && stateMachine.getActiveSession() != null
-                && stateMachine.getActiveSession().playerToken == playerToken) {
+        if (bridge != null && ((stateMachine.getActiveSession() != null
+                && stateMachine.getActiveSession().playerToken == playerToken)
+                || stateMachine.hasPendingSurfaceRebind())) {
             activeBridgeRef = new WeakReference<>(bridge);
         }
         BackgroundVideoSession before = stateMachine.getActiveSession();
@@ -429,8 +444,10 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
             mainHandler.removeCallbacks(prepareTimeoutRunnable);
             stopHeartbeat();
             unregisterScreenUnlockReceiver();
+            unbindWarmServiceIfIdle();
             logAnonymous(prevId, BackgroundVideoPolicy.DiagnosticEvent.FOREGROUND_RESTORED);
-        } else if (stateMachine.getState() == BackgroundVideoStateMachine.State.IDLE) {
+        } else if (stateMachine.getState() == BackgroundVideoStateMachine.State.IDLE
+                && !stateMachine.hasPendingSurfaceRebind()) {
             mainHandler.removeCallbacks(prepareTimeoutRunnable);
             stopHeartbeat();
             unregisterScreenUnlockReceiver();
@@ -463,7 +480,8 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
         BackgroundVideoSession active = stateMachine.getActiveSession();
         long id = active != null ? active.sessionId : 0L;
         stateMachine.onPlayerReleased(playerToken);
-        if (stateMachine.getState() == BackgroundVideoStateMachine.State.IDLE) {
+        if (stateMachine.getState() == BackgroundVideoStateMachine.State.IDLE
+                && !stateMachine.hasPendingSurfaceRebind()) {
             activeBridgeRef = null;
             onSessionEndedCleanup(id);
             unbindWarmServiceIfIdle();
@@ -815,7 +833,9 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
     private void onSessionEndedCleanup(long sessionId) {
         mainHandler.removeCallbacks(prepareTimeoutRunnable);
         stopHeartbeat();
-        unregisterScreenUnlockReceiver();
+        if (!stateMachine.hasPendingSurfaceRebind()) {
+            unregisterScreenUnlockReceiver();
+        }
         unbindWarmServiceIfIdle();
         logAnonymous(sessionId, BackgroundVideoPolicy.DiagnosticEvent.TERMINATED);
     }

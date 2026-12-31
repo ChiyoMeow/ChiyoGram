@@ -137,6 +137,34 @@ public final class BackgroundVideoStateMachine {
         }
     }
 
+    private static final class PendingSurfaceRebind {
+        final long sessionId;
+        final int account;
+        final long accountUserId;
+        final String mediaIdentity;
+        final Object playerToken;
+
+        PendingSurfaceRebind(@NonNull BackgroundVideoSession session) {
+            this.sessionId = session.sessionId;
+            this.account = session.account;
+            this.accountUserId = session.accountUserId;
+            this.mediaIdentity = session.mediaIdentity;
+            this.playerToken = session.playerToken;
+        }
+
+        boolean matchesOwner(
+                int account,
+                long accountUserId,
+                @Nullable String mediaIdentity,
+                @Nullable Object playerToken
+        ) {
+            return this.account == account
+                    && this.accountUserId == accountUserId
+                    && this.mediaIdentity.equals(mediaIdentity)
+                    && this.playerToken == playerToken;
+        }
+    }
+
     private final ResourceActions actions;
     private final long prepareTimeoutMs;
     private final AtomicLong sessionSequence = new AtomicLong(0L);
@@ -147,6 +175,8 @@ public final class BackgroundVideoStateMachine {
     private BackgroundVideoSession activeSession = null;
     @Nullable
     private ResourceLedger ledger = null;
+    @Nullable
+    private PendingSurfaceRebind pendingSurfaceRebind = null;
     @Nullable
     private StopReason lastStopReason = null;
     private long stateEpoch = 0L;
@@ -193,6 +223,19 @@ public final class BackgroundVideoStateMachine {
     }
 
     /**
+     * Returns {@code true} if a surviving native player still had its video Surface detached by a
+     * prior background takeover that ended while off-screen (e.g., user closed notification or
+     * playback completed) and therefore still needs {@link ResourceActions#restoreVideoTrackAndSurface}
+     * once the viewer returns to an unlocked, visible foreground Surface.
+     *
+     * <p>Deliberately NOT counted in {@link #getActiveResourceCount()} because no foreground
+     * service, wake lock, or audio focus is held while waiting for foreground return.
+     */
+    public synchronized boolean hasPendingSurfaceRebind() {
+        return pendingSurfaceRebind != null;
+    }
+
+    /**
      * Retries releasing any resources whose previous cleanup attempt threw an exception.
      *
      * @return number of unreleased resources still remaining after this retry pass
@@ -235,6 +278,9 @@ public final class BackgroundVideoStateMachine {
         }
         if (activeSession != null) {
             terminateLocked(StopReason.SUPERSEDED, true);
+        }
+        if (pendingSurfaceRebind != null && pendingSurfaceRebind.playerToken != playerToken) {
+            pendingSurfaceRebind = null;
         }
 
         long id = sessionSequence.incrementAndGet();
@@ -290,12 +336,18 @@ public final class BackgroundVideoStateMachine {
             long nowElapsedMs
     ) {
         if (activeSession != null && activeSession.sessionId == sessionId) {
-            if (state == State.READY || state == State.ACTIVE_PLAYING || state == State.ACTIVE_PAUSED) {
+            if (state == State.READY || state == State.ACTIVE_PLAYING) {
                 if (!audioFocusGranted) {
                     terminateLocked(StopReason.FOCUS_DENIED, true);
                     return false;
                 }
                 // Idempotent duplicate confirmation for the live session: do NOT stop FGS!
+                return true;
+            }
+            if (state == State.ACTIVE_PAUSED) {
+                // Already paused (e.g., waiting out transient focus loss or user pause): duplicate
+                // confirmation for the live foreground service stays idempotent without tearing
+                // down the paused session.
                 return true;
             }
             if (state == State.PREPARING) {
@@ -526,7 +578,23 @@ public final class BackgroundVideoStateMachine {
     ) {
         retryPendingCleanupsLocked();
         if (activeSession == null) {
-            return false;
+            if (pendingSurfaceRebind == null) {
+                return false;
+            }
+            if (!viewerVisible || !deviceUnlocked || !surfaceReady) {
+                return false;
+            }
+            PendingSurfaceRebind pending = pendingSurfaceRebind;
+            if (!pending.matchesOwner(account, accountUserId, mediaIdentity, playerToken)) {
+                pendingSurfaceRebind = null;
+                return false;
+            }
+            pendingSurfaceRebind = null;
+            try {
+                actions.restoreVideoTrackAndSurface(pending.sessionId);
+            } catch (RuntimeException ignore) {
+            }
+            return true;
         }
         if (!viewerVisible || !deviceUnlocked || !surfaceReady) {
             return false;
@@ -548,6 +616,7 @@ public final class BackgroundVideoStateMachine {
         stateEpoch++;
         activeSession = null;
         ledger = null;
+        pendingSurfaceRebind = null;
         handoffDecisionTaken = false;
 
         try {
@@ -590,6 +659,12 @@ public final class BackgroundVideoStateMachine {
         if (state == State.PREPARING || state == State.READY) {
             if (stickyUserOrNoisy) {
                 userOrNoisyPaused = true;
+                terminateLocked(StopReason.PAUSED_BEFORE_HANDOFF, true);
+                return true;
+            }
+            if (reason == PauseReason.AUDIO_FOCUS_LOSS_TRANSIENT) {
+                // Transient focus loss before handoff MUST abort takeover and pause the player
+                // so onViewerStop() never enters ACTIVE_PLAYING without active audio focus.
                 terminateLocked(StopReason.PAUSED_BEFORE_HANDOFF, true);
                 return true;
             }
@@ -738,6 +813,9 @@ public final class BackgroundVideoStateMachine {
 
     public synchronized void onPlayerReleased(@NonNull Object playerToken) {
         retryPendingCleanupsLocked();
+        if (pendingSurfaceRebind != null && pendingSurfaceRebind.playerToken == playerToken) {
+            pendingSurfaceRebind = null;
+        }
         if (activeSession != null && activeSession.playerToken == playerToken) {
             terminateLocked(StopReason.PLAYER_RELEASED, false);
         }
@@ -752,6 +830,9 @@ public final class BackgroundVideoStateMachine {
 
     public synchronized void onAccountLoggedOut(int account) {
         retryPendingCleanupsLocked();
+        if (pendingSurfaceRebind != null && pendingSurfaceRebind.account == account) {
+            pendingSurfaceRebind = null;
+        }
         if (activeSession != null && activeSession.account == account) {
             terminateLocked(StopReason.ACCOUNT_LOGOUT, true);
         }
@@ -759,6 +840,11 @@ public final class BackgroundVideoStateMachine {
 
     public synchronized void onAccountSlotOwnerChanged(int account, long currentUserId) {
         retryPendingCleanupsLocked();
+        if (pendingSurfaceRebind != null
+                && pendingSurfaceRebind.account == account
+                && pendingSurfaceRebind.accountUserId != currentUserId) {
+            pendingSurfaceRebind = null;
+        }
         if (activeSession != null
                 && activeSession.account == account
                 && activeSession.accountUserId != currentUserId) {
@@ -768,6 +854,7 @@ public final class BackgroundVideoStateMachine {
 
     public synchronized void onEnteredPictureInPicture() {
         retryPendingCleanupsLocked();
+        pendingSurfaceRebind = null;
         if (activeSession != null) {
             // PiP takes over the player: restore video track and stop service WITHOUT pausing player!
             terminateLocked(StopReason.ENTERED_PIP, false);
@@ -802,14 +889,33 @@ public final class BackgroundVideoStateMachine {
         if (activeSession == null || state == State.IDLE || state == State.STOPPING) {
             return;
         }
-        final long id = activeSession.sessionId;
+        final BackgroundVideoSession endingSession = activeSession;
+        final long id = endingSession.sessionId;
         final ResourceLedger detachedLedger = ledger;
+        final boolean needsDeferredSurfaceRebind = detachedLedger != null
+                && detachedLedger.videoTrackDisabled
+                && reason != StopReason.PLAYER_RELEASED
+                && reason != StopReason.ENTERED_PIP
+                && reason != StopReason.ACCOUNT_LOGOUT
+                && reason != StopReason.ACCOUNT_MISMATCH
+                && reason != StopReason.VIEWER_OWNER_CHANGED;
         state = State.STOPPING;
         stateEpoch++;
         lastStopReason = reason;
         activeSession = null;
         ledger = null;
         handoffDecisionTaken = false;
+        if (needsDeferredSurfaceRebind) {
+            pendingSurfaceRebind = new PendingSurfaceRebind(endingSession);
+        } else if (pendingSurfaceRebind != null
+                && (reason == StopReason.PLAYER_RELEASED
+                || reason == StopReason.ENTERED_PIP
+                || reason == StopReason.ACCOUNT_LOGOUT
+                || reason == StopReason.ACCOUNT_MISMATCH
+                || reason == StopReason.VIEWER_OWNER_CHANGED)
+                && pendingSurfaceRebind.playerToken == endingSession.playerToken) {
+            pendingSurfaceRebind = null;
+        }
 
         try {
             if (pausePlayer) {
