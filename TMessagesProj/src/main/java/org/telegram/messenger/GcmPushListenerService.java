@@ -15,7 +15,7 @@ import com.google.firebase.messaging.RemoteMessage;
 
 import java.util.Map;
 
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 
 public class GcmPushListenerService extends FirebaseMessagingService {
 
@@ -45,7 +45,8 @@ public class GcmPushListenerService extends FirebaseMessagingService {
     }
 
     private static boolean isGooglePushDisabled() {
-        int pushServiceType = NaConfig.getPreferences().getInt(NaConfig.INSTANCE.getPushServiceType().getKey(), 1);
-        return pushServiceType != 1 && pushServiceType != 3;
+        int pushServiceType = PushServiceCoordinator.PUSH_SERVICE_TYPE.get();
+        return pushServiceType != PushServiceCoordinator.PUSH_FCM
+                && pushServiceType != PushServiceCoordinator.PUSH_MICROG;
     }
 }

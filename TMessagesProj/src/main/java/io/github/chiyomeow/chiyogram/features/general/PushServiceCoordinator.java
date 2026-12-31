@@ -4,6 +4,11 @@ import android.content.SharedPreferences;
 
 import org.telegram.messenger.MessagesController;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
 import io.github.chiyomeow.chiyogram.core.config.ConfigKey;
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
@@ -11,9 +16,9 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 
 /**
- * Owns push service selection preferences and coordinates switching between In-App, FCM,
- * UnifiedPush, and MicroG push backends (lives in {@code features.general} so settings screens
- * do not violate {@code settings -/-> integrations}).
+ * Owns push service selection preferences and device-specific UnifiedPush/WebPush credential keys,
+ * and coordinates switching between In-App, FCM, UnifiedPush, and MicroG push backends (lives in
+ * {@code features.general} so settings screens do not violate {@code settings -/-> integrations}).
  */
 public final class PushServiceCoordinator {
 
@@ -25,6 +30,17 @@ public final class PushServiceCoordinator {
     public static final String KEY_PUSH_SERVICE_TYPE = "PushServiceType";
     public static final String KEY_PUSH_SERVICE_TYPE_IN_APP_DIALOG = "PushServiceTypeInAppDialog";
     public static final String KEY_PUSH_SERVICE_TYPE_UNIFIED_GATEWAY = "PushServiceTypeUnifiedGateway";
+    public static final String KEY_PUSH_UNIFIED_SIMPLE = "PushServiceTypeUnifiedSimple";
+    public static final String KEY_PUSH_UNIFIED_WEB_PUSH_PRIVATE_KEY = "PushServiceTypeUnifiedWebPushPrivateKey";
+    public static final String KEY_PUSH_UNIFIED_WEB_PUSH_PUBLIC_KEY = "PushServiceTypeUnifiedWebPushPublicKey";
+    public static final String KEY_PUSH_UNIFIED_WEB_PUSH_AUTH_SECRET = "PushServiceTypeUnifiedWebPushAuthSecret";
+
+    public static final Set<String> DEVICE_SPECIFIC_PUSH_KEYS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
+            KEY_PUSH_UNIFIED_SIMPLE,
+            KEY_PUSH_UNIFIED_WEB_PUSH_PRIVATE_KEY,
+            KEY_PUSH_UNIFIED_WEB_PUSH_PUBLIC_KEY,
+            KEY_PUSH_UNIFIED_WEB_PUSH_AUTH_SECRET
+    )));
 
     public static final ConfigKey.IntKey PUSH_SERVICE_TYPE = ConfigKey.intKey(
             ConfigStores.STORE_MAIN,
@@ -52,6 +68,42 @@ public final class PushServiceCoordinator {
             null
     );
 
+    public static final ConfigKey.StringKey PUSH_SERVICE_TYPE_UNIFIED_SIMPLE = ConfigKey.stringKey(
+            ConfigStores.STORE_MAIN,
+            KEY_PUSH_UNIFIED_SIMPLE,
+            "",
+            BackupPolicy.DEVICE_ONLY,
+            ConfigScope.DEVICE,
+            null
+    );
+
+    public static final ConfigKey.StringKey PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PRIVATE_KEY = ConfigKey.stringKey(
+            ConfigStores.STORE_MAIN,
+            KEY_PUSH_UNIFIED_WEB_PUSH_PRIVATE_KEY,
+            "",
+            BackupPolicy.DEVICE_ONLY,
+            ConfigScope.DEVICE,
+            null
+    );
+
+    public static final ConfigKey.StringKey PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PUBLIC_KEY = ConfigKey.stringKey(
+            ConfigStores.STORE_MAIN,
+            KEY_PUSH_UNIFIED_WEB_PUSH_PUBLIC_KEY,
+            "",
+            BackupPolicy.DEVICE_ONLY,
+            ConfigScope.DEVICE,
+            null
+    );
+
+    public static final ConfigKey.StringKey PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_AUTH_SECRET = ConfigKey.stringKey(
+            ConfigStores.STORE_MAIN,
+            KEY_PUSH_UNIFIED_WEB_PUSH_AUTH_SECRET,
+            "",
+            BackupPolicy.DEVICE_ONLY,
+            ConfigScope.DEVICE,
+            null
+    );
+
     private PushServiceCoordinator() {
     }
 
@@ -59,6 +111,10 @@ public final class PushServiceCoordinator {
         ConfigRegistry.register(PUSH_SERVICE_TYPE);
         ConfigRegistry.register(PUSH_SERVICE_TYPE_IN_APP_DIALOG);
         ConfigRegistry.register(PUSH_SERVICE_TYPE_UNIFIED_GATEWAY);
+        ConfigRegistry.register(PUSH_SERVICE_TYPE_UNIFIED_SIMPLE);
+        ConfigRegistry.register(PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PRIVATE_KEY);
+        ConfigRegistry.register(PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PUBLIC_KEY);
+        ConfigRegistry.register(PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_AUTH_SECRET);
     }
 
     public static void setPushService(boolean fcm) {

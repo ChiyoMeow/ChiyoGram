@@ -218,4 +218,53 @@ public class Phase7ConfigRetirementBaselineTest {
         assertEquals(1, GeneralConfig.ID_TYPE_API);
         assertEquals(2, GeneralConfig.ID_TYPE_BOT_API);
     }
+
+    @Test
+    public void pushKeysSupportAllRegistrationOrdersTokenLifecycleAndDuplicateRejection() {
+        // Order 1: Cold-start ChiyoConfigBootstrap first, then BackupConfigRegistry.
+        ConfigRegistry.clearForTesting();
+        io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoConfigBootstrap.registerDomainConfigs();
+        BackupConfigRegistry.registerAll();
+        assertEquals(345, ConfigRegistry.getKeysForStore(ConfigStores.STORE_MAIN).size());
+
+        // Order 2: Backup/LegacyConfigPolicies first, then GeneralConfig & PushServiceCoordinator.
+        ConfigRegistry.clearForTesting();
+        io.github.chiyomeow.chiyogram.settings.backup.LegacyConfigPolicies.registerAll();
+        GeneralConfig.registerAll();
+        PushServiceCoordinator.registerAll();
+        BackupConfigRegistry.registerAll();
+        assertEquals(345, ConfigRegistry.getKeysForStore(ConfigStores.STORE_MAIN).size());
+
+        // Order 3: Repeated registration stays idempotent, while a DIFFERENT instance with the same
+        // key name is still strictly rejected by ConfigRegistry.
+        PushServiceCoordinator.registerAll();
+        boolean duplicateRejected = false;
+        try {
+            ConfigRegistry.register(ConfigKey.stringKey(
+                    ConfigStores.STORE_MAIN,
+                    PushServiceCoordinator.KEY_PUSH_UNIFIED_SIMPLE,
+                    "",
+                    BackupPolicy.DEVICE_ONLY,
+                    ConfigScope.DEVICE,
+                    null
+            ));
+        } catch (IllegalStateException expected) {
+            duplicateRejected = true;
+        }
+        assertTrue("Duplicate ConfigKey instance for same push key must be rejected", duplicateRejected);
+
+        // Token write / read / clear lifecycle on PushServiceCoordinator keys.
+        assertEquals("", PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE.get());
+        PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE.set("https://ntfy.example/topic");
+        assertEquals("https://ntfy.example/topic", PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE.get());
+        PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE.set("");
+        assertEquals("", PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE.get());
+
+        PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PRIVATE_KEY.set("priv-b64");
+        PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PUBLIC_KEY.set("pub-b64");
+        PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_AUTH_SECRET.set("auth-b64");
+        assertEquals("priv-b64", PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PRIVATE_KEY.get());
+        assertEquals("pub-b64", PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PUBLIC_KEY.get());
+        assertEquals("auth-b64", PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_AUTH_SECRET.get());
+    }
 }

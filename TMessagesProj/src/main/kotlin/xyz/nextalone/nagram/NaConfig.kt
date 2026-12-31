@@ -191,29 +191,13 @@ object NaConfig {
     val pushServiceTypeInAppDialog = addConfig(LegacyConfigItemAdapter.forBoolean(PushServiceCoordinator.PUSH_SERVICE_TYPE_IN_APP_DIALOG))
     val pushServiceTypeUnifiedGateway = addConfig(LegacyConfigItemAdapter.forString(PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_GATEWAY))
     val pushServiceTypeUnifiedSimple =
-        addConfig(
-            "PushServiceTypeUnifiedSimple",
-            ConfigItem.configTypeString,
-            ""
-        )
+        addConfig(LegacyConfigItemAdapter.forString(PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE))
     val pushServiceTypeUnifiedWebPushPrivateKey =
-        addConfig(
-            "PushServiceTypeUnifiedWebPushPrivateKey",
-            ConfigItem.configTypeString,
-            ""
-        )
+        addConfig(LegacyConfigItemAdapter.forString(PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PRIVATE_KEY))
     val pushServiceTypeUnifiedWebPushPublicKey =
-        addConfig(
-            "PushServiceTypeUnifiedWebPushPublicKey",
-            ConfigItem.configTypeString,
-            ""
-        )
+        addConfig(LegacyConfigItemAdapter.forString(PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PUBLIC_KEY))
     val pushServiceTypeUnifiedWebPushAuthSecret =
-        addConfig(
-            "PushServiceTypeUnifiedWebPushAuthSecret",
-            ConfigItem.configTypeString,
-            ""
-        )
+        addConfig(LegacyConfigItemAdapter.forString(PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_AUTH_SECRET))
     val sendMp4DocumentAsVideo = addConfig(LegacyConfigItemAdapter.forBoolean(ExperimentalConfig.SEND_MP4_DOCUMENT_AS_VIDEO))
     val disableChannelMuteButton =
         addConfig(LegacyConfigItemAdapter.forBoolean(ChatInteractionConfig.DISABLE_CHANNEL_MUTE_BUTTON))

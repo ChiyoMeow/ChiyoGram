@@ -22,8 +22,8 @@ import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
 
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 import io.github.chiyomeow.chiyogram.integrations.unifiedpush.WebPushDecryptor;
-import xyz.nextalone.nagram.NaConfig;
 
 @SuppressWarnings("NullableProblems")
 public class UnifiedPushService extends PushService {
@@ -61,7 +61,7 @@ public class UnifiedPushService extends PushService {
                 SharedConfig.pushStringGetTimeEnd = SystemClock.elapsedRealtime();
                 ensureWebPushKeys();
 
-                String gateway = NaConfig.getPreferences().getString(NaConfig.INSTANCE.getPushServiceTypeUnifiedGateway().getKey(), "");
+                String gateway = PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_GATEWAY.get();
                 if (gateway.isEmpty()) {
                     gateway = UP_GATEWAY_DEFAULT;
                 }
@@ -175,16 +175,16 @@ public class UnifiedPushService extends PushService {
     }
 
     private static boolean isUnifiedPushDisabled() {
-        return NaConfig.getPreferences().getInt(NaConfig.INSTANCE.getPushServiceType().getKey(), 1) != 2;
+        return PushServiceCoordinator.PUSH_SERVICE_TYPE.get() != PushServiceCoordinator.PUSH_UNIFIED;
     }
 
     private static synchronized void loadWebPushKeys() {
         if (webPushPrivateKey != null && webPushPublicKey != null && webPushAuthSecret != null) {
             return;
         }
-        String priv = NaConfig.getPreferences().getString(NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPrivateKey().getKey(), "");
-        String pub = NaConfig.getPreferences().getString(NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPublicKey().getKey(), "");
-        String auth = NaConfig.getPreferences().getString(NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushAuthSecret().getKey(), "");
+        String priv = PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PRIVATE_KEY.get();
+        String pub = PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PUBLIC_KEY.get();
+        String auth = PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_AUTH_SECRET.get();
         if (TextUtils.isEmpty(priv) && TextUtils.isEmpty(pub) && TextUtils.isEmpty(auth)) {
             return;
         }
@@ -206,9 +206,9 @@ public class UnifiedPushService extends PushService {
             webPushPrivateKey = null;
             webPushPublicKey = null;
             webPushAuthSecret = null;
-            NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPrivateKey().setConfigString("");
-            NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPublicKey().setConfigString("");
-            NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushAuthSecret().setConfigString("");
+            PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PRIVATE_KEY.set("");
+            PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PUBLIC_KEY.set("");
+            PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_AUTH_SECRET.set("");
             FileLog.e(e);
         }
     }
@@ -231,9 +231,9 @@ public class UnifiedPushService extends PushService {
             Utilities.random.nextBytes(secret);
             webPushAuthSecret = secret;
 
-            NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPrivateKey().setConfigString(Base64.encodeToString(webPushPrivateKey, Base64.DEFAULT));
-            NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushPublicKey().setConfigString(Base64.encodeToString(webPushPublicKey, Base64.DEFAULT));
-            NaConfig.INSTANCE.getPushServiceTypeUnifiedWebPushAuthSecret().setConfigString(Base64.encodeToString(webPushAuthSecret, Base64.DEFAULT));
+            PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PRIVATE_KEY.set(Base64.encodeToString(webPushPrivateKey, Base64.DEFAULT));
+            PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PUBLIC_KEY.set(Base64.encodeToString(webPushPublicKey, Base64.DEFAULT));
+            PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_AUTH_SECRET.set(Base64.encodeToString(webPushAuthSecret, Base64.DEFAULT));
         } catch (Exception e) {
             FileLog.e(e);
         }

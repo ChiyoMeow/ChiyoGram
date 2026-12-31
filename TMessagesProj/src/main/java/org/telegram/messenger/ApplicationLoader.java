@@ -60,6 +60,7 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
 import io.github.chiyomeow.chiyogram.core.AppRestartBridge;
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 import io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoConfigBootstrap;
 import io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoFeatureWiring;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
@@ -452,7 +453,7 @@ public class ApplicationLoader extends Application {
             AndroidUtilities.runOnUIThread(() -> {
                 try {
                     Log.d("TFOSS", "Starting push service...");
-                    if (NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool()) {
+                    if (PushServiceCoordinator.PUSH_SERVICE_TYPE_IN_APP_DIALOG.get()) {
                         applicationContext.startForegroundService(new Intent(applicationContext, NotificationsService.class));
                     } else {
                         applicationContext.startService(new Intent(applicationContext, NotificationsService.class));

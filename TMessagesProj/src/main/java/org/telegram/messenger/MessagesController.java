@@ -14683,7 +14683,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         boolean registeredForCurrentPush = getUserConfig().registeredForPush && pushType == SharedConfig.pushType && regid.equals(SharedConfig.pushString);
         if (pushType == PushListenerController.PUSH_TYPE_WEB) {
-            String simplePushToken = NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().String();
+            String simplePushToken = io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE.get();
             if (!registeredForCurrentPush || !simplePushToken.equals(registeredSimplePushToken)) {
                 registerSimplePush(simplePushToken);
             }
@@ -24444,7 +24444,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (registrationId != simplePushRegistrationId) {
                     return;
                 }
-                String currentToken = NaConfig.getPreferences().getString(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().getKey(), "");
+                String currentToken = io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE.get();
                 boolean currentRegistration = token.equals(currentToken);
                 if (response instanceof TLRPC.TL_boolTrue && currentRegistration) {
                     FileLog.d("account " + currentAccount + " registered simple push");

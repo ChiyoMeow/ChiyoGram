@@ -21,6 +21,7 @@ import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
 import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 import io.github.chiyomeow.chiyogram.features.history.HistoryConfig;
 import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
 import io.github.chiyomeow.chiyogram.features.media.download.DownloadFilterPolicy;
@@ -52,10 +53,10 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
  */
 public final class LegacyConfigPolicies {
 
-    public static final String KEY_PUSH_UNIFIED_SIMPLE = "PushServiceTypeUnifiedSimple";
-    public static final String KEY_PUSH_UNIFIED_PRIVATE = "PushServiceTypeUnifiedWebPushPrivateKey";
-    public static final String KEY_PUSH_UNIFIED_PUBLIC = "PushServiceTypeUnifiedWebPushPublicKey";
-    public static final String KEY_PUSH_UNIFIED_AUTH_SECRET = "PushServiceTypeUnifiedWebPushAuthSecret";
+    public static final String KEY_PUSH_UNIFIED_SIMPLE = PushServiceCoordinator.KEY_PUSH_UNIFIED_SIMPLE;
+    public static final String KEY_PUSH_UNIFIED_PRIVATE = PushServiceCoordinator.KEY_PUSH_UNIFIED_WEB_PUSH_PRIVATE_KEY;
+    public static final String KEY_PUSH_UNIFIED_PUBLIC = PushServiceCoordinator.KEY_PUSH_UNIFIED_WEB_PUSH_PUBLIC_KEY;
+    public static final String KEY_PUSH_UNIFIED_AUTH_SECRET = PushServiceCoordinator.KEY_PUSH_UNIFIED_WEB_PUSH_AUTH_SECRET;
 
     public static final String PREFIX_GHOST_READ_EXCLUSION = "ghostModeReadExclusion_";
     public static final String PREFIX_GHOST_TYPING_EXCLUSION = "ghostModeTypingExclusion_";
@@ -71,12 +72,7 @@ public final class LegacyConfigPolicies {
 
     public static final List<String> EXPLICIT_OPT_IN_API_KEYS = Collections.emptyList();
 
-    public static final Set<String> DEVICE_SPECIFIC_PUSH_KEYS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
-            KEY_PUSH_UNIFIED_SIMPLE,
-            KEY_PUSH_UNIFIED_PRIVATE,
-            KEY_PUSH_UNIFIED_PUBLIC,
-            KEY_PUSH_UNIFIED_AUTH_SECRET
-    )));
+    public static final Set<String> DEVICE_SPECIFIC_PUSH_KEYS = PushServiceCoordinator.DEVICE_SPECIFIC_PUSH_KEYS;
 
     private static final List<ConfigKey<?>> LEGACY_POLICY_KEYS;
     private static final List<ConfigRegistry.DynamicKeyRule> LEGACY_DYNAMIC_RULES;
@@ -86,10 +82,6 @@ public final class LegacyConfigPolicies {
         for (String key : EXPLICIT_OPT_IN_API_KEYS) {
             keys.add(ConfigKey.stringKey(
                     ConfigStores.STORE_MAIN, key, "", BackupPolicy.EXPLICIT_OPT_IN, ConfigScope.GLOBAL, null));
-        }
-        for (String key : DEVICE_SPECIFIC_PUSH_KEYS) {
-            keys.add(ConfigKey.stringKey(
-                    ConfigStores.STORE_MAIN, key, "", BackupPolicy.DEVICE_ONLY, ConfigScope.DEVICE, null));
         }
         // Historical legacy boolean keys kept strictly typed (and distinct from modern keys such as
         // SortByUnread) for backward-compatible settings backup decode/encode during Phase 6C/7.
@@ -112,6 +104,7 @@ public final class LegacyConfigPolicies {
      */
     public static void registerAll() {
         CustomApiConfig.registerAll();
+        PushServiceCoordinator.registerAll();
         TranslatorConfig.registerAll();
         NetworkConfig.registerAll();
         DialogConfig.registerAll();
