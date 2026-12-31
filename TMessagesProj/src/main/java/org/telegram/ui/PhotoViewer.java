@@ -357,6 +357,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.media.VideoFrameClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
@@ -5438,10 +5439,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                 for (int a = 0; a < dids.size(); a++) {
                                     long did = dids.get(a).dialogId;
                                     if (message != null) {
-                                        SendMessagesHelper.getInstance(currentAccount).sendMessage(SendMessagesHelper.SendMessageParams.of(message.toString(), did, null, null, null, true, null, null, null, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0, null, false));
+                                        SendMessagesHelper.getInstance(currentAccount).sendMessage(SendMessagesHelper.SendMessageParams.of(message.toString(), did, null, null, null, true, null, null, null, !GhostConfig.isSilentMessageByDefaultEffective(), 0, 0, null, false));
                                     }
                                     boolean effectiveNoQuote = id == gallery_menu_send_noquote || (currentMessageObject != null && currentMessageObject.isAyuDeleted());
-                                    SendMessagesHelper.getInstance(currentAccount).sendMessage(fmessages, did, effectiveNoQuote, false, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0);
+                                    SendMessagesHelper.getInstance(currentAccount).sendMessage(fmessages, did, effectiveNoQuote, false, !GhostConfig.isSilentMessageByDefaultEffective(), 0, 0);
                                 }
                                 fragment1.finishFragment();
                                 if (parentChatActivityFinal != null) {
@@ -7744,7 +7745,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (parentChatActivity != null && parentChatActivity.isInScheduleMode() && !parentChatActivity.isEditingMessageMedia()) {
                 showScheduleDatePickerDialog();
             } else {
-                sendPressed(!NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0);
+                sendPressed(!GhostConfig.isSilentMessageByDefaultEffective(), 0, 0);
             }
         });
         pickerViewSendButton.setOnLongClickListener(view -> {
@@ -7770,7 +7771,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             final boolean canEdit = placeProvider != null && placeProvider.canEdit(currentIndex);
             final boolean canReplace = placeProvider != null && placeProvider.canReplace(currentIndex);
             final boolean userIsSelf = UserObject.isUserSelf(user);
-            final boolean silentByDefault = NaConfig.INSTANCE.getSilentMessageByDefault().Bool();
+            final boolean silentByDefault = GhostConfig.isSilentMessageByDefaultEffective();
 
             Object currentObject = imagesArrLocals.get(currentIndex);
             boolean canSpoiler = fragment instanceof ChatActivity && !((ChatActivity) fragment).isSecretChat() && currentObject instanceof MediaController.PhotoEntry;

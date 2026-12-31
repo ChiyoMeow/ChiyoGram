@@ -267,4 +267,38 @@ public class Phase7ConfigRetirementBaselineTest {
         assertEquals("pub-b64", PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PUBLIC_KEY.get());
         assertEquals("auth-b64", PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_AUTH_SECRET.get());
     }
+
+    @Test
+    public void sendingCallSitesNeverReadRawSilentMessageBooleanDirectly() throws Exception {
+        java.nio.file.Path telegramRoot = locateTelegramSourceRoot();
+        java.util.List<String> rawViolations = new java.util.ArrayList<>();
+        java.util.List<String> legacyViolations = new java.util.ArrayList<>();
+        try (java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(telegramRoot)) {
+            for (java.nio.file.Path path : walk.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String content = java.nio.file.Files.readString(path);
+                if (content.contains("SILENT_MESSAGE_BY_DEFAULT.get()")) {
+                    rawViolations.add(telegramRoot.relativize(path).toString());
+                }
+                if (content.contains("getSilentMessageByDefault")) {
+                    legacyViolations.add(telegramRoot.relativize(path).toString());
+                }
+            }
+        }
+        assertTrue("Telegram sending paths must use GhostConfig.isSilentMessageByDefaultEffective(), never raw SILENT_MESSAGE_BY_DEFAULT.get(): " + rawViolations,
+                rawViolations.isEmpty());
+        assertTrue("No legacy getSilentMessageByDefault references may remain in org.telegram: " + legacyViolations,
+                legacyViolations.isEmpty());
+    }
+
+    private static java.nio.file.Path locateTelegramSourceRoot() {
+        java.nio.file.Path direct = java.nio.file.Paths.get("TMessagesProj/src/main/java/org/telegram");
+        if (java.nio.file.Files.isDirectory(direct)) {
+            return direct;
+        }
+        java.nio.file.Path fromModule = java.nio.file.Paths.get("src/main/java/org/telegram");
+        if (java.nio.file.Files.isDirectory(fromModule)) {
+            return fromModule;
+        }
+        throw new AssertionError("Cannot locate org/telegram source root");
+    }
 }

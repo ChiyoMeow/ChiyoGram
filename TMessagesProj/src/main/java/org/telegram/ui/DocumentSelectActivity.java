@@ -108,7 +108,7 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
 import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 
 public class DocumentSelectActivity extends BaseFragment {
 
@@ -678,7 +678,7 @@ public class DocumentSelectActivity extends BaseFragment {
             if (chatActivity != null && chatActivity.isInScheduleMode()) {
                 AlertsCreator.createScheduleDatePickerDialog(getParentActivity(), chatActivity.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> sendSelectedFiles(notify, scheduleDate));
             } else {
-                sendSelectedFiles(!NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0);
+                sendSelectedFiles(!GhostConfig.isSilentMessageByDefaultEffective(), 0);
             }
         });
         writeButton.setOnLongClickListener(view -> {
@@ -748,7 +748,7 @@ public class DocumentSelectActivity extends BaseFragment {
                         } else if (num == 1) {
                             AlertsCreator.createScheduleDatePickerDialog(getParentActivity(), chatActivity.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> sendSelectedFiles(notify, scheduleDate));
                         } else if (num == 2) {
-                            sendSelectedFiles(!NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0);
+                            sendSelectedFiles(!GhostConfig.isSilentMessageByDefaultEffective(), 0);
                         }
                     });
                     itemCells[a].setOnLongClickListener(v -> {

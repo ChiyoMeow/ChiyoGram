@@ -300,6 +300,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 import io.github.chiyomeow.chiyogram.settings.screens.privacy.GhostModeSettingsActivity;
 import io.github.chiyomeow.chiyogram.features.bookmarks.ui.BookmarkManagerActivity;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import xyz.nextalone.nagram.NaConfig;
 
 public class DialogsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, FloatingDebugProvider, FactorAnimator.Target, MainTabsActivity.TabFragmentDelegate {
@@ -12430,7 +12431,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         final boolean multipleMedia = sharedMediaEntries != null && sharedMediaEntries.size() > 1;
-        boolean sendWithoutSoundNax = NaConfig.INSTANCE.getSilentMessageByDefault().Bool();
+        boolean sendWithoutSoundNax = GhostConfig.isSilentMessageByDefaultEffective();
 
         final ItemOptions options = ItemOptions.makeOptions(this, view);
         final ActionBarMenuSubItem[] showSendersNameItem = new ActionBarMenuSubItem[1];
