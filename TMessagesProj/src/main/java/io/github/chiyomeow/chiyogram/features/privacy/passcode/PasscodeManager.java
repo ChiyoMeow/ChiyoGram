@@ -11,7 +11,12 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.LaunchActivity;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
@@ -51,6 +56,36 @@ public final class PasscodeManager {
     private static final String KEY_SETTINGS_HASH = "settingsHash";
     private static final String KEY_HIDE_SETTINGS = "hideSettings";
     static final String KEY_PENDING_PIN_CLEANUP_HASH = "pendingIncompatiblePinCleanupHash";
+
+    private static final class PendingCleanupRecord {
+        final String expectedMainHash;
+        final boolean removePanic;
+        final Set<Integer> targetAccounts;
+
+        PendingCleanupRecord(@NonNull String expectedMainHash, boolean removePanic, @NonNull Set<Integer> targetAccounts) {
+            this.expectedMainHash = expectedMainHash;
+            this.removePanic = removePanic;
+            this.targetAccounts = Collections.unmodifiableSet(new LinkedHashSet<>(targetAccounts));
+        }
+    }
+
+    /**
+     * Per-{@link ConfigStore} in-process tracker for unconfirmed PIN-switch cleanup. Guards against
+     * Android {@code SharedPreferences.Editor.commit()} mutating the in-memory map before
+     * {@code writeToDisk()} returns {@code false}, ensuring an immediate in-process retry always
+     * executes a real batch commit instead of falsely seeing an empty memory state.
+     */
+    private static final Map<ConfigStore, PendingCleanupRecord> PENDING_CLEANUP_BY_STORE =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    public enum CleanupRetryResult {
+        /** No pending cleanup marker exists (or stale marker for an old main lock was discarded). */
+        NOTHING_PENDING,
+        /** Incompatible credentials were durably cleared and the pending marker was removed. */
+        COMPLETED,
+        /** Durable persistence failed; pending state remains recorded for retry or next startup. */
+        RETRY_NEEDED
+    }
 
     public enum AuthContext {
         /** Lockscreen unlock ({@code PasscodeView}): allows account switch and panic code. */
@@ -394,10 +429,13 @@ public final class PasscodeManager {
                 && targetMainPasscodeType == MAIN_TYPE_PIN
                 && hasCredentialsIncompatibleWithMainPasscodeType(targetMainPasscodeType, maxAccountCount);
 
+        ConfigStore s = store();
+        PendingCleanupRecord pendingRecord = null;
         if (needsIncompatibleCleanup) {
+            pendingRecord = captureIncompatibleTargets(prepared.hashHex, targetMainPasscodeType, maxAccountCount);
             boolean markerCommitted;
             try {
-                markerCommitted = store().putStringCommit(KEY_PENDING_PIN_CLEANUP_HASH, prepared.hashHex);
+                markerCommitted = s.putStringCommit(KEY_PENDING_PIN_CLEANUP_HASH, prepared.hashHex);
             } catch (Exception e) {
                 FileLog.e(e);
                 markerCommitted = false;
@@ -405,6 +443,7 @@ public final class PasscodeManager {
             if (!markerCommitted) {
                 return MainPasscodeChangeResult.NOT_APPLIED;
             }
+            PENDING_CLEANUP_BY_STORE.put(s, pendingRecord);
         }
 
         boolean committed;
@@ -417,14 +456,16 @@ public final class PasscodeManager {
         if (!committed) {
             if (needsIncompatibleCleanup) {
                 try {
-                    store().removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
+                    s.removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
                 } catch (Exception ignore) {
                 }
+                PENDING_CLEANUP_BY_STORE.remove(s);
             }
             return MainPasscodeChangeResult.NOT_APPLIED;
         }
         if (needsIncompatibleCleanup) {
-            boolean cleaned = removeIncompatibleCredentialsAndClearMarkerCommit(targetMainPasscodeType, maxAccountCount);
+            boolean cleaned = removeIncompatibleCredentialsThenClearMarkerCommit(
+                    s, targetMainPasscodeType, maxAccountCount, pendingRecord);
             if (!cleaned) {
                 return MainPasscodeChangeResult.APPLIED_CLEANUP_PENDING;
             }
@@ -476,62 +517,137 @@ public final class PasscodeManager {
     }
 
     public static boolean hasPendingPinCleanup() {
-        return store().contains(KEY_PENDING_PIN_CLEANUP_HASH);
+        ConfigStore s = store();
+        return PENDING_CLEANUP_BY_STORE.containsKey(s) || s.contains(KEY_PENDING_PIN_CLEANUP_HASH);
     }
 
     public static boolean retryPendingPinCleanupSync(int maxAccountCount) {
-        return reconcilePendingPinCleanup(SharedConfig.passcodeHash, SharedConfig.passcodeType, maxAccountCount);
+        return retryPendingPinCleanupDetailed(maxAccountCount) == CleanupRetryResult.COMPLETED;
+    }
+
+    @NonNull
+    public static CleanupRetryResult retryPendingPinCleanupDetailed(int maxAccountCount) {
+        return reconcilePendingPinCleanupDetailed(
+                SharedConfig.passcodeHash, SharedConfig.passcodeType, maxAccountCount);
     }
 
     /**
-     * Completes or discards an interrupted two-store PIN switch on startup.
+     * Completes or discards an interrupted two-store PIN switch on startup or explicit retry.
      *
-     * <p>If the persisted pending marker matches {@code currentMainPasscodeHash} and the active
-     * main passcode type is {@link #MAIN_TYPE_PIN}, finishes removing incompatible credentials and
-     * clears the marker. Otherwise the main PIN switch never committed, so only the stale marker
-     * is removed and all existing credentials are preserved.
+     * @return {@code true} only when a matching pending cleanup completed durably ({@link CleanupRetryResult#COMPLETED})
      */
     public static boolean reconcilePendingPinCleanup(
             @Nullable String currentMainPasscodeHash,
             int currentMainPasscodeType,
             int maxAccountCount
     ) {
+        return reconcilePendingPinCleanupDetailed(
+                currentMainPasscodeHash, currentMainPasscodeType, maxAccountCount) == CleanupRetryResult.COMPLETED;
+    }
+
+    @NonNull
+    public static CleanupRetryResult reconcilePendingPinCleanupDetailed(
+            @Nullable String currentMainPasscodeHash,
+            int currentMainPasscodeType,
+            int maxAccountCount
+    ) {
         ConfigStore s = store();
-        if (!s.contains(KEY_PENDING_PIN_CLEANUP_HASH)) {
-            return false;
+        PendingCleanupRecord inMemory = PENDING_CLEANUP_BY_STORE.get(s);
+        boolean inStore = s.contains(KEY_PENDING_PIN_CLEANUP_HASH);
+        if (inMemory == null && !inStore) {
+            return CleanupRetryResult.NOTHING_PENDING;
         }
-        String pendingHash = s.getString(KEY_PENDING_PIN_CLEANUP_HASH, "");
+        String pendingHash = inMemory != null
+                ? inMemory.expectedMainHash
+                : s.getString(KEY_PENDING_PIN_CLEANUP_HASH, "");
         if (pendingHash == null || pendingHash.isEmpty()) {
-            s.removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
-            return false;
+            if (safeRemoveMarkerCommit(s)) {
+                PENDING_CLEANUP_BY_STORE.remove(s);
+                return CleanupRetryResult.NOTHING_PENDING;
+            }
+            return CleanupRetryResult.RETRY_NEEDED;
         }
         if (currentMainPasscodeType == MAIN_TYPE_PIN
                 && currentMainPasscodeHash != null
                 && pendingHash.equals(currentMainPasscodeHash)) {
-            return removeIncompatibleCredentialsAndClearMarkerCommit(MAIN_TYPE_PIN, maxAccountCount);
+            boolean done = removeIncompatibleCredentialsThenClearMarkerCommit(
+                    s, MAIN_TYPE_PIN, maxAccountCount, inMemory);
+            return done ? CleanupRetryResult.COMPLETED : CleanupRetryResult.RETRY_NEEDED;
         }
-        // Main PIN switch never committed to userconfing: drop stale marker, preserve credentials.
-        s.removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
-        return false;
+        // Main PIN switch never committed (or main passcode subsequently changed):
+        // drop stale marker while preserving all current credentials.
+        if (safeRemoveMarkerCommit(s)) {
+            PENDING_CLEANUP_BY_STORE.remove(s);
+            return CleanupRetryResult.NOTHING_PENDING;
+        }
+        return CleanupRetryResult.RETRY_NEEDED;
     }
 
-    private static boolean removeIncompatibleCredentialsAndClearMarkerCommit(
+    @NonNull
+    private static PendingCleanupRecord captureIncompatibleTargets(
+            @NonNull String expectedMainHash,
             int targetMainPasscodeType,
             int maxAccountCount
     ) {
-        if (targetMainPasscodeType != MAIN_TYPE_PIN) {
-            return store().removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
-        }
         boolean removePanic = isCredentialIncompatibleWithMainPasscodeType(PANIC_ACCOUNT_ID, targetMainPasscodeType);
+        Set<Integer> accounts = new LinkedHashSet<>();
         int limit = Math.max(0, maxAccountCount);
-        java.util.List<Integer> accountsToRemove = new java.util.ArrayList<>();
+        for (int a = 0; a < limit; a++) {
+            if (isCredentialIncompatibleWithMainPasscodeType(a, targetMainPasscodeType)) {
+                accounts.add(a);
+            }
+        }
+        return new PendingCleanupRecord(expectedMainHash, removePanic, accounts);
+    }
+
+    private static boolean safeRemoveMarkerCommit(@NonNull ConfigStore s) {
+        try {
+            return s.removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    /**
+     * Two-step idempotent durable cleanup:
+     * <ol>
+     *   <li>Durably remove incompatible credentials via {@link ConfigStore#editCommit} WITHOUT
+     *       removing {@link #KEY_PENDING_PIN_CLEANUP_HASH}. Even if an earlier failed commit
+     *       already mutated in-memory state, {@code recordedTargets} ensures this retry always
+     *       issues a real batch commit to flush removals to disk.</li>
+     *   <li>ONLY after Step 1 returns {@code true}, durably remove {@link #KEY_PENDING_PIN_CLEANUP_HASH}
+     *       via {@link ConfigStore#removeCommit} and clear the in-process pending tracker.</li>
+     * </ol>
+     */
+    private static boolean removeIncompatibleCredentialsThenClearMarkerCommit(
+            @NonNull ConfigStore s,
+            int targetMainPasscodeType,
+            int maxAccountCount,
+            @Nullable PendingCleanupRecord recordedTargets
+    ) {
+        if (targetMainPasscodeType != MAIN_TYPE_PIN) {
+            if (safeRemoveMarkerCommit(s)) {
+                PENDING_CLEANUP_BY_STORE.remove(s);
+                return true;
+            }
+            return false;
+        }
+        boolean removePanic = isCredentialIncompatibleWithMainPasscodeType(PANIC_ACCOUNT_ID, targetMainPasscodeType)
+                || (recordedTargets != null && recordedTargets.removePanic);
+        Set<Integer> accountsToRemove = new LinkedHashSet<>();
+        if (recordedTargets != null) {
+            accountsToRemove.addAll(recordedTargets.targetAccounts);
+        }
+        int limit = Math.max(0, maxAccountCount);
         for (int a = 0; a < limit; a++) {
             if (isCredentialIncompatibleWithMainPasscodeType(a, targetMainPasscodeType)) {
                 accountsToRemove.add(a);
             }
         }
+        boolean credentialsCommitted;
         try {
-            return store().editCommit(batch -> {
+            credentialsCommitted = s.editCommit(batch -> {
                 if (removePanic) {
                     batch.remove(PREFIX_HASH + PANIC_ACCOUNT_ID);
                     batch.remove(PREFIX_SALT + PANIC_ACCOUNT_ID);
@@ -544,12 +660,19 @@ public final class PasscodeManager {
                     batch.remove(PREFIX_TYPE + a);
                     batch.remove(PREFIX_HIDE + a);
                 }
-                batch.remove(KEY_PENDING_PIN_CLEANUP_HASH);
             });
         } catch (Exception e) {
             FileLog.e(e);
+            credentialsCommitted = false;
+        }
+        if (!credentialsCommitted) {
             return false;
         }
+        if (!safeRemoveMarkerCommit(s)) {
+            return false;
+        }
+        PENDING_CLEANUP_BY_STORE.remove(s);
+        return true;
     }
 
     /**

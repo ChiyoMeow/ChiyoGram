@@ -1215,15 +1215,22 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                         finishPasscodeSetup(isFirst, false))
                 .setPositiveButton(LocaleController.getString(R.string.Retry), (d, which) -> {
                     Utilities.globalQueue.postRunnable(() -> {
-                        boolean cleaned = PasscodeManager.retryPendingPinCleanupSync(UserConfig.MAX_ACCOUNT_COUNT);
+                        PasscodeManager.CleanupRetryResult retryResult =
+                                PasscodeManager.retryPendingPinCleanupDetailed(UserConfig.MAX_ACCOUNT_COUNT);
                         AndroidUtilities.runOnUIThread(() -> {
+                            if (retryResult == PasscodeManager.CleanupRetryResult.COMPLETED) {
+                                // Refresh hidden-account visibility across accounts even if fragment finished.
+                                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                                    NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
+                                }
+                            }
                             if (isFinished) {
                                 return;
                             }
-                            if (cleaned) {
-                                finishPasscodeSetup(isFirst, false);
-                            } else {
+                            if (retryResult == PasscodeManager.CleanupRetryResult.RETRY_NEEDED) {
                                 showPinCleanupPendingDialog(isFirst);
+                            } else {
+                                finishPasscodeSetup(isFirst, false);
                             }
                         });
                     });

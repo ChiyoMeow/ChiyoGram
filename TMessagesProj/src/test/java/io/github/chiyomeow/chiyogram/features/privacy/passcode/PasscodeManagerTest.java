@@ -523,8 +523,79 @@ public class PasscodeManagerTest {
         assertTrue(PasscodeManager.isAccountHidden(0, true));
 
         // Repeated reconciliation is strictly idempotent with zero side effects!
+        assertEquals(PasscodeManager.CleanupRetryResult.NOTHING_PENDING,
+                PasscodeManager.reconcilePendingPinCleanupDetailed(savedHash[0], PasscodeManager.MAIN_TYPE_PIN, 4));
         assertFalse(PasscodeManager.reconcilePendingPinCleanup(savedHash[0], PasscodeManager.MAIN_TYPE_PIN, 4));
         assertTrue(PasscodeManager.hasPasscodeForAccount(0));
+    }
+
+    @Test
+    public void memoryFirstDiskFailureStillKeepsCleanupPendingAndExecutesRealRetryCommit() {
+        // Simulates Android SharedPreferencesImpl mutating in-memory map BEFORE writeToDisk() fails.
+        for (boolean mutateMemoryBeforeFail : new boolean[]{false, true}) {
+            var local = new ConfigStores.InMemoryConfigStore(PasscodeConfig.STORE_PASSCODE);
+            int[] editCommitAttempts = {0};
+            var failRemoveMarkerOnce = new java.util.concurrent.atomic.AtomicBoolean(false);
+            io.github.chiyomeow.chiyogram.core.config.ConfigStore store =
+                    (io.github.chiyomeow.chiyogram.core.config.ConfigStore) java.lang.reflect.Proxy.newProxyInstance(
+                            io.github.chiyomeow.chiyogram.core.config.ConfigStore.class.getClassLoader(),
+                            new Class<?>[]{io.github.chiyomeow.chiyogram.core.config.ConfigStore.class},
+                            (proxy, method, args) -> {
+                                if ("editCommit".equals(method.getName()) && ++editCommitAttempts[0] == 1) {
+                                    if (mutateMemoryBeforeFail) {
+                                        method.invoke(local, args);
+                                    }
+                                    return false;
+                                }
+                                if ("removeCommit".equals(method.getName())
+                                        && failRemoveMarkerOnce.compareAndSet(true, false)) {
+                                    if (mutateMemoryBeforeFail) {
+                                        method.invoke(local, args);
+                                    }
+                                    return false;
+                                }
+                                return method.invoke(local, args);
+                            }
+                    );
+            ConfigStores.setFactoryForTesting(name -> PasscodeConfig.STORE_PASSCODE.equals(name) ? store : mainStore);
+
+            assertTrue(PasscodeManager.setPasscodeForAccount("1234", 0));
+            assertTrue(PasscodeManager.setPasscodeForAccount("demo-word", 1));
+            PasscodeManager.setHideAccount(1, true);
+
+            String[] hash = new String[1];
+            var result = PasscodeManager.applyMainPasscodeChangeDetailed(
+                    "4321",
+                    PasscodeManager.MAIN_TYPE_PIN,
+                    4,
+                    true,
+                    (prepared, type) -> {
+                        hash[0] = prepared.hashHex;
+                        return true;
+                    }
+            );
+            assertEquals("mutateMemoryBeforeFail=" + mutateMemoryBeforeFail,
+                    PasscodeManager.MainPasscodeChangeResult.APPLIED_CLEANUP_PENDING, result);
+            assertTrue("Pending state must remain visible for immediate retry even when memory mutated first",
+                    PasscodeManager.hasPendingPinCleanup());
+
+            // Also verify Step 2 (removeCommit marker failure) keeps pending state and succeeds on next retry!
+            failRemoveMarkerOnce.set(true);
+            assertEquals(PasscodeManager.CleanupRetryResult.RETRY_NEEDED,
+                    PasscodeManager.reconcilePendingPinCleanupDetailed(hash[0], PasscodeManager.MAIN_TYPE_PIN, 4));
+            assertTrue("Failed marker removal must keep pending state retryable",
+                    PasscodeManager.hasPendingPinCleanup());
+            assertTrue("Retry must have issued a real second editCommit", editCommitAttempts[0] >= 2);
+
+            // Final retry completes cleanly and clears marker!
+            assertEquals(PasscodeManager.CleanupRetryResult.COMPLETED,
+                    PasscodeManager.reconcilePendingPinCleanupDetailed(hash[0], PasscodeManager.MAIN_TYPE_PIN, 4));
+            assertFalse(PasscodeManager.hasPendingPinCleanup());
+            assertFalse(PasscodeManager.hasPasscodeForAccount(1));
+            assertTrue("Compatible 4-digit PIN account must stay intact", PasscodeManager.hasPasscodeForAccount(0));
+            assertEquals(PasscodeManager.CleanupRetryResult.NOTHING_PENDING,
+                    PasscodeManager.reconcilePendingPinCleanupDetailed(hash[0], PasscodeManager.MAIN_TYPE_PIN, 4));
+        }
     }
 
     @Test
