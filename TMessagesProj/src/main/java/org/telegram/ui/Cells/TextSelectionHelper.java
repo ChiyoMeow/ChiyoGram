@@ -74,8 +74,6 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.RestrictedLanguagesSelectActivity;
 
 import java.util.ArrayList;
-
-import tw.nekomimi.nekogram.NekoConfig;
 import io.github.chiyomeow.chiyogram.features.messages.EntitiesHelper;
 import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
@@ -84,6 +82,7 @@ import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
 import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.SelectableView> {
 
     protected int textX;
@@ -292,7 +291,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
 
                 selectedView = newView;
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) textSelectionOverlay.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) textSelectionOverlay.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                 } catch (Exception ignored) {}
                 AndroidUtilities.cancelRunOnUIThread(showActionsRunnable);
                 AndroidUtilities.runOnUIThread(showActionsRunnable);

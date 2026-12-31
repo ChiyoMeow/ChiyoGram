@@ -86,9 +86,9 @@ import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.animator.ReplaceAnimator;
 import java.util.HashSet;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 public class ActionBar extends FrameLayout implements FactorAnimator.Target, Theme.Colorable, MenuOverlayHost {
 
     public static class ActionBarMenuOnItemClick {
@@ -564,21 +564,21 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     }
                 }
             }
-            if (NekoConfig.actionBarDecoration.Int() == 3) {
+            if (DialogAppearanceConfig.ACTION_BAR_DECORATION.get() == 3) {
                 if (snowflakesEffect != null) {
                     snowflakesEffect = null;
                 }
                 if (fireworksEffect != null) {
                     fireworksEffect = null;
                 }
-            } else if (NekoConfig.actionBarDecoration.Int() == 2) {
+            } else if (DialogAppearanceConfig.ACTION_BAR_DECORATION.get() == 2) {
                 if (snowflakesEffect != null) {
                     snowflakesEffect = null;
                 }
                 if (fireworksEffect == null) {
                     fireworksEffect = new FireworksEffect();
                 }
-            } else if (NekoConfig.actionBarDecoration.Int() == 1 || Theme.canStartHolidayAnimation()) {
+            } else if (DialogAppearanceConfig.ACTION_BAR_DECORATION.get() == 1 || Theme.canStartHolidayAnimation()) {
                 if (fireworksEffect != null) {
                     fireworksEffect = null;
                 }
@@ -703,7 +703,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         } else {
             addView(titleTextView[i], 0, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
         }
-        if (NaConfig.INSTANCE.getCustomTitleUserName().Bool() && titleScrollNonFitText) {
+        if (DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME.get() && titleScrollNonFitText) {
             titleTextView[i].setScrollNonFitText(true);
         }
     }
@@ -757,7 +757,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (titleTextView[0] != null) {
             titleTextView[0].setVisibility(value != null && !isSearchFieldVisible ? VISIBLE : INVISIBLE);
             titleTextView[0].setText(lastTitle = value);
-            if (UserConfig.getInstance(UserConfig.selectedAccount).isPremiumOrLocal() || (NekoConfig.isGhostModeActive() && NekoConfig.showGhostModeStatus.Bool())) {
+            if (UserConfig.getInstance(UserConfig.selectedAccount).isPremiumOrLocal() || (GhostConfig.isGhostModeActive() && GhostConfig.SHOW_GHOST_MODE_STATUS.get())) {
                 if (attached && lastRightDrawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) {
                     ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) lastRightDrawable).setParentView(null);
                 }
@@ -817,7 +817,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (titleTextView[0] != null) {
             titleTextView[0].setScrollNonFitText(b);
         }
-        if (NaConfig.INSTANCE.getCustomTitleUserName().Bool()) {
+        if (DialogAppearanceConfig.CUSTOM_TITLE_USER_NAME.get()) {
             titleScrollNonFitText = b;
         }
     }
@@ -2717,7 +2717,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     public void unreadBadgeSetCount(int count) {
-        if (backButtonImageView != null && NekoConfig.unreadBadgeOnBackButton.Bool()) {
+        if (backButtonImageView != null && ChatBehaviorConfig.UNREAD_BADGE_ON_BACK_BUTTON.get()) {
             backButtonImageView.setUnread(count);
         }
     }
@@ -2913,7 +2913,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     private boolean isCentered() {
-        return NaConfig.INSTANCE.getCenterActionBarTitle().Bool() && NaConfig.INSTANCE.getCenterActionBarTitleType().Int() != 3;
+        return DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE.get() && DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE.get() != 3;
     }
 
     // --- Spring Animation ---

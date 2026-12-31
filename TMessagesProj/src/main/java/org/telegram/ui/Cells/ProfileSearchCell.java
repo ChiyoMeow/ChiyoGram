@@ -75,10 +75,9 @@ import org.telegram.ui.community.CommunityUtils;
 
 import java.util.Locale;
 import java.util.HashSet;
-
-import xyz.nextalone.nagram.NaConfig;
 import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
 
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 public class ProfileSearchCell extends BaseCell implements NotificationCenter.NotificationCenterDelegate, Theme.Colorable {
 
     public boolean dontDrawAvatar;
@@ -183,7 +182,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
     private boolean allowBotOpenButton;
     private Utilities.Callback<TLRPC.User> onOpenButtonClick;
     public ProfileSearchCell allowBotOpenButton(boolean allow, Utilities.Callback<TLRPC.User> onOpenClick) {
-        allowBotOpenButton = allow && !NaConfig.INSTANCE.getDisableBotOpenButton().Bool();
+        allowBotOpenButton = allow && !DialogAppearanceConfig.DISABLE_BOT_OPEN_BUTTON.get();
         onOpenButtonClick = onOpenClick;
         return this;
     }

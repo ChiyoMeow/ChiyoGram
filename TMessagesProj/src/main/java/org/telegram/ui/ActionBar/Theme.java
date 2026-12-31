@@ -151,8 +151,8 @@ import java.util.concurrent.CountDownLatch;
 
 import io.github.chiyomeow.chiyogram.ui.theme.MonetColors;
 import io.github.chiyomeow.chiyogram.utils.FileUtils;
-import xyz.nextalone.nagram.NaConfig;
 
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 public class Theme {
 
     public static final String DEFAULT_BACKGROUND_SLUG = "d";
@@ -8895,7 +8895,7 @@ public class Theme {
                 return animatingColors.valueAt(index);
             }
         }
-        if (NaConfig.INSTANCE.getHideDividers().Bool() && key_divider == key) {
+        if (ThemeConfig.HIDE_DIVIDERS.get() && key_divider == key) {
             return 0x00ffffff;
         }
         return getColorFromTable(currentColors, key, isDefault);
