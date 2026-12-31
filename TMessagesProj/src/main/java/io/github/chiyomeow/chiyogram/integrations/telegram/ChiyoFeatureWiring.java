@@ -14,12 +14,14 @@ import io.github.chiyomeow.chiyogram.features.history.HistoryExclusionPolicy;
 import io.github.chiyomeow.chiyogram.features.history.HistoryMessageMapper;
 import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
 import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
+import io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator;
 import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
 import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
 import io.github.chiyomeow.chiyogram.features.messages.ui.MessageDetailsActivity;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository;
 import io.github.chiyomeow.chiyogram.features.translator.ui.ChiyoMessageTranslationBridge;
 
@@ -102,5 +104,6 @@ public final class ChiyoFeatureWiring {
                 () -> IconConfig.getIconReplacements() == IconConfig.ICON_PACK_SOLAR
         );
         ChiyoUiBridge.setTranslationBridge(new ChiyoMessageTranslationBridge());
+        BackgroundVideoCoordinator.setAccountHiddenChecker(PasscodeManager::isAccountHidden);
     }
 }

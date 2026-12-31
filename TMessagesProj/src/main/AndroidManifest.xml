@@ -732,6 +732,12 @@
             android:foregroundServiceType="mediaPlayback"
         />
         <service
+            android:name="io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPlaybackService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
+        />
+        <service
             android:name=".MusicBrowserService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback"

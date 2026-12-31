@@ -507,6 +507,10 @@ public class UserConfig extends BaseController {
             TranslationDispatcher.getDefault().cancelAccount(currentAccount);
         } catch (Throwable ignore) {
         }
+        try {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onAccountLoggedOut(currentAccount);
+        } catch (Throwable ignore) {
+        }
         getPreferences().edit().clear().apply();
 
         sharingMyLocationUntil = 0;

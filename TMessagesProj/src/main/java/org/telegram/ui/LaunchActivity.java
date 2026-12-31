@@ -1506,6 +1506,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             selectAnimatedEmojiDialog = null;
         }
         SharedConfig.appLocked = true;
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onAppLocked();
         if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
             SecretMediaViewer.getInstance().closePhoto(false, false);
         } else if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
@@ -7173,6 +7174,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, @NonNull Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        if (isInPictureInPictureMode) {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onEnteredPictureInPicture();
+        }
         PipCoordinator.getInstance().onPictureInPictureModeChanged(isInPictureInPictureMode);
 
         if (!isInPictureInPictureMode && !isStarted) {

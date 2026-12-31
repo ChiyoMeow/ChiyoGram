@@ -9486,6 +9486,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (videoPlayer == null || !textureUploaded || changingTextureView || switchingInlineMode || isInline) {
             return;
         }
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onEnteredPictureInPicture();
         if (PipInstance != null) {
             PipInstance.destroyPhotoViewer();
         }
@@ -10784,7 +10785,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 if (pipSession != null) {
                     pipSession.onVideoCompleted();
                 }
+                if (videoPlayer != null && !playerLooping) {
+                    io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onPlayerCompleted(videoPlayer);
+                }
             }
+        }
+        if (videoPlayer != null && isVisible() && playWhenReady && playbackState == ExoPlayer.STATE_READY) {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance()
+                    .warmBindIfEligible(buildBackgroundVideoEligibility(
+                            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason.SCREEN_OFF));
         }
         invalidatePipSession();
         videoPlayerSeekbar.updateTimestamps(currentMessageObject, getVideoDuration());
@@ -11004,6 +11013,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     if (videoPlayer != player) {
                         return;
                     }
+                    io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onPlayerError(player);
                     FileLog.e(e);
                     if (!menuItem.isSubItemVisible(gallery_menu_openin)) {
                         return;
@@ -11392,6 +11402,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         usedSurfaceView = false;
         releasePipSession();
         if (videoPlayer != null) {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onPlayerReleased(videoPlayer);
             cancelVideoPlayRunnable();
             AndroidUtilities.cancelRunOnUIThread(setLoadingRunnable);
             AndroidUtilities.cancelRunOnUIThread(hideActionBarRunnable);
@@ -19111,7 +19122,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     animationInProgress = 0;
                     invalidateBlur();
                     onPhotoClosed(object);
-                    MediaController.getInstance().tryResumePausedAudio();
+                    if (!SharedConfig.appLocked) {
+                        MediaController.getInstance().tryResumePausedAudio();
+                    }
                     // a shared gallery list would create an entry for every row here; such lists have no temporary files
                     if (stickerEmpty && !stickerEmptySent && imagesArrLocals != null && !(imagesArrLocals instanceof SharedLocalsList)) {
                         for (Object obj : imagesArrLocals) {
@@ -19176,7 +19189,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     onPhotoClosed(object);
                     containerView.setScaleX(1.0f);
                     containerView.setScaleY(1.0f);
-                    MediaController.getInstance().tryResumePausedAudio();
+                    if (!SharedConfig.appLocked) {
+                        MediaController.getInstance().tryResumePausedAudio();
+                    }
                     if (stickerEmpty && !stickerEmptySent && imagesArrLocals != null && !(imagesArrLocals instanceof SharedLocalsList)) {
                         for (Object obj : imagesArrLocals) {
                             if (obj instanceof MediaController.PhotoEntry) {
@@ -19429,7 +19444,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     public void onResume() {
         redraw(0); //workaround for camera bug
         updateWindowHdrColorMode();
-        if (videoPlayer != null) {
+        boolean bgRestored = tryRestoreBackgroundVideoToForeground();
+        boolean bgStillActive = io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().isBackgroundTakeoverActive();
+        if (!bgRestored && bgStillActive
+                && !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isDeviceLocked(parentActivity)) {
+            backgroundVideoBridge.requestForegroundRestoreIfUnlocked();
+        }
+        if (videoPlayer != null && !bgStillActive) {
             videoPlayer.seekTo(videoPlayer.getCurrentPosition() + 1);
             if (playerLooping) {
                 videoPlayer.setLooping(true);
@@ -19438,7 +19459,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (photoPaintView != null) {
             photoPaintView.onResume();
         }
-        if (pausedOnPause && NekoConfig.autoPauseVideo.Bool() && videoPlayer != null && !videoPlayer.isPlaying()) {
+        if (!bgRestored && !bgStillActive && pausedOnPause && NekoConfig.autoPauseVideo.Bool() && videoPlayer != null && !videoPlayer.isPlaying()) {
             pausedOnPause = false;
             videoPlayer.play();
         }
@@ -19461,6 +19482,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (NekoConfig.autoPauseVideo.Bool() && videoPlayer != null && videoPlayer.isPlaying()) {
             pausedOnPause = true;
             videoPlayer.pause();
+            return;
+        }
+        if (videoPlayer != null) {
+            boolean screenOff = !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isDeviceInteractive(parentActivity);
+            if (screenOff) {
+                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onViewerPause(
+                        buildBackgroundVideoEligibility(
+                                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason.SCREEN_OFF),
+                        videoPlayer,
+                        backgroundVideoBridge
+                );
+            } else {
+                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().unbindWarmServiceIfIdle();
+            }
         }
     }
 
@@ -19471,6 +19506,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     public void onStop() {
         // the app went to the background without picture-in-picture: the video must not keep playing there
         if (AndroidUtilities.isInPictureInPictureMode(parentActivity)) {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onEnteredPictureInPicture();
             return;
         }
         // floating windows and split screen: some systems (e.g. MagicOS) stop the window once another one gets focus, though it stays on screen
@@ -19478,9 +19514,209 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             FileLog.d("PhotoViewer: onStop in multi-window mode, keep playing");
             return;
         }
+        if (videoPlayer != null) {
+            boolean screenOff = !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isDeviceInteractive(parentActivity);
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason reason =
+                    screenOff
+                            ? io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason.SCREEN_OFF
+                            : io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason.APP_BACKGROUND;
+            boolean keepPlaying = io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onViewerStop(
+                    buildBackgroundVideoEligibility(reason),
+                    videoPlayer,
+                    backgroundVideoBridge
+            );
+            if (keepPlaying) {
+                return;
+            }
+        }
         if (videoPlayer != null ? isPlaying : photoViewerWebView != null && photoViewerWebView.isControllable() && photoViewerWebView.isPlaying()) {
             pauseVideoOrWeb();
         }
+    }
+
+    private final io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.ViewerBridge backgroundVideoBridge =
+            new io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.ViewerBridge() {
+                @Override
+                public void disableVideoTrackForBackground() {
+                    if (videoPlayer != null) {
+                        videoPlayer.disableVideoTrackForBackground();
+                    }
+                }
+
+                @Override
+                public void restoreVideoTrackOnly() {
+                    if (videoPlayer != null) {
+                        videoPlayer.restoreVideoTrackOnly();
+                    }
+                }
+
+                @Override
+                public void restoreVideoTrackAndRebindSurface() {
+                    if (videoPlayer != null) {
+                        videoPlayer.restoreVideoTrackAndRebindSurface();
+                    }
+                }
+
+                @Override
+                public void pauseNativePlayer() {
+                    if (videoPlayer != null) {
+                        videoPlayer.pause();
+                    }
+                }
+
+                @Override
+                public void resumeNativePlayer() {
+                    if (videoPlayer != null) {
+                        videoPlayer.play();
+                    }
+                }
+
+                @Override
+                public void setDuckVolume(float volume) {
+                    if (videoPlayer != null && !muteVideo && !CastSync.isActive()) {
+                        videoPlayer.setVolume(volume);
+                    }
+                }
+
+                @Override
+                public long getPlaybackPositionMs() {
+                    return videoPlayer != null ? videoPlayer.getCurrentPosition() : 0L;
+                }
+
+                @Override
+                public long getBufferedPositionMs() {
+                    return videoPlayer != null ? videoPlayer.getBufferedPosition() : 0L;
+                }
+
+                @Override
+                public long getDurationMs() {
+                    return videoPlayer != null ? videoPlayer.getDuration() : -1L;
+                }
+
+                @Override
+                public boolean isPlayWhenReady() {
+                    return videoPlayer != null && videoPlayer.getPlayWhenReady();
+                }
+
+                @Override
+                public int getExoPlaybackState() {
+                    return videoPlayer != null ? videoPlayer.getPlaybackState() : ExoPlayer.STATE_IDLE;
+                }
+
+                @Override
+                public void requestForegroundRestoreIfUnlocked() {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!tryRestoreBackgroundVideoToForeground() && containerView != null) {
+                            containerView.post(() -> tryRestoreBackgroundVideoToForeground());
+                            AndroidUtilities.runOnUIThread(PhotoViewer.this::tryRestoreBackgroundVideoToForeground, 250L);
+                        }
+                    });
+                }
+            };
+
+    private boolean isCurrentVideoSurfaceReady() {
+        if (videoSurfaceView != null && videoSurfaceView.getHolder() != null
+                && videoSurfaceView.getHolder().getSurface() != null
+                && videoSurfaceView.getHolder().getSurface().isValid()) {
+            return true;
+        }
+        return videoTextureView != null && videoTextureView.isAvailable();
+    }
+
+    private boolean tryRestoreBackgroundVideoToForeground() {
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator coordinator =
+                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance();
+        if (coordinator.getState() == io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoStateMachine.State.IDLE) {
+            return false;
+        }
+        boolean unlocked = !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isDeviceLocked(parentActivity);
+        boolean surfaceReady = isCurrentVideoSurfaceReady();
+        long userId = currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
+                ? UserConfig.getInstance(currentAccount).getClientUserId()
+                : 0L;
+        boolean restored = coordinator.onViewerForegroundReturn(
+                currentAccount,
+                userId,
+                buildCurrentVideoMediaIdentity(),
+                videoPlayer,
+                isVisible(),
+                unlocked,
+                surfaceReady,
+                backgroundVideoBridge
+        );
+        if (restored && videoPlayer != null) {
+            if (!coordinator.isPreservingPausedState() && videoPlayer.isPlaying()) {
+                videoPlayer.seekTo(videoPlayer.getCurrentPosition() + 1);
+            }
+            if (playerLooping) {
+                videoPlayer.setLooping(true);
+            }
+            if (containerView != null) {
+                containerView.invalidate();
+            }
+        }
+        return restored;
+    }
+
+    private io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.EligibilityRequest buildBackgroundVideoEligibility(
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason reason
+    ) {
+        boolean inPip = AndroidUtilities.isInPictureInPictureMode(parentActivity);
+        boolean inMulti = AndroidUtilities.isInMultiwindow
+                || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && parentActivity != null && parentActivity.isInMultiWindowMode());
+        boolean webViewActive = photoViewerWebView != null && photoViewerWebView.isControllable();
+        boolean isSecretChat = (parentChatActivity != null && parentChatActivity.isSecretChat())
+                || (currentMessageObject != null && DialogObject.isEncryptedDialog(currentMessageObject.getDialogId()));
+        boolean isSecretMedia = currentMessageObject != null && currentMessageObject.isSecretMedia();
+        int ttlSeconds = 0;
+        if (currentMessageObject != null && currentMessageObject.messageOwner != null) {
+            ttlSeconds = Math.max(0, currentMessageObject.messageOwner.ttl);
+            TLRPC.MessageMedia media = MessageObject.getMedia(currentMessageObject.messageOwner);
+            if (media != null && media.ttl_seconds > ttlSeconds) {
+                ttlSeconds = media.ttl_seconds;
+            }
+        }
+        long userId = currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
+                ? UserConfig.getInstance(currentAccount).getClientUserId()
+                : 0L;
+        return io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.EligibilityRequest.builder()
+                .keepVideoPlayingWhenScreenOff(io.github.chiyomeow.chiyogram.features.media.MediaConfig.KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF.get())
+                .autoPauseVideo(NekoConfig.autoPauseVideo.Bool())
+                .transitionReason(reason)
+                .inPictureInPicture(inPip)
+                .inMultiWindow(inMulti)
+                .webViewVideo(webViewActive)
+                .hasNativePlayer(videoPlayer != null)
+                .playIntent(videoPlayer != null && videoPlayer.isPlaying())
+                .manuallyPaused(manuallyPaused)
+                .endedOrIdle(videoPlayer == null || videoPlayer.isPlaybackEndedOrIdle())
+                .muted(muteVideo || (videoPlayer != null && videoPlayer.isMuted()))
+                .hasAudioTrack(videoPlayer != null && videoPlayer.hasAudioTrack())
+                .gif(currentMessageObject != null && currentMessageObject.isGif())
+                .inPreview(inPreview || isCurrentVideo || centerImageIsLivePhoto
+                        || sendPhotoType != 0 || currentEditMode != EDIT_MODE_NONE || switchingToMode > 0)
+                .castActive(CastSync.isActive())
+                .secretChat(isSecretChat)
+                .secretMedia(isSecretMedia)
+                .ttlSeconds(ttlSeconds)
+                .accountHidden(io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isAccountHidden(currentAccount))
+                .appLocked(SharedConfig.appLocked || SharedConfig.isWaitingForPasscodeEnter)
+                .callActive(io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isAnyCallActive(parentActivity))
+                .account(currentAccount)
+                .accountUserId(userId)
+                .mediaIdentity(buildCurrentVideoMediaIdentity())
+                .build();
+    }
+
+    @Nullable
+    private String buildCurrentVideoMediaIdentity() {
+        if (currentMessageObject != null) {
+            return "msg:" + currentMessageObject.getDialogId() + ":" + currentMessageObject.getId();
+        }
+        if (currentPlayingVideoFile != null) {
+            return "uri:" + currentPlayingVideoFile.toString().hashCode();
+        }
+        return null;
     }
 
     public boolean isVisible() {
@@ -24615,7 +24851,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             pipSession = null;
             if (PipInstance == PhotoViewer.this) {
                 destroyPhotoViewer();
-                MediaController.getInstance().tryResumePausedAudio();
+                if (!SharedConfig.appLocked) {
+                    MediaController.getInstance().tryResumePausedAudio();
+                }
             } else if (Instance == PhotoViewer.this) {
                 if (pipPrimaryHidden) {
                     // closed from system PiP: bring the window back so the regular close path

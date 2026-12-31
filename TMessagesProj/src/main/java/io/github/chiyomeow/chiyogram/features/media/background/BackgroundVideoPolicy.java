@@ -264,6 +264,14 @@ public final class BackgroundVideoPolicy {
     }
 
     /**
+     * Closed network transport label for anonymous 6D.0b streaming telemetry.
+     */
+    public enum TransportKind {
+        TGNET,
+        RUST_MTPROTO
+    }
+
+    /**
      * Closed set of diagnostic event names permitted in anonymous playback telemetry logs so raw
      * exception text, URLs, dialog titles, or file paths can never enter log lines.
      */
@@ -281,7 +289,8 @@ public final class BackgroundVideoPolicy {
         RESUME_REQUESTED,
         FOREGROUND_RESTORED,
         TERMINATED,
-        CLEANUP_RETRIED
+        CLEANUP_RETRIED,
+        HEARTBEAT
     }
 
     /**
@@ -306,5 +315,33 @@ public final class BackgroundVideoPolicy {
                 + " state=" + state.name()
                 + " event=" + event.name()
                 + " res=" + clampedRes;
+    }
+
+    /**
+     * Formats an anonymous periodic streaming heartbeat with strictly numeric playback metrics and
+     * closed enums — zero account IDs, chat names, titles, captions, or paths.
+     */
+    @NonNull
+    public static String formatAnonymousHeartbeat(
+            long relativeElapsedMs,
+            long sessionId,
+            @NonNull BackgroundVideoStateMachine.State state,
+            int activeResourceCount,
+            long positionMs,
+            long bufferedPositionMs,
+            long durationMs,
+            boolean playWhenReady,
+            int exoPlaybackState,
+            @NonNull TransportKind transport
+    ) {
+        Objects.requireNonNull(transport, "transport");
+        return formatAnonymousDiagnostic(
+                relativeElapsedMs, sessionId, state, DiagnosticEvent.HEARTBEAT, activeResourceCount)
+                + " pos=" + Math.max(0L, positionMs) + "ms"
+                + " buf=" + Math.max(0L, bufferedPositionMs) + "ms"
+                + " dur=" + durationMs + "ms"
+                + " pwr=" + playWhenReady
+                + " exo=" + exoPlaybackState
+                + " transport=" + transport.name();
     }
 }

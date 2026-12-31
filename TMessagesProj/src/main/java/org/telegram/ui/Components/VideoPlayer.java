@@ -1484,11 +1484,75 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public boolean getPlayWhenReady() {
-        return player.getPlayWhenReady();
+        return player != null && player.getPlayWhenReady();
     }
 
     public int getPlaybackState() {
-        return player.getPlaybackState();
+        return player != null ? player.getPlaybackState() : Player.STATE_IDLE;
+    }
+
+    public boolean isPlaybackEndedOrIdle() {
+        if (player == null) {
+            return true;
+        }
+        int st = player.getPlaybackState();
+        return st == Player.STATE_ENDED || st == Player.STATE_IDLE;
+    }
+
+    public boolean hasAudioTrack() {
+        if (audioPlayer != null) {
+            return true;
+        }
+        if (player == null || audioDisabled) {
+            return false;
+        }
+        try {
+            Tracks tracks = player.getCurrentTracks();
+            for (Tracks.Group group : tracks.getGroups()) {
+                if (group.getType() == C.TRACK_TYPE_AUDIO && group.length > 0) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return false;
+    }
+
+    public void disableVideoTrackForBackground() {
+        if (trackSelector != null) {
+            trackSelector.setParameters(
+                    trackSelector.getParameters()
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+                            .build());
+        }
+        if (player != null) {
+            player.clearVideoSurface();
+        }
+    }
+
+    public void restoreVideoTrackOnly() {
+        if (trackSelector != null) {
+            trackSelector.setParameters(
+                    trackSelector.getParameters()
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                            .build());
+        }
+    }
+
+    public void restoreVideoTrackAndRebindSurface() {
+        restoreVideoTrackOnly();
+        if (player == null) {
+            return;
+        }
+        if (textureView != null) {
+            player.setVideoTextureView(textureView);
+        } else if (surfaceView != null) {
+            player.setVideoSurfaceView(surfaceView);
+        } else if (surface != null) {
+            player.setVideoSurface(surface);
+        }
     }
 
     public Uri getCurrentUri() {

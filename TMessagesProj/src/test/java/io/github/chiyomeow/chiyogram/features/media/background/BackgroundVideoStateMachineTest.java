@@ -7,9 +7,15 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+
+import javax.xml.parsers.DocumentBuilderFactory;
 
 /**
  * Phase 6D.0a offline JVM tests for {@link BackgroundVideoPolicy}, {@link BackgroundVideoSession},
@@ -601,5 +607,100 @@ public class BackgroundVideoStateMachineTest {
         sm.onPlayerReleased(player);
         assertEquals("Dead released player must NOT have restoreVideoTrackOnly called", 1, trackOnlyRestores[0]);
         assertEquals(0, sm.getActiveResourceCount());
+    }
+
+    @Test
+    public void anonymousHeartbeatFormattingIsStrictNumericAndClosedEnums() {
+        String hb = BackgroundVideoPolicy.formatAnonymousHeartbeat(
+                90_000L,
+                2L,
+                BackgroundVideoStateMachine.State.ACTIVE_PLAYING,
+                4,
+                91_234L,
+                115_000L,
+                3_600_000L,
+                true,
+                3,
+                BackgroundVideoPolicy.TransportKind.RUST_MTPROTO
+        );
+        assertEquals(
+                "bgvid+90000ms#2 state=ACTIVE_PLAYING event=HEARTBEAT res=4 "
+                        + "pos=91234ms buf=115000ms dur=3600000ms pwr=true exo=3 transport=RUST_MTPROTO",
+                hb
+        );
+    }
+
+    @Test
+    public void manifestDeclaresPrivateMediaPlaybackBackgroundVideoServiceAndRejectsMutations() throws Exception {
+        String ns = "http://schemas.android.com/apk/res/android";
+        String serviceName = "io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPlaybackService";
+
+        File manifestFile = locateProjectFile("TMessagesProj/src/main/AndroidManifest.xml");
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        Document xml = factory.newDocumentBuilder().parse(manifestFile);
+
+        // 1. Live manifest must declare private exported=false + foregroundServiceType=mediaPlayback.
+        verifyBackgroundVideoServiceManifest(xml, serviceName, ns);
+
+        // 2. Mutation self-test A: flipping exported="true" MUST be rejected.
+        Document exportedMutation = factory.newDocumentBuilder().parse(manifestFile);
+        Element exportedNode = findUniqueService(exportedMutation, serviceName, ns);
+        exportedNode.setAttributeNS(ns, "android:exported", "true");
+        boolean rejectedExported = false;
+        try {
+            verifyBackgroundVideoServiceManifest(exportedMutation, serviceName, ns);
+        } catch (AssertionError expected) {
+            rejectedExported = true;
+        }
+        assertTrue("Manifest guard MUST reject exported=true on BackgroundVideoPlaybackService", rejectedExported);
+
+        // 3. Mutation self-test B: removing foregroundServiceType="mediaPlayback" MUST be rejected.
+        Document typeMutation = factory.newDocumentBuilder().parse(manifestFile);
+        Element typeNode = findUniqueService(typeMutation, serviceName, ns);
+        typeNode.setAttributeNS(ns, "android:foregroundServiceType", "dataSync");
+        boolean rejectedType = false;
+        try {
+            verifyBackgroundVideoServiceManifest(typeMutation, serviceName, ns);
+        } catch (AssertionError expected) {
+            rejectedType = true;
+        }
+        assertTrue("Manifest guard MUST reject wrong foregroundServiceType", rejectedType);
+    }
+
+    private static void verifyBackgroundVideoServiceManifest(Document xml, String serviceName, String ns) {
+        Element node = findUniqueService(xml, serviceName, ns);
+        assertEquals("BackgroundVideoPlaybackService must be exported=false",
+                "false", node.getAttributeNS(ns, "exported"));
+        assertEquals("BackgroundVideoPlaybackService must declare mediaPlayback FGS type",
+                "mediaPlayback", node.getAttributeNS(ns, "foregroundServiceType"));
+    }
+
+    private static Element findUniqueService(Document xml, String serviceName, String ns) {
+        Element app = (Element) xml.getElementsByTagName("application").item(0);
+        assertNotNull("Missing <application> element in AndroidManifest.xml", app);
+        NodeList services = app.getElementsByTagName("service");
+        Element found = null;
+        for (int i = 0; i < services.getLength(); i++) {
+            Element node = (Element) services.item(i);
+            if (serviceName.equals(node.getAttributeNS(ns, "name"))) {
+                assertNull("Duplicate <service> declaration for " + serviceName, found);
+                found = node;
+            }
+        }
+        assertNotNull("Missing <service> declaration for " + serviceName, found);
+        return found;
+    }
+
+    private static File locateProjectFile(String relativePath) {
+        File direct = new File(relativePath);
+        if (direct.isFile()) {
+            return direct;
+        }
+        File fromModule = new File("..", relativePath);
+        if (fromModule.isFile()) {
+            return fromModule;
+        }
+        throw new AssertionError("Could not locate project file: " + relativePath);
     }
 }
