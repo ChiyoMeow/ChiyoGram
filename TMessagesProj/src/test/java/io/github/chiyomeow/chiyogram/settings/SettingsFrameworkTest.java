@@ -255,9 +255,9 @@ public class SettingsFrameworkTest {
                 Runnable::run
         );
         // 19 default-visible in General + 18 in Experimental + 37 in Appearance + 4 in BottomBar
-        // + 65 in Chat + 21 in Translator + 9 in About + 2 in Emoji + 5 in Filters + 12 in GhostMode
-        // + 1 in SaveExclusions + 9 in AyuMoments + 17 default-visible in Spy + 3 in Passcode = 222
-        assertEquals(222, results.size());
+        // + 66 in Chat + 21 in Translator + 9 in About + 2 in Emoji + 5 in Filters + 12 in GhostMode
+        // + 1 in SaveExclusions + 9 in AyuMoments + 17 default-visible in Spy + 3 in Passcode = 223
+        assertEquals(223, results.size());
 
         // Indexing Appearance metadata must NEVER mutate persisted CenterActionBarTitleType.
         assertFalse(ConfigStores.get(ConfigStores.STORE_MAIN)
