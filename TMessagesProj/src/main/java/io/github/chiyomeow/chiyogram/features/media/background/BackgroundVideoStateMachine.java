@@ -90,6 +90,21 @@ public final class BackgroundVideoStateMachine {
         void restoreVideoTrackAndSurface(long sessionId);
 
         /**
+         * Restores video track selection and rebinds the foreground rendering surface, returning
+         * {@code true} ONLY when the surface was actually bound to a live player. Returning
+         * {@code false} or throwing a {@link RuntimeException} tells the state machine to retain a
+         * deferred surface-rebind retry for the same player while still releasing background
+         * foreground-service, wake-lock, and audio-focus resources once.
+         *
+         * <p>Defaults to calling {@link #restoreVideoTrackAndSurface(long)} and returning
+         * {@code true} when it completes without throwing so existing test doubles stay compatible.
+         */
+        default boolean tryRestoreVideoTrackAndSurface(long sessionId) {
+            restoreVideoTrackAndSurface(sessionId);
+            return true;
+        }
+
+        /**
          * Restores the ExoPlayer video track selection WITHOUT touching any UI Surface (used when
          * terminating background takeover or handing off to PiP while the original player remains
          * alive/reusable).
@@ -589,12 +604,17 @@ public final class BackgroundVideoStateMachine {
                 pendingSurfaceRebind = null;
                 return false;
             }
-            pendingSurfaceRebind = null;
+            long myEpoch = ++stateEpoch;
+            boolean rebound = false;
             try {
-                actions.restoreVideoTrackAndSurface(pending.sessionId);
+                rebound = actions.tryRestoreVideoTrackAndSurface(pending.sessionId);
             } catch (RuntimeException ignore) {
+                rebound = false;
             }
-            return true;
+            if (rebound && pendingSurfaceRebind == pending && stateEpoch == myEpoch) {
+                pendingSurfaceRebind = null;
+            }
+            return rebound;
         }
         if (!viewerVisible || !deviceUnlocked || !surfaceReady) {
             return false;
@@ -611,17 +631,33 @@ public final class BackgroundVideoStateMachine {
             return false;
         }
 
+        final BackgroundVideoSession returningSession = activeSession;
         final ResourceLedger detachedLedger = ledger;
+        final boolean hadVideoDisabled = detachedLedger != null && detachedLedger.videoTrackDisabled;
         state = State.RESTORING;
-        stateEpoch++;
+        final long myEpoch = ++stateEpoch;
         activeSession = null;
         ledger = null;
         pendingSurfaceRebind = null;
         handoffDecisionTaken = false;
 
+        boolean surfaceRebound = !hadVideoDisabled;
         try {
             if (detachedLedger != null) {
                 releaseResourcesIndependentlyLocked(detachedLedger, true, true);
+                if (hadVideoDisabled && detachedLedger.videoTrackDisabled) {
+                    // Surface rebind failed (threw or returned false): FGS, wake lock, and audio
+                    // focus were still released independently above; transfer surface rebind retry
+                    // responsibility to pendingSurfaceRebind for the same player instead of
+                    // downgrading it to track-only retry in pendingCleanups.
+                    surfaceRebound = false;
+                    detachedLedger.videoTrackDisabled = false;
+                    if (stateEpoch == myEpoch && activeSession == null) {
+                        pendingSurfaceRebind = new PendingSurfaceRebind(returningSession);
+                    }
+                } else {
+                    surfaceRebound = true;
+                }
                 if (detachedLedger.activeCount() > 0) {
                     pendingCleanups.add(detachedLedger);
                 }
@@ -630,7 +666,7 @@ public final class BackgroundVideoStateMachine {
             // Preserve userOrNoisyPaused: if state was ACTIVE_PAUSED, NEVER auto-resume!
             state = State.IDLE;
         }
-        return true;
+        return surfaceRebound;
     }
 
     /**
@@ -957,13 +993,15 @@ public final class BackgroundVideoStateMachine {
             } else {
                 try {
                     if (bindForegroundSurface) {
-                        actions.restoreVideoTrackAndSurface(id);
+                        if (actions.tryRestoreVideoTrackAndSurface(id)) {
+                            target.videoTrackDisabled = false;
+                        }
                     } else {
                         actions.restoreVideoTrackOnly(id);
+                        target.videoTrackDisabled = false;
                     }
-                    target.videoTrackDisabled = false;
                 } catch (RuntimeException ignore) {
-                    // Retain videoTrackDisabled=true for retry.
+                    // Retain videoTrackDisabled=true for retry or deferred surface-rebind handoff.
                 }
             }
         }

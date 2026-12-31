@@ -19557,10 +19557,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
 
                 @Override
-                public void restoreVideoTrackAndRebindSurface() {
-                    if (videoPlayer != null) {
-                        videoPlayer.restoreVideoTrackAndRebindSurface();
-                    }
+                public boolean restoreVideoTrackAndRebindSurface() {
+                    return videoPlayer != null && videoPlayer.restoreVideoTrackAndRebindSurface();
                 }
 
                 @Override

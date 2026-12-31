@@ -1541,18 +1541,26 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         }
     }
 
-    public void restoreVideoTrackAndRebindSurface() {
+    public boolean restoreVideoTrackAndRebindSurface() {
         restoreVideoTrackOnly();
         if (player == null) {
-            return;
+            return false;
         }
-        if (textureView != null) {
+        if (textureView != null && textureView.isAvailable()) {
             player.setVideoTextureView(textureView);
-        } else if (surfaceView != null) {
-            player.setVideoSurfaceView(surfaceView);
-        } else if (surface != null) {
-            player.setVideoSurface(surface);
+            return true;
         }
+        if (surfaceView != null && surfaceView.getHolder() != null
+                && surfaceView.getHolder().getSurface() != null
+                && surfaceView.getHolder().getSurface().isValid()) {
+            player.setVideoSurfaceView(surfaceView);
+            return true;
+        }
+        if (surface != null && surface.isValid()) {
+            player.setVideoSurface(surface);
+            return true;
+        }
+        return false;
     }
 
     public Uri getCurrentUri() {

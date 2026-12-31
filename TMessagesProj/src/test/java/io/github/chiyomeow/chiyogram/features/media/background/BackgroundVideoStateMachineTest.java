@@ -805,6 +805,124 @@ public class BackgroundVideoStateMachineTest {
     }
 
     @Test
+    public void failedSurfaceRebindReleasesResourcesOnceRetainsRetryAndNeverAutoResumes() {
+        // 6D.4c (P2-3): Both normal foreground return and post-close/completion return must return
+        // false and keep pendingSurfaceRebind when the first rebind either throws OR returns false,
+        // while releasing FGS/wake/focus exactly once, succeeding on the second attempt, and never
+        // auto-resuming playback.
+        for (boolean closedFirst : new boolean[]{false, true}) {
+            for (boolean throwFault : new boolean[]{true, false}) {
+                final int[] rebindCalls = {0};
+                final boolean[] bound = {true};
+                final boolean[] trackDisabled = {false};
+                final int[] fgsStop = {0};
+                final int[] wakeRel = {0};
+                final int[] focusRel = {0};
+                final int[] resume = {0};
+
+                BackgroundVideoStateMachine sm = new BackgroundVideoStateMachine(new BackgroundVideoStateMachine.ResourceActions() {
+                    @Override public void requestStartForegroundService(long id) {}
+                    @Override public void stopForegroundService(long id) { fgsStop[0]++; }
+                    @Override public void disableVideoTrack(long id) { trackDisabled[0] = true; bound[0] = false; }
+                    @Override public void restoreVideoTrackOnly(long id) { trackDisabled[0] = false; }
+                    @Override public void restoreVideoTrackAndSurface(long id) {
+                        rebindCalls[0]++;
+                        if (rebindCalls[0] == 1 && throwFault) {
+                            throw new IllegalStateException("transient surface loss");
+                        }
+                        trackDisabled[0] = false;
+                        bound[0] = true;
+                    }
+                    @Override public boolean tryRestoreVideoTrackAndSurface(long id) {
+                        if (!throwFault && rebindCalls[0] == 0) {
+                            rebindCalls[0]++;
+                            return false; // Simulate unavailable target surface without throwing
+                        }
+                        restoreVideoTrackAndSurface(id);
+                        return true;
+                    }
+                    @Override public void acquireWakeLock(long id) {}
+                    @Override public void releaseWakeLock(long id) { wakeRel[0]++; }
+                    @Override public void releaseAudioFocus(long id) { focusRel[0]++; }
+                    @Override public void pauseNativePlayer(long id) {}
+                    @Override public void resumeNativePlayer(long id) { resume[0]++; }
+                    @Override public void publishNotificationState(long id, boolean playing) {}
+                }, 2_000L);
+
+                Object player = new Object();
+                var req = eligibleRequest().build();
+                long sid = sm.beginPreparing(req, player, 0L);
+                assertTrue(sm.onForegroundServiceConfirmed(sid, true, 10L));
+                assertTrue(sm.onViewerStop(req, player, 20L));
+                if (closedFirst) {
+                    assertTrue(sm.onUserCloseNotification(sid));
+                }
+
+                // Attempt 1 fails -> must return false, keep pendingSurfaceRebind, release all bg resources once!
+                assertFalse("First failed rebind must return false (closed=" + closedFirst + " throw=" + throwFault + ")",
+                        sm.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", player, true, true, true));
+                assertEquals(BackgroundVideoStateMachine.State.IDLE, sm.getState());
+                assertTrue("Pending rebind must be retained for retry", sm.hasPendingSurfaceRebind());
+                assertEquals(0, sm.getActiveResourceCount());
+                assertFalse(bound[0]);
+                assertEquals(1, fgsStop[0]);
+                assertEquals(1, wakeRel[0]);
+                assertEquals(1, focusRel[0]);
+                assertEquals(0, resume[0]);
+
+                // Attempt 2 succeeds -> binds surface, clears pendingSurfaceRebind, releases nothing twice!
+                assertTrue("Second rebind attempt must succeed",
+                        sm.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", player, true, true, true));
+                assertFalse(sm.hasPendingSurfaceRebind());
+                assertTrue(bound[0]);
+                assertFalse(trackDisabled[0]);
+                assertEquals(2, rebindCalls[0]);
+                assertEquals(1, fgsStop[0]);
+                assertEquals(1, wakeRel[0]);
+                assertEquals(1, focusRel[0]);
+                assertEquals(0, resume[0]);
+
+                // Attempt 3 is a strict no-op.
+                assertFalse(sm.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", player, true, true, true));
+                assertEquals(2, rebindCalls[0]);
+            }
+        }
+
+        // Retained pending rebind after a failed attempt is discarded on player release, PiP, or owner change.
+        BackgroundVideoStateMachine smDiscard = new BackgroundVideoStateMachine(new BackgroundVideoStateMachine.ResourceActions() {
+            @Override public void requestStartForegroundService(long id) {}
+            @Override public void stopForegroundService(long id) {}
+            @Override public void disableVideoTrack(long id) {}
+            @Override public void restoreVideoTrackOnly(long id) {}
+            @Override public void restoreVideoTrackAndSurface(long id) {}
+            @Override public boolean tryRestoreVideoTrackAndSurface(long id) { return false; }
+            @Override public void acquireWakeLock(long id) {}
+            @Override public void releaseWakeLock(long id) {}
+            @Override public void releaseAudioFocus(long id) {}
+            @Override public void pauseNativePlayer(long id) {}
+            @Override public void resumeNativePlayer(long id) {}
+            @Override public void publishNotificationState(long id, boolean playing) {}
+        }, 2_000L);
+        Object player = new Object();
+        var req = eligibleRequest().build();
+        long s1 = smDiscard.beginPreparing(req, player, 0L);
+        assertTrue(smDiscard.onForegroundServiceConfirmed(s1, true, 10L));
+        assertTrue(smDiscard.onViewerStop(req, player, 20L));
+        assertFalse(smDiscard.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", player, true, true, true));
+        assertTrue(smDiscard.hasPendingSurfaceRebind());
+        smDiscard.onPlayerReleased(player);
+        assertFalse("Player release must discard retained pending rebind", smDiscard.hasPendingSurfaceRebind());
+
+        long s2 = smDiscard.beginPreparing(req, player, 100L);
+        assertTrue(smDiscard.onForegroundServiceConfirmed(s2, true, 110L));
+        assertTrue(smDiscard.onViewerStop(req, player, 120L));
+        assertFalse(smDiscard.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", player, true, true, true));
+        assertTrue(smDiscard.hasPendingSurfaceRebind());
+        smDiscard.onEnteredPictureInPicture();
+        assertFalse("Entering PiP must discard retained pending rebind", smDiscard.hasPendingSurfaceRebind());
+    }
+
+    @Test
     public void anonymousHeartbeatFormattingIsStrictNumericAndClosedEnums() {
         String hb = BackgroundVideoPolicy.formatAnonymousHeartbeat(
                 90_000L,

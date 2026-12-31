@@ -60,7 +60,7 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
 
         void restoreVideoTrackOnly();
 
-        void restoreVideoTrackAndRebindSurface();
+        boolean restoreVideoTrackAndRebindSurface();
 
         void pauseNativePlayer();
 
@@ -446,11 +446,12 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
             unregisterScreenUnlockReceiver();
             unbindWarmServiceIfIdle();
             logAnonymous(prevId, BackgroundVideoPolicy.DiagnosticEvent.FOREGROUND_RESTORED);
-        } else if (stateMachine.getState() == BackgroundVideoStateMachine.State.IDLE
-                && !stateMachine.hasPendingSurfaceRebind()) {
+        } else if (stateMachine.getState() == BackgroundVideoStateMachine.State.IDLE) {
             mainHandler.removeCallbacks(prepareTimeoutRunnable);
             stopHeartbeat();
-            unregisterScreenUnlockReceiver();
+            if (!stateMachine.hasPendingSurfaceRebind()) {
+                unregisterScreenUnlockReceiver();
+            }
             unbindWarmServiceIfIdle();
         }
         return restored;
@@ -675,10 +676,13 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
 
     @Override
     public void restoreVideoTrackAndSurface(long sessionId) {
+        tryRestoreVideoTrackAndSurface(sessionId);
+    }
+
+    @Override
+    public boolean tryRestoreVideoTrackAndSurface(long sessionId) {
         ViewerBridge bridge = getActiveBridge();
-        if (bridge != null) {
-            bridge.restoreVideoTrackAndRebindSurface();
-        }
+        return bridge != null && bridge.restoreVideoTrackAndRebindSurface();
     }
 
     @Override
