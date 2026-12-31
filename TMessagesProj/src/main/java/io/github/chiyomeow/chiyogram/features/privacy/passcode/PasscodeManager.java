@@ -12,6 +12,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.ui.LaunchActivity;
 
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
@@ -19,6 +21,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
@@ -59,24 +62,30 @@ public final class PasscodeManager {
 
     private static final class PendingCleanupRecord {
         final String expectedMainHash;
-        final boolean removePanic;
-        final Set<Integer> targetAccounts;
+        final Map<Integer, Long> targetVersions;
 
-        PendingCleanupRecord(@NonNull String expectedMainHash, boolean removePanic, @NonNull Set<Integer> targetAccounts) {
+        PendingCleanupRecord(@NonNull String expectedMainHash, @NonNull Map<Integer, Long> targetVersions) {
             this.expectedMainHash = expectedMainHash;
-            this.removePanic = removePanic;
-            this.targetAccounts = Collections.unmodifiableSet(new LinkedHashSet<>(targetAccounts));
+            this.targetVersions = new LinkedHashMap<>(targetVersions);
         }
     }
 
     /**
+     * Guards credential slot mutations, per-slot version numbers, and pending PIN-cleanup retry
+     * snapshots so an older retry can never delete a replacement PIN or reused account slot.
+     */
+    private static final Object STORE_LOCK = new Object();
+    private static final AtomicLong SLOT_VERSION_SEQ = new AtomicLong(0L);
+    private static final Map<ConfigStore, Map<Integer, Long>> SLOT_VERSIONS_BY_STORE = new WeakHashMap<>();
+
+    /**
      * Per-{@link ConfigStore} in-process tracker for unconfirmed PIN-switch cleanup. Guards against
      * Android {@code SharedPreferences.Editor.commit()} mutating the in-memory map before
-     * {@code writeToDisk()} returns {@code false}, ensuring an immediate in-process retry always
-     * executes a real batch commit instead of falsely seeing an empty memory state.
+     * {@code writeToDisk()} returns {@code false}, while binding each target slot (including
+     * {@link #PANIC_ACCOUNT_ID}) to its credential version so subsequent replacements, logouts, or
+     * clears invalidate stale cleanup targets.
      */
-    private static final Map<ConfigStore, PendingCleanupRecord> PENDING_CLEANUP_BY_STORE =
-            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<ConfigStore, PendingCleanupRecord> PENDING_CLEANUP_BY_STORE = new WeakHashMap<>();
 
     public enum CleanupRetryResult {
         /** No pending cleanup marker exists (or stale marker for an old main lock was discarded). */
@@ -432,18 +441,20 @@ public final class PasscodeManager {
         ConfigStore s = store();
         PendingCleanupRecord pendingRecord = null;
         if (needsIncompatibleCleanup) {
-            pendingRecord = captureIncompatibleTargets(prepared.hashHex, targetMainPasscodeType, maxAccountCount);
-            boolean markerCommitted;
-            try {
-                markerCommitted = s.putStringCommit(KEY_PENDING_PIN_CLEANUP_HASH, prepared.hashHex);
-            } catch (Exception e) {
-                FileLog.e(e);
-                markerCommitted = false;
+            synchronized (STORE_LOCK) {
+                pendingRecord = captureIncompatibleTargetsLocked(s, prepared.hashHex, targetMainPasscodeType, maxAccountCount);
+                boolean markerCommitted;
+                try {
+                    markerCommitted = s.putStringCommit(KEY_PENDING_PIN_CLEANUP_HASH, prepared.hashHex);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                    markerCommitted = false;
+                }
+                if (!markerCommitted) {
+                    return MainPasscodeChangeResult.NOT_APPLIED;
+                }
+                PENDING_CLEANUP_BY_STORE.put(s, pendingRecord);
             }
-            if (!markerCommitted) {
-                return MainPasscodeChangeResult.NOT_APPLIED;
-            }
-            PENDING_CLEANUP_BY_STORE.put(s, pendingRecord);
         }
 
         boolean committed;
@@ -455,17 +466,22 @@ public final class PasscodeManager {
         }
         if (!committed) {
             if (needsIncompatibleCleanup) {
-                try {
-                    s.removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
-                } catch (Exception ignore) {
+                synchronized (STORE_LOCK) {
+                    try {
+                        s.removeCommit(KEY_PENDING_PIN_CLEANUP_HASH);
+                    } catch (Exception ignore) {
+                    }
+                    PENDING_CLEANUP_BY_STORE.remove(s);
                 }
-                PENDING_CLEANUP_BY_STORE.remove(s);
             }
             return MainPasscodeChangeResult.NOT_APPLIED;
         }
         if (needsIncompatibleCleanup) {
-            boolean cleaned = removeIncompatibleCredentialsThenClearMarkerCommit(
-                    s, targetMainPasscodeType, maxAccountCount, pendingRecord);
+            boolean cleaned;
+            synchronized (STORE_LOCK) {
+                cleaned = removeIncompatibleCredentialsThenClearMarkerCommitLocked(
+                        s, targetMainPasscodeType, maxAccountCount, PENDING_CLEANUP_BY_STORE.get(s));
+            }
             if (!cleaned) {
                 return MainPasscodeChangeResult.APPLIED_CLEANUP_PENDING;
             }
@@ -518,7 +534,9 @@ public final class PasscodeManager {
 
     public static boolean hasPendingPinCleanup() {
         ConfigStore s = store();
-        return PENDING_CLEANUP_BY_STORE.containsKey(s) || s.contains(KEY_PENDING_PIN_CLEANUP_HASH);
+        synchronized (STORE_LOCK) {
+            return PENDING_CLEANUP_BY_STORE.containsKey(s) || s.contains(KEY_PENDING_PIN_CLEANUP_HASH);
+        }
     }
 
     public static boolean retryPendingPinCleanupSync(int maxAccountCount) {
@@ -552,52 +570,89 @@ public final class PasscodeManager {
             int maxAccountCount
     ) {
         ConfigStore s = store();
-        PendingCleanupRecord inMemory = PENDING_CLEANUP_BY_STORE.get(s);
-        boolean inStore = s.contains(KEY_PENDING_PIN_CLEANUP_HASH);
-        if (inMemory == null && !inStore) {
-            return CleanupRetryResult.NOTHING_PENDING;
-        }
-        String pendingHash = inMemory != null
-                ? inMemory.expectedMainHash
-                : s.getString(KEY_PENDING_PIN_CLEANUP_HASH, "");
-        if (pendingHash == null || pendingHash.isEmpty()) {
+        synchronized (STORE_LOCK) {
+            PendingCleanupRecord inMemory = PENDING_CLEANUP_BY_STORE.get(s);
+            boolean inStore = s.contains(KEY_PENDING_PIN_CLEANUP_HASH);
+            if (inMemory == null && !inStore) {
+                return CleanupRetryResult.NOTHING_PENDING;
+            }
+            String pendingHash = inMemory != null
+                    ? inMemory.expectedMainHash
+                    : s.getString(KEY_PENDING_PIN_CLEANUP_HASH, "");
+            if (pendingHash == null || pendingHash.isEmpty()) {
+                if (safeRemoveMarkerCommit(s)) {
+                    PENDING_CLEANUP_BY_STORE.remove(s);
+                    return CleanupRetryResult.NOTHING_PENDING;
+                }
+                return CleanupRetryResult.RETRY_NEEDED;
+            }
+            if (currentMainPasscodeType == MAIN_TYPE_PIN
+                    && currentMainPasscodeHash != null
+                    && pendingHash.equals(currentMainPasscodeHash)) {
+                boolean done = removeIncompatibleCredentialsThenClearMarkerCommitLocked(
+                        s, MAIN_TYPE_PIN, maxAccountCount, inMemory);
+                return done ? CleanupRetryResult.COMPLETED : CleanupRetryResult.RETRY_NEEDED;
+            }
+            // Main PIN switch never committed (or main passcode subsequently changed):
+            // drop stale marker while preserving all current credentials.
             if (safeRemoveMarkerCommit(s)) {
                 PENDING_CLEANUP_BY_STORE.remove(s);
                 return CleanupRetryResult.NOTHING_PENDING;
             }
             return CleanupRetryResult.RETRY_NEEDED;
         }
-        if (currentMainPasscodeType == MAIN_TYPE_PIN
-                && currentMainPasscodeHash != null
-                && pendingHash.equals(currentMainPasscodeHash)) {
-            boolean done = removeIncompatibleCredentialsThenClearMarkerCommit(
-                    s, MAIN_TYPE_PIN, maxAccountCount, inMemory);
-            return done ? CleanupRetryResult.COMPLETED : CleanupRetryResult.RETRY_NEEDED;
+    }
+
+    private static long getSlotVersionLocked(@NonNull ConfigStore s, int slot) {
+        Map<Integer, Long> versions = SLOT_VERSIONS_BY_STORE.get(s);
+        if (versions == null) {
+            return 0L;
         }
-        // Main PIN switch never committed (or main passcode subsequently changed):
-        // drop stale marker while preserving all current credentials.
-        if (safeRemoveMarkerCommit(s)) {
-            PENDING_CLEANUP_BY_STORE.remove(s);
-            return CleanupRetryResult.NOTHING_PENDING;
+        Long v = versions.get(slot);
+        return v != null ? v : 0L;
+    }
+
+    private static void bumpSlotVersionAndInvalidatePendingLocked(@NonNull ConfigStore s, int slot) {
+        Map<Integer, Long> versions = SLOT_VERSIONS_BY_STORE.computeIfAbsent(s, k -> new HashMap<>());
+        versions.put(slot, SLOT_VERSION_SEQ.incrementAndGet());
+        PendingCleanupRecord pending = PENDING_CLEANUP_BY_STORE.get(s);
+        if (pending != null) {
+            pending.targetVersions.remove(slot);
         }
-        return CleanupRetryResult.RETRY_NEEDED;
+    }
+
+    private static void invalidateAllPendingTargetsLocked(@NonNull ConfigStore s) {
+        Map<Integer, Long> versions = SLOT_VERSIONS_BY_STORE.get(s);
+        if (versions != null) {
+            for (Integer slot : new LinkedHashSet<>(versions.keySet())) {
+                versions.put(slot, SLOT_VERSION_SEQ.incrementAndGet());
+            }
+        }
+        PendingCleanupRecord pending = PENDING_CLEANUP_BY_STORE.get(s);
+        if (pending != null) {
+            pending.targetVersions.clear();
+        }
+        PENDING_CLEANUP_BY_STORE.remove(s);
     }
 
     @NonNull
-    private static PendingCleanupRecord captureIncompatibleTargets(
+    private static PendingCleanupRecord captureIncompatibleTargetsLocked(
+            @NonNull ConfigStore s,
             @NonNull String expectedMainHash,
             int targetMainPasscodeType,
             int maxAccountCount
     ) {
-        boolean removePanic = isCredentialIncompatibleWithMainPasscodeType(PANIC_ACCOUNT_ID, targetMainPasscodeType);
-        Set<Integer> accounts = new LinkedHashSet<>();
+        Map<Integer, Long> targets = new LinkedHashMap<>();
+        if (isCredentialIncompatibleWithMainPasscodeType(PANIC_ACCOUNT_ID, targetMainPasscodeType)) {
+            targets.put(PANIC_ACCOUNT_ID, getSlotVersionLocked(s, PANIC_ACCOUNT_ID));
+        }
         int limit = Math.max(0, maxAccountCount);
         for (int a = 0; a < limit; a++) {
             if (isCredentialIncompatibleWithMainPasscodeType(a, targetMainPasscodeType)) {
-                accounts.add(a);
+                targets.put(a, getSlotVersionLocked(s, a));
             }
         }
-        return new PendingCleanupRecord(expectedMainHash, removePanic, accounts);
+        return new PendingCleanupRecord(expectedMainHash, targets);
     }
 
     private static boolean safeRemoveMarkerCommit(@NonNull ConfigStore s) {
@@ -610,17 +665,18 @@ public final class PasscodeManager {
     }
 
     /**
-     * Two-step idempotent durable cleanup:
+     * Two-step idempotent durable cleanup with per-slot version verification:
      * <ol>
-     *   <li>Durably remove incompatible credentials via {@link ConfigStore#editCommit} WITHOUT
-     *       removing {@link #KEY_PENDING_PIN_CLEANUP_HASH}. Even if an earlier failed commit
-     *       already mutated in-memory state, {@code recordedTargets} ensures this retry always
-     *       issues a real batch commit to flush removals to disk.</li>
-     *   <li>ONLY after Step 1 returns {@code true}, durably remove {@link #KEY_PENDING_PIN_CLEANUP_HASH}
-     *       via {@link ConfigStore#removeCommit} and clear the in-process pending tracker.</li>
+     *   <li>Re-evaluates every recorded target slot against its captured version and current store
+     *       state. Any slot that was logged out, cleared, or replaced with a compatible PIN is
+     *       skipped so new credentials and hidden flags are never erased. Unreplaced slots from a
+     *       memory-first failed commit still execute a real {@link ConfigStore#editCommit}.</li>
+     *   <li>ONLY after Step 1 returns {@code true} (or no slots require removal), clears recorded
+     *       targets and durably removes {@link #KEY_PENDING_PIN_CLEANUP_HASH} via
+     *       {@link ConfigStore#removeCommit}.</li>
      * </ol>
      */
-    private static boolean removeIncompatibleCredentialsThenClearMarkerCommit(
+    private static boolean removeIncompatibleCredentialsThenClearMarkerCommitLocked(
             @NonNull ConfigStore s,
             int targetMainPasscodeType,
             int maxAccountCount,
@@ -633,40 +689,53 @@ public final class PasscodeManager {
             }
             return false;
         }
-        boolean removePanic = isCredentialIncompatibleWithMainPasscodeType(PANIC_ACCOUNT_ID, targetMainPasscodeType)
-                || (recordedTargets != null && recordedTargets.removePanic);
-        Set<Integer> accountsToRemove = new LinkedHashSet<>();
+        Set<Integer> slotsToRemove = new LinkedHashSet<>();
         if (recordedTargets != null) {
-            accountsToRemove.addAll(recordedTargets.targetAccounts);
+            for (Map.Entry<Integer, Long> entry : recordedTargets.targetVersions.entrySet()) {
+                int slot = entry.getKey();
+                long capturedVersion = entry.getValue();
+                if (getSlotVersionLocked(s, slot) != capturedVersion) {
+                    continue;
+                }
+                if (hasPasscodeForAccount(slot)
+                        && !isCredentialIncompatibleWithMainPasscodeType(slot, targetMainPasscodeType)) {
+                    continue;
+                }
+                slotsToRemove.add(slot);
+            }
+        }
+        if (isCredentialIncompatibleWithMainPasscodeType(PANIC_ACCOUNT_ID, targetMainPasscodeType)) {
+            slotsToRemove.add(PANIC_ACCOUNT_ID);
         }
         int limit = Math.max(0, maxAccountCount);
         for (int a = 0; a < limit; a++) {
             if (isCredentialIncompatibleWithMainPasscodeType(a, targetMainPasscodeType)) {
-                accountsToRemove.add(a);
+                slotsToRemove.add(a);
             }
         }
-        boolean credentialsCommitted;
-        try {
-            credentialsCommitted = s.editCommit(batch -> {
-                if (removePanic) {
-                    batch.remove(PREFIX_HASH + PANIC_ACCOUNT_ID);
-                    batch.remove(PREFIX_SALT + PANIC_ACCOUNT_ID);
-                    batch.remove(PREFIX_TYPE + PANIC_ACCOUNT_ID);
-                    batch.remove(PREFIX_HIDE + PANIC_ACCOUNT_ID);
-                }
-                for (int a : accountsToRemove) {
-                    batch.remove(PREFIX_HASH + a);
-                    batch.remove(PREFIX_SALT + a);
-                    batch.remove(PREFIX_TYPE + a);
-                    batch.remove(PREFIX_HIDE + a);
-                }
-            });
-        } catch (Exception e) {
-            FileLog.e(e);
-            credentialsCommitted = false;
-        }
-        if (!credentialsCommitted) {
-            return false;
+        if (!slotsToRemove.isEmpty()) {
+            boolean credentialsCommitted;
+            try {
+                credentialsCommitted = s.editCommit(batch -> {
+                    for (int slot : slotsToRemove) {
+                        batch.remove(PREFIX_HASH + slot);
+                        batch.remove(PREFIX_SALT + slot);
+                        batch.remove(PREFIX_TYPE + slot);
+                        batch.remove(PREFIX_HIDE + slot);
+                    }
+                });
+            } catch (Exception e) {
+                FileLog.e(e);
+                credentialsCommitted = false;
+            }
+            if (!credentialsCommitted) {
+                return false;
+            }
+            // Step 1 succeeded durably: advance versions and clear pending slot targets so a
+            // subsequent Step-2 marker-removal retry can never erase a newly added PIN.
+            for (int slot : slotsToRemove) {
+                bumpSlotVersionAndInvalidatePendingLocked(s, slot);
+            }
         }
         if (!safeRemoveMarkerCommit(s)) {
             return false;
@@ -710,11 +779,15 @@ public final class PasscodeManager {
         try {
             PasscodeHasher.HashedCredential credential = PasscodeHasher.create(passcode);
             int credentialType = isFourDigitPin(passcode) ? CREDENTIAL_TYPE_PIN : CREDENTIAL_TYPE_PASSWORD;
-            store().edit(batch -> {
-                batch.putString(PREFIX_HASH + account, credential.hashHex);
-                batch.putString(PREFIX_SALT + account, credential.saltBase64);
-                batch.putInt(PREFIX_TYPE + account, credentialType);
-            });
+            ConfigStore s = store();
+            synchronized (STORE_LOCK) {
+                s.edit(batch -> {
+                    batch.putString(PREFIX_HASH + account, credential.hashHex);
+                    batch.putString(PREFIX_SALT + account, credential.saltBase64);
+                    batch.putInt(PREFIX_TYPE + account, credentialType);
+                });
+                bumpSlotVersionAndInvalidatePendingLocked(s, account);
+            }
             return true;
         } catch (Exception e) {
             FileLog.e(e);
@@ -723,12 +796,16 @@ public final class PasscodeManager {
     }
 
     public static void removePasscodeForAccount(int account) {
-        store().edit(batch -> {
-            batch.remove(PREFIX_HASH + account);
-            batch.remove(PREFIX_SALT + account);
-            batch.remove(PREFIX_TYPE + account);
-            batch.remove(PREFIX_HIDE + account);
-        });
+        ConfigStore s = store();
+        synchronized (STORE_LOCK) {
+            s.edit(batch -> {
+                batch.remove(PREFIX_HASH + account);
+                batch.remove(PREFIX_SALT + account);
+                batch.remove(PREFIX_TYPE + account);
+                batch.remove(PREFIX_HIDE + account);
+            });
+            bumpSlotVersionAndInvalidatePendingLocked(s, account);
+        }
     }
 
     /**
@@ -736,13 +813,17 @@ public final class PasscodeManager {
      * or is forcibly revoked so a future login on the same slot never inherits old credentials.
      */
     public static void onAccountLogout(int account) {
-        store().edit(batch -> {
-            batch.remove(PREFIX_HASH + account);
-            batch.remove(PREFIX_SALT + account);
-            batch.remove(PREFIX_TYPE + account);
-            batch.remove(PREFIX_HIDE + account);
-            batch.remove(PREFIX_ALLOW_PANIC + account);
-        });
+        ConfigStore s = store();
+        synchronized (STORE_LOCK) {
+            s.edit(batch -> {
+                batch.remove(PREFIX_HASH + account);
+                batch.remove(PREFIX_SALT + account);
+                batch.remove(PREFIX_TYPE + account);
+                batch.remove(PREFIX_HIDE + account);
+                batch.remove(PREFIX_ALLOW_PANIC + account);
+            });
+            bumpSlotVersionAndInvalidatePendingLocked(s, account);
+        }
     }
 
     /**
@@ -866,9 +947,12 @@ public final class PasscodeManager {
 
     public static void clearAll() {
         ConfigStore s = store();
-        java.util.ArrayList<String> keys = new java.util.ArrayList<>(s.getAll().keySet());
-        if (!keys.isEmpty()) {
-            s.edit(batch -> batch.removeAll(keys));
+        synchronized (STORE_LOCK) {
+            java.util.ArrayList<String> keys = new java.util.ArrayList<>(s.getAll().keySet());
+            if (!keys.isEmpty()) {
+                s.edit(batch -> batch.removeAll(keys));
+            }
+            invalidateAllPendingTargetsLocked(s);
         }
     }
 }

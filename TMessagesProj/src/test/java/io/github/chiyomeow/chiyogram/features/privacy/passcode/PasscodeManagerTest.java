@@ -21,7 +21,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 
 /**
@@ -672,6 +674,105 @@ public class PasscodeManagerTest {
         assertEquals(1, globalNotifyCount.get());
         assertEquals(1, uiResultCount.get());
         assertEquals(List.of(PasscodeManager.MainPasscodeChangeResult.NOT_APPLIED), deliveredUiResults);
+    }
+
+    @Test
+    public void pendingPinCleanupRetryPreservesReplacementPinReusedSlotAndSurvivesMarkerRetry() {
+        // Test all 3 combinations: (replace=false, reuse=false), (replace=true, reuse=false), (replace=true, reuse=true)
+        boolean[][] cases = {
+                {false, false},
+                {true, false},
+                {true, true}
+        };
+        for (boolean[] scenario : cases) {
+            boolean replace = scenario[0];
+            boolean reuseSlot = scenario[1];
+            ConfigStores.InMemoryConfigStore backing = new ConfigStores.InMemoryConfigStore(PasscodeConfig.STORE_PASSCODE);
+            AtomicInteger editCommitAttempts = new AtomicInteger(0);
+            ConfigStore flakyStore = (ConfigStore) java.lang.reflect.Proxy.newProxyInstance(
+                    ConfigStore.class.getClassLoader(),
+                    new Class<?>[]{ConfigStore.class},
+                    (proxy, method, args) -> {
+                        if ("editCommit".equals(method.getName()) && editCommitAttempts.incrementAndGet() == 1) {
+                            // Memory mutated first, then disk write fails.
+                            method.invoke(backing, args);
+                            return false;
+                        }
+                        return method.invoke(backing, args);
+                    }
+            );
+            ConfigStores.setFactoryForTesting(name -> flakyStore);
+            int slot = 1;
+            assertTrue(PasscodeManager.setPasscodeForAccount("sample-old-text", slot));
+            assertTrue(PasscodeManager.setPasscodeForAccount("panic-old-text", PasscodeManager.PANIC_ACCOUNT_ID));
+            String[] mainHash = new String[1];
+            PasscodeManager.MainPasscodeChangeResult result = PasscodeManager.applyMainPasscodeChangeDetailed(
+                    "4321", PasscodeManager.MAIN_TYPE_PIN, 4, true,
+                    (prepared, type) -> {
+                        mainHash[0] = prepared.hashHex;
+                        return true;
+                    });
+            assertEquals(PasscodeManager.MainPasscodeChangeResult.APPLIED_CLEANUP_PENDING, result);
+            if (reuseSlot) {
+                PasscodeManager.onAccountLogout(slot);
+            }
+            if (replace) {
+                assertTrue(PasscodeManager.setPasscodeForAccount("1234", slot));
+                PasscodeManager.setHideAccount(slot, true);
+                assertTrue(PasscodeManager.setPasscodeForAccount("9876", PasscodeManager.PANIC_ACCOUNT_ID));
+                assertTrue(PasscodeManager.isAccountHidden(slot, true));
+            }
+            PasscodeManager.CleanupRetryResult retry =
+                    PasscodeManager.reconcilePendingPinCleanupDetailed(mainHash[0], PasscodeManager.MAIN_TYPE_PIN, 4);
+            assertEquals(PasscodeManager.CleanupRetryResult.COMPLETED, retry);
+            assertEquals("replace=" + replace + " reuse=" + reuseSlot,
+                    replace, PasscodeManager.hasPasscodeForAccount(slot));
+            assertEquals("replace=" + replace + " reuse=" + reuseSlot,
+                    replace, PasscodeManager.isAccountHidden(slot, true));
+            assertEquals("replace=" + replace + " reuse=" + reuseSlot,
+                    replace, PasscodeManager.hasPanicCode());
+            if (!replace) {
+                assertTrue("Unreplaced memory-first failure must still execute real retry editCommit",
+                        editCommitAttempts.get() >= 2);
+            }
+            assertFalse(PasscodeManager.hasPendingPinCleanup());
+        }
+
+        // Step-2 removeCommit failure followed by setting a new compatible PIN before Step-2 retry:
+        // retry MUST clear marker while preserving the newly added PIN & hidden flag.
+        ConfigStores.InMemoryConfigStore backing2 = new ConfigStores.InMemoryConfigStore(PasscodeConfig.STORE_PASSCODE);
+        AtomicInteger removeMarkerAttempts = new AtomicInteger(0);
+        ConfigStore flakyMarkerStore = (ConfigStore) java.lang.reflect.Proxy.newProxyInstance(
+                ConfigStore.class.getClassLoader(),
+                new Class<?>[]{ConfigStore.class},
+                (proxy, method, args) -> {
+                    if ("removeCommit".equals(method.getName()) && removeMarkerAttempts.incrementAndGet() == 1) {
+                        return false;
+                    }
+                    return method.invoke(backing2, args);
+                }
+        );
+        ConfigStores.setFactoryForTesting(name -> flakyMarkerStore);
+        assertTrue(PasscodeManager.setPasscodeForAccount("legacy-word", 1));
+        String[] mainHash2 = new String[1];
+        PasscodeManager.MainPasscodeChangeResult res2 = PasscodeManager.applyMainPasscodeChangeDetailed(
+                "4321", PasscodeManager.MAIN_TYPE_PIN, 4, true,
+                (prepared, type) -> {
+                    mainHash2[0] = prepared.hashHex;
+                    return true;
+                });
+        assertEquals(PasscodeManager.MainPasscodeChangeResult.APPLIED_CLEANUP_PENDING, res2);
+        assertTrue(PasscodeManager.setPasscodeForAccount("2468", 1));
+        PasscodeManager.setHideAccount(1, true);
+
+        PasscodeManager.CleanupRetryResult retry2 =
+                PasscodeManager.reconcilePendingPinCleanupDetailed(mainHash2[0], PasscodeManager.MAIN_TYPE_PIN, 4);
+        assertEquals(PasscodeManager.CleanupRetryResult.COMPLETED, retry2);
+        assertTrue("New PIN set after Step-1 committed must survive Step-2 marker retry",
+                PasscodeManager.hasPasscodeForAccount(1));
+        assertTrue("Hidden flag on new PIN must survive Step-2 marker retry",
+                PasscodeManager.isAccountHidden(1, true));
+        assertFalse(PasscodeManager.hasPendingPinCleanup());
     }
 
     private static String flipCase(String input) {
