@@ -163,6 +163,7 @@ public final class CopyMediaCacheCoordinator {
         private final Map<T, String> resolvedPaths = new IdentityHashMap<>();
         private final Map<String, List<T>> pendingByFileName = new HashMap<>();
         private final Map<String, Float> progressByFileName = new HashMap<>();
+        private final Map<String, Object> boundOperationByFileName = new HashMap<>();
         private final Set<String> startedFiles = new LinkedHashSet<>();
         private final Set<String> exclusivelyOwnedFiles = new LinkedHashSet<>();
         private final AtomicBoolean settled = new AtomicBoolean(false);
@@ -253,6 +254,20 @@ public final class CopyMediaCacheCoordinator {
             }
         }
 
+        /**
+         * Binds {@code fileName} to an exact underlying download {@code operationToken} so late
+         * failure/completion callbacks from a cancelled prior operation (or unattributed
+         * filename-only notifications) cannot settle this session.
+         */
+        public void bindFileOperation(@NonNull String fileName, @NonNull Object operationToken) {
+            Objects.requireNonNull(fileName, "fileName");
+            Objects.requireNonNull(operationToken, "operationToken");
+            if (settled.get() || !pendingByFileName.containsKey(fileName)) {
+                return;
+            }
+            boundOperationByFileName.put(fileName, operationToken);
+        }
+
         public boolean isPendingEmpty() {
             return pendingByFileName.isEmpty();
         }
@@ -278,13 +293,27 @@ public final class CopyMediaCacheCoordinator {
                 @Nullable String loadedFilePath,
                 @NonNull Function<T, String> fallbackResolver
         ) {
+            onFileLoaded(fileName, null, loadedFilePath, fallbackResolver);
+        }
+
+        public void onFileLoaded(
+                @NonNull String fileName,
+                @Nullable Object operationToken,
+                @Nullable String loadedFilePath,
+                @NonNull Function<T, String> fallbackResolver
+        ) {
             if (settled.get()) {
+                return;
+            }
+            Object expectedOperation = boundOperationByFileName.get(fileName);
+            if (expectedOperation != null && expectedOperation != operationToken) {
                 return;
             }
             List<T> bucket = pendingByFileName.remove(fileName);
             if (bucket == null) {
                 return;
             }
+            boundOperationByFileName.remove(fileName);
             progressByFileName.remove(fileName);
             releaseCompletedFile(fileName);
             boolean resolvedAll = true;
@@ -313,13 +342,26 @@ public final class CopyMediaCacheCoordinator {
                 @NonNull String fileName,
                 @NonNull Function<T, String> fallbackResolver
         ) {
+            onFileFailed(fileName, null, fallbackResolver);
+        }
+
+        public void onFileFailed(
+                @NonNull String fileName,
+                @Nullable Object operationToken,
+                @NonNull Function<T, String> fallbackResolver
+        ) {
             if (settled.get()) {
+                return;
+            }
+            Object expectedOperation = boundOperationByFileName.get(fileName);
+            if (expectedOperation != null && expectedOperation != operationToken) {
                 return;
             }
             List<T> bucket = pendingByFileName.remove(fileName);
             if (bucket == null) {
                 return;
             }
+            boundOperationByFileName.remove(fileName);
             progressByFileName.remove(fileName);
             releaseCompletedFile(fileName);
             boolean recoveredAll = true;
@@ -371,6 +413,7 @@ public final class CopyMediaCacheCoordinator {
                 if (allReady) {
                     resolvedPaths.putAll(batchPaths);
                     pendingByFileName.remove(fn);
+                    boundOperationByFileName.remove(fn);
                     progressByFileName.remove(fn);
                     releaseCompletedFile(fn);
                     completedFiles++;
@@ -430,6 +473,7 @@ public final class CopyMediaCacheCoordinator {
             startedFiles.clear();
             exclusivelyOwnedFiles.clear();
             pendingByFileName.clear();
+            boundOperationByFileName.clear();
             progressByFileName.clear();
         }
 
@@ -447,6 +491,7 @@ public final class CopyMediaCacheCoordinator {
             startedFiles.clear();
             exclusivelyOwnedFiles.clear();
             pendingByFileName.clear();
+            boundOperationByFileName.clear();
             progressByFileName.clear();
         }
 
@@ -526,9 +571,7 @@ public final class CopyMediaCacheCoordinator {
         final Runnable cleanup = () -> {
             if (delegateHolder[0] != null) {
                 NotificationCenter nc = NotificationCenter.getInstance(account);
-                nc.removeObserver(delegateHolder[0], NotificationCenter.fileLoaded);
                 nc.removeObserver(delegateHolder[0], NotificationCenter.fileLoadProgressChanged);
-                nc.removeObserver(delegateHolder[0], NotificationCenter.fileLoadFailed);
                 delegateHolder[0] = null;
             }
             if (progressDialogHolder[0] != null) {
@@ -573,6 +616,55 @@ public final class CopyMediaCacheCoordinator {
                 }
         );
 
+        final Function<MessageObject, String> fallbackResolver = msg -> {
+            String path = MessageMediaPathResolver.resolvePath(msg, account);
+            if (TextUtils.isEmpty(path)) {
+                path = MessageMediaPathResolver.findBestCachedPhotoFallback(msg, account);
+            }
+            return path;
+        };
+
+        // Operation-bound terminal listener delivered directly from FileLoader's
+        // SharedDownloadOwnershipLedger so a delayed cancel/failure from an older operation A
+        // can NEVER settle a newer copy session B waiting on operation B for the same fileName.
+        final SharedDownloadOwnershipLedger.CopyLoadListener copyLoadListener =
+                new SharedDownloadOwnershipLedger.CopyLoadListener() {
+                    @Override
+                    public void onOperationBound(@NonNull String fileName, @NonNull Object operationToken) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (!session.isSettled()) {
+                                session.bindFileOperation(fileName, operationToken);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onOperationLoaded(
+                            @NonNull String fileName,
+                            @NonNull Object operationToken,
+                            @Nullable String loadedFilePath
+                    ) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (!session.isSettled()) {
+                                session.onFileLoaded(fileName, operationToken, loadedFilePath, fallbackResolver);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onOperationFailed(
+                            @NonNull String fileName,
+                            @NonNull Object operationToken,
+                            int reason
+                    ) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (!session.isSettled()) {
+                                session.onFileFailed(fileName, operationToken, fallbackResolver);
+                            }
+                        });
+                    }
+                };
+
         for (int i = 0; i < missing.size(); i++) {
             final MessageObject msg = missing.get(i);
             String existing = MessageMediaPathResolver.resolvePath(msg, account);
@@ -609,7 +701,7 @@ public final class CopyMediaCacheCoordinator {
                 if (session.enqueuePending(fileName, msg)) {
                     pendingLoads.add(new PendingLoad(
                             fileName,
-                            () -> fileLoader.loadFileForCopySession(copyConsumerToken, imageLocation, msg, null, FileLoader.PRIORITY_HIGH, cacheType)));
+                            () -> fileLoader.loadFileForCopySession(copyConsumerToken, imageLocation, msg, null, FileLoader.PRIORITY_HIGH, cacheType, copyLoadListener)));
                 }
             } else if (msg.getDocument() != null) {
                 final TLRPC.Document doc = msg.getDocument();
@@ -629,7 +721,7 @@ public final class CopyMediaCacheCoordinator {
                 if (session.enqueuePending(fileName, msg)) {
                     pendingLoads.add(new PendingLoad(
                             fileName,
-                            () -> fileLoader.loadFileForCopySession(copyConsumerToken, doc, msg, FileLoader.PRIORITY_HIGH, cacheType)));
+                            () -> fileLoader.loadFileForCopySession(copyConsumerToken, doc, msg, FileLoader.PRIORITY_HIGH, cacheType, copyLoadListener)));
                 }
             } else {
                 session.failImmediate();
@@ -659,37 +751,20 @@ public final class CopyMediaCacheCoordinator {
             progressDialogHolder[0] = dialog;
         }
 
-        Function<MessageObject, String> fallbackResolver = msg -> {
-            String path = MessageMediaPathResolver.resolvePath(msg, account);
-            if (TextUtils.isEmpty(path)) {
-                path = MessageMediaPathResolver.findBestCachedPhotoFallback(msg, account);
-            }
-            return path;
-        };
-
+        // Observe ONLY progress notifications globally; terminal success/failure is delivered
+        // exclusively via the operation-bound copyLoadListener above.
         delegateHolder[0] = (id, acc, args) -> {
             if (session.isSettled() || args == null || args.length == 0 || !(args[0] instanceof String fileName)) {
                 return;
             }
-            if (id == NotificationCenter.fileLoadProgressChanged) {
-                if (args.length >= 3 && args[1] instanceof Long loaded && args[2] instanceof Long total) {
-                    session.onProgress(fileName, loaded, total);
-                }
-            } else if (id == NotificationCenter.fileLoaded) {
-                File loadedFile = args.length >= 2 && args[1] instanceof File f ? f : null;
-                String loadedPath = (loadedFile != null && loadedFile.isFile() && loadedFile.length() > 0)
-                        ? loadedFile.getAbsolutePath()
-                        : null;
-                session.onFileLoaded(fileName, loadedPath, fallbackResolver);
-            } else if (id == NotificationCenter.fileLoadFailed) {
-                session.onFileFailed(fileName, fallbackResolver);
+            if (id == NotificationCenter.fileLoadProgressChanged
+                    && args.length >= 3 && args[1] instanceof Long loaded && args[2] instanceof Long total) {
+                session.onProgress(fileName, loaded, total);
             }
         };
 
         NotificationCenter nc = NotificationCenter.getInstance(account);
-        nc.addObserver(delegateHolder[0], NotificationCenter.fileLoaded);
         nc.addObserver(delegateHolder[0], NotificationCenter.fileLoadProgressChanged);
-        nc.addObserver(delegateHolder[0], NotificationCenter.fileLoadFailed);
 
         if (progressDialogHolder[0] != null) {
             progressDialogHolder[0].setNegativeButton(getString(R.string.Cancel), (d, which) -> session.cancel());

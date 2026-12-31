@@ -65,6 +65,57 @@ public final class BackgroundVideoPlaybackService extends Service {
     private static final String CHANNEL_ID = "chiyogram_bg_video_playback";
     private static final int NOTIFICATION_ID = 0x43485650;
 
+    /**
+     * Pure-Java decision outcome for {@link #ACTION_START_SESSION} in {@link #onStartCommand} so
+     * delayed stale start intents from an ended session A can never tear down a newer live
+     * foreground session B (e.g., rapid screen-off -> screen-on -> screen-off).
+     */
+    public enum StartCommandAction {
+        /**
+         * Incoming session is invalid/stale while THIS service is already foreground for a
+         * different live session B: refresh B's foreground notification (satisfying any pending
+         * {@code startForegroundService()} contract) and drop stale A without calling teardown.
+         */
+        KEEP_AND_REFRESH_ACTIVE_SESSION,
+        /**
+         * Incoming session matches the currently foregrounded active session (e.g., delayed
+         * {@code startForegroundService()} delivery after synchronous warm-bind promotion).
+         */
+        REFRESH_SAME_SESSION,
+        /**
+         * Incoming session is live and not yet foregrounded as the active session: promote it.
+         */
+        PROMOTE_INCOMING_SESSION,
+        /**
+         * Incoming session is invalid/stale AND no other live foreground session exists: satisfy
+         * the {@code startForeground()} contract with a redacted stub and immediately stop cleanly.
+         */
+        SATISFY_STUB_AND_STOP
+    }
+
+    /**
+     * Pure-Java decision helper for {@link #ACTION_START_SESSION} testable off-device on JVM.
+     */
+    @NonNull
+    public static StartCommandAction decideStartSessionAction(
+            long incomingSessionId,
+            boolean incomingSessionLive,
+            boolean foregroundStarted,
+            long currentActiveSessionId,
+            boolean currentActiveSessionLive
+    ) {
+        if (incomingSessionId <= 0L || !incomingSessionLive) {
+            if (foregroundStarted && currentActiveSessionId > 0L && currentActiveSessionLive) {
+                return StartCommandAction.KEEP_AND_REFRESH_ACTIVE_SESSION;
+            }
+            return StartCommandAction.SATISFY_STUB_AND_STOP;
+        }
+        if (foregroundStarted && currentActiveSessionId == incomingSessionId) {
+            return StartCommandAction.REFRESH_SAME_SESSION;
+        }
+        return StartCommandAction.PROMOTE_INCOMING_SESSION;
+    }
+
     public final class LocalBinder extends Binder {
         @NonNull
         public BackgroundVideoPlaybackService getService() {
@@ -162,32 +213,53 @@ public final class BackgroundVideoPlaybackService extends Service {
         final BackgroundVideoCoordinator coordinator = BackgroundVideoCoordinator.getInstance();
 
         if (ACTION_START_SESSION.equals(action)) {
-            if (sessionId <= 0L) {
-                satisfyStartForegroundThenStop(startId);
-                return START_NOT_STICKY;
+            boolean incomingLive = sessionId > 0L && coordinator.isSessionActiveOrPreparing(sessionId);
+            boolean currentLive = activeSessionId > 0L && coordinator.isSessionActiveOrPreparing(activeSessionId);
+            StartCommandAction decision = decideStartSessionAction(
+                    sessionId,
+                    incomingLive,
+                    foregroundStarted,
+                    activeSessionId,
+                    currentLive
+            );
+            switch (decision) {
+                case KEEP_AND_REFRESH_ACTIVE_SESSION:
+                    // Delayed/stale start for session A arrived while live session B is already
+                    // foreground: satisfy Android's startForegroundService() contract by
+                    // refreshing B's notification without touching B's audio focus, noisy
+                    // receiver, MediaSession, or activeSessionId!
+                    try {
+                        promoteForegroundNotification(activeSessionId, lastPublishedPlaying);
+                    } catch (RuntimeException ignore) {
+                    }
+                    return START_NOT_STICKY;
+                case SATISFY_STUB_AND_STOP:
+                    // No other live foreground session exists: satisfy startForegroundService()
+                    // contract first, then tear down immediately.
+                    satisfyStartForegroundThenStop(startId);
+                    if (sessionId > 0L) {
+                        coordinator.onServiceConfirmed(sessionId, false, SystemClock.elapsedRealtime());
+                    }
+                    return START_NOT_STICKY;
+                case REFRESH_SAME_SESSION:
+                    // Already promoted synchronously via bound fast path: refresh FGS contract
+                    // cleanly and let the state machine's idempotent duplicate-confirmation path
+                    // handle it.
+                    try {
+                        promoteForegroundNotification(sessionId, lastPublishedPlaying);
+                        coordinator.onServiceConfirmed(sessionId, audioFocusCurrentlyGranted, SystemClock.elapsedRealtime());
+                    } catch (RuntimeException e) {
+                        coordinator.onServiceStartFailed(sessionId);
+                        teardownSession(sessionId, startId);
+                    }
+                    return START_NOT_STICKY;
+                case PROMOTE_INCOMING_SESSION:
+                default:
+                    if (!promoteSessionInternal(sessionId)) {
+                        teardownSession(sessionId, startId);
+                    }
+                    return START_NOT_STICKY;
             }
-            if (!coordinator.isSessionActiveOrPreparing(sessionId)) {
-                // Always satisfy startForegroundService() contract first, then tear down immediately.
-                satisfyStartForegroundThenStop(startId);
-                coordinator.onServiceConfirmed(sessionId, false, SystemClock.elapsedRealtime());
-                return START_NOT_STICKY;
-            }
-            if (foregroundStarted && activeSessionId == sessionId) {
-                // Already promoted synchronously via bound fast path: refresh FGS contract cleanly
-                // and let the state machine's idempotent duplicate-confirmation path handle it.
-                try {
-                    promoteForegroundNotification(sessionId, lastPublishedPlaying);
-                    coordinator.onServiceConfirmed(sessionId, audioFocusCurrentlyGranted, SystemClock.elapsedRealtime());
-                } catch (RuntimeException e) {
-                    coordinator.onServiceStartFailed(sessionId);
-                    teardownSession(sessionId, startId);
-                }
-                return START_NOT_STICKY;
-            }
-            if (!promoteSessionInternal(sessionId)) {
-                teardownSession(sessionId, startId);
-            }
-            return START_NOT_STICKY;
         }
 
         if (ACTION_STOP_SESSION.equals(action)) {

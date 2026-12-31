@@ -738,6 +738,73 @@ public class BackgroundVideoStateMachineTest {
     }
 
     @Test
+    public void delayedStaleStartCommandForSessionAPreservesLiveForegroundSessionB() {
+        // R5: Rapid screen-off A -> screen-on -> screen-off B -> delayed ACTION_START_SESSION(A).
+        RecordingActions actions = new RecordingActions();
+        BackgroundVideoStateMachine sm = new BackgroundVideoStateMachine(actions, 2_000L);
+        Object player = new Object();
+        var req = eligibleRequest().build();
+
+        // Session A starts, commits, then user quickly unlocks -> A terminates cleanly.
+        long sessionA = sm.beginPreparing(req, player, 0L);
+        assertTrue(sm.onForegroundServiceConfirmed(sessionA, true, 10L));
+        assertTrue(sm.onViewerStop(req, player, 20L));
+        assertTrue(sm.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", player, true, true, true));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm.getState());
+
+        // User immediately turns screen off again -> Session B promotes synchronously via warm bind.
+        long sessionB = sm.beginPreparing(req, player, 50L);
+        assertTrue(sessionB > sessionA);
+        assertTrue(sm.onForegroundServiceConfirmed(sessionB, true, 60L));
+        assertTrue(sm.onViewerStop(req, player, 70L));
+        assertEquals(BackgroundVideoStateMachine.State.ACTIVE_PLAYING, sm.getState());
+
+        boolean aLive = sm.getActiveSession() != null && sm.getActiveSession().sessionId == sessionA;
+        boolean bLive = sm.getActiveSession() != null && sm.getActiveSession().sessionId == sessionB;
+        assertFalse(aLive);
+        assertTrue(bLive);
+
+        // Delayed ACTION_START_SESSION(A) arrives while service is ALREADY foreground for live B:
+        // MUST keep and refresh B (NEVER call satisfyStartForegroundThenStop / teardownSession)!
+        assertEquals(
+                BackgroundVideoPlaybackService.StartCommandAction.KEEP_AND_REFRESH_ACTIVE_SESSION,
+                BackgroundVideoPlaybackService.decideStartSessionAction(sessionA, aLive, true, sessionB, bLive)
+        );
+        // Even a malformed 0L start intent while live B is foreground must preserve B!
+        assertEquals(
+                BackgroundVideoPlaybackService.StartCommandAction.KEEP_AND_REFRESH_ACTIVE_SESSION,
+                BackgroundVideoPlaybackService.decideStartSessionAction(0L, false, true, sessionB, bLive)
+        );
+        // Delayed ACTION_START_SESSION(B) for the SAME live B refreshes B idempotently.
+        assertEquals(
+                BackgroundVideoPlaybackService.StartCommandAction.REFRESH_SAME_SESSION,
+                BackgroundVideoPlaybackService.decideStartSessionAction(sessionB, bLive, true, sessionB, bLive)
+        );
+        // Pause action on B still works cleanly because B was never torn down!
+        assertTrue(sm.onPauseRequested(sessionB, BackgroundVideoStateMachine.PauseReason.USER_NOTIFICATION_PAUSE));
+        assertEquals(BackgroundVideoStateMachine.State.ACTIVE_PAUSED, sm.getState());
+
+        // Contrast: when NO live foreground session exists, stale A must still satisfy FGS contract and stop!
+        assertEquals(
+                BackgroundVideoPlaybackService.StartCommandAction.SATISFY_STUB_AND_STOP,
+                BackgroundVideoPlaybackService.decideStartSessionAction(sessionA, false, false, 0L, false)
+        );
+        assertEquals(
+                BackgroundVideoPlaybackService.StartCommandAction.SATISFY_STUB_AND_STOP,
+                BackgroundVideoPlaybackService.decideStartSessionAction(sessionA, false, true, sessionA, false)
+        );
+        // Live incoming session C when service is not yet foreground for C promotes C!
+        assertEquals(
+                BackgroundVideoPlaybackService.StartCommandAction.PROMOTE_INCOMING_SESSION,
+                BackgroundVideoPlaybackService.decideStartSessionAction(sessionB + 1, true, false, 0L, false)
+        );
+        assertEquals(
+                BackgroundVideoPlaybackService.StartCommandAction.PROMOTE_INCOMING_SESSION,
+                BackgroundVideoPlaybackService.decideStartSessionAction(sessionB + 1, true, true, sessionA, false)
+        );
+    }
+
+    @Test
     public void anonymousHeartbeatFormattingIsStrictNumericAndClosedEnums() {
         String hb = BackgroundVideoPolicy.formatAnonymousHeartbeat(
                 90_000L,

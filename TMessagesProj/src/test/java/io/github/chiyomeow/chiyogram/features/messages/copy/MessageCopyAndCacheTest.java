@@ -461,4 +461,116 @@ public class MessageCopyAndCacheTest {
         ledger.onOperationRemoved("replaced.mp4", op2);
         assertEquals(0, ledger.getTrackedFileCount());
     }
+
+    @Test
+    public void lateCancelFailureFromOperationACannotSettleNewSessionBWhileRealBFailureStillSettles() {
+        // R6: Cancel session A (opA) -> immediately start session B (opB) for the same fileName ->
+        // delayed didFailedLoadingFile(opA) MUST NOT settle B, while real opB completion or failure
+        // MUST settle B cleanly!
+        SharedDownloadOwnershipLedger ledger = new SharedDownloadOwnershipLedger();
+        String fileName = "item.mp4";
+        Object consumerA = new Object();
+        Object consumerB = new Object();
+        Object opA = new Object();
+        Object opB = new Object();
+
+        AtomicInteger listenerAFailures = new AtomicInteger(0);
+        SharedDownloadOwnershipLedger.CopyLoadListener listenerA = new SharedDownloadOwnershipLedger.CopyLoadListener() {
+            @Override public void onOperationLoaded(String fn, Object op, String path) { throw new AssertionError(); }
+            @Override public void onOperationFailed(String fn, Object op, int reason) { listenerAFailures.incrementAndGet(); }
+        };
+
+        // 1) Session A starts opA, then cancels exclusively.
+        ledger.recordCopyLoad(fileName, opA, consumerA, new Object(), false, listenerA);
+        SharedDownloadOwnershipLedger.CancelDecision cancelA =
+                ledger.releaseCopyConsumerAndCheckExclusiveCancel(fileName, opA, consumerA, false);
+        assertTrue("Sole copy consumer A cancels opA", cancelA.shouldCancelOperation);
+
+        // 2) Session B immediately starts opB for the exact same fileName.
+        AtomicInteger bReady = new AtomicInteger(0);
+        AtomicInteger bFailed = new AtomicInteger(0);
+        AtomicReference<Map<Object, String>> bPaths = new AtomicReference<>();
+        Object msgB = new Object();
+
+        CopyMediaCacheCoordinator.CacheSession<Object> sessionB = new CopyMediaCacheCoordinator.CacheSession<>(
+                name -> {},
+                name -> ledger.releaseCopyConsumerWithoutCancel(name, consumerB),
+                () -> {},
+                null,
+                new CopyMediaCacheCoordinator.CacheSession.Listener<>() {
+                    @Override public void onReady(Map<Object, String> resolvedPaths) { bReady.incrementAndGet(); bPaths.set(resolvedPaths); }
+                    @Override public void onFailed() { bFailed.incrementAndGet(); }
+                    @Override public void onCancelled() { throw new AssertionError(); }
+                }
+        );
+        SharedDownloadOwnershipLedger.CopyLoadListener listenerB = new SharedDownloadOwnershipLedger.CopyLoadListener() {
+            @Override public void onOperationBound(String fn, Object op) { sessionB.bindFileOperation(fn, op); }
+            @Override public void onOperationLoaded(String fn, Object op, String path) { sessionB.onFileLoaded(fn, op, path, m -> null); }
+            @Override public void onOperationFailed(String fn, Object op, int reason) { sessionB.onFileFailed(fn, op, m -> null); }
+        };
+
+        sessionB.enqueuePending(fileName, msgB);
+        sessionB.markFileLoadStarted(fileName, true);
+        ledger.recordCopyLoad(fileName, opB, consumerB, new Object(), false, listenerB);
+        listenerB.onOperationBound(fileName, opB);
+
+        // 3) Delayed didFailedLoadingFile(opA) fires AFTER opB is registered!
+        List<SharedDownloadOwnershipLedger.CopyLoadListener> staleListeners =
+                ledger.takeCopyListenersForTerminalOperation(fileName, opA);
+        assertTrue("Late failure for cancelled opA must return zero listeners", staleListeners.isEmpty());
+        ledger.onOperationRemoved(fileName, opA);
+        assertEquals("opB consumer must remain intact", 1, ledger.getCopyConsumerCount(fileName));
+
+        // Even if an unattributed filename-only or wrong-operation failure reaches bound sessionB,
+        // sessionB MUST strictly ignore it!
+        sessionB.onFileFailed(fileName, m -> null);
+        sessionB.onFileFailed(fileName, opA, m -> null);
+        assertFalse("Bound sessionB must NOT be settled by stale opA or unattributed filename failure",
+                sessionB.isSettled());
+        assertEquals(0, bFailed.get());
+        assertEquals(0, listenerAFailures.get());
+
+        // 4) Real opB completion delivers to listenerB and settles sessionB onReady cleanly!
+        List<SharedDownloadOwnershipLedger.CopyLoadListener> liveListeners =
+                ledger.takeCopyListenersForTerminalOperation(fileName, opB);
+        assertEquals(1, liveListeners.size());
+        liveListeners.get(0).onOperationLoaded(fileName, opB, "/cache/item.mp4");
+        assertTrue(sessionB.isSettled());
+        assertEquals(1, bReady.get());
+        assertEquals(0, bFailed.get());
+        assertEquals("/cache/item.mp4", bPaths.get().get(msgB));
+
+        // 5) Genuine failure of opC (and external cancelLoadFile via takeCopyListenersAndRemoveOperation)
+        //    MUST still settle waiting session C onFailed (never swallow real failures or hang)!
+        Object opC = new Object();
+        Object consumerC = new Object();
+        AtomicInteger cFailed = new AtomicInteger(0);
+        CopyMediaCacheCoordinator.CacheSession<Object> sessionC = new CopyMediaCacheCoordinator.CacheSession<>(
+                name -> {},
+                name -> ledger.releaseCopyConsumerWithoutCancel(name, consumerC),
+                () -> {},
+                null,
+                new CopyMediaCacheCoordinator.CacheSession.Listener<>() {
+                    @Override public void onReady(Map<Object, String> p) { throw new AssertionError(); }
+                    @Override public void onFailed() { cFailed.incrementAndGet(); }
+                    @Override public void onCancelled() { throw new AssertionError(); }
+                }
+        );
+        SharedDownloadOwnershipLedger.CopyLoadListener listenerC = new SharedDownloadOwnershipLedger.CopyLoadListener() {
+            @Override public void onOperationBound(String fn, Object op) { sessionC.bindFileOperation(fn, op); }
+            @Override public void onOperationLoaded(String fn, Object op, String path) { sessionC.onFileLoaded(fn, op, path, m -> null); }
+            @Override public void onOperationFailed(String fn, Object op, int reason) { sessionC.onFileFailed(fn, op, m -> null); }
+        };
+        sessionC.enqueuePending("fail.mp4", new Object());
+        sessionC.markFileLoadStarted("fail.mp4", true);
+        ledger.recordCopyLoad("fail.mp4", opC, consumerC, new Object(), false, listenerC);
+        listenerC.onOperationBound("fail.mp4", opC);
+
+        List<SharedDownloadOwnershipLedger.CopyLoadListener> extCancelListeners =
+                ledger.takeCopyListenersAndRemoveOperation("fail.mp4", opC);
+        assertEquals(1, extCancelListeners.size());
+        extCancelListeners.get(0).onOperationFailed("fail.mp4", opC, 1);
+        assertTrue(sessionC.isSettled());
+        assertEquals("Genuine failure / external cancel MUST settle sessionC onFailed", 1, cFailed.get());
+    }
 }

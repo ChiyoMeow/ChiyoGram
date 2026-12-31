@@ -33,10 +33,25 @@ import java.util.Set;
  */
 public final class SharedDownloadOwnershipLedger {
 
+    /**
+     * Operation-instance-scoped terminal event listener for copy-send sessions. Callbacks are
+     * dispatched ONLY when the exact {@code operationToken} that this consumer attached to
+     * finishes, fails, or is cancelled externally — never for a stale/cancelled prior operation.
+     */
+    public interface CopyLoadListener {
+        default void onOperationBound(@NonNull String fileName, @NonNull Object operationToken) {
+        }
+
+        void onOperationLoaded(@NonNull String fileName, @NonNull Object operationToken, @Nullable String loadedFilePath);
+
+        void onOperationFailed(@NonNull String fileName, @NonNull Object operationToken, int reason);
+    }
+
     private static final class OperationOwnership {
         final Object operationToken;
         final Set<Object> copyConsumers = Collections.newSetFromMap(new IdentityHashMap<>());
         final Set<Object> copyUiTokens = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Map<Object, CopyLoadListener> copyListeners = new IdentityHashMap<>();
         boolean hasExternalConsumer;
 
         OperationOwnership(@NonNull Object operationToken) {
@@ -78,6 +93,21 @@ public final class SharedDownloadOwnershipLedger {
             @Nullable Object copyUiToken,
             boolean operationAlreadyHasStream
     ) {
+        recordCopyLoad(fileName, operationToken, copyConsumerToken, copyUiToken, operationAlreadyHasStream, null);
+    }
+
+    /**
+     * Records a copy-session consumer and optional operation-bound {@link CopyLoadListener}
+     * attached to {@code operationToken} for {@code fileName}.
+     */
+    public synchronized void recordCopyLoad(
+            @NonNull String fileName,
+            @NonNull Object operationToken,
+            @NonNull Object copyConsumerToken,
+            @Nullable Object copyUiToken,
+            boolean operationAlreadyHasStream,
+            @Nullable CopyLoadListener copyLoadListener
+    ) {
         Objects.requireNonNull(fileName, "fileName");
         Objects.requireNonNull(operationToken, "operationToken");
         Objects.requireNonNull(copyConsumerToken, "copyConsumerToken");
@@ -86,6 +116,9 @@ public final class SharedDownloadOwnershipLedger {
         entry.copyConsumers.add(copyConsumerToken);
         if (copyUiToken != null) {
             entry.copyUiTokens.add(copyUiToken);
+        }
+        if (copyLoadListener != null) {
+            entry.copyListeners.put(copyConsumerToken, copyLoadListener);
         }
         if (operationAlreadyHasStream) {
             entry.hasExternalConsumer = true;
@@ -128,6 +161,7 @@ public final class SharedDownloadOwnershipLedger {
             return CancelDecision.detachOnly();
         }
         boolean wasCopyConsumer = entry.copyConsumers.remove(copyConsumerToken);
+        entry.copyListeners.remove(copyConsumerToken);
         if (operationHasActiveStream) {
             entry.hasExternalConsumer = true;
         }
@@ -158,9 +192,57 @@ public final class SharedDownloadOwnershipLedger {
             return;
         }
         entry.copyConsumers.remove(copyConsumerToken);
+        entry.copyListeners.remove(copyConsumerToken);
         if (entry.copyConsumers.isEmpty() && !entry.hasExternalConsumer) {
             ownershipByFile.remove(fileName);
         }
+    }
+
+    /**
+     * Snapshots and detaches all copy listeners bound to the exact {@code operationToken} when it
+     * reaches a terminal completion or failure state. Returns an empty list if {@code operationToken}
+     * is stale or has already been superseded by a newer operation for {@code fileName}.
+     */
+    @NonNull
+    public synchronized java.util.List<CopyLoadListener> takeCopyListenersForTerminalOperation(
+            @Nullable String fileName,
+            @Nullable Object operationToken
+    ) {
+        if (fileName == null || operationToken == null) {
+            return Collections.emptyList();
+        }
+        OperationOwnership entry = ownershipByFile.get(fileName);
+        if (entry == null || entry.operationToken != operationToken || entry.copyListeners.isEmpty()) {
+            return Collections.emptyList();
+        }
+        java.util.List<CopyLoadListener> snapshot = new java.util.ArrayList<>(entry.copyListeners.values());
+        entry.copyListeners.clear();
+        entry.copyConsumers.clear();
+        return snapshot;
+    }
+
+    /**
+     * Atomically snapshots all copy listeners bound to {@code removedOperationToken} and removes
+     * the ownership entry when {@code removedOperationToken} is cancelled or removed. Ignores stale
+     * calls if a newer operation instance already owns {@code fileName}.
+     */
+    @NonNull
+    public synchronized java.util.List<CopyLoadListener> takeCopyListenersAndRemoveOperation(
+            @Nullable String fileName,
+            @Nullable Object removedOperationToken
+    ) {
+        if (fileName == null || removedOperationToken == null) {
+            return Collections.emptyList();
+        }
+        OperationOwnership entry = ownershipByFile.get(fileName);
+        if (entry == null || entry.operationToken != removedOperationToken) {
+            return Collections.emptyList();
+        }
+        ownershipByFile.remove(fileName);
+        if (entry.copyListeners.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return new java.util.ArrayList<>(entry.copyListeners.values());
     }
 
     /**
