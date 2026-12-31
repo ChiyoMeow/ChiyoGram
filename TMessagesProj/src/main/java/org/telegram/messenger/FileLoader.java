@@ -617,18 +617,7 @@ public class FileLoader extends BaseController {
         if (runnable != null) {
             fileLoaderQueue.cancelRunnable(runnable);
         }
-        fileLoaderQueue.postRunnable(() -> {
-            FileLoadOperation operation = loadOperationPaths.remove(fileName);
-            if (operation != null) {
-                java.util.List<io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CopyLoadListener> listeners =
-                        sharedDownloadOwnership.takeCopyListenersAndRemoveOperation(fileName, operation);
-                FileLoaderPriorityQueue queue = operation.getQueue();
-                queue.cancel(operation);
-                for (int i = 0; i < listeners.size(); i++) {
-                    listeners.get(i).onOperationFailed(fileName, operation, 1);
-                }
-            }
-        });
+        fileLoaderQueue.postRunnable(() -> cancelActiveOperationOnQueue(fileName, null));
         if (removed && document != null) {
             AndroidUtilities.runOnUIThread(() -> {
                 getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
@@ -645,21 +634,41 @@ public class FileLoader extends BaseController {
         if (runnable != null) {
             fileLoaderQueue.cancelRunnable(runnable);
         }
-        fileLoaderQueue.postRunnable(() -> {
-            FileLoadOperation operation2 = loadOperationPaths.remove(fileName);
-            if (operation2 != null) {
-                java.util.List<io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CopyLoadListener> listeners =
-                        sharedDownloadOwnership.takeCopyListenersAndRemoveOperation(fileName, operation2);
-                operation2.getQueue().cancel(operation2);
-                for (int i = 0; i < listeners.size(); i++) {
-                    listeners.get(i).onOperationFailed(fileName, operation2, 1);
-                }
-            }
-        });
+        fileLoaderQueue.postRunnable(() -> cancelActiveOperationOnQueue(fileName, null));
         if (removed) {
             AndroidUtilities.runOnUIThread(() -> {
                 getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
             });
+        }
+    }
+
+    /**
+     * Unified single- and bulk-cancellation helper executed on {@code fileLoaderQueue}. Removes the
+     * operation from {@code loadOperationPaths}, atomically extracts and removes copy listeners
+     * from {@link #sharedDownloadOwnership}, cancels the queue entry, and notifies each waiting
+     * copy session exactly once so bulk cache clears never strand active copy progress dialogs.
+     */
+    private void cancelActiveOperationOnQueue(@Nullable String fileName, @Nullable FileLoadOperation expectedOperation) {
+        if (TextUtils.isEmpty(fileName)) {
+            return;
+        }
+        final FileLoadOperation operation;
+        if (expectedOperation != null) {
+            operation = loadOperationPaths.remove(fileName, expectedOperation) ? expectedOperation : null;
+        } else {
+            operation = loadOperationPaths.remove(fileName);
+        }
+        if (operation == null) {
+            return;
+        }
+        java.util.List<io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CopyLoadListener> listeners =
+                sharedDownloadOwnership.takeCopyListenersAndRemoveOperation(fileName, operation);
+        FileLoaderPriorityQueue queue = operation.getQueue();
+        if (queue != null) {
+            queue.cancel(operation);
+        }
+        for (int i = 0; i < listeners.size(); i++) {
+            listeners.get(i).onOperationFailed(fileName, operation, 1);
         }
     }
 
@@ -699,26 +708,19 @@ public class FileLoader extends BaseController {
 
     public void cancelLoadAllFiles() {
         for (String fileName : loadOperationPathsUI.keySet()) {
-            LoadOperationUIObject uiObject = loadOperationPathsUI.get(fileName);
+            LoadOperationUIObject uiObject = loadOperationPathsUI.remove(fileName);
             Runnable runnable = uiObject != null ? uiObject.loadInternalRunnable : null;
-            boolean removed = uiObject != null;
             if (runnable != null) {
                 fileLoaderQueue.cancelRunnable(runnable);
             }
-            fileLoaderQueue.postRunnable(() -> {
-                FileLoadOperation operation = loadOperationPaths.remove(fileName);
-                if (operation != null) {
-                    sharedDownloadOwnership.onOperationRemoved(fileName, operation);
-                    FileLoaderPriorityQueue queue = operation.getQueue();
-                    queue.cancel(operation);
-                }
-            });
-//            if (removed && document != null) {
-//                AndroidUtilities.runOnUIThread(() -> {
-//                    getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
-//                });
-//            }
+            fileLoaderQueue.postRunnable(() -> cancelActiveOperationOnQueue(fileName, null));
         }
+        fileLoaderQueue.postRunnable(() -> {
+            for (String fileName : new ArrayList<>(loadOperationPaths.keySet())) {
+                loadOperationPathsUI.remove(fileName);
+                cancelActiveOperationOnQueue(fileName, null);
+            }
+        });
     }
 
     public FileUploadOperation findUploadOperationByRequestToken(final int requestToken) {
