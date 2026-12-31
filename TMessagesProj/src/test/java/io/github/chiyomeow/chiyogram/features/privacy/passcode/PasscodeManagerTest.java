@@ -283,6 +283,107 @@ public class PasscodeManagerTest {
                 PasscodeManager.setPasscodeForAccount("1234", 0));
     }
 
+    @Test
+    public void failedMainPasscodePreparationPreservesOriginalMainLockAccountsHiddenFlagsAndPanic() {
+        // Seed a compatible PIN account (0), an incompatible hidden text account (1), and an incompatible panic code.
+        assertTrue(PasscodeManager.setPasscodeForAccount("1234", 0));
+        PasscodeManager.setHideAccount(0, true);
+        assertTrue(PasscodeManager.setPasscodeForAccount("AlphaSecret99", 1));
+        PasscodeManager.setHideAccount(1, true);
+        assertTrue(PasscodeManager.setPasscodeForAccount("panic-alpha", PasscodeManager.PANIC_ACCOUNT_ID));
+
+        String[] mainHash = {"ORIG_MAIN_HASH"};
+        int[] mainType = {PasscodeManager.MAIN_TYPE_PASSWORD};
+        int[] commitCalls = {0};
+
+        // 1) Injected preparation exception during confirmed switch to PIN ->
+        //    MUST abort cleanly without modifying main lock, account passcodes, hidden flags, or panic!
+        boolean appliedOnThrow = PasscodeManager.applyMainPasscodeChange(
+                "5678",
+                PasscodeManager.MAIN_TYPE_PIN,
+                4,
+                true,
+                pass -> {
+                    throw new IllegalStateException("simulated SHA-256 / RNG failure");
+                },
+                (prepared, targetType) -> {
+                    commitCalls[0]++;
+                    mainHash[0] = prepared.hashHex;
+                    mainType[0] = targetType;
+                    return true;
+                }
+        );
+        assertFalse(appliedOnThrow);
+        assertEquals(0, commitCalls[0]);
+        assertEquals("ORIG_MAIN_HASH", mainHash[0]);
+        assertEquals(PasscodeManager.MAIN_TYPE_PASSWORD, mainType[0]);
+        assertTrue("Account 0 PIN must remain intact", PasscodeManager.hasPasscodeForAccount(0));
+        assertTrue("Account 0 hidden flag must remain intact", PasscodeManager.isAccountHidden(0, true));
+        assertTrue("Account 1 text passcode must remain intact on failed preparation",
+                PasscodeManager.hasPasscodeForAccount(1));
+        assertTrue("Account 1 hidden flag must remain intact on failed preparation",
+                PasscodeManager.isAccountHidden(1, true));
+        assertTrue("Panic code must remain intact on failed preparation",
+                PasscodeManager.hasPanicCode());
+
+        // 2) Injected null prepared payload or failed commit -> STILL leaves everything untouched!
+        assertFalse(PasscodeManager.applyMainPasscodeChange(
+                "5678", PasscodeManager.MAIN_TYPE_PIN, 4, true, pass -> null,
+                (prepared, targetType) -> {
+                    commitCalls[0]++;
+                    return true;
+                }));
+        assertFalse(PasscodeManager.applyMainPasscodeChange(
+                "5678", PasscodeManager.MAIN_TYPE_PIN, 4, true,
+                (prepared, targetType) -> false));
+        assertEquals(0, commitCalls[0]);
+        assertTrue(PasscodeManager.hasPasscodeForAccount(1));
+        assertTrue(PasscodeManager.isAccountHidden(1, true));
+        assertTrue(PasscodeManager.hasPanicCode());
+    }
+
+    @Test
+    public void confirmedPinSwitchPreparesAndCommitsMainLockBeforeClearingIncompatibleCredentials() {
+        assertTrue(PasscodeManager.setPasscodeForAccount("1234", 0));
+        PasscodeManager.setHideAccount(0, true);
+        assertTrue(PasscodeManager.setPasscodeForAccount("AlphaSecret99", 1));
+        PasscodeManager.setHideAccount(1, true);
+        assertTrue(PasscodeManager.setPasscodeForAccount("panic-alpha", PasscodeManager.PANIC_ACCOUNT_ID));
+
+        List<String> events = new ArrayList<>();
+        PasscodeHasher.PreparedMainPasscode[] committedPayload = new PasscodeHasher.PreparedMainPasscode[1];
+        int[] committedType = {-1};
+
+        boolean applied = PasscodeManager.applyMainPasscodeChange(
+                "4321",
+                PasscodeManager.MAIN_TYPE_PIN,
+                4,
+                true,
+                (prepared, targetType) -> {
+                    // During commit, incompatible credentials MUST STILL EXIST (not cleared prematurely!).
+                    assertTrue("Incompatible account must not be removed before main lock commits",
+                            PasscodeManager.hasPasscodeForAccount(1));
+                    assertTrue("Incompatible panic must not be removed before main lock commits",
+                            PasscodeManager.hasPanicCode());
+                    events.add("committed_main");
+                    committedPayload[0] = prepared;
+                    committedType[0] = targetType;
+                    return true;
+                }
+        );
+
+        assertTrue(applied);
+        assertEquals(List.of("committed_main"), events);
+        assertEquals(PasscodeManager.MAIN_TYPE_PIN, committedType[0]);
+        assertEquals(PasscodeHasher.computeHashHex("4321", committedPayload[0].salt), committedPayload[0].hashHex);
+        // Compatible 4-digit PIN account & hidden state preserved; incompatible text account & panic cleared!
+        assertTrue(PasscodeManager.hasPasscodeForAccount(0));
+        assertTrue(PasscodeManager.isAccountHidden(0, true));
+        assertFalse(PasscodeManager.hasPasscodeForAccount(1));
+        assertFalse(PasscodeManager.isAccountHidden(1, true));
+        assertFalse(PasscodeManager.hasPanicCode());
+    }
+
     private static String flipCase(String input) {
         char[] chars = input.toCharArray();
         boolean flippedAny = false;

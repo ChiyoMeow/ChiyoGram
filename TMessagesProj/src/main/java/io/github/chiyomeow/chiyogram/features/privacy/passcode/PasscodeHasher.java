@@ -39,6 +39,39 @@ public final class PasscodeHasher {
         }
     }
 
+    /**
+     * Validated salt and uppercase SHA-256 hex digest matching Telegram {@code SharedConfig} main
+     * passcode storage format.
+     */
+    public static final class PreparedMainPasscode {
+        @NonNull
+        public final byte[] salt;
+        @NonNull
+        public final String hashHex;
+
+        public PreparedMainPasscode(@NonNull byte[] salt, @NonNull String hashHex) {
+            if (salt == null || salt.length != SALT_BYTES) {
+                throw new IllegalArgumentException("Salt must be exactly " + SALT_BYTES + " bytes");
+            }
+            if (decodeHex32(hashHex) == null) {
+                throw new IllegalArgumentException("Hash must be a valid " + HASH_HEX_LENGTH + "-char hex digest");
+            }
+            this.salt = salt.clone();
+            this.hashHex = hashHex;
+        }
+    }
+
+    @NonNull
+    public static PreparedMainPasscode prepareMainPasscode(@NonNull String passcode) {
+        if (passcode == null || passcode.isEmpty()) {
+            throw new IllegalArgumentException("Passcode must not be empty");
+        }
+        byte[] salt = new byte[SALT_BYTES];
+        SECURE_RANDOM.nextBytes(salt);
+        String hashHex = computeHashHex(passcode, salt);
+        return new PreparedMainPasscode(salt, hashHex);
+    }
+
     @NonNull
     public static HashedCredential create(@NonNull String passcode) {
         if (passcode == null || passcode.isEmpty()) {

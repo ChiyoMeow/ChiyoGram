@@ -1053,7 +1053,7 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                 return;
             }
 
-            commitMainPasscodeSetup(firstPassword);
+            commitMainPasscodeSetup(firstPassword, false);
         } else if (type == TYPE_ENTER_CODE_TO_MANAGE_SETTINGS || type == TYPE_ENTER_CODE_TO_GRAM_WALLET) {
             if (SharedConfig.passcodeRetryInMs > 0) {
                 int value = Math.max(1, (int) Math.ceil(SharedConfig.passcodeRetryInMs / 1000.0));
@@ -1126,11 +1126,8 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                         ? R.string.PasscodeSwitchToPinWarningHiddenMessage
                         : R.string.PasscodeSwitchToPinWarningMessage))
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), (d, which) -> resetSetupToStepZero())
-                .setPositiveButton(LocaleController.getString(R.string.PasscodeSwitchToPinClearConfirm), (d, which) -> {
-                    PasscodeManager.removeCredentialsIncompatibleWithMainPasscodeType(
-                            currentPasswordType, UserConfig.MAX_ACCOUNT_COUNT);
-                    commitMainPasscodeSetup(pendingPasscode);
-                })
+                .setPositiveButton(LocaleController.getString(R.string.PasscodeSwitchToPinClearConfirm), (d, which) ->
+                        commitMainPasscodeSetup(pendingPasscode, true))
                 .create();
         dialog.setOnCancelListener(d -> resetSetupToStepZero());
         showDialog(dialog);
@@ -1154,36 +1151,29 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
         updateFields();
     }
 
-    private void commitMainPasscodeSetup(String passcode) {
+    private void commitMainPasscodeSetup(String passcode, boolean clearIncompatibleOnCommit) {
         boolean isFirst = SharedConfig.passcodeHash.isEmpty();
-        byte[] newSalt;
-        String newHash;
-        try {
-            newSalt = new byte[16];
-            Utilities.random.nextBytes(newSalt);
-            byte[] passcodeBytes = passcode.getBytes(StandardCharsets.UTF_8);
-            byte[] bytes = new byte[32 + passcodeBytes.length];
-            System.arraycopy(newSalt, 0, bytes, 0, 16);
-            System.arraycopy(passcodeBytes, 0, bytes, 16, passcodeBytes.length);
-            System.arraycopy(newSalt, 0, bytes, passcodeBytes.length + 16, 16);
-            newHash = Utilities.bytesToHex(Utilities.computeSHA256(bytes, 0, bytes.length));
-        } catch (Exception e) {
-            FileLog.e(e);
+        boolean applied = PasscodeManager.applyMainPasscodeChange(
+                passcode,
+                currentPasswordType,
+                UserConfig.MAX_ACCOUNT_COUNT,
+                clearIncompatibleOnCommit,
+                (prepared, targetMainPasscodeType) -> {
+                    SharedConfig.passcodeSalt = prepared.salt.clone();
+                    SharedConfig.passcodeHash = prepared.hashHex;
+                    SharedConfig.allowScreenCapture = true;
+                    SharedConfig.passcodeType = targetMainPasscodeType;
+                    SharedConfig.saveConfig();
+                    return true;
+                }
+        );
+        if (!applied) {
             onPasscodeError();
             if (getParentActivity() != null) {
                 Toast.makeText(getParentActivity(), LocaleController.getString(R.string.ErrorOccurred), Toast.LENGTH_SHORT).show();
             }
             return;
         }
-        if (TextUtils.isEmpty(newHash)) {
-            onPasscodeError();
-            return;
-        }
-        SharedConfig.passcodeSalt = newSalt;
-        SharedConfig.passcodeHash = newHash;
-        SharedConfig.allowScreenCapture = true;
-        SharedConfig.passcodeType = currentPasswordType;
-        SharedConfig.saveConfig();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
         }

@@ -234,6 +234,78 @@ public final class PasscodeManager {
         return false;
     }
 
+    @FunctionalInterface
+    public interface MainPasscodePreparer {
+        @Nullable
+        PasscodeHasher.PreparedMainPasscode prepare(@NonNull String passcode) throws Exception;
+    }
+
+    @FunctionalInterface
+    public interface MainPasscodeCommitter {
+        boolean commit(@NonNull PasscodeHasher.PreparedMainPasscode prepared, int targetMainPasscodeType);
+    }
+
+    /**
+     * Prepares and validates the new main passcode salt/hash BEFORE committing the new main lock
+     * and BEFORE removing incompatible account/panic credentials. If preparation or commit fails,
+     * the original main passcode, account credentials, hidden flags, and panic code remain intact.
+     */
+    public static boolean applyMainPasscodeChange(
+            @Nullable String passcode,
+            int targetMainPasscodeType,
+            int maxAccountCount,
+            boolean clearIncompatibleOnCommit,
+            @NonNull MainPasscodeCommitter committer
+    ) {
+        return applyMainPasscodeChange(
+                passcode,
+                targetMainPasscodeType,
+                maxAccountCount,
+                clearIncompatibleOnCommit,
+                PasscodeHasher::prepareMainPasscode,
+                committer
+        );
+    }
+
+    public static boolean applyMainPasscodeChange(
+            @Nullable String passcode,
+            int targetMainPasscodeType,
+            int maxAccountCount,
+            boolean clearIncompatibleOnCommit,
+            @NonNull MainPasscodePreparer preparer,
+            @NonNull MainPasscodeCommitter committer
+    ) {
+        if (passcode == null || passcode.isEmpty() || preparer == null || committer == null) {
+            return false;
+        }
+        PasscodeHasher.PreparedMainPasscode prepared;
+        try {
+            prepared = preparer.prepare(passcode);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+        if (prepared == null
+                || prepared.salt.length != PasscodeHasher.SALT_BYTES
+                || PasscodeHasher.decodeHex32(prepared.hashHex) == null) {
+            return false;
+        }
+        boolean committed;
+        try {
+            committed = committer.commit(prepared, targetMainPasscodeType);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+        if (!committed) {
+            return false;
+        }
+        if (clearIncompatibleOnCommit) {
+            removeCredentialsIncompatibleWithMainPasscodeType(targetMainPasscodeType, maxAccountCount);
+        }
+        return true;
+    }
+
     /**
      * Removes only account/panic credentials that cannot be entered on {@code targetMainPasscodeType},
      * leaving compatible PIN-typed credentials intact.
