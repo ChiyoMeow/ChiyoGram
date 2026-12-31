@@ -2,6 +2,7 @@ package io.github.chiyomeow.chiyogram.features.messages.deletion;
 
 import static org.telegram.messenger.LocaleController.getString;
 
+import android.app.Activity;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Context;
@@ -180,7 +181,12 @@ public final class SelfHistoryDeletionDialog {
                         forumTopic != null ? forumTopic.id : 0,
                         mergeDialogId,
                         effectiveBefore,
-                        errorText -> AlertsCreator.showSimpleAlert(fragment, getString(R.string.ErrorOccurred) + "\n" + errorText),
+                        () -> isFragmentActive(fragment),
+                        errorText -> {
+                            if (isFragmentActive(fragment)) {
+                                AlertsCreator.showSimpleAlert(fragment, getString(R.string.ErrorOccurred) + "\n" + errorText);
+                            }
+                        },
                         (count, deleteAction) -> showDeleteHistoryBulletin(fragment, count, true, deleteAction, resourcesProvider)
                 );
             }
@@ -267,6 +273,24 @@ public final class SelfHistoryDeletionDialog {
         }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH));
     }
 
+    public static boolean shouldDeliverDeletionBulletin(boolean hasParentActivity, boolean fragmentFinishing) {
+        return hasParentActivity && !fragmentFinishing;
+    }
+
+    private static boolean isFragmentActive(@Nullable BaseFragment fragment) {
+        if (fragment == null) {
+            return false;
+        }
+        Activity parentActivity = fragment.getParentActivity();
+        boolean activityFinishing = parentActivity == null
+                || parentActivity.isFinishing()
+                || parentActivity.isDestroyed();
+        return shouldDeliverDeletionBulletin(
+                parentActivity != null && fragment.getFragmentView() != null,
+                fragment.isFinished || activityFinishing
+        );
+    }
+
     public static void showDeleteHistoryBulletin(
             @NonNull BaseFragment fragment,
             int count,
@@ -274,10 +298,8 @@ public final class SelfHistoryDeletionDialog {
             @Nullable Runnable delayedAction,
             @Nullable Theme.ResourcesProvider resourcesProvider
     ) {
-        if (fragment.getParentActivity() == null) {
-            if (delayedAction != null) {
-                delayedAction.run();
-            }
+        if (!isFragmentActive(fragment)) {
+            // Abandon un-presented deletion action rather than silently deleting without an Undo window.
             return;
         }
         Bulletin.ButtonLayout buttonLayout;

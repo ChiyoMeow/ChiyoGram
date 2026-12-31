@@ -16,10 +16,16 @@ import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
@@ -28,11 +34,29 @@ import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
  * Searches and batches outgoing user messages across a chat (plus optional forum topic and
  * merged legacy group) into a single undoable {@link DeletionPlan}, scoping {@link GhostState}
  * delete permits strictly to the executing account, dialog, and message IDs.
+ *
+ * <p>Key guarantees:
+ * <ul>
+ *   <li>Fully asynchronous pagination chaining without blocking {@link Utilities#globalQueue}
+ *       on an unbounded {@link CountDownLatch}.</li>
+ *   <li>All-or-nothing completeness: any search error, stalled pagination cursor, interruption,
+ *       cancellation, or page-limit overflow aborts the entire plan (including merged-group
+ *       batches) so partial deletions are never armed.</li>
+ *   <li>Deterministic per-dialog message ID deduplication.</li>
+ * </ul>
  */
 public final class SelfHistoryDeletionPlanner {
 
     public static final int SEARCH_PAGE_LIMIT = 100;
     public static final int DELETE_BATCH_SIZE = 100;
+    public static final int MAX_SEARCH_PAGES_PER_DIALOG = 10_000;
+    private static final long SYNC_COLLECT_TIMEOUT_SECONDS = 60L;
+
+    public enum PlanStatus {
+        COMPLETED,
+        FAILED,
+        CANCELLED
+    }
 
     public static final class DialogDeleteBatch {
         public final long dialogId;
@@ -48,15 +72,44 @@ public final class SelfHistoryDeletionPlanner {
         public final int account;
         public final List<DialogDeleteBatch> batches;
         public final int totalMessageCount;
+        public final PlanStatus status;
+        @Nullable
+        public final String errorMessage;
 
         public DeletionPlan(int account, @NonNull List<DialogDeleteBatch> batches, int totalMessageCount) {
+            this(account, batches, totalMessageCount, PlanStatus.COMPLETED, null);
+        }
+
+        public DeletionPlan(
+                int account,
+                @NonNull List<DialogDeleteBatch> batches,
+                int totalMessageCount,
+                @NonNull PlanStatus status,
+                @Nullable String errorMessage
+        ) {
             this.account = account;
             this.batches = Collections.unmodifiableList(new ArrayList<>(batches));
-            this.totalMessageCount = totalMessageCount;
+            this.totalMessageCount = Math.max(0, totalMessageCount);
+            this.status = Objects.requireNonNull(status, "status");
+            this.errorMessage = errorMessage;
+        }
+
+        @NonNull
+        public static DeletionPlan failed(int account, @Nullable String errorMessage) {
+            return new DeletionPlan(account, Collections.emptyList(), 0, PlanStatus.FAILED, errorMessage);
+        }
+
+        @NonNull
+        public static DeletionPlan cancelled(int account) {
+            return new DeletionPlan(account, Collections.emptyList(), 0, PlanStatus.CANCELLED, null);
         }
 
         public boolean isEmpty() {
             return totalMessageCount <= 0 || batches.isEmpty();
+        }
+
+        public boolean isExecutable() {
+            return status == PlanStatus.COMPLETED && !isEmpty();
         }
     }
 
@@ -80,6 +133,16 @@ public final class SelfHistoryDeletionPlanner {
 
     public interface PlanReadyCallback {
         void onPlanReady(int totalCount, @NonNull Runnable executeDelete);
+    }
+
+    private static final class DialogSearchTarget {
+        final long dialogId;
+        final int replyMessageId;
+
+        DialogSearchTarget(long dialogId, int replyMessageId) {
+            this.dialogId = dialogId;
+            this.replyMessageId = replyMessageId;
+        }
     }
 
     private SelfHistoryDeletionPlanner() {
@@ -153,12 +216,16 @@ public final class SelfHistoryDeletionPlanner {
     }
 
     /**
-     * Executes a collected {@link DeletionPlan}, authorizing {@link GhostState} strictly for the
+     * Executes a completed {@link DeletionPlan}, authorizing {@link GhostState} strictly for the
      * plan's owning {@code account}, each batch's {@code dialogId}, and its exact message IDs.
+     * Non-completed or empty plans are strictly no-ops.
      */
     public static void executePlan(@NonNull DeletionPlan plan, @NonNull BatchDeleter deleter) {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(deleter, "deleter");
+        if (!plan.isExecutable()) {
+            return;
+        }
         for (DialogDeleteBatch batch : plan.batches) {
             for (int msgId : batch.messageIds) {
                 GhostState.permitDeleteMessage(plan.account, batch.dialogId, msgId);
@@ -168,9 +235,9 @@ public final class SelfHistoryDeletionPlanner {
     }
 
     /**
-     * Collects eligible outgoing messages across {@code dialogId} (and {@code mergeDialogId} when
-     * non-zero) synchronously on the calling background thread, returning one unified
-     * {@link DeletionPlan}.
+     * Synchronously collects a complete {@link DeletionPlan} (primarily for JVM tests). Fails
+     * closed (empty non-executable {@link PlanStatus#FAILED} plan) on any error, stalled cursor,
+     * interruption, or timeout.
      */
     @NonNull
     public static DeletionPlan collectPlan(
@@ -184,131 +251,268 @@ public final class SelfHistoryDeletionPlanner {
             @NonNull SearchTransport transport,
             @Nullable Consumer<String> onSearchError
     ) {
-        List<DialogDeleteBatch> allBatches = new ArrayList<>();
-        int totalCount = 0;
-
-        List<Integer> primaryIds = collectMessageIdsForDialog(
-                dialogId, replyMessageId, beforeTimestamp, fromId, peerResolver, transport, onSearchError);
-        if (!primaryIds.isEmpty()) {
-            allBatches.addAll(chunkIntoBatches(dialogId, primaryIds));
-            totalCount += primaryIds.size();
-        }
-
-        if (mergeDialogId != 0L && mergeDialogId != dialogId) {
-            List<Integer> mergedIds = collectMessageIdsForDialog(
-                    mergeDialogId, 0, beforeTimestamp, fromId, peerResolver, transport, onSearchError);
-            if (!mergedIds.isEmpty()) {
-                allBatches.addAll(chunkIntoBatches(mergeDialogId, mergedIds));
-                totalCount += mergedIds.size();
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<DeletionPlan> resultRef = new AtomicReference<>();
+        collectPlanAsync(
+                account,
+                dialogId,
+                replyMessageId,
+                mergeDialogId,
+                beforeTimestamp,
+                fromId,
+                peerResolver,
+                transport,
+                () -> true,
+                plan -> {
+                    if (plan.status == PlanStatus.FAILED && onSearchError != null && plan.errorMessage != null) {
+                        onSearchError.accept(plan.errorMessage);
+                    }
+                    resultRef.set(plan);
+                    latch.countDown();
+                }
+        );
+        try {
+            if (!latch.await(SYNC_COLLECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                return DeletionPlan.failed(account, "TIMEOUT");
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            FileLog.e(e);
+            return DeletionPlan.failed(account, "INTERRUPTED");
         }
-
-        return new DeletionPlan(account, allBatches, totalCount);
+        DeletionPlan plan = resultRef.get();
+        return plan != null ? plan : DeletionPlan.failed(account, "INCOMPLETE");
     }
 
-    @NonNull
-    private static List<Integer> collectMessageIdsForDialog(
+    /**
+     * Non-blocking asynchronous plan collector chaining primary dialog and optional merged dialog
+     * pagination sequentially without holding any worker thread in {@code await()}.
+     */
+    public static void collectPlanAsync(
+            int account,
             long dialogId,
             int replyMessageId,
+            long mergeDialogId,
             int beforeTimestamp,
             @Nullable TLRPC.InputPeer fromId,
             @NonNull PeerResolver peerResolver,
             @NonNull SearchTransport transport,
-            @Nullable Consumer<String> onSearchError
+            @NonNull BooleanSupplier stillValid,
+            @NonNull Consumer<DeletionPlan> onFinished
     ) {
-        ArrayList<Integer> messageIds = new ArrayList<>();
-        CountDownLatch latch = new CountDownLatch(1);
-        TLRPC.InputPeer peer = peerResolver.getInputPeer(dialogId);
-        boolean isMonoForum = peerResolver.isMonoForum(dialogId);
-        TLRPC.InputPeer savedPeer = (replyMessageId != 0 && isMonoForum)
-                ? peerResolver.getInputPeer(replyMessageId)
+        Objects.requireNonNull(peerResolver, "peerResolver");
+        Objects.requireNonNull(transport, "transport");
+        Objects.requireNonNull(stillValid, "stillValid");
+        Objects.requireNonNull(onFinished, "onFinished");
+
+        List<DialogSearchTarget> targets = new ArrayList<>(2);
+        targets.add(new DialogSearchTarget(dialogId, replyMessageId));
+        if (mergeDialogId != 0L && mergeDialogId != dialogId) {
+            targets.add(new DialogSearchTarget(mergeDialogId, 0));
+        }
+
+        AtomicBoolean settled = new AtomicBoolean(false);
+        List<DialogDeleteBatch> allBatches = new ArrayList<>();
+        int[] totalCount = new int[]{0};
+
+        Consumer<DeletionPlan> finishOnce = plan -> {
+            if (settled.compareAndSet(false, true)) {
+                onFinished.accept(plan);
+            }
+        };
+
+        collectTargetAtIndex(
+                account,
+                targets,
+                0,
+                beforeTimestamp,
+                fromId,
+                peerResolver,
+                transport,
+                stillValid,
+                settled,
+                allBatches,
+                totalCount,
+                finishOnce
+        );
+    }
+
+    private static void collectTargetAtIndex(
+            int account,
+            List<DialogSearchTarget> targets,
+            int index,
+            int beforeTimestamp,
+            @Nullable TLRPC.InputPeer fromId,
+            PeerResolver peerResolver,
+            SearchTransport transport,
+            BooleanSupplier stillValid,
+            AtomicBoolean settled,
+            List<DialogDeleteBatch> allBatches,
+            int[] totalCount,
+            Consumer<DeletionPlan> finishOnce
+    ) {
+        if (settled.get()) {
+            return;
+        }
+        if (!stillValid.getAsBoolean()) {
+            finishOnce.accept(DeletionPlan.cancelled(account));
+            return;
+        }
+        if (index >= targets.size()) {
+            finishOnce.accept(new DeletionPlan(account, allBatches, totalCount[0], PlanStatus.COMPLETED, null));
+            return;
+        }
+
+        DialogSearchTarget target = targets.get(index);
+        TLRPC.InputPeer peer = peerResolver.getInputPeer(target.dialogId);
+        if (peer == null) {
+            finishOnce.accept(DeletionPlan.failed(account, "MISSING_PEER"));
+            return;
+        }
+        boolean isMonoForum = peerResolver.isMonoForum(target.dialogId);
+        TLRPC.InputPeer savedPeer = (target.replyMessageId != 0 && isMonoForum)
+                ? peerResolver.getInputPeer(target.replyMessageId)
                 : null;
-        paginateSearch(
-                latch,
-                messageIds,
+
+        Set<Integer> dialogMessageIds = new LinkedHashSet<>();
+        paginateDialogAsync(
+                account,
+                target,
                 peer,
                 fromId,
-                replyMessageId,
                 isMonoForum,
                 savedPeer,
                 beforeTimestamp,
                 Integer.MAX_VALUE,
                 0L,
+                0,
+                dialogMessageIds,
                 transport,
-                onSearchError
+                stillValid,
+                settled,
+                () -> {
+                    if (!dialogMessageIds.isEmpty()) {
+                        ArrayList<Integer> orderedIds = new ArrayList<>(dialogMessageIds);
+                        allBatches.addAll(chunkIntoBatches(target.dialogId, orderedIds));
+                        totalCount[0] += orderedIds.size();
+                    }
+                    collectTargetAtIndex(
+                            account,
+                            targets,
+                            index + 1,
+                            beforeTimestamp,
+                            fromId,
+                            peerResolver,
+                            transport,
+                            stillValid,
+                            settled,
+                            allBatches,
+                            totalCount,
+                            finishOnce
+                    );
+                },
+                finishOnce
         );
-        try {
-            latch.await();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            FileLog.e(e);
-        }
-        return messageIds;
     }
 
-    private static void paginateSearch(
-            CountDownLatch latch,
-            ArrayList<Integer> messageIds,
+    private static void paginateDialogAsync(
+            int account,
+            DialogSearchTarget target,
             TLRPC.InputPeer peer,
             @Nullable TLRPC.InputPeer fromId,
-            int replyMessageId,
             boolean isMonoForum,
             @Nullable TLRPC.InputPeer savedPeer,
             int beforeTimestamp,
             int offsetId,
             long hash,
+            int pageIndex,
+            Set<Integer> dialogMessageIds,
             SearchTransport transport,
-            @Nullable Consumer<String> onSearchError
+            BooleanSupplier stillValid,
+            AtomicBoolean settled,
+            Runnable onDialogCompleted,
+            Consumer<DeletionPlan> finishOnce
     ) {
+        if (settled.get()) {
+            return;
+        }
+        if (!stillValid.getAsBoolean()) {
+            finishOnce.accept(DeletionPlan.cancelled(account));
+            return;
+        }
+        if (pageIndex >= MAX_SEARCH_PAGES_PER_DIALOG) {
+            finishOnce.accept(DeletionPlan.failed(account, "PAGINATION_LIMIT_EXCEEDED"));
+            return;
+        }
+
         TLRPC.TL_messages_search req = buildSearchRequest(
-                peer, fromId, replyMessageId, isMonoForum, savedPeer, offsetId, hash);
-        transport.searchPage(req, (messages, notModified, errorText) -> {
-            if (errorText != null) {
-                if (onSearchError != null) {
-                    onSearchError.accept(errorText);
+                peer, fromId, target.replyMessageId, isMonoForum, savedPeer, offsetId, hash);
+        AtomicBoolean pageHandled = new AtomicBoolean(false);
+        try {
+            transport.searchPage(req, (messages, notModified, errorText) -> {
+                if (!pageHandled.compareAndSet(false, true) || settled.get()) {
+                    return;
                 }
-                latch.countDown();
-                return;
-            }
-            if (notModified || messages == null || messages.isEmpty()) {
-                latch.countDown();
-                return;
-            }
-            int newOffsetId = offsetId;
-            for (TLRPC.Message message : messages) {
-                if (message == null) {
-                    continue;
+                if (!stillValid.getAsBoolean()) {
+                    finishOnce.accept(DeletionPlan.cancelled(account));
+                    return;
                 }
-                newOffsetId = Math.min(newOffsetId, message.id);
-                if (isEligibleOutgoingMessage(message, beforeTimestamp)) {
-                    messageIds.add(message.id);
+                if (errorText != null) {
+                    finishOnce.accept(DeletionPlan.failed(account, errorText));
+                    return;
                 }
-            }
-            if (newOffsetId >= offsetId) {
-                // Defensive guard against infinite recursion if a malformed response fails to advance offsetId.
-                latch.countDown();
-                return;
-            }
-            paginateSearch(
-                    latch,
-                    messageIds,
-                    peer,
-                    fromId,
-                    replyMessageId,
-                    isMonoForum,
-                    savedPeer,
-                    beforeTimestamp,
-                    newOffsetId,
-                    calcMessagesHash(messages),
-                    transport,
-                    onSearchError
-            );
-        });
+                if (notModified || messages == null || messages.isEmpty()) {
+                    onDialogCompleted.run();
+                    return;
+                }
+
+                int newOffsetId = offsetId;
+                List<Integer> pageEligible = new ArrayList<>();
+                for (TLRPC.Message message : messages) {
+                    if (message == null) {
+                        continue;
+                    }
+                    newOffsetId = Math.min(newOffsetId, message.id);
+                    if (isEligibleOutgoingMessage(message, beforeTimestamp)) {
+                        pageEligible.add(message.id);
+                    }
+                }
+                if (newOffsetId >= offsetId) {
+                    // Server failed to advance pagination cursor: abort whole plan so partial or
+                    // duplicated deletions are never armed.
+                    finishOnce.accept(DeletionPlan.failed(account, "STALLED_OFFSET"));
+                    return;
+                }
+                dialogMessageIds.addAll(pageEligible);
+                paginateDialogAsync(
+                        account,
+                        target,
+                        peer,
+                        fromId,
+                        isMonoForum,
+                        savedPeer,
+                        beforeTimestamp,
+                        newOffsetId,
+                        calcMessagesHash(messages),
+                        pageIndex + 1,
+                        dialogMessageIds,
+                        transport,
+                        stillValid,
+                        settled,
+                        onDialogCompleted,
+                        finishOnce
+                );
+            });
+        } catch (RuntimeException e) {
+            FileLog.e(e);
+            finishOnce.accept(DeletionPlan.failed(account, e.getMessage() != null ? e.getMessage() : "SEARCH_FAILED"));
+        }
     }
 
     /**
-     * Async Telegram production entry point collecting outgoing messages on {@link Utilities#globalQueue}
-     * and delivering the unified undoable deletion callback on the UI thread.
+     * Async Telegram production entry point starting search on {@link Utilities#globalQueue}
+     * without blocking the queue thread and delivering the unified undoable deletion callback on
+     * the UI thread only when all dialogs complete cleanly and {@code stillValid} remains true.
      */
     public static void searchAndPlanDeletion(
             int account,
@@ -316,6 +520,7 @@ public final class SelfHistoryDeletionPlanner {
             int replyMessageId,
             long mergeDialogId,
             int beforeTimestamp,
+            @Nullable BooleanSupplier stillValid,
             @Nullable Consumer<String> onSearchErrorOnUi,
             @Nullable PlanReadyCallback onPlanReadyOnUi
     ) {
@@ -360,6 +565,7 @@ public final class SelfHistoryDeletionPlanner {
                 deleter,
                 Utilities.globalQueue::postRunnable,
                 AndroidUtilities::runOnUIThread,
+                stillValid != null ? stillValid : () -> true,
                 onSearchErrorOnUi,
                 onPlanReadyOnUi
         );
@@ -380,34 +586,70 @@ public final class SelfHistoryDeletionPlanner {
             @Nullable Consumer<String> onSearchErrorOnUi,
             @Nullable PlanReadyCallback onPlanReadyOnUi
     ) {
-        backgroundExecutor.execute(() -> {
-            Consumer<String> errorBridge = onSearchErrorOnUi == null
-                    ? null
-                    : err -> {
-                        if (err != null && !err.isEmpty()) {
-                            uiExecutor.execute(() -> onSearchErrorOnUi.accept(err));
+        searchAndPlanDeletionAsync(
+                account,
+                dialogId,
+                replyMessageId,
+                mergeDialogId,
+                beforeTimestamp,
+                fromId,
+                peerResolver,
+                transport,
+                deleter,
+                backgroundExecutor,
+                uiExecutor,
+                () -> true,
+                onSearchErrorOnUi,
+                onPlanReadyOnUi
+        );
+    }
+
+    public static void searchAndPlanDeletionAsync(
+            int account,
+            long dialogId,
+            int replyMessageId,
+            long mergeDialogId,
+            int beforeTimestamp,
+            @Nullable TLRPC.InputPeer fromId,
+            @NonNull PeerResolver peerResolver,
+            @NonNull SearchTransport transport,
+            @NonNull BatchDeleter deleter,
+            @NonNull Executor backgroundExecutor,
+            @NonNull Executor uiExecutor,
+            @NonNull BooleanSupplier stillValid,
+            @Nullable Consumer<String> onSearchErrorOnUi,
+            @Nullable PlanReadyCallback onPlanReadyOnUi
+    ) {
+        backgroundExecutor.execute(() -> collectPlanAsync(
+                account,
+                dialogId,
+                replyMessageId,
+                mergeDialogId,
+                beforeTimestamp,
+                fromId,
+                peerResolver,
+                transport,
+                stillValid,
+                plan -> uiExecutor.execute(() -> {
+                    if (!stillValid.getAsBoolean()) {
+                        return;
+                    }
+                    if (plan.status == PlanStatus.FAILED) {
+                        if (onSearchErrorOnUi != null && plan.errorMessage != null && !plan.errorMessage.isEmpty()) {
+                            onSearchErrorOnUi.accept(plan.errorMessage);
                         }
-                    };
-            DeletionPlan plan = collectPlan(
-                    account,
-                    dialogId,
-                    replyMessageId,
-                    mergeDialogId,
-                    beforeTimestamp,
-                    fromId,
-                    peerResolver,
-                    transport,
-                    errorBridge
-            );
-            if (plan.isEmpty()) {
-                return;
-            }
-            Runnable executeDelete = () -> executePlan(plan, deleter);
-            if (onPlanReadyOnUi != null) {
-                uiExecutor.execute(() -> onPlanReadyOnUi.onPlanReady(plan.totalMessageCount, executeDelete));
-            } else {
-                uiExecutor.execute(executeDelete);
-            }
-        });
+                        return;
+                    }
+                    if (!plan.isExecutable()) {
+                        return;
+                    }
+                    Runnable executeDelete = () -> executePlan(plan, deleter);
+                    if (onPlanReadyOnUi != null) {
+                        onPlanReadyOnUi.onPlanReady(plan.totalMessageCount, executeDelete);
+                    } else {
+                        executeDelete.run();
+                    }
+                })
+        ));
     }
 }

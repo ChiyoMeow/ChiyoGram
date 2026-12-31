@@ -190,4 +190,134 @@ public class SelfHistoryDeletionPlannerTest {
         assertFalse("Must NOT leak delete permit to account B", GhostState.isDeletePermitted(accountB, primaryDialogId, 205));
         assertFalse("Must NOT leak primary msg permit into merged dialog", GhostState.isDeletePermitted(accountA, mergedDialogId, 205));
     }
+
+    private static final SelfHistoryDeletionPlanner.PeerResolver reviewPeers =
+            new SelfHistoryDeletionPlanner.PeerResolver() {
+                @Override
+                public TLRPC.InputPeer getInputPeer(long id) {
+                    return channelPeer(Math.abs(id));
+                }
+
+                @Override
+                public boolean isMonoForum(long id) {
+                    return false;
+                }
+            };
+
+    @Test
+    public void searchErrorMustNotArmPartialDeletion() {
+        AtomicInteger errors = new AtomicInteger();
+        AtomicInteger armed = new AtomicInteger();
+        SelfHistoryDeletionPlanner.searchAndPlanDeletionAsync(
+                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                (req, callback) -> {
+                    if (req.offset_id == Integer.MAX_VALUE) {
+                        callback.onResult(Collections.singletonList(msg(12, true, false, 100)),
+                                false, null);
+                    } else {
+                        callback.onResult(null, false, "OFFLINE");
+                    }
+                }, (id, ids) -> {
+                    throw new AssertionError("no actual delete");
+                },
+                Runnable::run, Runnable::run, error -> errors.incrementAndGet(),
+                (count, action) -> armed.set(count));
+        assertEquals(1, errors.get());
+        assertEquals("Unexpected deletion plan after failed second page", 0, armed.get());
+    }
+
+    @Test
+    public void stalledOffsetMustNotDuplicateIds() {
+        var plan = SelfHistoryDeletionPlanner.collectPlan(
+                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                (req, callback) -> callback.onResult(
+                        Collections.singletonList(msg(12, true, false, 100)), false, null),
+                error -> {
+                });
+        assertEquals(SelfHistoryDeletionPlanner.PlanStatus.FAILED, plan.status);
+        assertFalse(plan.isExecutable());
+        assertTrue("Message 12 counted " + plan.totalMessageCount + " times",
+                plan.totalMessageCount <= 1);
+    }
+
+    @Test
+    public void mergedDialogFailureAbortsPrimaryMessagesAndDeduplicatesOverlappingPages() {
+        // 1) Primary succeeds, merged dialog fails -> entire plan aborted, 0 armed!
+        AtomicInteger errors = new AtomicInteger();
+        AtomicInteger armed = new AtomicInteger();
+        SelfHistoryDeletionPlanner.searchAndPlanDeletionAsync(
+                0, -100L, 0, -200L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                (req, callback) -> {
+                    long ch = ((TLRPC.TL_inputPeerChannel) req.peer).channel_id;
+                    if (ch == 100L) {
+                        if (req.offset_id == Integer.MAX_VALUE) {
+                            callback.onResult(Collections.singletonList(msg(50, true, false, 100)), false, null);
+                        } else {
+                            callback.onResult(Collections.emptyList(), false, null);
+                        }
+                    } else {
+                        callback.onResult(null, false, "MERGED_NETWORK_ERROR");
+                    }
+                },
+                (id, ids) -> {
+                    throw new AssertionError("no actual delete");
+                },
+                Runnable::run, Runnable::run,
+                err -> errors.incrementAndGet(),
+                (count, action) -> armed.set(count));
+        assertEquals(1, errors.get());
+        assertEquals("Merged dialog error must abort primary dialog deletion too", 0, armed.get());
+
+        // 2) Overlapping IDs across advancing pages are deduplicated cleanly.
+        var dedupPlan = SelfHistoryDeletionPlanner.collectPlan(
+                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                (req, callback) -> {
+                    if (req.offset_id == Integer.MAX_VALUE) {
+                        callback.onResult(java.util.Arrays.asList(msg(20, true, false, 100), msg(15, true, false, 100)), false, null);
+                    } else if (req.offset_id == 15) {
+                        callback.onResult(java.util.Arrays.asList(msg(15, true, false, 100), msg(10, true, false, 100)), false, null);
+                    } else {
+                        callback.onResult(Collections.emptyList(), false, null);
+                    }
+                },
+                err -> {
+                    throw new AssertionError("Unexpected error: " + err);
+                });
+        assertTrue(dedupPlan.isExecutable());
+        assertEquals(3, dedupPlan.totalMessageCount);
+        assertEquals(java.util.Arrays.asList(20, 15, 10), dedupPlan.batches.get(0).messageIds);
+    }
+
+    @Test
+    public void detachedFragmentOrLateCallbackAbortsPlanWithoutDeleting() {
+        java.util.concurrent.atomic.AtomicBoolean stillActive = new java.util.concurrent.atomic.AtomicBoolean(true);
+        AtomicReference<SelfHistoryDeletionPlanner.SearchPageCallback> savedCb = new AtomicReference<>();
+        AtomicInteger armed = new AtomicInteger();
+
+        SelfHistoryDeletionPlanner.searchAndPlanDeletionAsync(
+                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                (req, callback) -> savedCb.set(callback),
+                (id, ids) -> {
+                    throw new AssertionError("Detached fragment must not delete");
+                },
+                Runnable::run, Runnable::run,
+                stillActive::get,
+                err -> {
+                    throw new AssertionError("Cancelled/detached must not report error");
+                },
+                (count, action) -> armed.set(count));
+
+        // User leaves fragment before RPC returns -> late response must NOT arm deletion!
+        stillActive.set(false);
+        assertNotNull(savedCb.get());
+        savedCb.get().onResult(Collections.singletonList(msg(12, true, false, 100)), false, null);
+        // Duplicate late callback is also ignored.
+        savedCb.get().onResult(Collections.emptyList(), false, null);
+        assertEquals(0, armed.get());
+
+        // Bulletin delivery guard refuses detached or finishing fragments.
+        assertTrue(SelfHistoryDeletionDialog.shouldDeliverDeletionBulletin(true, false));
+        assertFalse(SelfHistoryDeletionDialog.shouldDeliverDeletionBulletin(false, false));
+        assertFalse(SelfHistoryDeletionDialog.shouldDeliverDeletionBulletin(true, true));
+    }
 }
