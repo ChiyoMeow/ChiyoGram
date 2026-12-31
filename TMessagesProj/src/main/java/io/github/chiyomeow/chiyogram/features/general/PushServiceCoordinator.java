@@ -7,6 +7,7 @@ import org.telegram.messenger.MessagesController;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 import io.github.chiyomeow.chiyogram.core.config.BackupPolicy;
@@ -22,6 +23,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
  */
 public final class PushServiceCoordinator {
 
+    public static final int PUSH_UNKNOWN = -1;
     public static final int PUSH_IN_APP = 0;
     public static final int PUSH_FCM = 1;
     public static final int PUSH_UNIFIED = 2;
@@ -115,6 +117,38 @@ public final class PushServiceCoordinator {
         ConfigRegistry.register(PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PRIVATE_KEY);
         ConfigRegistry.register(PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_PUBLIC_KEY);
         ConfigRegistry.register(PUSH_SERVICE_TYPE_UNIFIED_WEB_PUSH_AUTH_SECRET);
+    }
+
+    /**
+     * Resolves the persisted push service type for background delivery and registration gates.
+     *
+     * <p>Only an absent {@link #KEY_PUSH_SERVICE_TYPE} key falls back to the legacy default
+     * ({@link #PUSH_FCM}). An explicitly persisted out-of-range or non-integer value fails closed
+     * to {@link #PUSH_UNKNOWN} so corrupted or downgraded configs never silently enable FCM or
+     * UnifiedPush callbacks.
+     */
+    public static int getEffectiveBackendPushServiceType() {
+        Map<String, ?> snapshot = ConfigStores.main().getAll();
+        if (!snapshot.containsKey(KEY_PUSH_SERVICE_TYPE)) {
+            return PUSH_FCM;
+        }
+        Object raw = snapshot.get(KEY_PUSH_SERVICE_TYPE);
+        if (!(raw instanceof Integer)) {
+            return PUSH_UNKNOWN;
+        }
+        int value = (Integer) raw;
+        return (value >= PUSH_IN_APP && value <= PUSH_MICROG) ? value : PUSH_UNKNOWN;
+    }
+
+    /** Returns {@code true} only when background FCM / MicroG push delivery and registration are enabled. */
+    public static boolean isGooglePushEnabled() {
+        int type = getEffectiveBackendPushServiceType();
+        return type == PUSH_FCM || type == PUSH_MICROG;
+    }
+
+    /** Returns {@code true} only when background UnifiedPush delivery and registration are enabled. */
+    public static boolean isUnifiedPushEnabled() {
+        return getEffectiveBackendPushServiceType() == PUSH_UNIFIED;
     }
 
     public static void setPushService(boolean fcm) {

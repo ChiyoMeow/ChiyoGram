@@ -269,6 +269,70 @@ public class Phase7ConfigRetirementBaselineTest {
     }
 
     @Test
+    public void backendPushRoutingFailsClosedOnUnknownOrCorruptTypesAndRedactsFcmLogs() throws Exception {
+        // 1. Key absent -> legacy default PUSH_FCM (Google push enabled, UnifiedPush disabled).
+        ConfigStores.main().remove(PushServiceCoordinator.KEY_PUSH_SERVICE_TYPE);
+        assertEquals(PushServiceCoordinator.PUSH_FCM, PushServiceCoordinator.getEffectiveBackendPushServiceType());
+        assertTrue(PushServiceCoordinator.isGooglePushEnabled());
+        assertFalse(PushServiceCoordinator.isUnifiedPushEnabled());
+
+        // 2. Valid persisted values 0..3.
+        ConfigStores.main().putInt(PushServiceCoordinator.KEY_PUSH_SERVICE_TYPE, PushServiceCoordinator.PUSH_IN_APP);
+        assertEquals(PushServiceCoordinator.PUSH_IN_APP, PushServiceCoordinator.getEffectiveBackendPushServiceType());
+        assertFalse(PushServiceCoordinator.isGooglePushEnabled());
+        assertFalse(PushServiceCoordinator.isUnifiedPushEnabled());
+
+        ConfigStores.main().putInt(PushServiceCoordinator.KEY_PUSH_SERVICE_TYPE, PushServiceCoordinator.PUSH_FCM);
+        assertEquals(PushServiceCoordinator.PUSH_FCM, PushServiceCoordinator.getEffectiveBackendPushServiceType());
+        assertTrue(PushServiceCoordinator.isGooglePushEnabled());
+        assertFalse(PushServiceCoordinator.isUnifiedPushEnabled());
+
+        ConfigStores.main().putInt(PushServiceCoordinator.KEY_PUSH_SERVICE_TYPE, PushServiceCoordinator.PUSH_UNIFIED);
+        assertEquals(PushServiceCoordinator.PUSH_UNIFIED, PushServiceCoordinator.getEffectiveBackendPushServiceType());
+        assertFalse(PushServiceCoordinator.isGooglePushEnabled());
+        assertTrue(PushServiceCoordinator.isUnifiedPushEnabled());
+
+        ConfigStores.main().putInt(PushServiceCoordinator.KEY_PUSH_SERVICE_TYPE, PushServiceCoordinator.PUSH_MICROG);
+        assertEquals(PushServiceCoordinator.PUSH_MICROG, PushServiceCoordinator.getEffectiveBackendPushServiceType());
+        assertTrue(PushServiceCoordinator.isGooglePushEnabled());
+        assertFalse(PushServiceCoordinator.isUnifiedPushEnabled());
+
+        // 3. Out-of-range persisted ints (-1, 4, 99) MUST fail closed (never silently enable FCM or UnifiedPush)
+        //    while UI selector default PUSH_SERVICE_TYPE.get() stays safe at PUSH_FCM.
+        for (int unknown : new int[]{-1, 4, 99}) {
+            ConfigStores.main().putInt(PushServiceCoordinator.KEY_PUSH_SERVICE_TYPE, unknown);
+            assertEquals("Unknown value " + unknown + " must map to PUSH_UNKNOWN",
+                    PushServiceCoordinator.PUSH_UNKNOWN,
+                    PushServiceCoordinator.getEffectiveBackendPushServiceType());
+            assertFalse("Unknown value " + unknown + " must disable Google push",
+                    PushServiceCoordinator.isGooglePushEnabled());
+            assertFalse("Unknown value " + unknown + " must disable UnifiedPush",
+                    PushServiceCoordinator.isUnifiedPushEnabled());
+            assertEquals(PushServiceCoordinator.PUSH_FCM,
+                    PushServiceCoordinator.PUSH_SERVICE_TYPE.get().intValue());
+        }
+
+        // 4. Corrupted non-integer persisted values MUST also fail closed.
+        ConfigStores.main().putString(PushServiceCoordinator.KEY_PUSH_SERVICE_TYPE, "1");
+        assertEquals(PushServiceCoordinator.PUSH_UNKNOWN, PushServiceCoordinator.getEffectiveBackendPushServiceType());
+        assertFalse(PushServiceCoordinator.isGooglePushEnabled());
+        assertFalse(PushServiceCoordinator.isUnifiedPushEnabled());
+
+        ConfigStores.main().putBoolean(PushServiceCoordinator.KEY_PUSH_SERVICE_TYPE, true);
+        assertEquals(PushServiceCoordinator.PUSH_UNKNOWN, PushServiceCoordinator.getEffectiveBackendPushServiceType());
+        assertFalse(PushServiceCoordinator.isGooglePushEnabled());
+        assertFalse(PushServiceCoordinator.isUnifiedPushEnabled());
+
+        // 5. Verify GcmPushListenerService does not log raw payload data or raw FCM token.
+        String gcmSource = java.nio.file.Files.readString(
+                locateTelegramSourceRoot().resolve("messenger/GcmPushListenerService.java"));
+        assertFalse("GcmPushListenerService must not log raw FCM data payload",
+                gcmSource.contains("\"FCM received data: \""));
+        assertFalse("GcmPushListenerService must not log raw FCM token",
+                gcmSource.contains("\"Refreshed FCM token: \""));
+    }
+
+    @Test
     public void sendingCallSitesNeverReadRawSilentMessageBooleanDirectly() throws Exception {
         java.nio.file.Path telegramRoot = locateTelegramSourceRoot();
         java.util.List<String> rawViolations = new java.util.ArrayList<>();

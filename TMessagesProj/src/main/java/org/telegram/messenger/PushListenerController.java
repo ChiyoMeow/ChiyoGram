@@ -1819,13 +1819,13 @@ public class PushListenerController {
     public static IPushListenerServiceProvider getProvider() {
         if (instance != null)
             return instance;
-        switch (PushServiceCoordinator.PUSH_SERVICE_TYPE.get()) {
-            case 1:
-            case 3: {
+        switch (PushServiceCoordinator.getEffectiveBackendPushServiceType()) {
+            case PushServiceCoordinator.PUSH_FCM:
+            case PushServiceCoordinator.PUSH_MICROG: {
                 instance = new GooglePushListenerServiceProvider();
                 break;
             }
-            case 2: {
+            case PushServiceCoordinator.PUSH_UNIFIED: {
                 instance = new UnifiedPushListenerServiceProvider();
                 break;
             }
@@ -1862,10 +1862,14 @@ public class PushListenerController {
 
     public static void reconcilePushRegistration() {
         Utilities.stageQueue.postRunnable(() -> {
-            int serviceType = PushServiceCoordinator.PUSH_SERVICE_TYPE.get();
-            boolean googlePush = serviceType == 1 || serviceType == 3;
-            boolean unifiedPushAvailable = serviceType == 2 && UnifiedPush.getAckDistributor(ApplicationLoader.applicationContext) != null;
-            int expectedPushType = serviceType == 2 ? PUSH_TYPE_WEB : PUSH_TYPE_FIREBASE;
+            int serviceType = PushServiceCoordinator.getEffectiveBackendPushServiceType();
+            boolean googlePush = serviceType == PushServiceCoordinator.PUSH_FCM
+                    || serviceType == PushServiceCoordinator.PUSH_MICROG;
+            boolean unifiedPushAvailable = serviceType == PushServiceCoordinator.PUSH_UNIFIED
+                    && UnifiedPush.getAckDistributor(ApplicationLoader.applicationContext) != null;
+            int expectedPushType = serviceType == PushServiceCoordinator.PUSH_UNIFIED
+                    ? PUSH_TYPE_WEB
+                    : PUSH_TYPE_FIREBASE;
             if (!googlePush) {
                 GooglePushListenerServiceProvider.disableFirebaseAutoInit();
             }
@@ -1875,7 +1879,7 @@ public class PushListenerController {
             if (!unifiedPushAvailable) {
                 unregisterSimplePush();
             }
-            if (serviceType != 2) {
+            if (serviceType != PushServiceCoordinator.PUSH_UNIFIED) {
                 UnifiedPush.unregister(ApplicationLoader.applicationContext, "default");
             }
         });
@@ -1933,11 +1937,10 @@ public class PushListenerController {
     }
 
     private static boolean isPushTypeDisabled(@PushType int pushType) {
-        int serviceType = PushServiceCoordinator.PUSH_SERVICE_TYPE.get();
         if (pushType == PUSH_TYPE_WEB || pushType == PUSH_TYPE_SIMPLE) {
-            return serviceType != 2;
+            return !PushServiceCoordinator.isUnifiedPushEnabled();
         }
-        return serviceType != 1 && serviceType != 3;
+        return !PushServiceCoordinator.isGooglePushEnabled();
     }
     // UP end
 }

@@ -23,11 +23,12 @@ public class GcmPushListenerService extends FirebaseMessagingService {
     public void onMessageReceived(RemoteMessage message) {
         if (isGooglePushDisabled()) return;
 
-        String from = message.getFrom();
         Map<String, String> data = message.getData();
         long time = message.getSentTime();
 
-        FileLog.d("FCM received data: " + data + " from: " + from);
+        if (BuildVars.LOGS_ENABLED) {
+            FileLog.d("FCM received remote message (hasPayload=" + (data != null && data.containsKey("p")) + ")");
+        }
 
         PushListenerController.processRemoteMessage(PushListenerController.PUSH_TYPE_FIREBASE, data.get("p"), time);
     }
@@ -37,7 +38,7 @@ public class GcmPushListenerService extends FirebaseMessagingService {
         if (isGooglePushDisabled()) return;
         AndroidUtilities.runOnUIThread(() -> {
             if (BuildVars.LOGS_ENABLED) {
-                FileLog.d("Refreshed FCM token: " + token);
+                FileLog.d("Refreshed FCM token (len=" + token.length() + ")");
             }
             ApplicationLoader.postInitApplication();
             PushListenerController.sendRegistrationToServer(PushListenerController.PUSH_TYPE_FIREBASE, token);
@@ -45,8 +46,6 @@ public class GcmPushListenerService extends FirebaseMessagingService {
     }
 
     private static boolean isGooglePushDisabled() {
-        int pushServiceType = PushServiceCoordinator.PUSH_SERVICE_TYPE.get();
-        return pushServiceType != PushServiceCoordinator.PUSH_FCM
-                && pushServiceType != PushServiceCoordinator.PUSH_MICROG;
+        return !PushServiceCoordinator.isGooglePushEnabled();
     }
 }

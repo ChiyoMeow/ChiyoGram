@@ -175,7 +175,7 @@ public class UnifiedPushService extends PushService {
     }
 
     private static boolean isUnifiedPushDisabled() {
-        return PushServiceCoordinator.PUSH_SERVICE_TYPE.get() != PushServiceCoordinator.PUSH_UNIFIED;
+        return !PushServiceCoordinator.isUnifiedPushEnabled();
     }
 
     private static synchronized void loadWebPushKeys() {
