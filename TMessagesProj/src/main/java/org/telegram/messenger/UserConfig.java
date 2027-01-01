@@ -22,8 +22,10 @@ import org.telegram.tgnet.tl.TL_account;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-import tw.nekomimi.nekogram.NekoConfig;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationDispatcher;
 
+import io.github.chiyomeow.chiyogram.features.appearance.peer.LocalPeerAppearanceConfig;
 public class UserConfig extends BaseController {
 
     public static int selectedAccount;
@@ -471,6 +473,44 @@ public class UserConfig extends BaseController {
     }
 
     public void clearConfig() {
+        long previousUserId = clientUserId;
+        if (previousUserId == 0L && currentUser != null) {
+            previousUserId = currentUser.id;
+        }
+        try {
+            BookmarkRepository.onAccountLogout(currentAccount, previousUserId);
+        } catch (Throwable ignore) {
+        }
+        try {
+            io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager.onAccountLogout(currentAccount);
+        } catch (Throwable ignore) {
+        }
+        try {
+            io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenRepository lastSeenRepo =
+                    io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenRepository.getDefaultOrNull();
+            if (lastSeenRepo != null) {
+                lastSeenRepo.invalidatePendingAndCache();
+            }
+            io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository receiptRepo =
+                    io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptRepository.getDefaultOrNull();
+            if (receiptRepo != null) {
+                receiptRepo.invalidateAccount(previousUserId);
+            }
+            io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository historyRepo =
+                    io.github.chiyomeow.chiyogram.features.history.MessageHistoryRepository.getDefaultOrNull();
+            if (historyRepo != null) {
+                historyRepo.invalidateAccount(previousUserId);
+            }
+        } catch (Throwable ignore) {
+        }
+        try {
+            TranslationDispatcher.getDefault().cancelAccount(currentAccount);
+        } catch (Throwable ignore) {
+        }
+        try {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onAccountLoggedOut(currentAccount);
+        } catch (Throwable ignore) {
+        }
         getPreferences().edit().clear().apply();
 
         sharingMyLocationUntil = 0;
@@ -516,6 +556,10 @@ public class UserConfig extends BaseController {
         }
         if (!hasActivated) {
             SharedConfig.clearConfig();
+            try {
+                io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager.onAllAccountsLoggedOut();
+            } catch (Throwable ignore) {
+            }
         }
         saveConfig(true);
     }
@@ -596,7 +640,7 @@ public class UserConfig extends BaseController {
         if (user == null) {
             return false;
         }
-        return user.premium || NekoConfig.localPremium.Bool();
+        return user.premium || LocalPeerAppearanceConfig.LOCAL_PREMIUM.get();
     }
 
     public Long getEmojiStatus() {

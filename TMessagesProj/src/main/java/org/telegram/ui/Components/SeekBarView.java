@@ -51,8 +51,7 @@ import org.telegram.ui.DialogsActivity;
 import java.util.ArrayList;
 import java.util.Collections;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     private int themedOuterColor;
@@ -478,7 +477,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         if (previewingState != -1) {
             return previewingState;
         }
-        int configStyle = NaConfig.INSTANCE.getSliderStyle().Int();
+        int configStyle = ThemeConfig.SLIDER_STYLE.get();
         if (sliderStyleOverride != -1 && configStyle == SLIDER_STYLE_MD3) {
             return sliderStyleOverride;
         }

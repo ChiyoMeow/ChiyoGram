@@ -10,6 +10,7 @@ package org.telegram.messenger;
 
 import static org.telegram.messenger.LocaleController.getString;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Dialog;
@@ -31,6 +32,8 @@ import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
 import androidx.core.content.pm.ShortcutManagerCompat;
+
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 
 import org.json.JSONObject;
 import org.telegram.utils.proxy.ProxySettings;
@@ -64,8 +67,7 @@ import java.util.LinkedList;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.stream.Collectors;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 
 import java.util.List;
 import java.util.Locale;
@@ -543,6 +545,100 @@ public class SharedConfig {
         }
     }
 
+    /**
+     * Durably persists ONLY the four main-passcode fields in {@code userconfing} via synchronous
+     * {@link SharedPreferences.Editor#commit()} BEFORE publishing them into {@link SharedConfig}
+     * static fields. Should be called off the UI thread.
+     *
+     * <p>If storage is unavailable or {@code commit()} returns {@code false}, static fields are
+     * left untouched and a best-effort asynchronous rollback attempts to restore the previous
+     * {@code SharedPreferences} in-memory entries (this is best-effort per-store mitigation, not
+     * a cross-store atomic transaction).
+     */
+    @SuppressLint("ApplySharedPref")
+    public static boolean commitMainPasscodeSync(
+            byte[] newSalt,
+            String newHash,
+            int newPasscodeType,
+            boolean newAllowScreenCapture
+    ) {
+        if (newSalt == null || newSalt.length != 16 || newHash == null || newHash.isEmpty()) {
+            return false;
+        }
+        synchronized (sync) {
+            if (ApplicationLoader.applicationContext == null) {
+                return false;
+            }
+            SharedPreferences preferences;
+            try {
+                preferences = ApplicationLoader.applicationContext.getSharedPreferences("userconfing", Context.MODE_PRIVATE);
+            } catch (Exception e) {
+                FileLog.e(e);
+                return false;
+            }
+            if (preferences == null) {
+                return false;
+            }
+
+            boolean hadHash = preferences.contains("passcodeHash1");
+            boolean hadSalt = preferences.contains("passcodeSalt");
+            boolean hadType = preferences.contains("passcodeType");
+            boolean hadCapture = preferences.contains("allowScreenCapture");
+            String prevHash = hadHash ? preferences.getString("passcodeHash1", "") : "";
+            String prevSalt = hadSalt ? preferences.getString("passcodeSalt", "") : "";
+            int prevType = hadType ? preferences.getInt("passcodeType", PASSCODE_TYPE_PIN) : PASSCODE_TYPE_PIN;
+            boolean prevCapture = hadCapture && preferences.getBoolean("allowScreenCapture", false);
+
+            String encodedSalt = java.util.Base64.getEncoder().encodeToString(newSalt);
+            boolean committed;
+            try {
+                committed = preferences.edit()
+                        .putString("passcodeHash1", newHash)
+                        .putString("passcodeSalt", encodedSalt)
+                        .putInt("passcodeType", newPasscodeType)
+                        .putBoolean("allowScreenCapture", newAllowScreenCapture)
+                        .commit();
+            } catch (Exception e) {
+                FileLog.e(e);
+                committed = false;
+            }
+            if (!committed) {
+                try {
+                    SharedPreferences.Editor rollback = preferences.edit();
+                    if (hadHash) {
+                        rollback.putString("passcodeHash1", prevHash);
+                    } else {
+                        rollback.remove("passcodeHash1");
+                    }
+                    if (hadSalt) {
+                        rollback.putString("passcodeSalt", prevSalt);
+                    } else {
+                        rollback.remove("passcodeSalt");
+                    }
+                    if (hadType) {
+                        rollback.putInt("passcodeType", prevType);
+                    } else {
+                        rollback.remove("passcodeType");
+                    }
+                    if (hadCapture) {
+                        rollback.putBoolean("allowScreenCapture", prevCapture);
+                    } else {
+                        rollback.remove("allowScreenCapture");
+                    }
+                    rollback.apply();
+                } catch (Exception ignore) {
+                }
+                return false;
+            }
+
+            passcodeSalt = newSalt.clone();
+            passcodeHash = newHash;
+            allowScreenCapture = newAllowScreenCapture;
+            passcodeType = newPasscodeType;
+            return true;
+        }
+    }
+
     public static int getLastLocalId() {
         int value;
         synchronized (localIdSync) {
@@ -552,6 +648,8 @@ public class SharedConfig {
     }
 
     public static void loadConfig() {
+        String loadedPasscodeHash;
+        int loadedPasscodeType;
         synchronized (sync) {
             if (configLoaded || ApplicationLoader.applicationContext == null) {
                 return;
@@ -731,6 +829,14 @@ public class SharedConfig {
             showNotificationsForAllAccounts = preferences.getBoolean("AllAccounts", true);
 
             configLoaded = true;
+            loadedPasscodeHash = passcodeHash;
+            loadedPasscodeType = passcodeType;
+        }
+        try {
+            PasscodeManager.reconcilePendingPinCleanup(
+                    loadedPasscodeHash, loadedPasscodeType, UserConfig.MAX_ACCOUNT_COUNT);
+        } catch (Exception e) {
+            FileLog.e(e);
         }
     }
 
@@ -1745,7 +1851,7 @@ public class SharedConfig {
             return overrideDevicePerformanceClass;
         }
         if (devicePerformanceClass == -1) {
-            switch (NaConfig.INSTANCE.getPerformanceClass().Int()) {
+            switch (ExperimentalConfig.PERFORMANCE_CLASS.get()) {
                 case 1:
                     devicePerformanceClass = PERFORMANCE_CLASS_HIGH;
                     break;

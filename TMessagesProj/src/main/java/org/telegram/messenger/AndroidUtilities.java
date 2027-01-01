@@ -242,11 +242,12 @@ import java.util.regex.Pattern;
 import java.util.zip.GZIPOutputStream;
 
 import me.vkryl.core.BitwiseUtils;
+import io.github.chiyomeow.chiyogram.features.appearance.fonts.TypefaceHelper;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.TypefaceHelper;
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.fonts.FontConfig;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class AndroidUtilities {
     public final static int REPLACING_TAG_TYPE_LINK = 0;
     public final static int REPLACING_TAG_TYPE_BOLD = 1;
@@ -2527,7 +2528,7 @@ public class AndroidUtilities {
     public static Typeface getTypeface(String assetPath) {
         return typefaceCache.computeIfAbsent(assetPath, path -> {
             try {
-                if (NekoConfig.typeface.Bool()) {
+                if (FontConfig.USE_SYSTEM_TYPEFACE.get()) {
                     return TypefaceHelper.createTypeface(path);
                 }
                 return TypefaceHelper.createTypefaceFromAsset(path);
@@ -2566,7 +2567,7 @@ public class AndroidUtilities {
     }
 
     public static int getShadowHeight() {
-        if (NaConfig.INSTANCE.getHideDividers().Bool()) {
+        if (ThemeConfig.HIDE_DIVIDERS.get()) {
             return 0;
         }
         if (density >= 4.0f) {
@@ -2977,7 +2978,7 @@ public class AndroidUtilities {
                 provider = 1;
             }
         } else {
-            if (NekoConfig.mapPreviewProvider.Int() == 1) {
+            if (GeneralConfig.MAP_PREVIEW_PROVIDER.get() == 1) {
                 provider = 1;
             }
         }
@@ -3082,8 +3083,8 @@ public class AndroidUtilities {
     }
 
     public static boolean isTabletForce() {
-        if (NekoConfig.tabletMode.Int() != NekoConfig.TABLET_AUTO) {
-            return NekoConfig.tabletMode.Int() == NekoConfig.TABLET_ENABLE;
+        if (ThemeConfig.TABLET_MODE.get() != ThemeConfig.TABLET_MODE_AUTO) {
+            return ThemeConfig.TABLET_MODE.get() == ThemeConfig.TABLET_MODE_ON;
         }
         return ApplicationLoader.applicationContext != null && ApplicationLoader.applicationContext.getResources().getBoolean(R.bool.isTablet);
     }
@@ -5624,7 +5625,7 @@ public class AndroidUtilities {
     }
 
     public static boolean shouldShowUrlInAlert(String url) {
-        if (NekoConfig.skipOpenLinkConfirm.Bool()) {
+        if (ChatInteractionConfig.SKIP_OPEN_LINK_CONFIRM.get()) {
             return false;
         }
         try {
@@ -6586,22 +6587,22 @@ public class AndroidUtilities {
     }
 
     public static void vibrateCursor(View view) {
-        if (NekoConfig.disableVibration.Bool()) return;
+        if (ChatInteractionConfig.DISABLE_VIBRATION.get()) return;
         try {
             if (view == null || view.getContext() == null) return;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
             if (!((Vibrator) view.getContext().getSystemService(Context.VIBRATOR_SERVICE)).hasAmplitudeControl()) return;
-            if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) view.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         } catch (Exception ignore) {}
     }
 
     public static void vibrate(View view) {
-        if (NekoConfig.disableVibration.Bool()) return;
+        if (ChatInteractionConfig.DISABLE_VIBRATION.get()) return;
         try {
             if (view == null || view.getContext() == null) return;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
             if (!((Vibrator) view.getContext().getSystemService(Context.VIBRATOR_SERVICE)).hasAmplitudeControl()) return;
-            if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         } catch (Exception ignore) {}
     }
 

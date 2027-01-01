@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="NagramX" translatable="false">ChiyoGram</string>
+    <string name="AppIconChiyoSakura">Sakura</string>
+    <string name="AppIconChiyoMilkPink">Milk Pink</string>
+    <string name="AppIconChiyoBerryRose">Berry Rose</string>
+    <string name="AppIconChiyoPeach">Peach</string>
+    <string name="AppIconChiyoLavender">Lavender</string>
+    <string name="AppIconChiyoPeriwinkle">Periwinkle</string>
+    <string name="AppIconChiyoMint">Mint</string>
+    <string name="AppIconChiyoCream">Cream</string>
+    <string name="AppIconChiyoMidnight">Midnight</string>
     <string name="ChiyoGramAboutTitle">About ChiyoGram</string>
     <string name="ChiyoGramAnnouncementChannel">Announcements</string>
     <string name="ChiyoGramFeedbackGroup">Feedback Group</string>
@@ -24,6 +33,13 @@
     <string name="DeleteKeepLocally">Keep locally</string>
     <string name="ClearMessageDatabase">Clear Message Database</string>
     <string name="ClearMessageDatabaseNotification">Message database cleared.</string>
+    <string name="ClearMessageDatabasePartialAttachmentsNotification">Database cleared, but some saved attachments could not be deleted.</string>
+    <string name="ClearMessageDatabaseUnreadableAttachmentsNotification">Database cleared, but the saved attachments folder could not be read. Check storage permissions or remove it manually.</string>
+    <string name="ClearAttachmentsOnlyNotification">Leftover attachments cleared.</string>
+    <string name="RetryCleanLeftoverAttachments">Retry cleaning leftover attachments</string>
+    <string name="ClearCurrentAccountDatabase">Clear Current Account</string>
+    <string name="ClearAllAccountsDatabase">Clear All Accounts</string>
+    <string name="ClearDatabaseScopeMessage">Choose whether to clear only the current account\'s saved history and unreferenced attachments, or reset the shared database and all saved attachments across all accounts.</string>
     <string name="CustomDeletedMark">Custom Deleted Mark</string>
     <string name="HidePremiumSection">Hide Premium in Settings</string>
     <string name="HideHelpSection">Hide Help in Settings</string>
@@ -422,7 +438,6 @@
     <string name="SaveReadReceipts">Save Read Receipts</string>
     <string name="SaveReadReceiptsInfo">Records message read times locally and shows them when Telegram does not provide a read date.</string>
     <string name="AyuStatsReadReceipts">Read Records</string>
-    <string name="NotificationIconNagramX" translatable="false">Nagram X</string>
     <string name="AvatarRadius">Avatar Corner Radius</string>
     <string name="AvatarRadiusSquarer">Squarer</string>
     <string name="AvatarRadiusRounder">Rounder</string>

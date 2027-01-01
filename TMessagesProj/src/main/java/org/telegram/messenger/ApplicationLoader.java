@@ -59,15 +59,20 @@ import java.io.File;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.updater.ChiyoUpdateBottomSheet;
-import tw.nekomimi.nekogram.updater.ChiyoUpdateLayout;
-import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
-import tw.nekomimi.nekogram.updater.UpdateReleaseInfo;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.core.AppRestartBridge;
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
+import io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoConfigBootstrap;
+import io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoFeatureWiring;
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateBottomSheet;
+import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateLayout;
+import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
+import org.telegram.ui.LaunchActivity;
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
 
 import static android.os.Build.VERSION.SDK_INT;
 
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 public class ApplicationLoader extends Application {
 
     public static ApplicationLoader applicationLoaderInstance;
@@ -122,7 +127,7 @@ public class ApplicationLoader extends Application {
 
     public static IMapsProvider getMapsProvider() {
         if (mapsProvider == null) {
-            if (NekoConfig.useOSMDroidMap.Bool())
+            if (GeneralConfig.USE_OSMDROID_MAP.get())
                 mapsProvider = new OSMDroidMapsProvider();
             else {
                 mapsProvider = new GoogleMapsProvider();
@@ -276,8 +281,10 @@ public class ApplicationLoader extends Application {
         }
 
         SharedConfig.loadConfig();
-        NekoConfig.init();
-        NaConfig.init();
+        ChiyoConfigBootstrap.initialize();
+        AppRestartBridge.setHandler(ctx ->
+                AppRestartActivity.triggerRebirth(ctx, new Intent(ctx, LaunchActivity.class)));
+        ChiyoFeatureWiring.initialize();
         SharedPrefsHelper.init(applicationContext);
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();
@@ -445,7 +452,7 @@ public class ApplicationLoader extends Application {
             AndroidUtilities.runOnUIThread(() -> {
                 try {
                     Log.d("TFOSS", "Starting push service...");
-                    if (NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool()) {
+                    if (PushServiceCoordinator.PUSH_SERVICE_TYPE_IN_APP_DIALOG.get()) {
                         applicationContext.startForegroundService(new Intent(applicationContext, NotificationsService.class));
                     } else {
                         applicationContext.startService(new Intent(applicationContext, NotificationsService.class));

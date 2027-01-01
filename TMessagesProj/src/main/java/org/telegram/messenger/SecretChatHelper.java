@@ -35,12 +35,12 @@ import java.util.Collections;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
-import tw.nekomimi.nekogram.utils.AlertUtil;
-import xyz.nextalone.nagram.NaConfig;
-import com.radolyn.ayugram.AyuConstants;
-import com.radolyn.ayugram.messages.AyuMessagesController;
-import com.radolyn.ayugram.messages.AyuSavePreferences;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
+import io.github.chiyomeow.chiyogram.features.history.HistorySavePreferences;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
 
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 public class SecretChatHelper extends BaseController {
 
     public static class TL_decryptedMessageHolder extends TLObject {
@@ -256,7 +256,7 @@ public class SecretChatHelper extends BaseController {
         }
         if (newChat instanceof TLRPC.TL_encryptedChatDiscarded && newChat.history_deleted) {
             // don't delete encrypted chat dialog if save deleted messages is enabled
-            if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+            if (!SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                 AndroidUtilities.runOnUIThread(() -> getMessagesController().deleteDialog(dialog_id, 0));
             }
         }
@@ -1150,7 +1150,7 @@ public class SecretChatHelper extends BaseController {
                 } else if (serviceMessage.action instanceof TLRPC.TL_decryptedMessageActionFlushHistory) {
                     long did = DialogObject.makeEncryptedDialogId(chat.id);
                     // save all messages before flushing encrypted chat history
-                    if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                    if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                         getMessagesStorage().getStorageQueue().postRunnable(() -> {
                             saveAllMessagesFromEncryptedChat(did);
                             AndroidUtilities.runOnUIThread(() -> performFlushEncryptedHistory(did));
@@ -2030,7 +2030,7 @@ public class SecretChatHelper extends BaseController {
                         });
                     } else {
                         delayedEncryptedChatUpdates.clear();
-                        AlertUtil.showToast(error1);
+                        AlertHelper.showToast(error1);
                         AndroidUtilities.runOnUIThread(() -> {
                             if (!((Activity) context).isFinishing()) {
                                 startingSecretChat = false;
@@ -2050,7 +2050,7 @@ public class SecretChatHelper extends BaseController {
                 }, ConnectionsManager.RequestFlagFailOnServerErrors);
             } else {
                 delayedEncryptedChatUpdates.clear();
-                AlertUtil.showToast(error);
+                AlertHelper.showToast(error);
                 AndroidUtilities.runOnUIThread(() -> {
                     startingSecretChat = false;
                     if (!((Activity) context).isFinishing()) {
@@ -2076,7 +2076,7 @@ public class SecretChatHelper extends BaseController {
         SQLiteCursor cursor = null;
         NativeByteBuffer data = null;
         try {
-            var ayuMessagesController = AyuMessagesController.getInstance();
+            var ayuMessagesController = MessageHistoryController.getInstance();
             cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT data FROM messages_v2 WHERE uid = " + dialogId);
             ArrayList<Integer> savedMessageIds = new ArrayList<>();
             while (cursor.next()) {
@@ -2086,7 +2086,7 @@ public class SecretChatHelper extends BaseController {
                     if (message != null) {
                         message.readAttachPath(data, getUserConfig().clientUserId);
                         message.dialog_id = dialogId;
-                        var prefs = new AyuSavePreferences(message, currentAccount);
+                        var prefs = new HistorySavePreferences(message, currentAccount);
                         prefs.setDialogId(dialogId);
                         ayuMessagesController.onMessageDeleted(prefs, false);
                         savedMessageIds.add(message.id);
@@ -2096,7 +2096,7 @@ public class SecretChatHelper extends BaseController {
             }
             if (!savedMessageIds.isEmpty()) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, savedMessageIds);
+                    getNotificationCenter().postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, savedMessageIds);
                 });
             }
         } catch (Exception e) {

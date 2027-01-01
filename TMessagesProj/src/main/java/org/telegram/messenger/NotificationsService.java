@@ -22,7 +22,7 @@ import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 
 public class NotificationsService extends Service {
 
@@ -30,7 +30,7 @@ public class NotificationsService extends Service {
     public void onCreate() {
         super.onCreate();
         ApplicationLoader.postInitApplication();
-        if (NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool()) {
+        if (PushServiceCoordinator.PUSH_SERVICE_TYPE_IN_APP_DIALOG.get()) {
             String CHANNEL_ID = "push_service_channel";
             NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID, LocaleController.getString(R.string.NagramXPushService), NotificationManager.IMPORTANCE_DEFAULT);
@@ -42,7 +42,7 @@ public class NotificationsService extends Service {
 //                    .setContentIntent(explainPendingIntent)
                     .setShowWhen(false)
                     .setOngoing(true)
-                    .setSmallIcon(R.drawable.neko_notification)
+                    .setSmallIcon(NotificationsController.getNotificationIconResId())
                     .setContentText(LocaleController.getString(R.string.NagramXPushService))
                     .build();
             try {

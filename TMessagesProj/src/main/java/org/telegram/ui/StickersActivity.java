@@ -125,13 +125,12 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import kotlin.Unit;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
-import tw.nekomimi.nekogram.ui.PinnedReactionsActivity;
-import tw.nekomimi.nekogram.utils.AlertUtil;
-import tw.nekomimi.nekogram.utils.FileUtil;
-import tw.nekomimi.nekogram.utils.ShareUtil;
-import tw.nekomimi.nekogram.utils.StickersUtil;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
+import io.github.chiyomeow.chiyogram.settings.screens.messages.PinnedReactionsActivity;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
+import io.github.chiyomeow.chiyogram.utils.ShareUtils;
+import io.github.chiyomeow.chiyogram.features.stickers.StickerBackupHelper;
 
 public class StickersActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
@@ -1005,7 +1004,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 pro.show();
 
                 Utilities.globalQueue.postRunnable(() -> {
-                    JsonObject exportObj = StickersUtil.exportStickers(stickerSetList);
+                    JsonObject exportObj = StickerBackupHelper.exportStickers(stickerSetList);
                     File cacheFile = new File(AndroidUtilities.getCacheDir(), new Date().toLocaleString() + ".nekox-stickers.json");
 
                     StringWriter stringWriter = new StringWriter();
@@ -1018,11 +1017,11 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     } catch (IOException ignored) {
                     }
 
-                    FileUtil.writeUtf8String(stringWriter.toString(), cacheFile);
+                    FileUtils.writeUtf8String(stringWriter.toString(), cacheFile);
 
                     AndroidUtilities.runOnUIThread(() -> {
                         pro.dismiss();
-                        ShareUtil.shareFile(getParentActivity(), cacheFile);
+                        ShareUtils.shareFile(getParentActivity(), cacheFile);
                     });
                 });
                 clearSelected();
@@ -1220,7 +1219,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         try {
             startActivityForResult(intent, 21);
         } catch (android.content.ActivityNotFoundException ex) {
-            AlertUtil.showSimpleAlert(getParentActivity(), ex);
+            AlertHelper.showSimpleAlert(getParentActivity(), ex);
         }
     }
 
@@ -1271,7 +1270,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                JsonObject stickerObj = new Gson().fromJson(FileUtil.readUtf8String(file), JsonObject.class);
+                JsonObject stickerObj = new Gson().fromJson(FileUtils.readUtf8String(file), JsonObject.class);
 
                 if (stickerObj == null || !stickerObj.has("stickerSets") && !stickerObj.has("archivedStickers")) {
                     AndroidUtilities.runOnUIThread(() -> {
@@ -1281,7 +1280,7 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                     return;
                 }
 
-                StickersUtil.importStickers(stickerObj, this, pro);
+                StickerBackupHelper.importStickers(stickerObj, this, pro);
 
                 AndroidUtilities.runOnUIThread(() -> {
                     pro.dismiss();
@@ -1300,16 +1299,14 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
 
     private void showError(String msg, boolean exitOnFail) {
 
-        AlertUtil.showSimpleAlert(getParentActivity(), getString(R.string.InvalidStickersFile) + msg, (__) -> {
+        AlertHelper.showSimpleAlert(getParentActivity(), getString(R.string.InvalidStickersFile) + msg, (__) -> {
             if (exitOnFail) finishFragment();
-
-            return Unit.INSTANCE;
         });
 
     }
 
     public void exportStickers() {
-        BottomBuilder builder = new BottomBuilder(getParentActivity());
+        BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
         builder.addTitle(getString(R.string.ExportStickers), true);
 
         AtomicBoolean exportSets = new AtomicBoolean(true);
@@ -1327,14 +1324,12 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
                 exportArchived.set(isChecked);
             }
             exportButton.get().setEnabled(exportSets.get() || exportArchived.get());
-            return Unit.INSTANCE;
         });
 
         builder.addCancelButton();
 
         exportButton.set(builder.addButton(getString(R.string.ExportStickers), (it) -> {
             exportStickersFinal(exportSets.get(), exportArchived.get());
-            return Unit.INSTANCE;
         }));
 
         builder.show();
@@ -1342,13 +1337,29 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
     }
 
     public void exportStickersFinal(boolean exportSets, boolean exportArchived) {
+        AtomicBoolean cancelled = new AtomicBoolean(false);
         AlertDialog pro = new AlertDialog(getParentActivity(), 3);
-        pro.setCanCancel(false);
+        pro.setCanCancel(true);
+        pro.setOnCancelListener(d -> cancelled.set(true));
         pro.show();
 
         Utilities.globalQueue.postRunnable(() -> {
             Activity ctx = getParentActivity();
-            JsonObject exportObj = StickersUtil.exportStickers(currentAccount, exportSets, exportArchived);
+            StickerBackupHelper.ExportResult result =
+                    StickerBackupHelper.exportStickersWithResult(currentAccount, exportSets, exportArchived, cancelled);
+            if (result.status() == StickerBackupHelper.LoadStatus.CANCELLED || cancelled.get()) {
+                AndroidUtilities.runOnUIThread(pro::dismiss);
+                return;
+            }
+            if (result.status() != StickerBackupHelper.LoadStatus.SUCCESS || result.payload() == null) {
+                String suffix = result.errorMessage() != null ? ": " + result.errorMessage() : "";
+                AndroidUtilities.runOnUIThread(() -> {
+                    pro.dismiss();
+                    AlertHelper.showToast(getString(R.string.ErrorOccurred) + suffix);
+                });
+                return;
+            }
+
             File cacheFile = new File(AndroidUtilities.getCacheDir(), new Date().toLocaleString() + ".nekox-stickers.json");
 
             StringWriter stringWriter = new StringWriter();
@@ -1357,15 +1368,17 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
             jsonWriter.setIndent("    ");
 
             try {
-                Streams.write(exportObj, jsonWriter);
+                Streams.write(result.payload(), jsonWriter);
             } catch (IOException ignored) {
             }
 
-            FileUtil.writeUtf8String(stringWriter.toString(), cacheFile);
+            FileUtils.writeUtf8String(stringWriter.toString(), cacheFile);
 
             AndroidUtilities.runOnUIThread(() -> {
                 pro.dismiss();
-                ShareUtil.shareFile(ctx, cacheFile);
+                if (!cancelled.get()) {
+                    ShareUtils.shareFile(ctx, cacheFile);
+                }
             });
         });
     }

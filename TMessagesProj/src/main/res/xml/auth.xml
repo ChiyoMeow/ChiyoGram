@@ -2,7 +2,7 @@
 
 <account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
     android:accountType="io.github.chiyomeow.ChiyoGram"
-    android:icon="@mipmap/ic_launcher_nagram_blue_round"
-    android:smallIcon="@mipmap/ic_launcher_nagram_blue_round"
+    android:icon="@mipmap/ic_launcher_chiyo_sakura_round"
+    android:smallIcon="@mipmap/ic_launcher_chiyo_sakura_round"
     android:label="@string/AppName"
     android:accountPreferences="@xml/auth_menu"/>

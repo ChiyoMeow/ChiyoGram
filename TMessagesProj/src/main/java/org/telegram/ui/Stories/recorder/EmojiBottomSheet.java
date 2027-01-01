@@ -130,8 +130,7 @@ import java.util.Map;
 import java.util.Timer;
 import java.util.TimerTask;
 
-import tw.nekomimi.nekogram.NekoConfig;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.NotificationCenterDelegate {
 
     private static final int PAGE_TYPE_EMOJI = 0;
@@ -1427,7 +1426,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
 
     public void showPremiumBulletin(String text) {
         try {
-            if (!NekoConfig.disableVibration.Bool()) container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         } catch (Exception ignored) {}
         BulletinFactory.of(container, resourcesProvider).createSimpleBulletin(
                 R.raw.star_premium_2,

@@ -25,7 +25,7 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 // import com.google.android.play.core.integrity.IntegrityTokenRequest;
 // import com.google.android.play.core.integrity.IntegrityTokenResponse;
 
-import com.radolyn.ayugram.utils.AyuGhostUtils;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -85,15 +85,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.net.ssl.SSLException;
+import io.github.chiyomeow.chiyogram.integrations.telegram.RpcErrorToastHelper;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.ErrorDatabase;
+import io.github.chiyomeow.chiyogram.core.config.CustomApiConfig;
+import io.github.chiyomeow.chiyogram.core.network.ChiyoDnsResolver;
+import io.github.chiyomeow.chiyogram.core.network.IpAddressUtils;
 
-import tw.nekomimi.nekogram.NekoXConfig;
-import tw.nekomimi.nekogram.utils.DnsFactory;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.core.network.NetworkConfig;
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
 public class ConnectionsManager extends BaseController {
 
     public final static int ConnectionTypeGeneric = 1;
@@ -291,7 +290,7 @@ public class ConnectionsManager extends BaseController {
         if (getUserConfig().getCurrentUser() != null) {
             userPremium = getUserConfig().getCurrentUser().premium;
         }
-        init(SharedConfig.buildVersion(), TLRPC.LAYER, NekoXConfig.currentAppId(), deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, FileLog.getNetworkLogPath(), pushString, fingerprint, timezoneOffset, getUserConfig().getClientUserId(), userPremium, enablePushConnection);
+        init(SharedConfig.buildVersion(), TLRPC.LAYER, CustomApiConfig.currentAppId(), deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, FileLog.getNetworkLogPath(), pushString, fingerprint, timezoneOffset, getUserConfig().getClientUserId(), userPremium, enablePushConnection);
     }
 
     private String getRegId() {
@@ -443,7 +442,7 @@ public class ConnectionsManager extends BaseController {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
 
-        if (getUserConfig().isBot() && tw.nekomimi.nekogram.helpers.BotHelper.isBlockedForBot(object)) {
+        if (getUserConfig().isBot() && io.github.chiyomeow.chiyogram.features.bot.BotHelper.isBlockedForBot(object)) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("BotMode: blocked user-only RPC " + object.getClass().getSimpleName());
             }
@@ -459,7 +458,7 @@ public class ConnectionsManager extends BaseController {
         }
 
         // --- Ghost Mode ---
-        AyuGhostUtils.InterceptResult interceptResult = AyuGhostUtils.interceptRequest(object, onCompleteOrig);
+        GhostModeController.InterceptResult interceptResult = GhostModeController.interceptRequest(currentAccount, object, onCompleteOrig);
         if (interceptResult.blockRequest()) {
             FileLog.d("GhostMode: Request " + object.getClass().getSimpleName() + " blocked by handler.");
             return;
@@ -510,8 +509,8 @@ public class ConnectionsManager extends BaseController {
                         if (BuildVars.LOGS_ENABLED && error.code != -2000) {
                             FileLog.e(object + " got error " + error.code + " " + error.text);
                         }
-                        if (NaConfig.INSTANCE.getShowRPCError().Bool()) {
-                            ErrorDatabase.showErrorToast(object, errorText);
+                        if (ExperimentalConfig.SHOW_RPC_ERROR.get()) {
+                            RpcErrorToastHelper.showErrorToast(object, errorText);
                         }
                     }
                     if ((connectionType & ConnectionTypeDownload) != 0 && VideoPlayer.activePlayers.isEmpty()) {
@@ -971,7 +970,7 @@ public class ConnectionsManager extends BaseController {
                 }
                 lastDnsRequestTime = System.currentTimeMillis();
 
-                if (NekoConfig.dnsType.Int() == NekoConfig.DNS_TYPE_NAX || NekoConfig.dnsType.Int() == NekoConfig.DNS_TYPE_CUSTOM_DOH) {
+                if (NetworkConfig.DNS_TYPE.get() == NetworkConfig.DNS_TYPE_NAX || NetworkConfig.DNS_TYPE.get() == NetworkConfig.DNS_TYPE_CUSTOM_DOH) {
                     FileLog.d("start custom dns txt task");
                     DnsTxtLoadTask task = new DnsTxtLoadTask(currentAccount);
                     task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
@@ -1010,7 +1009,7 @@ public class ConnectionsManager extends BaseController {
             ResolvedDomain resolvedDomain = dnsCache.get(hostName);
             if (resolvedDomain != null && SystemClock.elapsedRealtime() - resolvedDomain.ttl < 5 * 60 * 1000) {
                 String addr = resolvedDomain.getAddress();
-                native_onHostNameResolved(hostName, address, addr, ProxyUtil.isIpv6Address(addr));
+                native_onHostNameResolved(hostName, address, addr, IpAddressUtils.isIpv6Address(addr));
             } else {
                 ResolveHostByNameTask task = resolvingHostnameTasks.get(hostName);
                 if (task == null) {
@@ -1228,7 +1227,7 @@ public class ConnectionsManager extends BaseController {
                 }
             }
             if (hasIpv6) {
-                if (!hasIpv4 || forceTryIpV6 || NekoConfig.useIPv6.Bool()) {
+                if (!hasIpv4 || forceTryIpV6 || NetworkConfig.USE_IPV6.get()) {
                     return USE_IPV6_ONLY;
                 } else if (hasStrangeIpv4) {
                     return USE_IPV4_IPV6_RANDOM;
@@ -1263,7 +1262,7 @@ public class ConnectionsManager extends BaseController {
         private ResolvedDomain dnsFactoryLookup() {
             ArrayList<String> addresses = new ArrayList<>();
             try {
-                InetAddress[] resolvedAddresses = DnsFactory.lookup(currentHostName).toArray(new InetAddress[0]);
+                InetAddress[] resolvedAddresses = ChiyoDnsResolver.lookup(currentHostName).toArray(new InetAddress[0]);
                 for (InetAddress address : resolvedAddresses) {
                     addresses.add(address.getHostAddress());
                 }
@@ -1274,7 +1273,7 @@ public class ConnectionsManager extends BaseController {
         }
 
         protected ResolvedDomain doInBackground(Void... voids) {
-            if (NekoConfig.dnsType.Int() != NekoConfig.DNS_TYPE_DEFAULT) {
+            if (NetworkConfig.DNS_TYPE.get() != NetworkConfig.DNS_TYPE_DEFAULT) {
                 return dnsFactoryLookup();
             }
             ByteArrayOutputStream outbuf = null;
@@ -1354,7 +1353,7 @@ public class ConnectionsManager extends BaseController {
                 dnsCache.put(currentHostName, result);
                 for (int a = 0, N = addresses.size(); a < N; a++) {
                     String address = result.getAddress();
-                    native_onHostNameResolved(currentHostName, addresses.get(a), address, ProxyUtil.isIpv6Address(address));
+                    native_onHostNameResolved(currentHostName, addresses.get(a), address, IpAddressUtils.isIpv6Address(address));
                 }
             } else {
                 for (int a = 0, N = addresses.size(); a < N; a++) {
@@ -1614,7 +1613,7 @@ public class ConnectionsManager extends BaseController {
         protected NativeByteBuffer doInBackground(Void... voids) {
             String domain = native_isTestBackend(currentAccount) != 0 ? "tapv3.stel.com" : AccountInstance.getInstance(currentAccount).getMessagesController().dcDomainName;
             try {
-                List<String> arrayList = DnsFactory.getTxtRecords(domain);
+                List<String> arrayList = ChiyoDnsResolver.getTxtRecords(domain);
                 Collections.sort(arrayList, (o1, o2) -> {
                     int l1 = o1.length();
                     int l2 = o2.length();

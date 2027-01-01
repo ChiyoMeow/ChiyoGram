@@ -100,15 +100,15 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.StringTokenizer;
 import java.util.concurrent.atomic.AtomicBoolean;
+import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 
-import kotlin.Unit;
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.ChatsHelper;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.utils.AlertUtil;
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class DocumentSelectActivity extends BaseFragment {
 
     public interface DocumentSelectActivityDelegate {
@@ -677,7 +677,7 @@ public class DocumentSelectActivity extends BaseFragment {
             if (chatActivity != null && chatActivity.isInScheduleMode()) {
                 AlertsCreator.createScheduleDatePickerDialog(getParentActivity(), chatActivity.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> sendSelectedFiles(notify, scheduleDate));
             } else {
-                sendSelectedFiles(!NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0);
+                sendSelectedFiles(!GhostConfig.isSilentMessageByDefaultEffective(), 0);
             }
         });
         writeButton.setOnLongClickListener(view -> {
@@ -743,22 +743,21 @@ public class DocumentSelectActivity extends BaseFragment {
                             sendPopupWindow.dismiss();
                         }
                         if (num == 0) {
-                            translateComment(Translator.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()));
+                            translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()));
                         } else if (num == 1) {
                             AlertsCreator.createScheduleDatePickerDialog(getParentActivity(), chatActivity.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> sendSelectedFiles(notify, scheduleDate));
                         } else if (num == 2) {
-                            sendSelectedFiles(!NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0);
+                            sendSelectedFiles(!GhostConfig.isSilentMessageByDefaultEffective(), 0);
                         }
                     });
                     itemCells[a].setOnLongClickListener(v -> {
                         if (num == 0) {
-                            Translator.showTargetLangSelect(itemCells[num], true, (locale) -> {
+                            TranslationSelectorPopups.showTargetLangSelect(itemCells[num], true, locale -> {
                                 if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
                                     sendPopupWindow.dismiss();
                                 }
                                 translateComment(locale);
-                                Translator.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslatorKt.getLocale2code(locale));
-                                return Unit.INSTANCE;
+                                TranslatorConfig.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslationLocaleUtils.formatLocaleCode(locale));
                             });
                             return true;
                         }
@@ -782,7 +781,7 @@ public class DocumentSelectActivity extends BaseFragment {
             view.getLocationInWindow(location);
             sendPopupWindow.showAtLocation(view, Gravity.LEFT | Gravity.TOP, location[0] + view.getMeasuredWidth() - sendPopupLayout.getMeasuredWidth() + AndroidUtilities.dp(8), location[1] - sendPopupLayout.getMeasuredHeight() - AndroidUtilities.dp(2));
             sendPopupWindow.dimBehind();
-            if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
 
             return false;
         });
@@ -826,34 +825,19 @@ public class DocumentSelectActivity extends BaseFragment {
 
     private void translateComment(Locale target) {
         String origin = commentTextView.getText().toString();
-        Translator.translate(target, origin, new Translator.Companion.TranslateCallBack() {
-
-            final AtomicBoolean cancel = new AtomicBoolean();
-            AlertDialog status = AlertUtil.showProgress(getParentActivity());
-
-            {
-                status.setOnCancelListener((__) -> {
-                    cancel.set(true);
-                });
-                status.show();
-            }
-
-            @Override
-            public void onSuccess(@NotNull String translation) {
-                status.dismiss();
-                commentTextView.getEditText().setText(translation);
-            }
-
-            @Override
-            public void onFailed(boolean unsupported, @NotNull String message) {
-                status.dismiss();
-                AlertUtil.showTransFailedDialog(getParentActivity(), unsupported, message, () -> {
-                    status = AlertUtil.showProgress(getParentActivity());
-                    status.show();
-                    Translator.translate(origin, this);
-                });
-            }
-        });
+        DialogTranslationController.translateInlineInput(
+                getParentActivity(),
+                target,
+                origin,
+                TranslationProviderId.AUTO,
+                null,
+                currentAccount,
+                translation -> {
+                    if (commentTextView != null && commentTextView.getEditText() != null) {
+                        commentTextView.getEditText().setText(translation);
+                    }
+                }
+        );
     }
 
     private boolean onItemClick(View view, ListItem item) {

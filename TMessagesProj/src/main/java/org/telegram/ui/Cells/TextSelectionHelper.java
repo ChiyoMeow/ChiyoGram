@@ -74,15 +74,15 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.RestrictedLanguagesSelectActivity;
 
 import java.util.ArrayList;
+import io.github.chiyomeow.chiyogram.features.messages.EntitiesHelper;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.EntitiesHelper;
-import tw.nekomimi.nekogram.llm.LlmConfig;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.utils.AlertUtil;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.SelectableView> {
 
     protected int textX;
@@ -291,7 +291,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
 
                 selectedView = newView;
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) textSelectionOverlay.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) textSelectionOverlay.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                 } catch (Exception ignored) {}
                 AndroidUtilities.cancelRunOnUIThread(showActionsRunnable);
                 AndroidUtilities.runOnUIThread(showActionsRunnable);
@@ -1710,25 +1710,14 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                         return true;
                     }
                     String urlFinal = textS.toString();
-                    Activity activity = ProxyUtil.getOwnerActivity((((View) selectedView).getContext()));
-                    AlertDialog pro = AlertUtil.showProgress(activity);
-                    pro.show();
-                    Translator.translate(TranslatorKt.getCode2Locale(NekoConfig.translateToLang.String()), urlFinal, LlmConfig.isLLMTranslatorAvailable() ? Translator.providerLLMTranslator : 0, new Translator.Companion.TranslateCallBack() {
-                        @Override
-                        public void onSuccess(@NotNull String translation) {
-                            pro.dismiss();
-                            AlertUtil.showCopyAlert(activity, translation);
-                        }
-
-                        @Override
-                        public void onFailed(boolean unsupported, @NotNull String message) {
-                            pro.dismiss();
-                            AlertUtil.showTransFailedDialog(activity, unsupported, message, () -> {
-                                pro.show();
-                                Translator.translate(urlFinal, this);
-                            });
-                        }
-                    });
+                    Activity activity = QrCodeDialog.getOwnerActivity((((View) selectedView).getContext()));
+                    DialogTranslationController.translateToCopyAlert(
+                            activity,
+                            TranslationLocaleUtils.parseLocaleCode(TranslatorConfig.TRANSLATE_TO_LANG.get()),
+                            urlFinal,
+                            LlmConfig.isLLMTranslatorAvailable() ? TranslationProviderId.LLM : TranslationProviderId.AUTO,
+                            -1
+                    );
                     return true;
                 } else if (itemId == R.id.menu_quote) {
                     quoteText();

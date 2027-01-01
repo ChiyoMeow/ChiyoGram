@@ -60,8 +60,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LineProgressView;
 import org.telegram.ui.GradientClip;
 
-import tw.nekomimi.nekogram.NekoConfig;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class WebActionBar extends FrameLayout {
     private final Theme.ResourcesProvider resourcesProvider;
 
@@ -1013,7 +1012,7 @@ public class WebActionBar extends FrameLayout {
             getParent().requestDisallowInterceptTouchEvent(true);
         }
         try {
-            if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         } catch (Exception ignored) {}
     };
 

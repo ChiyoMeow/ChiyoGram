@@ -111,11 +111,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
+import io.github.chiyomeow.chiyogram.features.stickers.StickerSetHelper;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
-import xyz.nextalone.nagram.helper.StickerSetHelper;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class StickersAlert extends BottomSheet implements NotificationCenter.NotificationCenterDelegate {
 
     public final static boolean DISABLE_STICKER_EDITOR = false;
@@ -1203,7 +1202,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
                 hidePreview();
                 selectedStickerPath = null;
             } else {
-                delegate.onStickerSelected(selectedSticker, null, stickerSet, null, clearsInputField, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0);
+                delegate.onStickerSelected(selectedSticker, null, stickerSet, null, clearsInputField, !GhostConfig.isSilentMessageByDefaultEffective(), 0, 0);
                 dismiss();
             }
         });
@@ -1455,7 +1454,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
             dismiss();
             StickersDialogs.showShortNameEditorDialog(resourcesProvider, containerView.getContext(), short_name -> {
                 StickersDialogs.showNameEditorDialog(null, resourcesProvider, containerView.getContext(), (pack_name, whenDone) -> {
-                    StickerSetHelper.INSTANCE.copyStickerSet(short_name, pack_name, stickerSet, UserConfig.selectedAccount);
+                    StickerSetHelper.copyStickerSet(short_name, pack_name, stickerSet, UserConfig.selectedAccount);
                     if (whenDone != null) {
                         whenDone.run(true);
                     }
@@ -1833,7 +1832,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
                 if (!lastNameAvailable) {
                     AndroidUtilities.shakeView(editText);
                     try {
-                        if (!NekoConfig.disableVibration.Bool()) editText.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) editText.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignored) {}
                 }
                 AndroidUtilities.hideKeyboard(editText);

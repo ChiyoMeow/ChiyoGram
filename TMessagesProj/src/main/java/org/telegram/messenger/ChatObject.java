@@ -42,9 +42,9 @@ import java.util.List;
 
 import me.vkryl.core.BitwiseUtils;
 
-import tw.nekomimi.nekogram.DialogConfig;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.folders.DialogConfig;
 
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 public class ChatObject {
 
     public static final int CHAT_TYPE_CHAT = 0;
@@ -1965,7 +1965,7 @@ public class ChatObject {
     }
 
     public static boolean isNotInChat(TLRPC.Chat chat) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
             return chat == null || chat instanceof TLRPC.TL_chatEmpty || isForbidden(chat) || chat.left || chat.kicked || chat.deactivated;
         }
 

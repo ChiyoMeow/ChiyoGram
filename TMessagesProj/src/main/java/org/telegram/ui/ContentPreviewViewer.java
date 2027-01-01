@@ -116,11 +116,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import me.vkryl.core.reference.ReferenceList;
+import io.github.chiyomeow.chiyogram.features.stickers.StickerMediaActions;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class ContentPreviewViewer {
 
     private class FrameLayoutDrawer extends FrameLayout {
@@ -731,7 +730,7 @@ public class ContentPreviewViewer {
                     menuVisible = true;
                     containerView.invalidate();
                     try {
-                        if (!NekoConfig.disableVibration.Bool()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                        if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                     } catch (Exception ignored) {}
                     return;
                 }
@@ -746,7 +745,7 @@ public class ContentPreviewViewer {
                         actions.add(0);
                     }
                     if (delegate.needSend(currentContentType) && !delegate.isInScheduleMode()) {
-                        boolean sendWithoutSoundNax = NaConfig.INSTANCE.getSilentMessageByDefault().Bool();
+                        boolean sendWithoutSoundNax = GhostConfig.isSilentMessageByDefaultEffective();
                         items.add(sendWithoutSoundNax ? getString(R.string.SendWithSound) : getString(R.string.SendWithoutSound));
                         icons.add(sendWithoutSoundNax ? R.drawable.input_notify_on : R.drawable.input_notify_off);
                         actions.add(6);
@@ -823,11 +822,11 @@ public class ContentPreviewViewer {
                         int which = (int) v.getTag();
                         if (actions.get(which) == 0) {
                             if (delegate != null) {
-                                delegate.sendSticker(currentDocument, currentQuery, parentObject, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0);
+                                delegate.sendSticker(currentDocument, currentQuery, parentObject, !GhostConfig.isSilentMessageByDefaultEffective(), 0, 0);
                             }
                         } else if (actions.get(which) == 6) {
                             if (delegate != null) {
-                                delegate.sendSticker(currentDocument, currentQuery, parentObject, NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0);
+                                delegate.sendSticker(currentDocument, currentQuery, parentObject, GhostConfig.isSilentMessageByDefaultEffective(), 0, 0);
                             }
                         } else if (actions.get(which) == 1) {
                             if (delegate != null) {
@@ -849,14 +848,14 @@ public class ContentPreviewViewer {
                         } else if (actions.get(which) == 5) {
                             delegate.remove(importingSticker);
                         } else if (actions.get(which) == nkbtn_stickerdl) {
-                            MessageHelper.getInstance(currentAccount).saveStickerToGallery(parentActivity, currentDocument, uri -> {
+                            StickerMediaActions.saveStickerToGallery(currentAccount, parentActivity, currentDocument, uri -> {
                                 var fragment = LaunchActivity.getSafeLastFragment();
                                 if (BulletinFactory.canShowBulletin(fragment) && fragment instanceof ChatActivity chatActivity) {
                                     BulletinFactory.of(chatActivity).createSimpleBulletin(R.raw.ic_save_to_gallery, getString(R.string.StickerSavedHint)).show(true);
                                 }
                             });
                         } else if (actions.get(which) == nkbtn_sticker_copy) {
-                            MessageHelper.getInstance(currentAccount).addStickerToClipboard(currentDocument, () -> {
+                            StickerMediaActions.addStickerToClipboard(currentAccount, currentDocument, () -> {
                                 var fragment = LaunchActivity.getSafeLastFragment();
                                 if (BulletinFactory.canShowBulletin(fragment) && fragment instanceof ChatActivity chatActivity) {
                                     BulletinFactory.of(chatActivity).createCopyBulletin(getString(R.string.StickerCopied)).show(true);
@@ -934,7 +933,7 @@ public class ContentPreviewViewer {
                 popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
 
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 } catch (Exception ignored) {}
             } else if (currentContentType == CONTENT_TYPE_EMOJI && delegate != null) {
                 ArrayList<CharSequence> items = new ArrayList<>();
@@ -1048,7 +1047,7 @@ public class ContentPreviewViewer {
                 ActionBarPopupWindow.startAnimation(previewMenu);
 
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 } catch (Exception ignored) {}
 
                 if (moveY != 0) {
@@ -1077,7 +1076,7 @@ public class ContentPreviewViewer {
                     actions.add(0);
                 }
                 if (delegate.needSend(currentContentType) && !delegate.isInScheduleMode()) {
-                    boolean sendWithoutSoundNax = NaConfig.INSTANCE.getSilentMessageByDefault().Bool();
+                    boolean sendWithoutSoundNax = GhostConfig.isSilentMessageByDefaultEffective();
                     items.add(sendWithoutSoundNax ? getString(R.string.SendWithSound) : getString(R.string.SendWithoutSound));
                     icons.add(sendWithoutSoundNax ? R.drawable.input_notify_on : R.drawable.input_notify_off);
                     actions.add(4);
@@ -1129,9 +1128,9 @@ public class ContentPreviewViewer {
                     }
                     int which = (int) v.getTag();
                     if (actions.get(which) == 0) {
-                        delegate.sendGif(currentDocument != null ? currentDocument : inlineResult, parentObject, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool() && actions.get(which) == 0, 0, 0);
+                        delegate.sendGif(currentDocument != null ? currentDocument : inlineResult, parentObject, !GhostConfig.isSilentMessageByDefaultEffective() && actions.get(which) == 0, 0, 0);
                     } else if (actions.get(which) == 4) {
-                        delegate.sendGif(currentDocument != null ? currentDocument : inlineResult, parentObject, NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0);
+                        delegate.sendGif(currentDocument != null ? currentDocument : inlineResult, parentObject, GhostConfig.isSilentMessageByDefaultEffective(), 0, 0);
                     } else if (actions.get(which) == 1) {
                         MediaDataController.getInstance(currentAccount).removeRecentGif(currentDocument);
                         delegate.gifAddedOrDeleted();
@@ -1195,7 +1194,7 @@ public class ContentPreviewViewer {
                 popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
 
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 } catch (Exception ignored) {}
 
                 if (moveY != 0) {
@@ -1547,7 +1546,7 @@ public class ContentPreviewViewer {
     VibrationEffect vibrationEffect;
 
     protected void runSmoothHaptic() {
-        if (NekoConfig.disableVibration.Bool()) return;
+        if (ChatInteractionConfig.DISABLE_VIBRATION.get()) return;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             final Vibrator vibrator = (Vibrator) containerView.getContext().getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrationEffect == null) {
@@ -1694,7 +1693,7 @@ public class ContentPreviewViewer {
                     }
                     if (opened) {
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) currentPreviewCell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) currentPreviewCell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                         } catch (Exception ignored) {}
                         if (delegate != null) {
                             delegate.resetTouch();

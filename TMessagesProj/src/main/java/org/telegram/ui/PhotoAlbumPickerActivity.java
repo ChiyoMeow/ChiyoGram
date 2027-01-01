@@ -87,15 +87,15 @@ import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 
-import kotlin.Unit;
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.ChatsHelper;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.utils.AlertUtil;
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class PhotoAlbumPickerActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     public interface PhotoAlbumPickerActivityDelegate {
@@ -452,7 +452,7 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
                     finishFragment();
                 });
             } else {
-                sendSelectedPhotos(selectedPhotos, selectedPhotosOrder, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0);
+                sendSelectedPhotos(selectedPhotos, selectedPhotosOrder, !GhostConfig.isSilentMessageByDefaultEffective(), 0);
                 finishFragment();
             }
         });
@@ -506,7 +506,7 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
                             itemCells[a].setTextAndIcon(LocaleController.getString(R.string.ScheduleMessage), R.drawable.msg_calendar2);
                         }
                     } else {
-                        boolean sendWithoutSoundNax = NaConfig.INSTANCE.getSilentMessageByDefault().Bool();
+                        boolean sendWithoutSoundNax = GhostConfig.isSilentMessageByDefaultEffective();
                         itemCells[a].setTextAndIcon(sendWithoutSoundNax ? getString(R.string.SendWithSound) : getString(R.string.SendWithoutSound), sendWithoutSoundNax ? R.drawable.input_notify_on : R.drawable.input_notify_off);
                     }
                     itemCells[a].setMinimumWidth(AndroidUtilities.dp(196));
@@ -518,26 +518,25 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
                             sendPopupWindow.dismiss();
                         }
                         if (num == 0) {
-                            translateComment(Translator.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()));
+                            translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()));
                         } else if (num == 1) {
                             AlertsCreator.createScheduleDatePickerDialog(getParentActivity(), chatActivity.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
                                 sendSelectedPhotos(selectedPhotos, selectedPhotosOrder, notify, scheduleDate);
                                 finishFragment();
                             });
                         } else if (num == 2) {
-                            sendSelectedPhotos(selectedPhotos, selectedPhotosOrder, NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0);
+                            sendSelectedPhotos(selectedPhotos, selectedPhotosOrder, GhostConfig.isSilentMessageByDefaultEffective(), 0);
                             finishFragment();
                         }
                     });
                     itemCells[a].setOnLongClickListener(v -> {
                         if (num == 0) {
-                            Translator.showTargetLangSelect(itemCells[num], true, (locale) -> {
+                            TranslationSelectorPopups.showTargetLangSelect(itemCells[num], true, locale -> {
                                 if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
                                     sendPopupWindow.dismiss();
                                 }
                                 translateComment(locale);
-                                Translator.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslatorKt.getLocale2code(locale));
-                                return Unit.INSTANCE;
+                                TranslatorConfig.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslationLocaleUtils.formatLocaleCode(locale));
                             });
                             return true;
                         }
@@ -563,7 +562,7 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
             sendPopupWindow.showAtLocation(view, Gravity.LEFT | Gravity.TOP, location[0] + view.getMeasuredWidth() - sendPopupLayout.getMeasuredWidth() + AndroidUtilities.dp(8), location[1] - sendPopupLayout.getMeasuredHeight() - AndroidUtilities.dp(2));
             sendPopupWindow.dimBehind();
             try {
-                if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             } catch (Exception ignored) {}
 
             return false;
@@ -614,34 +613,19 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
 
     private void translateComment(Locale target) {
         String origin = commentTextView.getText().toString();
-        Translator.translate(target, origin, new Translator.Companion.TranslateCallBack() {
-
-            final AtomicBoolean cancel = new AtomicBoolean();
-            AlertDialog status = AlertUtil.showProgress(getParentActivity());
-
-            {
-                status.setOnCancelListener((__) -> {
-                    cancel.set(true);
-                });
-                status.show();
-            }
-
-            @Override
-            public void onSuccess(@NotNull String translation) {
-                status.dismiss();
-                commentTextView.getEditText().setText(translation);
-            }
-
-            @Override
-            public void onFailed(boolean unsupported, @NotNull String message) {
-                status.dismiss();
-                AlertUtil.showTransFailedDialog(getParentActivity(), unsupported, message, () -> {
-                    status = AlertUtil.showProgress(getParentActivity());
-                    status.show();
-                    Translator.translate(origin, this);
-                });
-            }
-        });
+        DialogTranslationController.translateInlineInput(
+                getParentActivity(),
+                target,
+                origin,
+                TranslationProviderId.AUTO,
+                null,
+                currentAccount,
+                translation -> {
+                    if (commentTextView != null && commentTextView.getEditText() != null) {
+                        commentTextView.getEditText().setText(translation);
+                    }
+                }
+        );
     }
 
     @Override

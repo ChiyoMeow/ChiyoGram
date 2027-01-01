@@ -186,12 +186,12 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Objects;
 
-import kotlin.Unit;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
-import tw.nekomimi.nekogram.utils.AlertUtil;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 @SuppressWarnings("unchecked")
 public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate, DialogCell.DialogCellDelegate, RecyclerListView.SectionContentAboveTop {
     public static final int TAB_PHOTOVIDEO = 0;
@@ -1668,14 +1668,14 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             main_tab = null;
         }
         if (initialTab == TAB_GIFTS || initialTab == TAB_RECOMMENDED_CHANNELS || initialTab == TAB_SAVED_DIALOGS || initialTab == TAB_COMMON_GROUPS) {
-            this.initialTab = NaConfig.INSTANCE.getPreferCommonGroupsTab().Bool() && initialTab == TAB_GIFTS && userInfo != null && userInfo.common_chats_count > 0 ? TAB_COMMON_GROUPS : initialTab;
+            this.initialTab = GeneralConfig.PREFER_COMMON_GROUPS_TAB.get() && initialTab == TAB_GIFTS && userInfo != null && userInfo.common_chats_count > 0 ? TAB_COMMON_GROUPS : initialTab;
         } else if (user != null && user.bot && user.bot_has_main_app && user.bot_can_edit) {
             this.initialTab = TAB_BOT_PREVIEWS;
         } else if (userInfo != null && userInfo.bot_info != null && userInfo.bot_info.has_preview_medias) {
             this.initialTab = TAB_STORIES;
         } else if (main_tab instanceof TLRPC.TL_profileTabPosts && (userInfo != null && userInfo.stories_pinned_available || chatInfo != null && chatInfo.stories_pinned_available || isStoriesView())) {
             this.initialTab = TAB_STORIES;
-        } else if (main_tab instanceof TLRPC.TL_profileTabGifts && (userInfo != null && userInfo.stargifts_count > 0 || chatInfo != null && chatInfo.stargifts_count > 0 && !NaConfig.INSTANCE.getPreferCommonGroupsTab().Bool())) {
+        } else if (main_tab instanceof TLRPC.TL_profileTabGifts && (userInfo != null && userInfo.stargifts_count > 0 || chatInfo != null && chatInfo.stargifts_count > 0 && !GeneralConfig.PREFER_COMMON_GROUPS_TAB.get())) {
             this.initialTab = TAB_GIFTS;
         } else if (main_tab instanceof TLRPC.TL_profileTabFiles && (hasMedia[1] == -1 || hasMedia[1] > 0)) {
             this.initialTab = TAB_FILES;
@@ -1687,9 +1687,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             this.initialTab = TAB_AUDIO;
         } else if (main_tab instanceof TLRPC.TL_profileTabVoice && (hasMedia[2] == -1 || hasMedia[2] > 0)) {
             this.initialTab = TAB_VOICE;
-        } else if (!NaConfig.INSTANCE.getDisableStories().Bool() && (userInfo != null && userInfo.stories_pinned_available || chatInfo != null && chatInfo.stories_pinned_available || isStoriesView())) {
+        } else if (!ExperimentalConfig.DISABLE_STORIES.get() && (userInfo != null && userInfo.stories_pinned_available || chatInfo != null && chatInfo.stories_pinned_available || isStoriesView())) {
             this.initialTab = getInitialTab();
-        } else if (userInfo != null && userInfo.stargifts_count > 0 || chatInfo != null && chatInfo.stargifts_count > 0 && !NaConfig.INSTANCE.getPreferCommonGroupsTab().Bool()) {
+        } else if (userInfo != null && userInfo.stargifts_count > 0 || chatInfo != null && chatInfo.stargifts_count > 0 && !GeneralConfig.PREFER_COMMON_GROUPS_TAB.get()) {
             this.initialTab = TAB_GIFTS;
         } else if (initialTab != -1 && topicId == 0) {
             this.initialTab = initialTab;
@@ -3650,7 +3650,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     protected boolean includeStories() {
-        return !NaConfig.INSTANCE.getDisableStories().Bool();
+        return !ExperimentalConfig.DISABLE_STORIES.get();
 //        return true;
     }
 
@@ -6825,7 +6825,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         boolean hasEditBotPreviews = user != null && user.bot && user.bot_has_main_app && user.bot_can_edit;
         boolean hasBotPreviews = user != null && user.bot && !user.bot_can_edit && (userInfo != null && userInfo.bot_info != null && userInfo.bot_info.has_preview_medias) && !hasEditBotPreviews;
         boolean hasStories = (DialogObject.isUserDialog(dialog_id) || DialogObject.isChatDialog(dialog_id)) && !DialogObject.isEncryptedDialog(dialog_id) && (userInfo != null && userInfo.stories_pinned_available || info != null && info.stories_pinned_available || isStoriesView()) && includeStories();
-        hasStories = !NaConfig.INSTANCE.getDisableStories().Bool() && hasStories;
+        hasStories = !ExperimentalConfig.DISABLE_STORIES.get() && hasStories;
         boolean hasGifts = giftsContainer != null && (userInfo != null && userInfo.stargifts_count > 0 || info != null && info.stargifts_count > 0);
         final TLRPC.ProfileTab main_tab = info != null ? info.main_tab : userInfo != null ? userInfo.main_tab : null;
         int changed = 0;
@@ -6939,7 +6939,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
             if (hasBotPreviews) {
                 tabs.add(new Pair(TAB_STORIES, getString(R.string.ProfileBotPreviewTab)));
-            } else if (!NaConfig.INSTANCE.getDisableStories().Bool() && ((DialogObject.isUserDialog(dialog_id) || DialogObject.isChatDialog(dialog_id)) && !DialogObject.isEncryptedDialog(dialog_id) && (userInfo != null && userInfo.stories_pinned_available || info != null && info.stories_pinned_available || isStoriesView()) && includeStories())) {
+            } else if (!ExperimentalConfig.DISABLE_STORIES.get() && ((DialogObject.isUserDialog(dialog_id) || DialogObject.isChatDialog(dialog_id)) && !DialogObject.isEncryptedDialog(dialog_id) && (userInfo != null && userInfo.stories_pinned_available || info != null && info.stories_pinned_available || isStoriesView()) && includeStories())) {
                 if (isArchivedOnlyStoriesView()) {
                     tabs.add(new Pair(TAB_ARCHIVED_STORIES, getString(R.string.ProfileArchivedStories)));
                     scrollSlidingTextTabStrip.animationDuration = 420;
@@ -7916,7 +7916,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         @Override
         public void onLinkPress(String urlFinal, boolean longPress) {
             if (longPress) {
-                BottomBuilder builder = new BottomBuilder(profileActivity.getParentActivity());
+                BottomSheetBuilder builder = new BottomSheetBuilder(profileActivity.getParentActivity());
                 builder.addTitle(urlFinal);
                 builder.addItems(
                         new String[]{LocaleController.getString("Open", R.string.Open), LocaleController.getString("Copy", R.string.Copy), LocaleController.getString("ShareQRCode", R.string.ShareQRCode)},
@@ -7925,7 +7925,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                 if (which == 0) {
                                     openUrl(urlFinal);
                                 } else {
-                                    ProxyUtil.showQrDialog(profileActivity.getParentActivity(), urlFinal);
+                                    QrCodeDialog.showQrDialog(profileActivity.getParentActivity(), urlFinal);
                                 }
                             } else if (which == 1) {
                                 String url1 = urlFinal;
@@ -7935,9 +7935,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                     url1 = url1.substring(4);
                                 }
                                 AndroidUtilities.addToClipboard(url1);
-                                AlertUtil.showToast(LocaleController.getString("LinkCopied", R.string.LinkCopied));
+                                AlertHelper.showToast(LocaleController.getString("LinkCopied", R.string.LinkCopied));
                             }
-                            return Unit.INSTANCE;
                         });
                 profileActivity.showDialog(builder.create());
             } else {

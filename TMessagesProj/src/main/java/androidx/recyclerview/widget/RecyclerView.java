@@ -97,8 +97,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
+import io.github.chiyomeow.chiyogram.core.ChiyoUiBridge;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 
 /**
  * A flexible view for providing a limited window into a large data set.
@@ -7142,8 +7142,8 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
             try {
                 TraceCompat.beginSection(TRACE_CREATE_VIEW_TAG);
                 final VH holder = onCreateViewHolder(parent, viewType);
-                if (NekoConfig.disableVibration.Bool()) {
-                    AndroidUtil.disableHapticFeedback(holder.itemView);
+                if (ChiyoUiBridge.isVibrationDisabled()) {
+                    InputFeedback.disableHapticFeedback(holder.itemView);
                 }
                 if (holder.itemView.getParent() != null) {
                     throw new IllegalStateException("ViewHolder views must not be attached when"

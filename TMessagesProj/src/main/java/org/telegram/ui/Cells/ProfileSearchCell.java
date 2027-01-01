@@ -75,10 +75,9 @@ import org.telegram.ui.community.CommunityUtils;
 
 import java.util.Locale;
 import java.util.HashSet;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
 
-import xyz.nextalone.nagram.NaConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
-
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 public class ProfileSearchCell extends BaseCell implements NotificationCenter.NotificationCenterDelegate, Theme.Colorable {
 
     public boolean dontDrawAvatar;
@@ -183,7 +182,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
     private boolean allowBotOpenButton;
     private Utilities.Callback<TLRPC.User> onOpenButtonClick;
     public ProfileSearchCell allowBotOpenButton(boolean allow, Utilities.Callback<TLRPC.User> onOpenClick) {
-        allowBotOpenButton = allow && !NaConfig.INSTANCE.getDisableBotOpenButton().Bool();
+        allowBotOpenButton = allow && !DialogAppearanceConfig.DISABLE_BOT_OPEN_BUTTON.get();
         onOpenButtonClick = onOpenClick;
         return this;
     }
@@ -921,7 +920,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
                 } else {
                     newName = chat.title;
                 }
-                newName = MessageHelper.zalgoFilter(newName);
+                newName = MessageTextHelper.zalgoFilter(newName);
                 if (!newName.equals(lastName)) {
                     continueUpdate = true;
                 }
@@ -951,7 +950,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
                 chat.title;
         }
 
-        lastName = MessageHelper.zalgoFilter(lastName);
+        lastName = MessageTextHelper.zalgoFilter(lastName);
         lastAvatar = photo;
 
         if (getMeasuredWidth() != 0 || getMeasuredHeight() != 0) {

@@ -11,6 +11,9 @@ package org.telegram.messenger;
 import android.text.TextUtils;
 import android.util.SparseArray;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
@@ -30,7 +33,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.radolyn.ayugram.utils.AyuFileLocation;
+import io.github.chiyomeow.chiyogram.features.history.LocalFileLocation;
 
 public class FileLoader extends BaseController {
 
@@ -218,6 +221,8 @@ public class FileLoader extends BaseController {
 
     private final ConcurrentHashMap<String, FileLoadOperation> loadOperationPaths = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, LoadOperationUIObject> loadOperationPathsUI = new ConcurrentHashMap<>(10, 1, 2);
+    private final io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger sharedDownloadOwnership =
+            new io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger();
     private final HashMap<String, Long> uploadSizes = new HashMap<>();
 
     private final HashMap<String, Boolean> loadingVideos = new HashMap<>();
@@ -612,13 +617,7 @@ public class FileLoader extends BaseController {
         if (runnable != null) {
             fileLoaderQueue.cancelRunnable(runnable);
         }
-        fileLoaderQueue.postRunnable(() -> {
-            FileLoadOperation operation = loadOperationPaths.remove(fileName);
-            if (operation != null) {
-                FileLoaderPriorityQueue queue = operation.getQueue();
-                queue.cancel(operation);
-            }
-        });
+        fileLoaderQueue.postRunnable(() -> cancelActiveOperationOnQueue(fileName, null));
         if (removed && document != null) {
             AndroidUtilities.runOnUIThread(() -> {
                 getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
@@ -629,22 +628,53 @@ public class FileLoader extends BaseController {
     public void cancel(FileLoadOperation operation) {
         if (operation == null) return;
         final String fileName = operation.getFileName();
-        LoadOperationUIObject uiObject = loadOperationPathsUI.remove(fileName);
-        Runnable runnable = uiObject != null ? uiObject.loadInternalRunnable : null;
-        boolean removed = uiObject != null;
-        if (runnable != null) {
-            fileLoaderQueue.cancelRunnable(runnable);
-        }
+        if (TextUtils.isEmpty(fileName)) return;
         fileLoaderQueue.postRunnable(() -> {
-            FileLoadOperation operation2 = loadOperationPaths.remove(fileName);
-            if (operation2 != null) {
-                operation2.getQueue().cancel(operation2);
+            if (loadOperationPaths.get(fileName) != operation) {
+                return;
+            }
+            LoadOperationUIObject uiObject = loadOperationPathsUI.remove(fileName);
+            Runnable runnable = uiObject != null ? uiObject.loadInternalRunnable : null;
+            boolean removed = uiObject != null;
+            if (runnable != null) {
+                fileLoaderQueue.cancelRunnable(runnable);
+            }
+            cancelActiveOperationOnQueue(fileName, operation);
+            if (removed) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
+                });
             }
         });
-        if (removed) {
-            AndroidUtilities.runOnUIThread(() -> {
-                getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
-            });
+    }
+
+    /**
+     * Unified single- and bulk-cancellation helper executed on {@code fileLoaderQueue}. Removes the
+     * operation from {@code loadOperationPaths}, atomically extracts and removes copy listeners
+     * from {@link #sharedDownloadOwnership}, cancels the queue entry, and notifies each waiting
+     * copy session exactly once so bulk cache clears never strand active copy progress dialogs.
+     */
+    private void cancelActiveOperationOnQueue(@Nullable String fileName, @Nullable FileLoadOperation expectedOperation) {
+        if (TextUtils.isEmpty(fileName)) {
+            return;
+        }
+        final FileLoadOperation operation;
+        if (expectedOperation != null) {
+            operation = loadOperationPaths.remove(fileName, expectedOperation) ? expectedOperation : null;
+        } else {
+            operation = loadOperationPaths.remove(fileName);
+        }
+        if (operation == null) {
+            return;
+        }
+        java.util.List<io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CopyLoadListener> listeners =
+                sharedDownloadOwnership.takeCopyListenersAndRemoveOperation(fileName, operation);
+        FileLoaderPriorityQueue queue = operation.getQueue();
+        if (queue != null) {
+            queue.cancel(operation);
+        }
+        for (int i = 0; i < listeners.size(); i++) {
+            listeners.get(i).onOperationFailed(fileName, operation, 1);
         }
     }
 
@@ -684,25 +714,19 @@ public class FileLoader extends BaseController {
 
     public void cancelLoadAllFiles() {
         for (String fileName : loadOperationPathsUI.keySet()) {
-            LoadOperationUIObject uiObject = loadOperationPathsUI.get(fileName);
+            LoadOperationUIObject uiObject = loadOperationPathsUI.remove(fileName);
             Runnable runnable = uiObject != null ? uiObject.loadInternalRunnable : null;
-            boolean removed = uiObject != null;
             if (runnable != null) {
                 fileLoaderQueue.cancelRunnable(runnable);
             }
-            fileLoaderQueue.postRunnable(() -> {
-                FileLoadOperation operation = loadOperationPaths.remove(fileName);
-                if (operation != null) {
-                    FileLoaderPriorityQueue queue = operation.getQueue();
-                    queue.cancel(operation);
-                }
-            });
-//            if (removed && document != null) {
-//                AndroidUtilities.runOnUIThread(() -> {
-//                    getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
-//                });
-//            }
+            fileLoaderQueue.postRunnable(() -> cancelActiveOperationOnQueue(fileName, null));
         }
+        fileLoaderQueue.postRunnable(() -> {
+            for (String fileName : new ArrayList<>(loadOperationPaths.keySet())) {
+                loadOperationPathsUI.remove(fileName);
+                cancelActiveOperationOnQueue(fileName, null);
+            }
+        });
     }
 
     public FileUploadOperation findUploadOperationByRequestToken(final int requestToken) {
@@ -821,7 +845,103 @@ public class FileLoader extends BaseController {
     }
 
 
+    public void loadFileForCopySession(@NonNull Object copyConsumerToken, ImageLocation imageLocation, Object parentObject, String ext, int priority, int cacheType) {
+        loadFileForCopySession(copyConsumerToken, imageLocation, parentObject, ext, priority, cacheType, null);
+    }
+
+    public void loadFileForCopySession(@NonNull Object copyConsumerToken, ImageLocation imageLocation, Object parentObject, String ext, int priority, int cacheType, @Nullable io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CopyLoadListener copyLoadListener) {
+        if (imageLocation == null) {
+            if (copyLoadListener != null) {
+                copyLoadListener.onOperationFailed("", new Object(), 0);
+            }
+            return;
+        }
+        if (cacheType == 0 && (imageLocation.isEncrypted() || imageLocation.photoSize != null && imageLocation.getSize() == 0)) {
+            cacheType = 1;
+        }
+        loadFileForCopySessionInternal(copyConsumerToken, imageLocation.document, imageLocation.secureDocument, imageLocation.webFile, imageLocation.location, imageLocation, parentObject, ext, imageLocation.getSize(), priority, cacheType, copyLoadListener);
+    }
+
+    public void loadFileForCopySession(@NonNull Object copyConsumerToken, TLRPC.Document document, Object parentObject, int priority, int cacheType) {
+        loadFileForCopySession(copyConsumerToken, document, parentObject, priority, cacheType, null);
+    }
+
+    public void loadFileForCopySession(@NonNull Object copyConsumerToken, TLRPC.Document document, Object parentObject, int priority, int cacheType, @Nullable io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CopyLoadListener copyLoadListener) {
+        if (document == null) {
+            if (copyLoadListener != null) {
+                copyLoadListener.onOperationFailed("", new Object(), 0);
+            }
+            return;
+        }
+        if (cacheType == 0 && document.key != null) {
+            cacheType = 1;
+        }
+        loadFileForCopySessionInternal(copyConsumerToken, document, null, null, null, null, parentObject, null, 0, priority, cacheType, copyLoadListener);
+    }
+
+    /**
+     * Releases a copy-send session consumer on {@code fileLoaderQueue} without mutating
+     * {@code loadOperationPathsUI} on the caller thread. Cancels the underlying
+     * {@link FileLoadOperation} ONLY when {@link io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger}
+     * proves that the live operation instance has zero external or remaining copy consumers.
+     */
+    public void releaseCopySessionLoad(@NonNull Object copyConsumerToken, @Nullable String fileName, boolean cancelIfExclusive) {
+        if (TextUtils.isEmpty(fileName)) {
+            return;
+        }
+        fileLoaderQueue.postRunnable(() -> {
+            if (!cancelIfExclusive) {
+                sharedDownloadOwnership.releaseCopyConsumerWithoutCancel(fileName, copyConsumerToken);
+                return;
+            }
+            FileLoadOperation operation = loadOperationPaths.get(fileName);
+            boolean hasActiveStream = operation != null && operation.stream != null;
+            io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CancelDecision decision =
+                    sharedDownloadOwnership.releaseCopyConsumerAndCheckExclusiveCancel(
+                            fileName, operation, copyConsumerToken, hasActiveStream);
+            if (!decision.shouldCancelOperation || operation == null) {
+                return;
+            }
+            if (loadOperationPaths.remove(fileName, operation)) {
+                for (Object token : decision.copyUiTokensToRemove) {
+                    if (token instanceof LoadOperationUIObject expectedUi) {
+                        loadOperationPathsUI.remove(fileName, expectedUi);
+                    }
+                }
+                FileLoaderPriorityQueue queue = operation.getQueue();
+                queue.cancel(operation);
+            }
+        });
+    }
+
+    private void loadFileForCopySessionInternal(@NonNull final Object copyConsumerToken, final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, final Object parentObject, final String locationExt, final long locationSize, final int priority, final int cacheType, @Nullable final io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CopyLoadListener copyLoadListener) {
+        String fileName;
+        if (location != null) {
+            fileName = getAttachFileName(location, locationExt);
+        } else if (document != null) {
+            fileName = getAttachFileName(document);
+        } else if (webDocument != null) {
+            fileName = getAttachFileName(webDocument);
+        } else {
+            fileName = null;
+        }
+        final LoadOperationUIObject copyUiObject = (cacheType != 10 && !TextUtils.isEmpty(fileName) && !fileName.contains("" + Integer.MIN_VALUE))
+                ? new FileLoader.LoadOperationUIObject()
+                : null;
+        Runnable runnable = () -> loadFileInternal(document, secureDocument, webDocument, location, imageLocation, parentObject, locationExt, locationSize, priority, null, 0, false, cacheType, copyConsumerToken, copyUiObject, copyLoadListener);
+        if (copyUiObject != null) {
+            // Deliberately keep loadInternalRunnable unset so an external cancelLoadFile()
+            // cannot silently swallow this queued copy load without notifying copyLoadListener.
+            loadOperationPathsUI.putIfAbsent(fileName, copyUiObject);
+        }
+        fileLoaderQueue.postRunnable(runnable);
+    }
+
     private FileLoadOperation loadFileInternal(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, Object parentObject, final String locationExt, final long locationSize, int priority, FileLoadOperationStream stream, final long streamOffset, boolean streamPriority, final int cacheType) {
+        return loadFileInternal(document, secureDocument, webDocument, location, imageLocation, parentObject, locationExt, locationSize, priority, stream, streamOffset, streamPriority, cacheType, null, null, null);
+    }
+
+    private FileLoadOperation loadFileInternal(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, TLRPC.TL_fileLocationToBeDeprecated location, final ImageLocation imageLocation, Object parentObject, final String locationExt, final long locationSize, int priority, FileLoadOperationStream stream, final long streamOffset, boolean streamPriority, final int cacheType, @Nullable final Object copyConsumerToken, @Nullable final LoadOperationUIObject copyUiObject, @Nullable final io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CopyLoadListener copyLoadListener) {
         String fileName;
         if (location != null) {
             fileName = getAttachFileName(location, locationExt);
@@ -835,14 +955,24 @@ public class FileLoader extends BaseController {
             fileName = null;
         }
         if (fileName == null || fileName.contains("" + Integer.MIN_VALUE)) {
+            if (copyLoadListener != null) {
+                copyLoadListener.onOperationFailed(fileName != null ? fileName : "", new Object(), 0);
+            }
             return null;
         }
         if (fileName.startsWith("0_0")) {
             FileLog.e(new RuntimeException("cant get hash from " + document));
+            if (copyLoadListener != null) {
+                copyLoadListener.onOperationFailed(fileName, new Object(), 0);
+            }
             return null;
         }
         if (cacheType != 10 && !TextUtils.isEmpty(fileName) && !fileName.contains("" + Integer.MIN_VALUE)) {
-            loadOperationPathsUI.put(fileName, new LoadOperationUIObject());
+            if (copyConsumerToken != null) {
+                loadOperationPathsUI.putIfAbsent(fileName, copyUiObject != null ? copyUiObject : new LoadOperationUIObject());
+            } else {
+                loadOperationPathsUI.put(fileName, new LoadOperationUIObject());
+            }
         }
 
         if (document != null && parentObject instanceof MessageObject && ((MessageObject) parentObject).putInDownloadsStore && !((MessageObject) parentObject).isAnyKindOfSticker()) {
@@ -869,6 +999,23 @@ public class FileLoader extends BaseController {
             operation.updateProgress();
             if (priorityChanged) {
                 operation.getQueue().checkLoadingOperations();
+            }
+            if (copyConsumerToken != null) {
+                io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.TerminalOutcome alreadyTerminal =
+                        sharedDownloadOwnership.recordCopyLoadOrGetTerminalOutcome(
+                                finalFileName, operation, copyConsumerToken, copyUiObject, stream != null || operation.stream != null, copyLoadListener);
+                if (copyLoadListener != null) {
+                    copyLoadListener.onOperationBound(finalFileName, operation);
+                    if (alreadyTerminal != null) {
+                        if (alreadyTerminal.loaded) {
+                            copyLoadListener.onOperationLoaded(finalFileName, operation, alreadyTerminal.loadedFilePath);
+                        } else {
+                            copyLoadListener.onOperationFailed(finalFileName, operation, alreadyTerminal.failReason);
+                        }
+                    }
+                }
+            } else {
+                sharedDownloadOwnership.recordExternalLoad(finalFileName, operation);
             }
 //            FileLog.d("load operation update position fileName=" + finalFileName + " position in queue " + operation.getPositionInQueue() + " preloadFinish " + operation.isPreloadFinished() + " priority=" + operation.getPriority());
             return operation;
@@ -1005,7 +1152,7 @@ public class FileLoader extends BaseController {
             @Override
             public void didFinishLoadingFile(FileLoadOperation operation, File finalFile) {
                 if (!operation.isPreloadVideoOperation() && operation.isPreloadFinished()) {
-                    checkDownloadQueue(operation, operation.getQueue(), 0);
+                    finishOperationOnQueue(operation, operation.getQueue(), fileName, false, null, 0, 0L);
                     return;
                 }
                 FilePathDatabase.FileMeta fileMeta = getFileMetadataFromParent(currentAccount, parentObject);
@@ -1019,20 +1166,30 @@ public class FileLoader extends BaseController {
                     }
                 }
 
+                String loadedPath = null;
+                boolean notifyCopyLoaded = false;
                 if (!operation.isPreloadVideoOperation()) {
-                    loadOperationPathsUI.remove(fileName);
+                    if (loadOperationPaths.get(fileName) == operation) {
+                        loadOperationPathsUI.remove(fileName);
+                    }
+                    loadedPath = (finalFile != null && finalFile.isFile() && finalFile.length() > 0)
+                            ? finalFile.getAbsolutePath()
+                            : null;
+                    notifyCopyLoaded = true;
                     if (delegate != null) {
                         delegate.fileDidLoaded(fileName, finalFile, parentObject, finalType);
                     }
                 }
 
-                checkDownloadQueue(operation, operation.getQueue(), 0);
+                finishOperationOnQueue(operation, operation.getQueue(), fileName, notifyCopyLoaded, loadedPath, 0, 0L);
             }
 
             @Override
             public void didFailedLoadingFile(FileLoadOperation operation, int reason) {
-                loadOperationPathsUI.remove(fileName);
-                checkDownloadQueue(operation, operation.getQueue());
+                if (loadOperationPaths.get(fileName) == operation) {
+                    loadOperationPathsUI.remove(fileName);
+                }
+                finishOperationOnQueue(operation, operation.getQueue(), fileName, false, null, reason, 0L);
                 if (delegate != null) {
                     delegate.fileDidFailedLoad(fileName, reason);
                 }
@@ -1075,6 +1232,14 @@ public class FileLoader extends BaseController {
         }
         if (stream != null) {
             operation.setStream(stream, streamPriority, streamOffset);
+        }
+        if (copyConsumerToken != null) {
+            sharedDownloadOwnership.recordCopyLoad(finalFileName, operation, copyConsumerToken, copyUiObject, stream != null, copyLoadListener);
+            if (copyLoadListener != null) {
+                copyLoadListener.onOperationBound(finalFileName, operation);
+            }
+        } else {
+            sharedDownloadOwnership.recordExternalLoad(finalFileName, operation);
         }
 
         loaderQueue.add(operation);
@@ -1211,15 +1376,39 @@ public class FileLoader extends BaseController {
         }
     }
 
-    private void checkDownloadQueue(FileLoadOperation operation, FileLoaderPriorityQueue queue) {
-        checkDownloadQueue(operation, queue, 0);
-    }
-
-    private void checkDownloadQueue(FileLoadOperation operation, FileLoaderPriorityQueue queue, long delay) {
+    /**
+     * Serializes terminal operation cleanup ({@code loadOperationPaths} removal, UI marker cleanup,
+     * ledger listener extraction & removal, and queue advancement) onto {@code fileLoaderQueue} so
+     * a queued {@code loadFileInternal} can never attach a new copy listener to an already-finished
+     * operation after listeners were taken.
+     */
+    private void finishOperationOnQueue(
+            @NonNull FileLoadOperation operation,
+            @Nullable FileLoaderPriorityQueue queue,
+            @Nullable String fileName,
+            boolean loaded,
+            @Nullable String loadedPath,
+            int failReason,
+            long delay
+    ) {
         fileLoaderQueue.postRunnable(() -> {
-            if (queue.remove(operation)) {
-                loadOperationPaths.remove(operation.getFileName());
+            String resolvedName = !TextUtils.isEmpty(fileName) ? fileName : operation.getFileName();
+            boolean removedFromActive = !TextUtils.isEmpty(resolvedName)
+                    && loadOperationPaths.remove(resolvedName, operation);
+            if (removedFromActive) {
+                loadOperationPathsUI.remove(resolvedName);
+            }
+            java.util.List<io.github.chiyomeow.chiyogram.features.messages.copy.SharedDownloadOwnershipLedger.CopyLoadListener> listeners =
+                    sharedDownloadOwnership.finishOperationAndRemove(resolvedName, operation, loaded, loadedPath, failReason);
+            if (queue != null && queue.remove(operation)) {
                 queue.checkLoadingOperations(operation.isStory);
+            }
+            for (int i = 0; i < listeners.size(); i++) {
+                if (loaded) {
+                    listeners.get(i).onOperationLoaded(resolvedName, operation, loadedPath);
+                } else {
+                    listeners.get(i).onOperationFailed(resolvedName, operation, failReason);
+                }
             }
         }, delay);
     }
@@ -1436,14 +1625,14 @@ public class FileLoader extends BaseController {
 
         // --- AyuGram hook
         if (attach instanceof TLRPC.PhotoSize photoSize) {
-            if (photoSize.location instanceof AyuFileLocation) {
-                return new File(((AyuFileLocation) photoSize.location).path);
+            if (photoSize.location instanceof LocalFileLocation) {
+                return new File(((LocalFileLocation) photoSize.location).path);
             }
         } else if (attach instanceof TLRPC.TL_videoSize videoSize) {
-            if (videoSize.location instanceof AyuFileLocation) {
-                return new File(((AyuFileLocation) videoSize.location).path);
+            if (videoSize.location instanceof LocalFileLocation) {
+                return new File(((LocalFileLocation) videoSize.location).path);
             }
-        } else if (attach instanceof AyuFileLocation ayuFileLocation) {
+        } else if (attach instanceof LocalFileLocation ayuFileLocation) {
             return new File(ayuFileLocation.path);
         }
         // --- AyuGram hook

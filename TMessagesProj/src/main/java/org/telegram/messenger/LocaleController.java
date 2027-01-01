@@ -70,11 +70,12 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.TimeZone;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.shamsicalendar.PersianDate;
-import com.radolyn.ayugram.utils.LastSeenHelper;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.utils.time.PersianDate;
+import io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenController;
 
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.SpyPrivacyConfig;
 public class LocaleController {
 
     static final int QUANTITY_OTHER = 0x0000;
@@ -99,7 +100,7 @@ public class LocaleController {
                         lang = "en";
                     }
                     lang = lang.toLowerCase();
-                    formatterDay = createFormatter(lang.toLowerCase().equals("ar") || lang.toLowerCase().equals("ko") ? locale : Locale.US, (is24HourFormat ? getStringInternal("formatterDay24H", R.string.formatterDay24H) : getStringInternal("formatterDay12H", R.string.formatterDay12H)).replace(":mm", NekoConfig.showSeconds.Bool() ? ":mm:ss" : ":mm"), (is24HourFormat ? "HH:mm" : "h:mm a").replace(":mm", NekoConfig.showSeconds.Bool() ? ":mm:ss" : ":mm"));
+                    formatterDay = createFormatter(lang.toLowerCase().equals("ar") || lang.toLowerCase().equals("ko") ? locale : Locale.US, (is24HourFormat ? getStringInternal("formatterDay24H", R.string.formatterDay24H) : getStringInternal("formatterDay12H", R.string.formatterDay12H)).replace(":mm", ChatBehaviorConfig.SHOW_SECONDS.get() ? ":mm:ss" : ":mm"), (is24HourFormat ? "HH:mm" : "h:mm a").replace(":mm", ChatBehaviorConfig.SHOW_SECONDS.get() ? ":mm:ss" : ":mm"));
                 }
             }
         }
@@ -135,7 +136,7 @@ public class LocaleController {
                         lang = "en";
                     }
                     lang = lang.toLowerCase();
-                    formatterConstDay = createFormatter(lang.toLowerCase().equals("ar") || lang.toLowerCase().equals("ko") ? locale : Locale.US, (is24HourFormat ? "HH:mm" : "h:mm a").replace(":mm", NekoConfig.showSeconds.Bool() ? ":mm:ss" : ":mm"), (is24HourFormat ? "HH:mm" : "h:mm a").replace(":mm", NekoConfig.showSeconds.Bool() ? ":mm:ss" : ":mm"));
+                    formatterConstDay = createFormatter(lang.toLowerCase().equals("ar") || lang.toLowerCase().equals("ko") ? locale : Locale.US, (is24HourFormat ? "HH:mm" : "h:mm a").replace(":mm", ChatBehaviorConfig.SHOW_SECONDS.get() ? ":mm:ss" : ":mm"), (is24HourFormat ? "HH:mm" : "h:mm a").replace(":mm", ChatBehaviorConfig.SHOW_SECONDS.get() ? ":mm:ss" : ":mm"));
                 }
             }
         }
@@ -435,7 +436,7 @@ public class LocaleController {
     private HashMap<String, String> translitChars;
     private HashMap<String, String> ruTranslitChars;
 
-    public static boolean usePersianCalendar = NekoConfig.usePersianCalendar.Bool();
+    public static boolean usePersianCalendar = GeneralConfig.USE_PERSIAN_CALENDAR.get();
 
     private class TimeZoneChangedReceiver extends BroadcastReceiver {
         @Override
@@ -2146,13 +2147,13 @@ public class LocaleController {
             calendar.setTimeInMillis(date);
             if (checkYear && currentYear == calendar.get(Calendar.YEAR) || !checkYear && Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
                 if (usePersianCalendar && persianDate != null) {
-                    return persianDate.getPersianMonthDay();
+                    return persianDate.getPersianMonthDay(GeneralConfig.DISPLAY_PERSIAN_CALENDAR_BY_LATIN.get());
                 } else {
                     return getInstance().getChatDate().format(date);
                 }
             } else {
                 if (usePersianCalendar && persianDate != null) {
-                    return persianDate.getPersianNormalDate();
+                    return persianDate.getPersianNormalDate(GeneralConfig.DISPLAY_PERSIAN_CALENDAR_BY_LATIN.get());
                 } else {
                     return getInstance().getChatFullDate().format(date);
                 }
@@ -2548,13 +2549,13 @@ public class LocaleController {
                 return LocaleController.formatString(R.string.YesterdayAtFormatted, getInstance().getFormatterDay().format(new Date(date)));
             } else if (Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
                 if (usePersianCalendar && persianDate != null) {
-                    return LocaleController.formatString(R.string.formatDateAtTime, persianDate.getPersianMonthDay(), getInstance().formatterDay.format(new Date(date)));
+                    return LocaleController.formatString(R.string.formatDateAtTime, persianDate.getPersianMonthDay(GeneralConfig.DISPLAY_PERSIAN_CALENDAR_BY_LATIN.get()), getInstance().formatterDay.format(new Date(date)));
                 } else {
                     return LocaleController.formatString(R.string.formatDateAtTime, getInstance().getChatDateShort().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
                 }
             } else {
                 if (usePersianCalendar && persianDate != null) {
-                    return LocaleController.formatString(R.string.formatDateAtTime, persianDate.getPersianNormalDate(), getInstance().formatterDay.format(new Date(date)));
+                    return LocaleController.formatString(R.string.formatDateAtTime, persianDate.getPersianNormalDate(GeneralConfig.DISPLAY_PERSIAN_CALENDAR_BY_LATIN.get()), getInstance().formatterDay.format(new Date(date)));
                 } else {
                     return LocaleController.formatString(R.string.formatDateAtTime, getInstance().getChatFullDate().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
                 }
@@ -2677,8 +2678,8 @@ public class LocaleController {
     }
 
     public static String formatDateOnline(long date, boolean[] madeShorter) {
-        if (NaConfig.INSTANCE.getSaveLocalLastSeenRelative().Bool()) {
-            return LastSeenHelper.formatRelativeLastSeen(date);
+        if (SpyPrivacyConfig.SAVE_LOCAL_LAST_SEEN_RELATIVE.get()) {
+            return LastSeenController.formatRelativeLastSeen(date);
         }
         try {
             date *= 1000;
@@ -2717,7 +2718,7 @@ public class LocaleController {
                 }
             } else if (Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
                 if (usePersianCalendar && persianDate != null) {
-                    String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, persianDate.getPersianMonthDay(), getInstance().getFormatterDay().format(new Date(date)));
+                    String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, persianDate.getPersianMonthDay(GeneralConfig.DISPLAY_PERSIAN_CALENDAR_BY_LATIN.get()), getInstance().getFormatterDay().format(new Date(date)));
                     return LocaleController.formatString("LastSeenDateFormatted", R.string.LastSeenDateFormatted, format);
                 } else {
                     String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().getFormatterDayMonth().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
@@ -2725,7 +2726,7 @@ public class LocaleController {
                 }
             } else {
                 if (usePersianCalendar && persianDate != null) {
-                    String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, persianDate.getPersianNormalDate(), getInstance().getFormatterDay().format(new Date(date)));
+                    String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, persianDate.getPersianNormalDate(GeneralConfig.DISPLAY_PERSIAN_CALENDAR_BY_LATIN.get()), getInstance().getFormatterDay().format(new Date(date)));
                     return LocaleController.formatString("LastSeenDateFormatted", R.string.LastSeenDateFormatted, format);
                 } else {
                     String format = LocaleController.formatString("formatDateAtTime", R.string.formatDateAtTime, getInstance().getFormatterYear().format(new Date(date)), getInstance().getFormatterDay().format(new Date(date)));
@@ -2942,7 +2943,7 @@ public class LocaleController {
                 } else if (dayDiff > -7 && dayDiff <= -1) {
                     return getInstance().getFormatterWeek().format(new Date(date));
                 } else if (usePersianCalendar) {
-                    return new PersianDate(date).getPersianMonthDay();
+                    return new PersianDate(date).getPersianMonthDay(GeneralConfig.DISPLAY_PERSIAN_CALENDAR_BY_LATIN.get());
                 } else {
                     return getInstance().getFormatterDayMonth().format(new Date(date));
                 }
@@ -2954,7 +2955,7 @@ public class LocaleController {
     }
 
     public static String formatShortNumber(int number, int[] rounded) {
-        if (NekoConfig.disableNumberRounding.Bool()) {
+        if (GeneralConfig.DISABLE_NUMBER_ROUNDING.get()) {
             if (rounded != null) {
                 rounded[0] = number;
             }
@@ -3055,13 +3056,13 @@ public class LocaleController {
                 if (user.status.expires == -1) {
                     return getString("Invisible", R.string.Invisible);
                 } else if (user.status.expires == -100 || user.status.expires == -1000) {
-                    return LastSeenHelper.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.Lately));
+                    return LastSeenController.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.Lately));
                     // return getString("Lately", R.string.Lately);
                 } else if (user.status.expires == -101 || user.status.expires == -1001) {
-                    return LastSeenHelper.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.WithinAWeek));
+                    return LastSeenController.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.WithinAWeek));
                     // return getString("WithinAWeek", R.string.WithinAWeek);
                 } else if (user.status.expires == -102 || user.status.expires == -1002) {
-                    return LastSeenHelper.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.WithinAMonth));
+                    return LastSeenController.getFormattedLastSeenOrDefault(user, madeShorter, getString(R.string.WithinAMonth));
                     // return getString("WithinAMonth", R.string.WithinAMonth);
                 } else {
                     return formatDateOnline(user.status.expires, madeShorter);

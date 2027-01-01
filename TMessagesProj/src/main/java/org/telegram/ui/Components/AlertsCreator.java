@@ -177,17 +177,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static tw.nekomimi.nekogram.settings.NekoChatSettingsActivity.getDeleteMenuChecks;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
-import tw.nekomimi.nekogram.helpers.ScheduleTimeHelper;
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaults;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
+import io.github.chiyomeow.chiyogram.features.messages.ScheduleTimeHelper;
 
-import com.radolyn.ayugram.AyuConstants;
-import com.radolyn.ayugram.messages.AyuMessagesController;
-import com.radolyn.ayugram.messages.AyuSavePreferences;
-import com.radolyn.ayugram.utils.AyuState;
+import io.github.chiyomeow.chiyogram.features.history.HistoryConstants;
+import io.github.chiyomeow.chiyogram.features.history.HistorySavePreferences;
+import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 public class AlertsCreator {
 
     /** {@code cell.setCheckColor(color(key), color(checkedKey))}, following theme changes */
@@ -990,7 +991,7 @@ public class AlertsCreator {
                     s.delete(maxLength, s.length());
                     AndroidUtilities.shakeView(editText);
                     try {
-                        if (!NekoConfig.disableVibration.Bool()) editText.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) editText.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignore) {}
                     ignoreTextChange = false;
                 }
@@ -1812,7 +1813,7 @@ public class AlertsCreator {
     public static void showOpenUrlAlert(Context context, String url, boolean punycode, boolean tryTelegraph, boolean ask, boolean forceNotInternalForApps, long inlineReturn, Browser.Progress progress, @Nullable TLRPC.WebPage webPage, Theme.ResourcesProvider resourcesProvider) {
         if (!AndroidUtilities.isContextSafe(context)) return;
         final String scheme = url == null ? null : Uri.parse(url).getScheme();
-        if ((Browser.isInternalUrl(url, null) || !ask || "mailto".equalsIgnoreCase(scheme) || NekoConfig.skipOpenLinkConfirm.Bool()) && !NaConfig.INSTANCE.getConfirmAllLinks().Bool()) {
+        if ((Browser.isInternalUrl(url, null) || !ask || "mailto".equalsIgnoreCase(scheme) || ChatInteractionConfig.SKIP_OPEN_LINK_CONFIRM.get()) && !ChatInteractionConfig.CONFIRM_ALL_LINKS.get()) {
             Browser.openUrl(context, Uri.parse(url), inlineReturn == 0, tryTelegraph, forceNotInternalForApps && checkInternalBotApp(url), progress, null, false, true, false);
             return;
         }
@@ -2782,7 +2783,7 @@ public class AlertsCreator {
             } else if (clear) {
                 cell[0].setText(LocaleController.formatString(R.string.ClearHistoryOptionAlso, UserObject.getFirstName(user)), "", false, false);
             } else {
-                deleteForAll[0] = NaConfig.INSTANCE.getDeleteChatForBothSides().Bool();
+                deleteForAll[0] = ChatBehaviorConfig.DELETE_CHAT_FOR_BOTH_SIDES.get();
                 cell[0].setText(LocaleController.formatString(R.string.DeleteMessagesOptionAlso, UserObject.getFirstName(user)), "", deleteForAll[0], false);
             }
             cell[0].setMultiline(true);
@@ -3095,7 +3096,7 @@ public class AlertsCreator {
         textView.setSingleLine(true);
         textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         textView.setEllipsize(TextUtils.TruncateAt.END);
-        deleteForAll[0] = NaConfig.INSTANCE.getDeleteChatForBothSides().Bool();
+        deleteForAll[0] = ChatBehaviorConfig.DELETE_CHAT_FOR_BOTH_SIDES.get();
         if (canDeleteHistory) {
             if (hasDialogsToRevoke) {
                 cell[0] = new CheckBoxCell(context, 1, resourcesProvider);
@@ -7676,7 +7677,7 @@ public class AlertsCreator {
         final LinearLayout linearLayout = new LinearLayout(parentActivity);
         linearLayout.setOrientation(LinearLayout.VERTICAL);
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (PasscodeHelper.isAccountHidden(a)) continue;
+            if (PasscodeManager.isAccountHidden(a)) continue;
             TLRPC.User u = UserConfig.getInstance(a).getCurrentUser();
             if (u != null) {
                 AccountSelectCell cell = new AccountSelectCell(parentActivity, false);
@@ -7893,7 +7894,7 @@ public class AlertsCreator {
             }
         }
 
-        final boolean[] checks = getDeleteMenuChecks();
+        final boolean[] checks = DeleteMenuDefaults.getDeleteMenuChecks();
         final boolean[] deleteForAll = new boolean[1];
         boolean canRevokeInbox = user != null && MessagesController.getInstance(currentAccount).canRevokePmInbox;
         int revokeTimeLimit;
@@ -8093,7 +8094,7 @@ public class AlertsCreator {
                 ayuFrameLayout = frameLayout;
                 CheckBoxCell cell = new CheckBoxCell(activity, 1, resourcesProvider);
                 cell.setBackgroundDrawable(Theme.getSelectorDrawable(false));
-                deleteForAll[0] = NaConfig.INSTANCE.getDeleteChatForBothSides().Bool();
+                deleteForAll[0] = ChatBehaviorConfig.DELETE_CHAT_FOR_BOTH_SIDES.get();
                 if (canDeleteInbox) {
                     cell.setVisibility(hasAyuDeletedMessages ? View.GONE : View.VISIBLE);
                     cell.setText(LocaleController.formatString("DeleteMessagesOptionAlso", R.string.DeleteMessagesOptionAlso, UserObject.getFirstName(user)), "", deleteForAll[0], false);
@@ -8116,7 +8117,7 @@ public class AlertsCreator {
 
         // --- AyuGram hook
         final boolean[] keepLocally = {false};
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && (selectedMessage == null || !selectedMessage.isEphemeral())) {
+        if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get() && (selectedMessage == null || !selectedMessage.isEphemeral())) {
             if (ayuFrameLayout == null) {
                 ayuFrameLayout = new FrameLayout(activity);
                 builder.setView(ayuFrameLayout);
@@ -8142,7 +8143,7 @@ public class AlertsCreator {
 
         AlertDialog.OnButtonClickListener deleteAction = (dialogInterface, i) -> {
             if (keepLocally[0]) {
-                AyuState.setHideSelection(true, 1);
+                GhostState.markHideSelection(currentAccount, dialogId);
             }
 
             ArrayList<Integer> ids = null;
@@ -8151,6 +8152,10 @@ public class AlertsCreator {
                 thisDialogId = UserConfig.getInstance(currentAccount).getClientUserId();
             }
             if (selectedMessage != null) {
+                long selectedPeerChatId = selectedMessage.messageOwner != null && selectedMessage.messageOwner.peer_id != null
+                        ? selectedMessage.messageOwner.peer_id.chat_id
+                        : 0L;
+                thisDialogId = GhostState.resolveDeleteDialogId(thisDialogId, mergeDialogId, selectedPeerChatId);
                 ArrayList<MessageObject> ephemeralMessages = new ArrayList<>();
                 ids = new ArrayList<>();
                 ArrayList<Long> random_ids = null;
@@ -8164,12 +8169,16 @@ public class AlertsCreator {
 
                         ids.add(messageObject.getId());
                         // --- AyuGram hook
+                        long msgPeerChatId = messageObject.messageOwner != null && messageObject.messageOwner.peer_id != null
+                                ? messageObject.messageOwner.peer_id.chat_id
+                                : 0L;
+                        long msgTargetDialogId = GhostState.resolveDeleteDialogId(thisDialogId, mergeDialogId, msgPeerChatId);
                         if (!keepLocally[0]) {
-                            AyuState.permitDeleteMessage(dialogId, messageObject.getId());
+                            GhostState.permitDeleteMessage(currentAccount, msgTargetDialogId, messageObject.getId());
                         } else {
-                            var prefs = new AyuSavePreferences(messageObject.messageOwner, currentAccount);
-                            prefs.setDialogId(dialogId);
-                            AyuMessagesController.getInstance().onMessageDeleted(prefs);
+                            var prefs = new HistorySavePreferences(messageObject.messageOwner, currentAccount);
+                            prefs.setDialogId(msgTargetDialogId);
+                            MessageHistoryController.getInstance().onMessageDeleted(prefs);
                         }
                         // --- AyuGram hook
                         if (encryptedChat != null && messageObject.messageOwner.random_id != 0 && messageObject.type != 10) {
@@ -8186,11 +8195,11 @@ public class AlertsCreator {
                         ids.add(selectedMessage.getId());
                         // --- AyuGram hook
                     if (!keepLocally[0]) {
-                        AyuState.permitDeleteMessage(dialogId, selectedMessage.getId());
+                        GhostState.permitDeleteMessage(currentAccount, thisDialogId, selectedMessage.getId());
                     } else {
-                        var prefs = new AyuSavePreferences(selectedMessage.messageOwner, currentAccount);
-                        prefs.setDialogId(dialogId);
-                        AyuMessagesController.getInstance().onMessageDeleted(prefs);
+                        var prefs = new HistorySavePreferences(selectedMessage.messageOwner, currentAccount);
+                        prefs.setDialogId(thisDialogId);
+                        MessageHistoryController.getInstance().onMessageDeleted(prefs);
                     }
 
                     if (encryptedChat != null && selectedMessage.messageOwner.random_id != 0 && selectedMessage.type != 10) {
@@ -8198,15 +8207,13 @@ public class AlertsCreator {
                         random_ids.add(selectedMessage.messageOwner.random_id);}
                     }
                 }
-                if (mergeDialogId != 0 && selectedMessage.messageOwner.peer_id != null && selectedMessage.messageOwner.peer_id.chat_id == -mergeDialogId) {
-                    thisDialogId = mergeDialogId;
-                }
                 // --- AyuGram hook
-                if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                     ArrayList<Integer> finalIds = ids;
+                    long finalNotifyDialogId = thisDialogId;
                     AndroidUtilities.runOnUIThread(() -> {
                         // invalidating views
-                        NotificationCenter.getInstance(currentAccount).postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, finalIds);
+                        NotificationCenter.getInstance(currentAccount).postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, finalNotifyDialogId, finalIds);
                     });
                 }
                 // --- AyuGram hook
@@ -8218,16 +8225,17 @@ public class AlertsCreator {
                 }
             } else {
                 for (int a = 1; a >= 0; a--) {
+                    long targetDialogId = GhostState.resolveMergedBucketDialogId(thisDialogId, mergeDialogId, a == 1);
                     ids = new ArrayList<>();
                     for (int b = 0; b < selectedMessages[a].size(); b++) {
                         ids.add(selectedMessages[a].keyAt(b));
                         // --- AyuGram hook
                         if (!keepLocally[0]) {
-                            AyuState.permitDeleteMessage(dialogId, selectedMessages[a].keyAt(b));
+                            GhostState.permitDeleteMessage(currentAccount, targetDialogId, selectedMessages[a].keyAt(b));
                         } else {
-                            var prefs = new AyuSavePreferences(selectedMessages[a].valueAt(b).messageOwner, currentAccount);
-                            prefs.setDialogId(dialogId);
-                            AyuMessagesController.getInstance().onMessageDeleted(prefs);
+                            var prefs = new HistorySavePreferences(selectedMessages[a].valueAt(b).messageOwner, currentAccount);
+                            prefs.setDialogId(targetDialogId);
+                            MessageHistoryController.getInstance().onMessageDeleted(prefs);
                         }
                         // --- AyuGram hook
                     }
@@ -8242,15 +8250,16 @@ public class AlertsCreator {
                         }
                     }
                     // --- AyuGram hook
-                    if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                    if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                         ArrayList<Integer> finalIds = ids;
+                        long finalNotifyDialogId = targetDialogId;
                         AndroidUtilities.runOnUIThread(() -> {
                             // invalidating views
-                            NotificationCenter.getInstance(currentAccount).postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, finalIds);
+                            NotificationCenter.getInstance(currentAccount).postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, finalNotifyDialogId, finalIds);
                         });
                     }
                     // --- AyuGram hook
-                    MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, (a == 1 && mergeDialogId != 0) ? mergeDialogId : thisDialogId, topicId, deleteForAll[0], mode);
+                    MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, targetDialogId, topicId, deleteForAll[0], mode);
                     selectedMessages[a].clear();
                 }
             }

@@ -35,8 +35,7 @@ import org.telegram.ui.ChatBackgroundDrawable;
 
 import java.util.ArrayList;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colorable {
 
     private Rect rect = new Rect();
@@ -668,7 +667,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     private void checkSnowflake(Canvas canvas) {
-        final int chatDec = NaConfig.INSTANCE.getChatDecoration().Int();
+        final int chatDec = ThemeConfig.CHAT_DECORATION.get();
         if (chatDec == 2 && backgroundView != null) {
             snowflakesEffect = null;
             if (fireworksEffect == null) {

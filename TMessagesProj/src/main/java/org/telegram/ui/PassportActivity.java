@@ -146,7 +146,7 @@ import java.util.TimerTask;
 
 import javax.crypto.Cipher;
 
-import tw.nekomimi.nekogram.ui.EditTextAutoFill;
+import io.github.chiyomeow.chiyogram.ui.components.EditTextAutoFill;
 
 public class PassportActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 

@@ -22,7 +22,7 @@ import android.widget.LinearLayout;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.radolyn.ayugram.utils.AyuState;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BotWebViewVibrationEffect;
@@ -56,8 +56,7 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
     private UniversalAdapter adapter;
 
@@ -1273,13 +1272,13 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
         } else {
             if (!supergroupMessageIds.isEmpty()) {
                 for (int i = 0; i < supergroupMessageIds.size(); i++) {
-                AyuState.permitDeleteMessage(-inChat.id, supergroupMessageIds.get(i));
+                GhostState.permitDeleteMessage(currentAccount, -inChat.id, supergroupMessageIds.get(i));
             }
             MessagesController.getInstance(currentAccount).deleteMessages(supergroupMessageIds, null, null, -inChat.id, topicId, false, mode);
         }
         if (!groupMessageIds.isEmpty()) {
             for (int i = 0; i < groupMessageIds.size(); i++) {
-                AyuState.permitDeleteMessage(mergeDialogId, groupMessageIds.get(i));
+                GhostState.permitDeleteMessage(currentAccount, mergeDialogId, groupMessageIds.get(i));
             }
                 MessagesController.getInstance(currentAccount).deleteMessages(groupMessageIds, null, null, mergeDialogId, topicId, true, mode);
             }
@@ -1442,7 +1441,7 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
     @Override
     protected void onPreDraw(Canvas canvas, int top, float progressToFullView) {
         super.onPreDraw(canvas, top, progressToFullView);
-        if (!NaConfig.INSTANCE.getCenterActionBarTitle().Bool() || NaConfig.INSTANCE.getCenterActionBarTitleType().Int() == 3) {
+        if (!DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE.get() || DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE.get() == 3) {
             return;
         }
         final SimpleTextView titleTextView = actionBar.getTitleTextView();

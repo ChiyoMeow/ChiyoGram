@@ -50,8 +50,7 @@ import org.telegram.utils.glass.source.GlassSourceWrapped;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
 /**
  * The glass: a rounded rect of a {@link GlassSource} under a tint, with a shadow and a {@link GlassRim}.
  * <p>
@@ -404,7 +403,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     }
 
     private void drawRim(Canvas canvas, float alpha) {
-        if (!NaConfig.INSTANCE.getStrokeOnViews().Bool()) return;
+        if (!ThemeConfig.STROKE_ON_VIEWS.get()) return;
         final Rect r = boundProps.boundsWithPadding;
         if (boundProps.hasArrow()) {
             rimRenderer.drawPath(canvas, boundProps.path, boundProps.shapeKey, r.left, r.top, r.right, r.bottom, getRim(), alpha);

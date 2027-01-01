@@ -70,8 +70,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
-import tw.nekomimi.nekogram.NekoConfig;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class VoIPHelper {
 
     public static long lastCallTime = 0;
@@ -111,7 +110,7 @@ public class VoIPHelper {
             return;
         }
 
-        if (!confirmed && NekoConfig.askBeforeCall.Bool()) {
+        if (!confirmed && ChatInteractionConfig.ASK_BEFORE_CALLING.get()) {
             new AlertDialog.Builder(activity)
                     .setTitle(LocaleController.getString(R.string.ConfirmCall))
                     .setMessage(AndroidUtilities.replaceTags(LocaleController.formatString("CallTo", R.string.CallTo,

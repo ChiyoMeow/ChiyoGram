@@ -97,10 +97,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.concurrent.atomic.AtomicBoolean;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class PasscodeActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
     public final static int TYPE_MANAGE_CODE_SETTINGS = 0,
             TYPE_SETUP_CODE = 1,
@@ -183,6 +182,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
         super();
         this.type = type;
         this.account = account;
+        if (account != -1) {
+            this.currentPasswordType = SharedConfig.passcodeType;
+        }
     }
 
     public PasscodeActivity(@PasscodeActivityType int type) {
@@ -341,6 +343,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                                         }
                                     }
                                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
+                                    for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                                        NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
+                                    }
                                     finishFragment();
                                 }).create();
                         alertDialog.show();
@@ -446,7 +451,7 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                     ActionBarMenu menu = actionBar.createMenu();
 
                     ActionBarMenuSubItem switchItem;
-                    if (type == TYPE_SETUP_CODE) {
+                    if (type == TYPE_SETUP_CODE && account == -1) {
                         otherItem = menu.addItem(0, R.drawable.ic_ab_other);
                         switchItem = otherItem.addSubItem(ID_SWITCH_TYPE, R.drawable.msg_permissions, LocaleController.getString(R.string.PasscodeSwitchToPassword));
                     } else switchItem = null;
@@ -1004,6 +1009,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
     }
 
     private void processDone() {
+        if (committingPasscode) {
+            return;
+        }
         if (isPassword() && passwordEditText.getText().length() == 0) {
             onPasscodeError();
             return;
@@ -1029,50 +1037,25 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                 return;
             }
 
-            boolean isFirst;
             if (account != -1) {
-                isFirst = false;
-                PasscodeHelper.setPasscodeForAccount(firstPassword, account);
-            } else {
-                isFirst = SharedConfig.passcodeHash.isEmpty();
-                try {
-                    SharedConfig.passcodeSalt = new byte[16];
-                    Utilities.random.nextBytes(SharedConfig.passcodeSalt);
-                    byte[] passcodeBytes = firstPassword.getBytes(StandardCharsets.UTF_8);
-                    byte[] bytes = new byte[32 + passcodeBytes.length];
-                    System.arraycopy(SharedConfig.passcodeSalt, 0, bytes, 0, 16);
-                    System.arraycopy(passcodeBytes, 0, bytes, 16, passcodeBytes.length);
-                    System.arraycopy(SharedConfig.passcodeSalt, 0, bytes, passcodeBytes.length + 16, 16);
-                    SharedConfig.passcodeHash = Utilities.bytesToHex(Utilities.computeSHA256(bytes, 0, bytes.length));
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
-            SharedConfig.allowScreenCapture = true;
-            SharedConfig.passcodeType = currentPasswordType;
-            SharedConfig.saveConfig();
-
-            passwordEditText.clearFocus();
-            AndroidUtilities.hideKeyboard(passwordEditText);
-            for (CodeNumberField f : codeFieldContainer.codeField) {
-                f.clearFocus();
-                AndroidUtilities.hideKeyboard(f);
-            }
-            keyboardView.setEditText(null);
-
-            animateSuccessAnimation(() -> {
-                getMediaDataController().buildShortcuts();
-                if (isFirst) {
-                    presentFragment(new PasscodeActivity(TYPE_MANAGE_CODE_SETTINGS), true);
-                    if (openedSettings != null) {
-                        AndroidUtilities.runOnUIThread(openedSettings);
-                        openedSettings = null;
+                if (!PasscodeManager.setPasscodeForAccount(firstPassword, account)) {
+                    onPasscodeError();
+                    if (getParentActivity() != null) {
+                        Toast.makeText(getParentActivity(), LocaleController.getString(R.string.ErrorOccurred), Toast.LENGTH_SHORT).show();
                     }
-                } else {
-                    finishFragment();
+                    return;
                 }
-                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
-            });
+                finishPasscodeSetup(false, true);
+                return;
+            }
+
+            if (PasscodeManager.hasCredentialsIncompatibleWithMainPasscodeType(
+                    currentPasswordType, UserConfig.MAX_ACCOUNT_COUNT)) {
+                confirmIncompatiblePinSwitch(firstPassword);
+                return;
+            }
+
+            commitMainPasscodeSetup(firstPassword, false);
         } else if (type == TYPE_ENTER_CODE_TO_MANAGE_SETTINGS || type == TYPE_ENTER_CODE_TO_GRAM_WALLET) {
             if (SharedConfig.passcodeRetryInMs > 0) {
                 int value = Math.max(1, (int) Math.ceil(SharedConfig.passcodeRetryInMs / 1000.0));
@@ -1088,7 +1071,9 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                 onPasscodeError();
                 return;
             }
-            if (!PasscodeHelper.checkPasscode(getParentActivity(), password) && !SharedConfig.checkPasscode(password)) {
+            // TYPE_ENTER_CODE_TO_MANAGE_SETTINGS and TYPE_ENTER_CODE_TO_GRAM_WALLET require
+            // Telegram's main passcode ONLY (no account switching or panic-code side effects).
+            if (!SharedConfig.checkPasscode(password)) {
                 SharedConfig.increaseBadPasscodeTries();
                 passwordEditText.setText("");
                 for (CodeNumberField f : codeFieldContainer.codeField) {
@@ -1131,6 +1116,155 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private void confirmIncompatiblePinSwitch(String pendingPasscode) {
+        if (getParentActivity() == null) {
+            resetSetupToStepZero();
+            return;
+        }
+        boolean affectsHidden = PasscodeManager.hasHiddenAccountsIncompatibleWithPin(UserConfig.MAX_ACCOUNT_COUNT);
+        AlertDialog dialog = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(LocaleController.getString(R.string.PasscodeSwitchToPinWarningTitle))
+                .setMessage(LocaleController.getString(affectsHidden
+                        ? R.string.PasscodeSwitchToPinWarningHiddenMessage
+                        : R.string.PasscodeSwitchToPinWarningMessage))
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), (d, which) -> resetSetupToStepZero())
+                .setPositiveButton(LocaleController.getString(R.string.PasscodeSwitchToPinClearConfirm), (d, which) ->
+                        commitMainPasscodeSetup(pendingPasscode, true))
+                .create();
+        dialog.setOnCancelListener(d -> resetSetupToStepZero());
+        showDialog(dialog);
+        TextView pos = (TextView) dialog.getButton(Dialog.BUTTON_POSITIVE);
+        if (pos != null) {
+            ThemeBind.textColor(pos, Theme.key_text_RedBold);
+        }
+    }
+
+    private void resetSetupToStepZero() {
+        passcodeSetStep = 0;
+        firstPassword = null;
+        if (otherItem != null && account == -1) {
+            otherItem.setVisibility(View.VISIBLE);
+        }
+        titleTextView.setText(LocaleController.getString(R.string.CreatePasscode));
+        for (CodeNumberField f : codeFieldContainer.codeField) {
+            f.setText("");
+        }
+        passwordEditText.setText("");
+        updateFields();
+    }
+
+    private boolean committingPasscode;
+
+    private void commitMainPasscodeSetup(String passcode, boolean clearIncompatibleOnCommit) {
+        if (committingPasscode) {
+            return;
+        }
+        committingPasscode = true;
+        final boolean isFirst = SharedConfig.passcodeHash.isEmpty();
+        final int targetType = currentPasswordType;
+        PasscodeManager.applyMainPasscodeChangeAsync(
+                passcode,
+                targetType,
+                UserConfig.MAX_ACCOUNT_COUNT,
+                clearIncompatibleOnCommit,
+                PasscodeManager::commitProductionMainPasscode,
+                Utilities.globalQueue::postRunnable,
+                AndroidUtilities::runOnUIThread,
+                () -> !isFinished,
+                new PasscodeManager.MainPasscodeUiCallbacks() {
+                    @Override
+                    public void onGlobalPasscodeChanged() {
+                        // Always notify global listeners (including LaunchActivity FLAG_SECURE
+                        // refresh via didSetPasscode) even if this fragment closed mid-commit.
+                        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                            NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
+                        }
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
+                    }
+
+                    @Override
+                    public void onUiResult(@NonNull PasscodeManager.MainPasscodeChangeResult result) {
+                        committingPasscode = false;
+                        if (result == PasscodeManager.MainPasscodeChangeResult.NOT_APPLIED) {
+                            onPasscodeError();
+                            if (getParentActivity() != null) {
+                                Toast.makeText(getParentActivity(), LocaleController.getString(R.string.ErrorOccurred), Toast.LENGTH_SHORT).show();
+                            }
+                            return;
+                        }
+                        if (result == PasscodeManager.MainPasscodeChangeResult.APPLIED_CLEANUP_PENDING) {
+                            showPinCleanupPendingDialog(isFirst);
+                            return;
+                        }
+                        finishPasscodeSetup(isFirst, false);
+                    }
+                }
+        );
+    }
+
+    private void showPinCleanupPendingDialog(boolean isFirst) {
+        if (getParentActivity() == null) {
+            finishPasscodeSetup(isFirst, false);
+            return;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(LocaleController.getString(R.string.PasscodeSwitchToPinCleanupPendingTitle))
+                .setMessage(LocaleController.getString(R.string.PasscodeSwitchToPinCleanupPendingMessage))
+                .setNegativeButton(LocaleController.getString(R.string.OK), (d, which) ->
+                        finishPasscodeSetup(isFirst, false))
+                .setPositiveButton(LocaleController.getString(R.string.Retry), (d, which) -> {
+                    Utilities.globalQueue.postRunnable(() -> {
+                        PasscodeManager.CleanupRetryResult retryResult =
+                                PasscodeManager.retryPendingPinCleanupDetailed(UserConfig.MAX_ACCOUNT_COUNT);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (retryResult == PasscodeManager.CleanupRetryResult.COMPLETED) {
+                                // Refresh hidden-account visibility across accounts even if fragment finished.
+                                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                                    NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.mainUserInfoChanged);
+                                }
+                            }
+                            if (isFinished) {
+                                return;
+                            }
+                            if (retryResult == PasscodeManager.CleanupRetryResult.RETRY_NEEDED) {
+                                showPinCleanupPendingDialog(isFirst);
+                            } else {
+                                finishPasscodeSetup(isFirst, false);
+                            }
+                        });
+                    });
+                })
+                .create();
+        dialog.setOnCancelListener(d -> finishPasscodeSetup(isFirst, false));
+        showDialog(dialog);
+    }
+
+    private void finishPasscodeSetup(boolean isFirst, boolean postGlobalDidSetPasscode) {
+        passwordEditText.clearFocus();
+        AndroidUtilities.hideKeyboard(passwordEditText);
+        for (CodeNumberField f : codeFieldContainer.codeField) {
+            f.clearFocus();
+            AndroidUtilities.hideKeyboard(f);
+        }
+        keyboardView.setEditText(null);
+
+        animateSuccessAnimation(() -> {
+            getMediaDataController().buildShortcuts();
+            if (isFirst) {
+                presentFragment(new PasscodeActivity(TYPE_MANAGE_CODE_SETTINGS), true);
+                if (openedSettings != null) {
+                    AndroidUtilities.runOnUIThread(openedSettings);
+                    openedSettings = null;
+                }
+            } else {
+                finishFragment();
+            }
+            if (postGlobalDidSetPasscode) {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
+            }
+        });
+    }
+
     private Runnable openedSettings;
     public void setOnOpenedSettings(Runnable openedSettings) {
         this.openedSettings = openedSettings;
@@ -1145,7 +1279,7 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
     private void onPasscodeError() {
         if (getParentActivity() == null) return;
         try {
-            if (!NekoConfig.disableVibration.Bool()) fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } catch (Exception ignore) {}
         if (isPinCode()) {
             for (CodeNumberField f : codeFieldContainer.codeField) {

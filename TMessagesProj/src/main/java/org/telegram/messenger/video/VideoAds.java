@@ -58,8 +58,6 @@ import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
-
-import xyz.nextalone.nagram.NaConfig;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
@@ -77,6 +75,7 @@ import org.telegram.ui.Stories.DarkThemeResourceProvider;
 import java.util.ArrayList;
 import java.util.Objects;
 
+import io.github.chiyomeow.chiyogram.features.history.HistoryConfig;
 public class VideoAds {
 
     private final int currentAccount;
@@ -198,7 +197,7 @@ public static VideoAds make(
     private void load() {
         if (loading || loaded) return;
 
-        if (NaConfig.INSTANCE.getDisableAds().Bool() || UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).isSponsoredDisabled()) {
+        if (HistoryConfig.DISABLE_ADS.get() || UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).isSponsoredDisabled()) {
             return;
         }
 

@@ -110,8 +110,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 @SuppressLint("NewApi")
 @OptIn(markerClass = UnstableApi.class)
 public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsListener, NotificationCenter.NotificationCenterDelegate {
@@ -245,7 +245,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     private int getPlayerExtensionRendererMode() {
-        return switch (NaConfig.INSTANCE.getPlayerDecoder().Int()) {
+        return switch (ExperimentalConfig.VIDEO_PLAYER_DECODER.get()) {
             case 0 -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF;
             case 1 -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON;
             default -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER;
@@ -461,7 +461,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public static Quality getDefaultSavedQuality(ArrayList<Quality> qualities) {
-        int v = NaConfig.INSTANCE.getDefaultHlsVideoQuality().Int();
+        int v = GeneralConfig.DEFAULT_HLS_VIDEO_QUALITY.get();
         Quality q1;
         switch (v) {
             case 0:
@@ -1484,11 +1484,83 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public boolean getPlayWhenReady() {
-        return player.getPlayWhenReady();
+        return player != null && player.getPlayWhenReady();
     }
 
     public int getPlaybackState() {
-        return player.getPlaybackState();
+        return player != null ? player.getPlaybackState() : Player.STATE_IDLE;
+    }
+
+    public boolean isPlaybackEndedOrIdle() {
+        if (player == null) {
+            return true;
+        }
+        int st = player.getPlaybackState();
+        return st == Player.STATE_ENDED || st == Player.STATE_IDLE;
+    }
+
+    public boolean hasAudioTrack() {
+        if (audioPlayer != null) {
+            return true;
+        }
+        if (player == null || audioDisabled) {
+            return false;
+        }
+        try {
+            Tracks tracks = player.getCurrentTracks();
+            for (Tracks.Group group : tracks.getGroups()) {
+                if (group.getType() == C.TRACK_TYPE_AUDIO && group.length > 0) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return false;
+    }
+
+    public void disableVideoTrackForBackground() {
+        if (trackSelector != null) {
+            trackSelector.setParameters(
+                    trackSelector.getParameters()
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+                            .build());
+        }
+        if (player != null) {
+            player.clearVideoSurface();
+        }
+    }
+
+    public void restoreVideoTrackOnly() {
+        if (trackSelector != null) {
+            trackSelector.setParameters(
+                    trackSelector.getParameters()
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                            .build());
+        }
+    }
+
+    public boolean restoreVideoTrackAndRebindSurface() {
+        restoreVideoTrackOnly();
+        if (player == null) {
+            return false;
+        }
+        if (textureView != null && textureView.isAvailable()) {
+            player.setVideoTextureView(textureView);
+            return true;
+        }
+        if (surfaceView != null && surfaceView.getHolder() != null
+                && surfaceView.getHolder().getSurface() != null
+                && surfaceView.getHolder().getSurface().isValid()) {
+            player.setVideoSurfaceView(surfaceView);
+            return true;
+        }
+        if (surface != null && surface.isValid()) {
+            player.setVideoSurface(surface);
+            return true;
+        }
+        return false;
     }
 
     public Uri getCurrentUri() {

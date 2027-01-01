@@ -93,7 +93,7 @@ import java.util.Iterator;
 import java.util.Locale;
 import java.util.StringTokenizer;
 
-import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 
 public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLayout {
 
@@ -948,7 +948,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
     }
 
     public boolean isEmojiFont(File file) {
-        boolean isValidEmojiFont = EmojiHelper.isValidEmojiPack(file);
+        boolean isValidEmojiFont = EmojiPackManager.isValidEmojiPack(file);
         if (!isValidEmojiFont) {
             AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(parentAlert.getContainer(), null).createErrorBulletinSubtitle(LocaleController.formatString("InvalidFormatError", R.string.InvalidFormatError), LocaleController.formatString("InvalidCustomEmojiTypeface", R.string.InvalidCustomEmojiTypeface), resourcesProvider).show());
         }

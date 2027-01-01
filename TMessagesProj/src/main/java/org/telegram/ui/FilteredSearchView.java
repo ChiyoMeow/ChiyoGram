@@ -96,10 +96,9 @@ import java.util.Locale;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
-import kotlin.Unit;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
-import tw.nekomimi.nekogram.utils.AlertUtil;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
 @SuppressLint("ViewConstructor")
 public class FilteredSearchView extends FrameLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
@@ -1223,7 +1222,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
             @Override
             public void onLinkPress(String urlFinal, boolean longPress) {
                 if (longPress) {
-                    BottomBuilder builder = new BottomBuilder(parentActivity);
+                    BottomSheetBuilder builder = new BottomSheetBuilder(parentActivity);
                     builder.addTitle(urlFinal);
                     builder.addItems(
                             new String[]{LocaleController.getString(R.string.Open), LocaleController.getString(R.string.Copy), LocaleController.getString(R.string.ShareQRCode)},
@@ -1232,7 +1231,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                                     if (which == 0) {
                                         openUrl(urlFinal);
                                     } else {
-                                        ProxyUtil.showQrDialog(parentActivity, urlFinal);
+                                        QrCodeDialog.showQrDialog(parentActivity, urlFinal);
                                     }
                                 } else if (which == 1) {
                                     String url1 = urlFinal;
@@ -1242,9 +1241,8 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                                         url1 = url1.substring(4);
                                     }
                                     AndroidUtilities.addToClipboard(url1);
-                                    AlertUtil.showToast(LocaleController.getString( R.string.LinkCopied));
+                                    AlertHelper.showToast(LocaleController.getString( R.string.LinkCopied));
                                 }
-                                return Unit.INSTANCE;
                             });
                     parentFragment.showDialog(builder.create());
                 } else {

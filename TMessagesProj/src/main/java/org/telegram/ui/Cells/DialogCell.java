@@ -151,15 +151,18 @@ import java.util.Stack;
 
 import me.vkryl.android.animator.BoolAnimator;
 import java.util.HashSet;
+import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
+import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
+import io.github.chiyomeow.chiyogram.features.filters.FilteredMessageLookup;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
+import io.github.chiyomeow.chiyogram.features.messages.OnlineStatusHelper;
+import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
+import io.github.chiyomeow.chiyogram.features.appearance.avatars.AvatarRadiusHelper;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.filters.AyuFilter;
-import tw.nekomimi.nekogram.filters.ReactionFilter;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
-import xyz.nextalone.nagram.NaConfig;
-import tw.nekomimi.nekogram.helpers.AvatarRadiusHelper;
-
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.filters.FilterConfig;
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class DialogCell extends BaseCell implements StoriesListPlaceProvider.AvatarOverlaysView, Theme.Colorable {
 
     public boolean collapsed;
@@ -531,7 +534,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private boolean allowBotOpenButton;
     private Utilities.Callback<TLRPC.User> onOpenButtonClick;
     public DialogCell allowBotOpenButton(boolean allow, Utilities.Callback<TLRPC.User> onOpenClick) {
-        allowBotOpenButton = allow && !NaConfig.INSTANCE.getDisableBotOpenButton().Bool();
+        allowBotOpenButton = allow && !DialogAppearanceConfig.DISABLE_BOT_OPEN_BUTTON.get();
         onOpenButtonClick = onOpenClick;
         return this;
     }
@@ -933,7 +936,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private void checkTtl() {
-        showTtl = ttlPeriod > 0 && !hasCall && !isOnline() && !(checkBox != null && checkBox.isChecked()) && !storyParams.drawnLive  && AndroidUtil.getOnlineColor(user, resourcesProvider) == 0;
+        showTtl = ttlPeriod > 0 && !hasCall && !isOnline() && !(checkBox != null && checkBox.isChecked()) && !storyParams.drawnLive  && OnlineStatusHelper.getOnlineColor(user, resourcesProvider) == 0;
         ttlProgress = showTtl ? 1.0f : 0.0f;
     }
 
@@ -1234,7 +1237,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             String title;
             if (currentChat != null) {
-                title = MessageHelper.zalgoFilter(currentChat.title.replace('\n', ' '));
+                title = MessageTextHelper.zalgoFilter(currentChat.title.replace('\n', ' '));
             } else if (currentUser != null) {
                 if (UserObject.isDeleted(currentUser)) {
                     title = getString(R.string.HiddenName);
@@ -1922,9 +1925,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                         messageNameString = nameSpannableString;
                                     }
                                 }
-                                messageNameString = MessageHelper.zalgoFilter(messageNameString);
-                                messageNameString = AndroidUtil.sanitizeString(messageNameString);
-                                boolean addMsgAvatar = NaConfig.INSTANCE.getShowAvatarInMessagePreview().Bool()
+                                messageNameString = MessageTextHelper.zalgoFilter(messageNameString);
+                                messageNameString = TextSpacingUtils.sanitizeFormatControlChars(messageNameString);
+                                boolean addMsgAvatar = DialogAppearanceConfig.SHOW_AVATAR_IN_MESSAGE_PREVIEW.get()
                                         && !isForumCell() && !isTopic && !useFromUserAsAvatar && draftMessage == null
                                         && (fromUser != null || fromChat != null);
                                 if (addMsgAvatar) {
@@ -2049,7 +2052,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                             if (message != null) {
                                                 message.spoilLoginCode();
                                             }
-                                            if (!NekoConfig.showSpoilersDirectly.Bool())
+                                            if (!MediaConfig.SHOW_SPOILERS_DIRECTLY.get())
                                                 MediaDataController.addTextStyleRuns(message.messageOwner.entities, message.caption, msgBuilder, TextStyleSpan.FLAG_STYLE_SPOILER | TextStyleSpan.FLAG_STYLE_STRIKE);
                                             MediaDataController.addAnimatedEmojiSpans(message.messageOwner.entities, msgBuilder, currentMessagePaint == null ? null : currentMessagePaint.getFontMetricsInt());
                                         }
@@ -2140,7 +2143,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                             if (message != null) {
                                                 message.spoilLoginCode();
                                             }
-                                            if (!NekoConfig.showSpoilersDirectly.Bool())
+                                            if (!MediaConfig.SHOW_SPOILERS_DIRECTLY.get())
                                                 MediaDataController.addTextStyleRuns(message, stringBuilder, TextStyleSpan.FLAG_STYLE_SPOILER | TextStyleSpan.FLAG_STYLE_STRIKE);
                                             if (message != null && message.messageOwner != null) {
                                                 MediaDataController.addAnimatedEmojiSpans(message.messageOwner.entities, stringBuilder, currentMessagePaint == null ? null : currentMessagePaint.getFontMetricsInt());
@@ -2409,7 +2412,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
 
         if (topicIconInName == null) {
-            nameString = MessageHelper.zalgoFilter(nameString);
+            nameString = MessageTextHelper.zalgoFilter(nameString);
         }
         int timeWidth;
         if (drawTime) {
@@ -2963,7 +2966,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             spoilersPool.addAll(spoilers);
             spoilers.clear();
-            if (!NekoConfig.showSpoilersDirectly.Bool())
+            if (!MediaConfig.SHOW_SPOILERS_DIRECTLY.get())
                 SpoilerEffect.addSpoilers(this, messageLayout, -2, -2, spoilersPool, spoilers);
         } catch (Exception e) {
             messageLayout = null;
@@ -3456,21 +3459,21 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             boolean blocked = false;
                             boolean replyBlocked = false;
                             boolean needsReplyTargetCheck = false;
-                            if (NekoConfig.ignoreBlocked.Bool() && ChatObject.isMegagroup(MessagesController.getInstance(currentAccount).getChat(-dialog.id))) {
+                            if (FilterConfig.IGNORE_BLOCKED.get() && ChatObject.isMegagroup(MessagesController.getInstance(currentAccount).getChat(-dialog.id))) {
                                 blocked = MessagesController.getInstance(currentAccount).blockePeers.indexOfKey(message.getFromChatId()) >= 0;
-                                blocked = blocked || AyuFilter.isCustomFilteredPeer(message.getFromChatId());
-                                blocked = blocked || AyuFilter.isBlockedChannel(message.getFromChatId());
+                                blocked = blocked || FilterEngine.isCustomFilteredPeer(message.getFromChatId());
+                                blocked = blocked || FilterEngine.isBlockedChannel(message.getFromChatId());
                                 if (message.replyMessageObject != null) {
                                     long fromId = message.replyMessageObject.getFromChatId();
                                     replyBlocked = MessagesController.getInstance(currentAccount).blockePeers.indexOfKey(fromId) >= 0;
-                                    replyBlocked = replyBlocked || AyuFilter.isCustomFilteredPeer(fromId);
-                                    replyBlocked = replyBlocked || AyuFilter.isBlockedChannel(fromId);
+                                    replyBlocked = replyBlocked || FilterEngine.isCustomFilteredPeer(fromId);
+                                    replyBlocked = replyBlocked || FilterEngine.isBlockedChannel(fromId);
                                 } else if (message.getReplyMsgId() != 0) {
                                     // reply sender is unresolved in the in-memory preview message, fallback to async DB lookup
                                     needsReplyTargetCheck = true;
                                 }
                             }
-                            boolean hardFiltered = blocked || replyBlocked || AyuFilter.isFiltered(message, null);
+                            boolean hardFiltered = blocked || replyBlocked || FilterEngine.isFiltered(message, null);
                             boolean softReplyCheckPending = needsReplyTargetCheck && !hardFiltered;
                             boolean inNullRetryCooldown = lastFilteredNullMessageId == currentMessageId && System.currentTimeMillis() - lastFilteredNullTime < FILTERED_NULL_RETRY_COOLDOWN_MS;
                             if (hardFiltered || softReplyCheckPending) {
@@ -3487,7 +3490,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                         message = null;
                                         groupMessages = null;
                                     }
-                                    MessageHelper.getInstance(currentAccount).loadLastMessageSkippingFilteredAsync(
+                                    FilteredMessageLookup.loadLastMessageSkippingFilteredAsync(
+                                        currentAccount,
                                         dialogId,
                                         (result) -> {
                                             if (dialogId != currentDialogId || requestMessageId != lastCheckedMessageId) {
@@ -4029,7 +4033,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             drawRevealBackground = Math.abs(translationX) >= getMeasuredWidth() * 0.45f;
             if (prevValue != drawRevealBackground && archiveHidden == SharedConfig.archiveHidden) {
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignore) {}
             }
         }
@@ -5326,7 +5330,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             return false;
         }
         if (isDialogCell && currentDialogFolderId == 0 && !stars) {
-            showTtl = ttlPeriod > 0 && !isOnline() && !hasCall && !storyParams.drawnLive && AndroidUtil.getOnlineColor(user, resourcesProvider) == 0;
+            showTtl = ttlPeriod > 0 && !isOnline() && !hasCall && !storyParams.drawnLive && OnlineStatusHelper.getOnlineColor(user, resourcesProvider) == 0;
             if (rightFragmentOpenedProgress != 1f && (showTtl || ttlProgress > 0)) {
                 if (timerDrawable == null || (timerDrawable.getTime() != ttlPeriod && ttlPeriod > 0)) {
                     timerDrawable = TimerDrawable.getTtlIconForDialogs(ttlPeriod);
@@ -5384,7 +5388,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 wasDrawnOnline = isOnline;
                 int onlineColor = Theme.getColor(Theme.key_chats_onlineCircle, resourcesProvider);
                 if (!isOnline) {
-                    int color = AndroidUtil.getOnlineColor(user, resourcesProvider);
+                    int color = OnlineStatusHelper.getOnlineColor(user, resourcesProvider);
                     if (color != 0) {
                         onlineColor = color;
                         isOnline = true;
@@ -5966,7 +5970,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (message == null) {
             return;
         }
-        if (!NekoConfig.mediaPreview.Bool())  {
+        if (!DialogAppearanceConfig.MEDIA_PREVIEW.get())  {
             return;
         }
         String restrictionReason = MessagesController.getInstance(message.currentAccount).getRestrictionReason(message.messageOwner.restriction_reason);
@@ -6224,7 +6228,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         } else if (captionMessage != null && captionMessage.caption != null) {
             MessageObject message = captionMessage;
-            CharSequence mess = MessageHelper.zalgoFilter(message.caption.toString());
+            CharSequence mess = MessageTextHelper.zalgoFilter(message.caption.toString());
             String emoji;
             if (!needEmoji) {
                 emoji = "";
@@ -6260,7 +6264,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (message != null) {
                     message.spoilLoginCode();
                 }
-                if (!NekoConfig.showSpoilersDirectly.Bool())
+                if (!MediaConfig.SHOW_SPOILERS_DIRECTLY.get())
                     MediaDataController.addTextStyleRuns(message.messageOwner.entities, mess, msgBuilder, TextStyleSpan.FLAG_STYLE_SPOILER | TextStyleSpan.FLAG_STYLE_STRIKE);
                 if (message != null && message.messageOwner != null) {
                     MediaDataController.addAnimatedEmojiSpans(message.messageOwner.entities, msgBuilder, currentMessagePaint == null ? null : currentMessagePaint.getFontMetricsInt());
@@ -6378,7 +6382,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (message != null) {
                 message.spoilLoginCode();
             }
-            if (!NekoConfig.showSpoilersDirectly.Bool())
+            if (!MediaConfig.SHOW_SPOILERS_DIRECTLY.get())
                 MediaDataController.addTextStyleRuns(message, (Spannable) mess, TextStyleSpan.FLAG_STYLE_SPOILER | TextStyleSpan.FLAG_STYLE_STRIKE);
             if (message != null && message.messageOwner != null) {
                 MediaDataController.addAnimatedEmojiSpans(message.messageOwner.entities, mess, currentMessagePaint == null ? null : currentMessagePaint.getFontMetricsInt());

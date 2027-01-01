@@ -15,3 +15,5 @@ TMessagesProj/jniRes/
 TMessagesProj/afat/
 TMessagesProj/jni/ffmpeg/build_android
 docs/
+__pycache__/
+*.py[cod]

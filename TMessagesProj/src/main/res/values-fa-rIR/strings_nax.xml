@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="AppIconChiyoSakura">ساکورا</string>
+    <string name="AppIconChiyoMilkPink">صورتی شیری</string>
+    <string name="AppIconChiyoBerryRose">رز توتی</string>
+    <string name="AppIconChiyoPeach">هلویی</string>
+    <string name="AppIconChiyoLavender">اسطوخودوس</string>
+    <string name="AppIconChiyoPeriwinkle">پری‌وینکل</string>
+    <string name="AppIconChiyoMint">نعنایی</string>
+    <string name="AppIconChiyoCream">کرمی</string>
+    <string name="AppIconChiyoMidnight">نیمه‌شب</string>
     <string name="ChiyoGramAboutTitle">درباره ChiyoGram</string>
     <string name="ChiyoGramAnnouncementChannel">کانال اطلاعیه‌ها</string>
     <string name="ChiyoGramFeedbackGroup">گروه بازخورد</string>

@@ -132,13 +132,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import me.vkryl.core.BitwiseUtils;
+import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
+import io.github.chiyomeow.chiyogram.features.messages.MessageTextHelper;
+import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslatedEntityMerger;
+import io.github.chiyomeow.chiyogram.features.translator.formatting.TranslationDisplayPolicy;
+import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopyPolicy;
+import io.github.chiyomeow.chiyogram.utils.text.SyntaxHighlight;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.filters.ReactionFilter;
-import xyz.nextalone.nagram.NaConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.syntaxhighlight.SyntaxHighlight;
-
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 public class MessageObject {
     private static final int MESSAGE_ID_RESERVED_BITS_MASK = 0x70000000;
     private static final int MESSAGE_ID_EPHEMERAL_BITS_MASK = 0x60000000;
@@ -276,7 +279,7 @@ public class MessageObject {
     public boolean expandedExplanation;
     public boolean forceShowPollResults;
 
-    public boolean isSpoilersRevealed = NekoConfig.showSpoilersDirectly.Bool();
+    public boolean isSpoilersRevealed = MediaConfig.SHOW_SPOILERS_DIRECTLY.get();
     public boolean isMediaSpoilersRevealed;
     public boolean isMediaSpoilersRevealedInSharedMedia;
     public boolean revealingMediaSpoilers;
@@ -662,7 +665,7 @@ public class MessageObject {
     }
 
     public boolean hasMediaSpoilers() {
-        if (NekoConfig.showSpoilersDirectly.Bool()) return false;
+        if (MediaConfig.SHOW_SPOILERS_DIRECTLY.get()) return false;
         return !isRepostPreview && (messageOwner.media != null && messageOwner.media.spoiler || needDrawBluredPreview()) || isHiddenSensitive();
     }
 
@@ -722,7 +725,7 @@ public class MessageObject {
     }
 
     public boolean shouldDrawReactions() {
-        if (NaConfig.INSTANCE.getHideReactions().Bool()) {
+        if (ChatInteractionConfig.HIDE_REACTIONS.get()) {
             return false;
         }
         return !isRepostPreview;
@@ -3848,8 +3851,8 @@ public class MessageObject {
         final boolean voiceTranscriptionOpen = messageOwner != null && messageOwner.voiceTranscriptionOpen;
         final boolean manualTranslated = translateController.isManualTranslated(this);
         final boolean autoTranslated = TranslateController.isTranslatable(this) && translateController.isTranslatingDialog(getDialogId());
-        final int translatorMode = NaConfig.INSTANCE.getTranslatorMode().Int();
-        final boolean keepOriginal = MessageHelper.shouldKeepOriginalForDisplay(translatorMode, manualTranslated, autoTranslated);
+        final int translatorMode = TranslatorConfig.TRANSLATOR_MODE.get();
+        final boolean keepOriginal = TranslationDisplayPolicy.shouldKeepOriginalForDisplay(translatorMode, manualTranslated, autoTranslated);
         final TLRPC.TL_textWithEntities translatedText = messageOwner != null ? (voiceTranscriptionOpen ? messageOwner.translatedVoiceTranscription : messageOwner.translatedText) : null;
         final TLRPC.TL_textWithEntities summarizedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.summaryText : null;
         final TLRPC.TL_textWithEntities summarizeTranslatedText = messageOwner != null && messageOwner.summarizedOpen ? messageOwner.translatedSummaryText : null;
@@ -3869,7 +3872,7 @@ public class MessageObject {
                 )
             );
         if (showSummarizedTranslated) {
-            final String translatedSummaryText = MessageHelper.buildTranslatedDisplayText(
+            final String translatedSummaryText = TranslationDisplayPolicy.buildTranslatedDisplayText(
                 summarizedText != null ? summarizedText.text : null,
                 summarizeTranslatedText,
                 keepOriginal
@@ -3906,7 +3909,7 @@ public class MessageObject {
         ) {
             if (messageOwner.translatedText != null && messageOwner.translatedText == translateController.newsTranslationText(messageOwner)) android.util.Log.d("NEWSTR", "show " + getDialogId() + "_" + getId() + " translated=" + translated + " type=" + type + " obj=" + System.identityHashCode(this));
             final boolean shouldKeepOriginalText = keepOriginal && !voiceTranscriptionOpen && messageOwner.translatedPoll == null;
-            final String translatedDisplayText = translatedText != null ? MessageHelper.buildTranslatedDisplayText(messageOwner.message, translatedText, shouldKeepOriginalText) : null;
+            final String translatedDisplayText = translatedText != null ? TranslationDisplayPolicy.buildTranslatedDisplayText(messageOwner.message, translatedText, shouldKeepOriginalText) : null;
             if (translated && !summarized && (translatedDisplayText == null || TextUtils.equals(messageText, translatedDisplayText))) {
                 return replyUpdated || false;
             }
@@ -4007,7 +4010,7 @@ public class MessageObject {
         int[] emojiOnly = allowsBigEmoji() ? new int[1] : null;
         messageText = Emoji.replaceEmoji(messageText, paint.getFontMetricsInt(), false, emojiOnly);
         messageText = replaceAnimatedEmoji(messageText, entities, paint.getFontMetricsInt());
-        messageText = MessageHelper.zalgoFilter(messageText);
+        messageText = MessageTextHelper.zalgoFilter(messageText);
         if (emojiOnly != null && emojiOnly[0] > 1) {
             replaceEmojiToLottieFrame(messageText, emojiOnly);
         }
@@ -6395,7 +6398,7 @@ public class MessageObject {
                     }
                 }
             } else if (messageOwner.translated) {
-                messageText = MessageHelper.zalgoFilter(messageOwner.translatedMessage);
+                messageText = MessageTextHelper.zalgoFilter(messageOwner.translatedMessage);
             } else {
                 if (messageOwner.message != null) {
                     try {
@@ -6410,7 +6413,7 @@ public class MessageObject {
                 } else {
                     messageText = messageOwner.message;
                 }
-                messageText = MessageHelper.zalgoFilter(messageText);
+                messageText = MessageTextHelper.zalgoFilter(messageText);
             }
         }
 
@@ -7996,19 +7999,19 @@ public class MessageObject {
         captionLinksHidden = hideLinks;
 
         if (messageOwner.translatedSummaryText != null && summarized && translated) {
-            entities = MessageHelper.getEntitiesForText(this, text, true);
+            entities = TranslatedEntityMerger.getEntitiesForText(this, text, true);
         } else if (messageOwner.summaryText != null && summarized) {
             entities = messageOwner.summaryText.entities;
         } else if (messageOwner.translatedText != null && translated) {
-            entities = MessageHelper.getEntitiesForText(this, text, false);
+            entities = TranslatedEntityMerger.getEntitiesForText(this, text, false);
         } else if (messageOwner.translated) {
             // NekoX Translate
-            entities = MessageHelper.getEntitiesForText(this, text, summarized);
+            entities = TranslatedEntityMerger.getEntitiesForText(this, text, summarized);
         }
         if (!isMediaEmpty() && !(getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) && !TextUtils.isEmpty(text)) {
             caption = Emoji.replaceEmoji(text, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
             caption = replaceAnimatedEmoji(caption, entities, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
-            caption = MessageHelper.zalgoFilter(caption);
+            caption = MessageTextHelper.zalgoFilter(caption);
 
             boolean hasEntities;
             if (messageOwner.send_state != MESSAGE_SEND_STATE_SENT) {
@@ -8310,7 +8313,7 @@ public class MessageObject {
             entities.add(entityItalic);
             return addEntitiesToText(text, entities, isOutOwner(), true, photoViewer, useManualParse);
         } else {
-            return addEntitiesToText(text, MessageHelper.getEntitiesForText(this, text, summarized), isOutOwner(), true, photoViewer, useManualParse);
+            return addEntitiesToText(text, TranslatedEntityMerger.getEntitiesForText(this, text, summarized), isOutOwner(), true, photoViewer, useManualParse);
         }
     }
 
@@ -8363,7 +8366,7 @@ public class MessageObject {
             }
         }
         return messageOwner.entities;*/
-        return MessageHelper.getEntitiesForText(this, messageText, summarized);
+        return TranslatedEntityMerger.getEntitiesForText(this, messageText, summarized);
     }
 
     public Spannable replaceAnimatedEmoji(CharSequence text, Paint.FontMetricsInt fontMetricsInt) {
@@ -12121,7 +12124,7 @@ public class MessageObject {
         if (!baseCanForward) {
             return false;
         }
-        return !isAyuDeleted() || MessageHelper.getInstance(currentAccount).canSendMessageAsCopy(this, null);
+        return !isAyuDeleted() || MessageCopyPolicy.canSendMessageAsCopy(this, null);
     }
 
     public boolean canEditMedia() {

@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="AppIconChiyoSakura">Sakura</string>
+    <string name="AppIconChiyoMilkPink">Mleczny róż</string>
+    <string name="AppIconChiyoBerryRose">Jagodowy róż</string>
+    <string name="AppIconChiyoPeach">Brzoskwiniowy</string>
+    <string name="AppIconChiyoLavender">Lawendowy</string>
+    <string name="AppIconChiyoPeriwinkle">Barwinek</string>
+    <string name="AppIconChiyoMint">Miętowy</string>
+    <string name="AppIconChiyoCream">Kremowy</string>
+    <string name="AppIconChiyoMidnight">Północ</string>
     <string name="ChiyoGramAboutTitle">O ChiyoGram</string>
     <string name="ChiyoGramAnnouncementChannel">Ogłoszenia</string>
     <string name="ChiyoGramFeedbackGroup">Grupa opinii</string>

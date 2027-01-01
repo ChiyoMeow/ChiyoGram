@@ -82,13 +82,10 @@ import org.telegram.utils.glass.GlassEngine;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import io.github.chiyomeow.chiyogram.ui.components.InputFeedback;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.UserHelper;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public abstract class BaseFragment {
 
     public boolean isFinished;
@@ -376,7 +373,7 @@ public abstract class BaseFragment {
     }
 
     public boolean isActionBarCrossfadeEnabled() {
-        if (NaConfig.INSTANCE.getBackAnimationStyle().Int() == ActionBarLayout.BACK_ANIMATION_SPRING) {
+        if (ExperimentalConfig.BACK_ANIMATION_STYLE.get() == ActionBarLayout.BACK_ANIMATION_SPRING) {
             if (getLastStoryViewer() != null && getLastStoryViewer().attachedToParent()) {
                 return false;
             }
@@ -451,8 +448,8 @@ public abstract class BaseFragment {
     public void setParentFragment(BaseFragment fragment) {
         setParentLayout(fragment.parentLayout);
         fragmentView = createView(parentLayout.getView().getContext());
-        if (NekoConfig.disableVibration.Bool()) {
-            AndroidUtil.disableHapticFeedback(fragmentView);
+        if (ChatInteractionConfig.DISABLE_VIBRATION.get()) {
+            InputFeedback.disableHapticFeedback(fragmentView);
         }
     }
 
@@ -1151,14 +1148,6 @@ public abstract class BaseFragment {
         if (parentLayout != null) {
             parentLayout.setFragmentPanTranslationOffset(offset);
         }
-    }
-
-    public MessageHelper getMessageHelper() {
-        return getAccountInstance().getMessageHelper();
-    }
-
-    public UserHelper getUserHelper() {
-        return getAccountInstance().getUserHelper();
     }
 
     public void saveKeyboardPositionBeforeTransition() {

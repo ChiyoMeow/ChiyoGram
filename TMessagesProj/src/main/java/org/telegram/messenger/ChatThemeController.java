@@ -28,8 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
 public class ChatThemeController extends BaseController {
 
     private final long reloadTimeoutMs = 2 * 60 * 60 * 1000;
@@ -369,7 +368,7 @@ public class ChatThemeController extends BaseController {
     }
 
     public TLRPC.WallPaper getDialogWallpaper(long dialogId) {
-        if (!NaConfig.INSTANCE.getPremiumItemCustomWallpaper().Bool()) {
+        if (!ChatBehaviorConfig.PREMIUM_ITEM_CUSTOM_WALLPAPER.get()) {
             return null;
         }
         if (dialogId >= 0) {

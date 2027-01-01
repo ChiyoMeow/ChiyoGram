@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="AppIconChiyoSakura">사쿠라</string>
+    <string name="AppIconChiyoMilkPink">밀크 핑크</string>
+    <string name="AppIconChiyoBerryRose">베리 로즈</string>
+    <string name="AppIconChiyoPeach">피치</string>
+    <string name="AppIconChiyoLavender">라벤더</string>
+    <string name="AppIconChiyoPeriwinkle">페리윙클</string>
+    <string name="AppIconChiyoMint">민트</string>
+    <string name="AppIconChiyoCream">크림</string>
+    <string name="AppIconChiyoMidnight">미드나잇</string>
     <string name="ChiyoGramAboutTitle">ChiyoGram 정보</string>
     <string name="ChiyoGramAnnouncementChannel">공지 채널</string>
     <string name="ChiyoGramFeedbackGroup">피드백 그룹</string>

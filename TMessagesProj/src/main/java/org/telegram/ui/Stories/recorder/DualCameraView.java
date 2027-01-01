@@ -38,8 +38,7 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.NekoConfig;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class DualCameraView extends CameraView {
 
     private boolean dualAvailable;
@@ -243,7 +242,7 @@ public class DualCameraView extends CameraView {
                     if (tapTime > 0) {
                         this.dualToggleShape();
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignored) {}
                     }
                 }, ViewConfiguration.getLongPressTimeout());

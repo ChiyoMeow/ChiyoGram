@@ -38,8 +38,7 @@ import org.telegram.ui.Cells.ChatMessageCell;
 
 import java.util.ArrayList;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
 public class ReplyMessageLine {
 
     private final RectF rectF = new RectF();
@@ -388,7 +387,7 @@ public class ReplyMessageLine {
             } else {
                 colorId = 0;
             }
-            if (!NaConfig.INSTANCE.getPremiumItemCustomColorInReplies().Bool()) {
+            if (!ChatBehaviorConfig.PREMIUM_ITEM_CUSTOM_COLOR_IN_REPLIES.get()) {
                 colorId = 0;
             }
             resolveColor(messageObject, colorId, resourcesProvider);
@@ -441,7 +440,7 @@ public class ReplyMessageLine {
             } else {
                 colorId = 0;
             }
-            if (!NaConfig.INSTANCE.getPremiumItemCustomColorInReplies().Bool()) {
+            if (!ChatBehaviorConfig.PREMIUM_ITEM_CUSTOM_COLOR_IN_REPLIES.get()) {
                 colorId = 0;
             }
             resolveColor(messageObject.replyMessageObject, colorId, resourcesProvider);
@@ -486,7 +485,7 @@ public class ReplyMessageLine {
         if ((type == TYPE_REPLY || type == TYPE_LINK || type == TYPE_CONTACT) && messageObject != null && messageObject.overrideLinkEmoji != -1) {
             emojiDocumentId = messageObject.overrideLinkEmoji;
         }
-        if (!NaConfig.INSTANCE.getPremiumItemEmojiInReplies().Bool()) {
+        if (!ChatBehaviorConfig.PREMIUM_ITEM_EMOJI_IN_REPLIES.get()) {
             emojiDocumentId = 0;
         }
         if (emojiDocumentId != 0 && emoji == null && parentView != null) {

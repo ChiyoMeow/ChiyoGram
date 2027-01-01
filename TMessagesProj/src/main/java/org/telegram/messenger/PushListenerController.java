@@ -27,7 +27,7 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 
 @Keep
 public class PushListenerController {
@@ -113,7 +113,7 @@ public class PushListenerController {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d(tag + " START PROCESSING");
                 }
-                tw.nekomimi.nekogram.helpers.BotHelper.wakeBotAccountsForPush();
+                io.github.chiyomeow.chiyogram.features.bot.BotHelper.wakeBotAccountsForPush();
                 int currentAccount = -1;
                 String loc_key = null;
                 String jsonString = null;
@@ -133,7 +133,8 @@ public class PushListenerController {
                     if (!Arrays.equals(SharedConfig.pushAuthKeyId, inAuthKeyId)) {
                         onDecryptError(countDownLatch);
                         if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d(String.format(Locale.US, tag + " DECRYPT ERROR 2 k1=%s k2=%s, key=%s", Utilities.bytesToHex(SharedConfig.pushAuthKeyId), Utilities.bytesToHex(inAuthKeyId), Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                            FileLog.d(PushServiceCoordinator.formatDecryptFailureDiagnostic(
+                                    tag, "DECRYPT_ERROR_2_AUTH_KEY_ID_MISMATCH"));
                         }
                         return;
                     }
@@ -148,7 +149,8 @@ public class PushListenerController {
                     if (!Utilities.arraysEquals(messageKey, 0, messageKeyFull, 8)) {
                         onDecryptError(countDownLatch);
                         if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d(String.format(tag + " DECRYPT ERROR 3, key = %s", Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                            FileLog.d(PushServiceCoordinator.formatDecryptFailureDiagnostic(
+                                    tag, "DECRYPT_ERROR_3_MESSAGE_KEY_MISMATCH"));
                         }
                         return;
                     }
@@ -1541,9 +1543,8 @@ public class PushListenerController {
                         onDecryptError(countDownLatch);
                     }
                     if (BuildVars.LOGS_ENABLED) {
-                        FileLog.e("error in loc_key = " + loc_key + " json " + jsonString);
+                        FileLog.e(PushServiceCoordinator.formatProcessingFailureDiagnostic(tag, loc_key, e));
                     }
-                    FileLog.e(e);
                 }
             });
         });
@@ -1819,13 +1820,13 @@ public class PushListenerController {
     public static IPushListenerServiceProvider getProvider() {
         if (instance != null)
             return instance;
-        switch (NaConfig.INSTANCE.getPushServiceType().Int()) {
-            case 1:
-            case 3: {
+        switch (PushServiceCoordinator.getEffectiveBackendPushServiceType()) {
+            case PushServiceCoordinator.PUSH_FCM:
+            case PushServiceCoordinator.PUSH_MICROG: {
                 instance = new GooglePushListenerServiceProvider();
                 break;
             }
-            case 2: {
+            case PushServiceCoordinator.PUSH_UNIFIED: {
                 instance = new UnifiedPushListenerServiceProvider();
                 break;
             }
@@ -1847,7 +1848,7 @@ public class PushListenerController {
             if (isPushTypeDisabled(PUSH_TYPE_WEB)) {
                 return;
             }
-            NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().setConfigString(simplePushToken);
+            PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE.set(simplePushToken);
             sendRegistrationToServerInternal(PUSH_TYPE_WEB, token);
         });
     }
@@ -1862,10 +1863,14 @@ public class PushListenerController {
 
     public static void reconcilePushRegistration() {
         Utilities.stageQueue.postRunnable(() -> {
-            int serviceType = NaConfig.INSTANCE.getPushServiceType().Int();
-            boolean googlePush = serviceType == 1 || serviceType == 3;
-            boolean unifiedPushAvailable = serviceType == 2 && UnifiedPush.getAckDistributor(ApplicationLoader.applicationContext) != null;
-            int expectedPushType = serviceType == 2 ? PUSH_TYPE_WEB : PUSH_TYPE_FIREBASE;
+            int serviceType = PushServiceCoordinator.getEffectiveBackendPushServiceType();
+            boolean googlePush = serviceType == PushServiceCoordinator.PUSH_FCM
+                    || serviceType == PushServiceCoordinator.PUSH_MICROG;
+            boolean unifiedPushAvailable = serviceType == PushServiceCoordinator.PUSH_UNIFIED
+                    && UnifiedPush.getAckDistributor(ApplicationLoader.applicationContext) != null;
+            int expectedPushType = serviceType == PushServiceCoordinator.PUSH_UNIFIED
+                    ? PUSH_TYPE_WEB
+                    : PUSH_TYPE_FIREBASE;
             if (!googlePush) {
                 GooglePushListenerServiceProvider.disableFirebaseAutoInit();
             }
@@ -1875,15 +1880,15 @@ public class PushListenerController {
             if (!unifiedPushAvailable) {
                 unregisterSimplePush();
             }
-            if (serviceType != 2) {
+            if (serviceType != PushServiceCoordinator.PUSH_UNIFIED) {
                 UnifiedPush.unregister(ApplicationLoader.applicationContext, "default");
             }
         });
     }
 
     public static void unregisterSimplePush() {
-        String token = NaConfig.getPreferences().getString(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().getKey(), "");
-        NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().setConfigString("");
+        String token = PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE.get();
+        PushServiceCoordinator.PUSH_SERVICE_TYPE_UNIFIED_SIMPLE.set("");
         unregisterPush(PUSH_TYPE_SIMPLE, token);
     }
 
@@ -1933,11 +1938,10 @@ public class PushListenerController {
     }
 
     private static boolean isPushTypeDisabled(@PushType int pushType) {
-        int serviceType = NaConfig.INSTANCE.getPushServiceType().Int();
         if (pushType == PUSH_TYPE_WEB || pushType == PUSH_TYPE_SIMPLE) {
-            return serviceType != 2;
+            return !PushServiceCoordinator.isUnifiedPushEnabled();
         }
-        return serviceType != 1 && serviceType != 3;
+        return !PushServiceCoordinator.isGooglePushEnabled();
     }
     // UP end
 }

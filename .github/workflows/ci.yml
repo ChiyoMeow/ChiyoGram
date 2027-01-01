@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'feature/**'
+      - 'refactor/**'
       - 'upgrade/**'
     paths-ignore:
       - '**.md'
@@ -12,6 +13,7 @@ on:
     branches:
       - main
       - 'feature/**'
+      - 'refactor/**'
       - 'upgrade/**'
     paths-ignore:
       - '**.md'
@@ -39,8 +41,16 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run release metadata generator self-test
-        run: python Tools/scripts/generate_release_metadata.py --self-test
+      - name: Run release and CI script self-tests
+        run: |
+          python -B Tools/scripts/generate_release_metadata.py --self-test
+          python -B Tools/scripts/verify_junit_reports.py --self-test
+          python -B Tools/scripts/publish_ci_telegram.py --self-test
+
+      - name: Run architecture audit self-test and check
+        run: |
+          python -B Tools/scripts/audit_fork_packages.py --self-test
+          python -B Tools/scripts/audit_fork_packages.py --check
 
       - name: Verify no upstream telemetry, FPNV, closed plugin runtimes, or legacy metadata channels remain
         run: |
@@ -110,8 +120,120 @@ jobs:
             echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
           fi
 
-      - name: Assemble Debug APK (ephemeral debug signing)
-        run: ./gradlew :TMessagesProj:assembleDebug --no-daemon --stacktrace
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Run JVM unit tests
+        run: ./gradlew :TMessagesProj:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Verify JVM unit test XML reports
+        run: |
+          python -B Tools/scripts/verify_junit_reports.py \
+            --report-dir TMessagesProj/build/test-results/testDebugUnitTest \
+            --min-total 658 \
+            --require-suite io.github.chiyomeow.chiyogram.Phase7ConfigRetirementBaselineTest \
+            --require-suite io.github.chiyomeow.chiyogram.integrations.ChiyoConfigBootstrapTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoStateMachineTest \
+            --require-suite io.github.chiyomeow.chiyogram.Phase6CBehaviorBaselineTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.SettingsBackupAndResetTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.SettingsRouterTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.ChiyoSettingsActivityTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.MessageTextAndEntityHelpersTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.filters.FilteredMessageLookupAndStoreQueryTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.media.MediaAndStickerActionsTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.deletion.SelfHistoryDeletionPlannerTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopyAndCacheTest \
+            --require-suite io.github.chiyomeow.chiyogram.Phase6BBehaviorBaselineTest \
+            --require-suite io.github.chiyomeow.chiyogram.core.config.CustomApiConfigTest \
+            --require-suite io.github.chiyomeow.chiyogram.core.process.AppRestartActivityTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManagerTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.PasscodeSettingsActivityTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.media.streaming.MediaStreamingProviderTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.media.download.SaveToDownloadReceiverTest \
+            --require-suite io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseManagerTest \
+            --require-suite io.github.chiyomeow.chiyogram.core.database.ChiyoDatabaseBackupControllerTest \
+            --require-suite io.github.chiyomeow.chiyogram.core.database.DomainDataRepositoriesTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.history.HistoryAndUiBridgeTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.AyuAndSpySettingsActivityTest \
+            --require-suite org.telegram.messenger.broadcast.BroadcastControllerTest \
+            --require-suite org.telegram.utils.gallery.GalleryChangeSchedulerTest \
+            --require-suite org.telegram.utils.gallery.GalleryDiffTest \
+            --require-suite org.telegram.utils.gallery.GalleryUpdaterTest \
+            --require-suite io.github.chiyomeow.chiyogram.Phase5BBehaviorBaselineTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.history.HistoryAccountIsolationTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.privacy.GhostModeAndPrivacyTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepositoryTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.media.MediaAndStickerDisplayConfigTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribePrivacyAndClientTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.media.MediaDownloadPolicyTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorAndInteractionConfigTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.LocalNameRepositoryTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.MessageTimeHintAndStickerPreviewTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.menus.ChatMenuConfigTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.menus.DeleteMenuDefaultsTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.messages.menus.TextStyleConfigTest \
+            --require-suite io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicyTest \
+            --require-suite io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfoTest \
+            --require-suite io.github.chiyomeow.chiyogram.updater.ReleaseParserTest \
+            --require-suite io.github.chiyomeow.chiyogram.updater.UpdateConfigAndCacheTest \
+            --require-suite io.github.chiyomeow.chiyogram.updater.GitHubUpdateManagerConcurrencyTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.ChatSettingsActivityTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.ChatSettingsCompatibilityTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.components.chat.ChatSettingsComponentsTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.SettingsBackupRegressionTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.SettingsFrameworkTest \
+            --require-suite io.github.chiyomeow.chiyogram.settings.TranslatorSettingsActivityTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.bot.BotHelperTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.diagnostics.DatacenterDiagnosticsTest \
+            --require-suite io.github.chiyomeow.chiyogram.Phase5ABaselineTest \
+            --require-suite io.github.chiyomeow.chiyogram.integrations.MapsAndWebPushTest \
+            --require-suite io.github.chiyomeow.chiyogram.utils.UtilsTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.folders.FolderAndDialogConfigTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.stickers.StickerBackupHelperTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.gestures.GestureAndPeerHelpersTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.appearance.EmojiPackStorageAndConfigTest \
+            --require-suite io.github.chiyomeow.chiyogram.core.network.ChiyoDnsResolverTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.proxy.ProxyAndIpUtilsTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.filters.FilterCodecTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.filters.FilterCacheTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.filters.FilterEngineTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.appearance.Phase4BehaviorBaselineTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.appearance.AppearanceConfigTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.appearance.SolarIconAndMonetTest \
+            --require-suite io.github.chiyomeow.chiyogram.ui.dialogs.PopupBuilderTest \
+            --require-suite io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilderTest \
+            --require-suite io.github.chiyomeow.chiyogram.core.config.ConfigFrameworkTest \
+            --require-suite io.github.chiyomeow.chiyogram.core.config.ScopedConfigKeyTest \
+            --require-suite io.github.chiyomeow.chiyogram.core.network.ChiyoHttpClientTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.llm.LlmPrivacyTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.llm.LlmConfigMigrationTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.llm.LlmConcurrencyTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.llm.LlmApiKeyRotationTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.llm.LlmNetworkClientTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslatorPhase3BaselineTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.Phase5C2BehaviorBaselineTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslatorConfigAndCatalogTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslationTaskDispatcherTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.ChiyoTranslatorFacadeTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslationRoutingTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslationCancellationTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.TranslationLanguageNormalizerTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.messages.RichMessageTranslationCoordinatorTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.messages.MessageTranslationPlannerAndContextTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.messages.MessageTranslationControllerTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.providers.DeepLFreeProviderTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.providers.GoogleFallbackProviderTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.providers.GoogleProvidersTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.providers.LlmTranslationProviderTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.providers.MicrosoftAndDeepLProviderTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.providers.MicrosoftCognitiveProviderTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.providers.TelegramTranslationProviderTest \
+            --require-suite io.github.chiyomeow.chiyogram.features.translator.providers.YandexLingoTranSmartProvidersTest
+
+      - name: Assemble Debug & Instrumentation Test APKs (ephemeral debug signing)
+        run: ./gradlew :TMessagesProj:assembleDebug :TMessagesProj:assembleDebugAndroidTest --no-daemon --stacktrace
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v7

@@ -112,8 +112,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Collections;
 
-import tw.nekomimi.nekogram.folder.FolderIconHelper;
-import tw.nekomimi.nekogram.folder.IconSelectorAlert;
+import io.github.chiyomeow.chiyogram.features.folders.FolderIconHelper;
+import io.github.chiyomeow.chiyogram.features.folders.IconSelectorAlert;
 
 public class FilterCreateActivity extends BaseFragment {
 

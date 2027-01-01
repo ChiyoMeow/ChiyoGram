@@ -49,7 +49,7 @@
     <string name="CheckAllForum">Forum ekle</string>
     <string name="DecorationNone">Yok</string>
     <string name="ChatDecoration">Sohbet Dekorasyonu</string>
-    <string name="NeedChangeNekoSettings">N-Ayarlarını değiştirmeniz gerekiyor</string>
+    <string name="NeedChangeNekoSettings">Chiyo-Ayarlarını değiştirmeniz gerekiyor</string>
     <string name="DoNotUnarchiveBySwipe">Arşivden Çıkarmak İçin Kaydırmayı Devre Dışı Bırak</string>
     <string name="DefaultDeleteMenu">Varsayılan Silme Menüsü</string>
     <string name="DisableStories">Hikayeleri Devre Dışı Bırak</string>

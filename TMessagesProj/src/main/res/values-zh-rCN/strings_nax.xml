@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="AppIconChiyoSakura">樱花粉</string>
+    <string name="AppIconChiyoMilkPink">牛乳粉</string>
+    <string name="AppIconChiyoBerryRose">莓果粉</string>
+    <string name="AppIconChiyoPeach">蜜桃橘</string>
+    <string name="AppIconChiyoLavender">薰衣草紫</string>
+    <string name="AppIconChiyoPeriwinkle">长春花蓝</string>
+    <string name="AppIconChiyoMint">薄荷绿</string>
+    <string name="AppIconChiyoCream">草莓奶霜</string>
+    <string name="AppIconChiyoMidnight">午夜玫瑰</string>
     <string name="ChiyoGramAboutTitle">关于 ChiyoGram</string>
     <string name="ChiyoGramAnnouncementChannel">公告频道</string>
     <string name="ChiyoGramFeedbackGroup">反馈群</string>
@@ -23,6 +32,13 @@
     <string name="DeleteKeepLocally">本地保留</string>
     <string name="ClearMessageDatabase">清除消息数据库</string>
     <string name="ClearMessageDatabaseNotification">消息数据库已清除</string>
+    <string name="ClearMessageDatabasePartialAttachmentsNotification">消息数据库已清除，但部分已保存附件未能删除。</string>
+    <string name="ClearMessageDatabaseUnreadableAttachmentsNotification">消息数据库已清除，但无法读取附件保存目录，请检查存储权限或手动清理该目录。</string>
+    <string name="ClearAttachmentsOnlyNotification">残留附件已清除</string>
+    <string name="RetryCleanLeftoverAttachments">重试清理残留附件</string>
+    <string name="ClearCurrentAccountDatabase">仅清除当前账号</string>
+    <string name="ClearAllAccountsDatabase">清除全部账号</string>
+    <string name="ClearDatabaseScopeMessage">请选择仅清除当前账号的历史记录与无人引用的附件，或重置所有账号共享的数据库和全部已保存附件。</string>
     <string name="CustomDeletedMark">自定义已删除消息标记</string>
     <string name="HidePremiumSection">在设置中隐藏 Telegram Premium</string>
     <string name="HideHelpSection">在设置中隐藏帮助</string>

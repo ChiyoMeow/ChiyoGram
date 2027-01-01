@@ -3,9 +3,13 @@ package org.telegram.ui;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.os.Build;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.R;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class LauncherIconController {
     public static void tryFixLauncherIconIfNeeded() {
@@ -15,34 +19,75 @@ public class LauncherIconController {
             }
         }
 
-        setIcon(LauncherIcon.BLUE);
+        setIcon(LauncherIcon.SAKURA);
     }
 
     public static boolean isEnabled(LauncherIcon icon) {
         Context ctx = ApplicationLoader.applicationContext;
-        int i = ctx.getPackageManager().getComponentEnabledSetting(icon.getComponentName(ctx));
-        return i == PackageManager.COMPONENT_ENABLED_STATE_ENABLED || i == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && icon == LauncherIcon.BLUE;
+        return isEnabled(ctx, ctx.getPackageManager(), icon);
+    }
+
+    private static boolean isEnabled(Context ctx, PackageManager pm, LauncherIcon icon) {
+        int state = pm.getComponentEnabledSetting(icon.getComponentName(ctx));
+        return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && icon == LauncherIcon.SAKURA);
     }
 
     public static void setIcon(LauncherIcon icon) {
         Context ctx = ApplicationLoader.applicationContext;
         PackageManager pm = ctx.getPackageManager();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            List<PackageManager.ComponentEnabledSetting> updates = new ArrayList<>();
+            if (!isEnabled(ctx, pm, icon)) {
+                updates.add(new PackageManager.ComponentEnabledSetting(
+                        icon.getComponentName(ctx),
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP
+                ));
+            }
+            for (LauncherIcon i : LauncherIcon.values()) {
+                if (i != icon && isEnabled(ctx, pm, i)) {
+                    updates.add(new PackageManager.ComponentEnabledSetting(
+                            i.getComponentName(ctx),
+                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                            PackageManager.DONT_KILL_APP
+                    ));
+                }
+            }
+            if (!updates.isEmpty()) {
+                pm.setComponentEnabledSettings(updates);
+            }
+            return;
+        }
+
+        if (!isEnabled(ctx, pm, icon)) {
+            pm.setComponentEnabledSetting(
+                    icon.getComponentName(ctx),
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+            );
+        }
         for (LauncherIcon i : LauncherIcon.values()) {
-            pm.setComponentEnabledSetting(i.getComponentName(ctx), i == icon ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            if (i != icon && isEnabled(ctx, pm, i)) {
+                pm.setComponentEnabledSetting(
+                        i.getComponentName(ctx),
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                );
+            }
         }
     }
 
     public enum LauncherIcon {
-        DEFAULT("DefaultIcon", R.mipmap.ic_launcher_nagram, R.mipmap.icon_background_nagram, R.string.AppIconDefault),
-        GOOGLE("GoogleIcon", R.mipmap.icon_background_google, R.mipmap.icon_foreground_google, R.string.AppIconGoogle),
-        COLORFUL("ColorfulIcon", R.mipmap.icon_background_colorful, R.mipmap.icon_foreground_colorful, R.string.AppIconColorful),
-        DARKGREEN("DarkGreenIcon", R.mipmap.icon_background_darkgreen, R.mipmap.icon_foreground_darkgreen, R.string.AppIconDarkGreen),
-        NEON("NeonIcon", R.mipmap.icon_background_neon, R.mipmap.icon_foreground_neon, R.string.AppIconNeon),
-        NIELLO("NielloIcon", R.drawable.ic_launcher_nagram_round_niello_background, R.drawable.ic_launcher_nagram_round_niello_foreground, R.string.AppIconNiello),
-        BLUE("BlueIcon", R.color.nagram_block_round_background, R.drawable.ic_launcher_nagram_blue_foreground, R.string.AppIconBlue),
-        DARKBLUE("DarkBlueIcon", R.color.nagram_dark_blue_background, R.drawable.ic_launcher_nagram_dark_blue_foreground, R.string.AppIconDarkBlue),
-        BLURBLUE("BlurBlueIcon", R.drawable.ic_launcher_nagram_blur_blue_background, R.drawable.ic_launcher_nagram_blur_blue_foreground, R.string.AppIconBlurBlue),
+        SAKURA("BlueIcon", R.color.chiyogram_icon_sakura_bg, R.drawable.ic_launcher_chiyo_foreground_white, R.string.AppIconChiyoSakura),
+        MILK_PINK("DefaultIcon", R.color.chiyogram_icon_milk_pink_bg, R.drawable.ic_launcher_chiyo_foreground_white, R.string.AppIconChiyoMilkPink),
+        BERRY_ROSE("ColorfulIcon", R.color.chiyogram_icon_berry_rose_bg, R.drawable.ic_launcher_chiyo_foreground_white, R.string.AppIconChiyoBerryRose),
+        PEACH("GoogleIcon", R.color.chiyogram_icon_peach_bg, R.drawable.ic_launcher_chiyo_foreground_white, R.string.AppIconChiyoPeach),
+        LAVENDER("NeonIcon", R.color.chiyogram_icon_lavender_bg, R.drawable.ic_launcher_chiyo_foreground_white, R.string.AppIconChiyoLavender),
+        PERIWINKLE("BlurBlueIcon", R.color.chiyogram_icon_periwinkle_bg, R.drawable.ic_launcher_chiyo_foreground_white, R.string.AppIconChiyoPeriwinkle),
+        MINT("DarkGreenIcon", R.color.chiyogram_icon_mint_bg, R.drawable.ic_launcher_chiyo_foreground_white, R.string.AppIconChiyoMint),
+        CREAM("DarkBlueIcon", R.color.chiyogram_icon_cream_bg, R.drawable.ic_launcher_chiyo_foreground_cream, R.string.AppIconChiyoCream),
+        MIDNIGHT("NielloIcon", R.color.chiyogram_icon_midnight_bg, R.drawable.ic_launcher_chiyo_foreground_midnight, R.string.AppIconChiyoMidnight),
         TELEGRAM("TelegramIcon", R.drawable.icon_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconTelegramOriginal),
         VINTAGE("VintageIcon", R.drawable.icon_6_background_sa, R.mipmap.icon_6_foreground_sa, R.string.AppIconVintage),
         AQUA("AquaIcon", R.drawable.icon_4_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAqua),
@@ -75,10 +120,6 @@ public class LauncherIconController {
             this.foreground = foreground;
             this.title = title;
             this.premium = premium;
-        }
-
-        public boolean isNekoX() {
-            return this == DEFAULT;
         }
     }
 }

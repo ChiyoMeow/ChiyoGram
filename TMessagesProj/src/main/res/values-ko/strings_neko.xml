@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="NekoSettings">N-설정</string>
+    <string name="NekoSettings">Chiyo-설정</string>
     <string name="IPv6">IPv6 우선 사용</string>
     <string name="MessageMenu">메시지 메뉴</string>
     <string name="HidePhone">전화번호 숨기기</string>
@@ -109,7 +109,7 @@
     <string name="enhancedFileLoader">다운로드 속도 향상</string>
     <string name="mapDriftingFixForGoogleMaps">중국에서 Google Maps 위치 밀림 수정</string>
     <string name="useOSMDroidMap">OSMDroid 지도 사용</string>
-    <string name="UnknownNekoSettingsOption">해당 N-Settings 옵션이 없습니다.</string>
+    <string name="UnknownNekoSettingsOption">해당 Chiyo-Settings 옵션이 없습니다.</string>
     <string name="PasscodeNeeded">먼저 암호 잠금을 활성화해야 합니다</string>
     <string name="PasscodeNeko">암호</string>
     <string name="PasscodeShowInSettings">N-Settings에 표시</string>

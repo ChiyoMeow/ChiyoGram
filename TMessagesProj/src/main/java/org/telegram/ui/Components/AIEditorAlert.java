@@ -99,8 +99,7 @@ import org.telegram.ui.Stories.recorder.HintView2;
 import java.util.ArrayList;
 import java.util.HashSet;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
 public class AIEditorAlert extends BottomSheetWithRecyclerListView implements NotificationCenter.NotificationCenterDelegate {
 
     public static class PromptTone extends TL_aicompose.AiComposeTone {}
@@ -749,7 +748,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
     @Override
     protected void onPreDraw(Canvas canvas, int top, float progressToFullView) {
         super.onPreDraw(canvas, top, progressToFullView);
-        if (!NaConfig.INSTANCE.getCenterActionBarTitle().Bool() || NaConfig.INSTANCE.getCenterActionBarTitleType().Int() == 3) {
+        if (!DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE.get() || DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE.get() == 3) {
             return;
         }
         final SimpleTextView titleTextView = actionBar.getTitleTextView();

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="NekoSettings">N-Settings</string>
+    <string name="NekoSettings">Chiyo-Settings</string>
     <string name="IPv6">Prefer IPv6</string>
     <string name="MessageMenu">Message Menu</string>
     <string name="HidePhone">Hide Phone Number</string>
@@ -78,6 +78,11 @@
     <string name="MediaPreview">Media Preview in Chat List</string>
     <string name="AutoPauseVideo">Auto Pause Video</string>
     <string name="AutoPauseVideoAbout">When lock screen/switch to background.</string>
+    <string name="KeepVideoPlayingWhenScreenOff">Keep Video Playing When Screen Off</string>
+    <string name="KeepVideoPlayingWhenScreenOffAbout">Continue audio playback for unmuted videos when the screen turns off. Overridden if Auto Pause Video is enabled.</string>
+    <string name="KeepVideoPlayingWhenScreenOffOverridden">Currently overridden by Auto Pause Video. Your preference is preserved.</string>
+    <string name="BackgroundVideoPlaying">Playing video</string>
+    <string name="BackgroundVideoPaused">Video paused</string>
     <string name="DisableProximityEvents">Disable Proximity Events</string>
     <string name="SelectBetween">Select Range</string>
     <string name="ProviderDeepLTranslate">DeepL Translate</string>
@@ -109,7 +114,7 @@
     <string name="enhancedFileLoader">Download Speed Boost</string>
     <string name="mapDriftingFixForGoogleMaps">Fix Google Maps Drifting in China</string>
     <string name="useOSMDroidMap">Use OSMDroid Map</string>
-    <string name="UnknownNekoSettingsOption">There is no such N-Settings option.</string>
+    <string name="UnknownNekoSettingsOption">There is no such Chiyo-Settings option.</string>
     <string name="PasscodeNeeded">You have to enable passcode lock first</string>
     <string name="PasscodeNeko">Passcode</string>
     <string name="PasscodeShowInSettings">Show in N-Settings</string>
@@ -127,6 +132,12 @@
     <string name="PasscodePanicCodeRemoveConfirmMessage">Are you sure you want to turn off panic code?</string>
     <string name="PasscodeRemoveConfirmMessage">Are you sure you want to remove passcode for this account?</string>
     <string name="PasscodePanicCodeAbout">Use the panic code to log out accounts if something goes wrong.</string>
+    <string name="PasscodeSwitchToPinWarningTitle">Incompatible account or panic passcodes</string>
+    <string name="PasscodeSwitchToPinWarningMessage">Switching to a 4-digit PIN makes existing non-PIN account or panic passcodes unusable on the lock screen. Continue to clear incompatible passcodes and switch to PIN?</string>
+    <string name="PasscodeSwitchToPinWarningHiddenMessage">Switching to a 4-digit PIN makes existing non-PIN account or panic passcodes unusable on the lock screen. Clearing them will also make hidden accounts visible again until reconfigured. Continue?</string>
+    <string name="PasscodeSwitchToPinClearConfirm">Clear and switch</string>
+    <string name="PasscodeSwitchToPinCleanupPendingTitle">New PIN saved, cleanup pending</string>
+    <string name="PasscodeSwitchToPinCleanupPendingMessage">Your new 4-digit PIN is active, but old incompatible account or panic passcodes could not be cleared yet. You can retry now, or they will be cleared automatically on the next restart.</string>
     <string name="RestrictionReason">Restriction reason</string>
     <string name="InvalidCustomEmojiTypeface">Invalid font file.</string>
     <string name="DownloadEmojiSet">Download %s</string>

@@ -190,9 +190,8 @@
     java.lang.Object writeReplace();
     java.lang.Object readResolve();
 }
--keepclassmembernames,allowshrinking class tw.nekomimi.nekogram.ui.cells.AccountCell { <fields>; }
--keepclassmembernames,allowshrinking class tw.nekomimi.nekogram.ui.cells.EmojiSetCell { <fields>; }
--keepclassmembernames,allowshrinking class tw.nekomimi.nekogram.settings.NekoChatSettingsActivity$StickerSizeCell { <fields>; }
+-keepclassmembernames,allowshrinking class io.github.chiyomeow.chiyogram.ui.cells.AccountCell { <fields>; }
+-keepclassmembernames,allowshrinking class io.github.chiyomeow.chiyogram.settings.components.EmojiSetCell { <fields>; }
 
 # --- Keep Gson-reflected model fields used by Regex Filters import/export ---
 # Preserve fields annotated with @Expose so Gson can access them in release builds
@@ -200,13 +199,13 @@
     @com.google.gson.annotations.Expose <fields>;
 }
 
-# TransferData is an inner static class used only via Gson reflection; keep its fields
--keep class tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity$TransferData { *; }
+# TransferData is used via Gson reflection; keep its fields
+-keep class io.github.chiyomeow.chiyogram.features.filters.model.FilterTransferData { *; }
 
-# Be explicit for AyuFilter models to be safe
--keepclassmembers class tw.nekomimi.nekogram.filters.AyuFilter$FilterModel { <fields>; }
--keepclassmembers class tw.nekomimi.nekogram.filters.AyuFilter$ChatFilterEntry { <fields>; }
--keepclassmembers class tw.nekomimi.nekogram.filters.AyuFilter$CustomFilteredUser { <fields>; }
+# Be explicit for filter models to be safe
+-keepclassmembers class io.github.chiyomeow.chiyogram.features.filters.model.FilterModel { <fields>; }
+-keepclassmembers class io.github.chiyomeow.chiyogram.features.filters.model.ChatFilterEntry { <fields>; }
+-keepclassmembers class io.github.chiyomeow.chiyogram.features.filters.model.CustomFilteredUser { <fields>; }
 
 # https://github.com/osmdroid/osmdroid/issues/633
 -dontwarn org.osmdroid.tileprovider.modules.NetworkAvailabliltyCheck

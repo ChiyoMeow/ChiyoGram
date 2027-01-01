@@ -41,7 +41,7 @@ def commitId = System.getenv('COMMIT_ID')
 def versionCodename = providers.gradleProperty('CHIYO_VERSION_CODENAME').orElse('').get().trim()
 def baseVerName = versionCodename ? "${APP_VERSION_NAME}-${versionCodename}" : APP_VERSION_NAME
 def verName = "${baseVerName}${commitId?.take(7) ? "-${commitId.take(7)}" : ''}"
-def verCode = 1270
+def verCode = 1271
 
 def officialVer = APP_VERSION_NAME
 def officialCode = APP_VERSION_CODE
@@ -97,13 +97,15 @@ if (requiresReleaseSigning && !rootProject.file(keystorePath).isFile()) {
 }
 
 def nativeTarget = System.getenv('NATIVE_TARGET') ?: ''
+def skipNativeBuild = nativeTarget == 'SKIP'
 
-if (nativeTarget == 'SKIP') {
+if (skipNativeBuild) {
     tasks.configureEach { task ->
+        def lowerName = task.name.toLowerCase(Locale.ROOT)
         if (
-            task.name.toLowerCase().contains('cmake') ||
-            task.name.toLowerCase().contains('jni') ||
-            task.name.toLowerCase().contains('test')
+            lowerName.contains('cmake') ||
+            lowerName.contains('jni') ||
+            lowerName.contains('externalnativebuild')
         ) {
             task.enabled = false
         }
@@ -140,7 +142,7 @@ android {
             if (nativeTarget == 'universal') {
                 universalApk = true
                 include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-            } else if (!nativeTarget.isBlank()) {
+            } else if (!skipNativeBuild && !nativeTarget.isBlank()) {
                 include nativeTarget
             } else {
                 include 'arm64-v8a', 'x86_64'
@@ -151,6 +153,7 @@ android {
     defaultConfig {
         versionName verName
         versionCode verCode
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
 // ChiyoGram Telegram API credentials
         def appId = properties?.getProperty('TELEGRAM_APP_ID') ?:
@@ -276,7 +279,10 @@ android {
         }
     }
 
-    sourceSets.main.jniLibs.srcDirs = ['./jni/']
+    sourceSets {
+        main.jniLibs.srcDirs = ['./jni/']
+        androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
+    }
 
     namespace = 'org.telegram.messenger'
 }
@@ -385,10 +391,12 @@ dependencies {
     // add for save deleted messages
     implementation 'androidx.room:room-runtime:2.8.4'
     annotationProcessor 'androidx.room:room-compiler:2.8.4'
+    androidTestImplementation 'androidx.room:room-testing:2.8.4'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:rules:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     // add for keep formatting in translations
     implementation 'org.apache.commons:commons-text:1.15.0'
-    // translator from nekogram
-    implementation 'app.nekogram.translator:translator:1.6.1'
 
     compileOnly fileTree('libs')
 }

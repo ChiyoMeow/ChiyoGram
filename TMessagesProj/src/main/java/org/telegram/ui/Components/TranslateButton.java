@@ -58,9 +58,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.NekoXConfig;
-import tw.nekomimi.nekogram.translate.Translator;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
 
 public class TranslateButton extends FrameLayout implements Theme.Colorable {
 
@@ -394,7 +394,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
         });
         popupLayout.addView(hideButton);
 
-        boolean providerTelegram = NekoConfig.translationProvider.Int() == Translator.providerTelegram;
+        boolean providerTelegram = TranslatorConfig.getDefaultProvider() == TranslationProviderId.TELEGRAM;
         if (providerTelegram) {
             popupLayout.addView(new ActionBarPopupWindow.GapView(getContext(), resourcesProvider), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
         }
@@ -451,7 +451,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
                 lng = "en";
             }
             String text;
-            String lang = NekoXConfig.formatLang(lng);
+            String lang = TranslationLocaleUtils.formatLanguageDisplayName(lng, LocaleController.getInstance().currentLocale);
             if (TextUtils.isEmpty(lang)) {
                 lang = TranslateAlert2.languageName(lng, accusative);
                 if (TextUtils.isEmpty(lang)) {

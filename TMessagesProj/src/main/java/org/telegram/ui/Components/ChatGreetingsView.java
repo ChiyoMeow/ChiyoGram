@@ -50,8 +50,7 @@ import org.telegram.ui.Stories.recorder.HintView2;
 
 import java.util.Locale;
 
-import tw.nekomimi.nekogram.NekoConfig;
-
+import io.github.chiyomeow.chiyogram.features.stickers.StickerDisplayConfig;
 public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
 
     private TLRPC.Document preloadedGreetingsSticker;
@@ -66,7 +65,7 @@ public class ChatGreetingsView extends LinearLayout implements Theme.Colorable {
     public BackupImageView nextStickerToSendView;
     private final Theme.ResourcesProvider resourcesProvider;
     boolean wasDraw;
-    boolean showSticker = !NekoConfig.dontSendGreetingSticker.Bool();
+    boolean showSticker = !StickerDisplayConfig.DONT_SEND_GREETING_STICKER.get();
 
     public ChatGreetingsView(Context context, TLRPC.User user, int currentAccount, TLRPC.Document sticker, Theme.ResourcesProvider resourcesProvider) {
         super(context);

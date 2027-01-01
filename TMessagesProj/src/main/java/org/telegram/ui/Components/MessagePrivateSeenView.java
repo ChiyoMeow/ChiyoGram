@@ -45,7 +45,7 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
-import com.radolyn.ayugram.utils.ReadReceiptHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.readreceipts.ReadReceiptController;
 
 import java.util.Date;
 
@@ -134,7 +134,10 @@ public class MessagePrivateSeenView extends FrameLayout {
         request();
     }
 
+    private int requestGeneration = 0;
+
     private void request() {
+        final int reqGen = ++requestGeneration;
         if (type == TYPE_EDIT) {
             valueLayout.setAlpha(1f);
             loadingView.setAlpha(0f);
@@ -155,56 +158,65 @@ public class MessagePrivateSeenView extends FrameLayout {
         loadingView.setAlpha(1f);
         premiumTextView.setVisibility(View.VISIBLE);
 
-        final int localReadDate = ReadReceiptHelper.getReadDate(currentAccount, dialogId, messageId);
-        if (localReadDate > 0 && messageDiff >= MessagesController.getInstance(currentAccount).config.pmReadDateExpirePeriod.get()) {
-            isPremiumLocked = false;
-            valueTextView.setText(LocaleController.formatPmSeenDate(localReadDate));
-            premiumTextView.setVisibility(View.GONE);
-            valueLayout.setAlpha(1f);
-            loadingView.setAlpha(0f);
-            setBackground(null);
-            setOnClickListener(null);
-            return;
-        }
-
-        TLRPC.TL_messages_getOutboxReadDate req = new TLRPC.TL_messages_getOutboxReadDate();
-        req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
-        req.msg_id = messageId;
-        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            if (err != null) {
-                int fallbackReadDate = ReadReceiptHelper.getReadDate(currentAccount, dialogId, messageId);
-                if (fallbackReadDate > 0) {
-                    isPremiumLocked = false;
-                    valueTextView.setText(LocaleController.formatPmSeenDate(fallbackReadDate));
-                    premiumTextView.setVisibility(View.GONE);
-                } else if ("USER_PRIVACY_RESTRICTED".equals(err.text)) {
-                    valueTextView.setText(LocaleController.getString(R.string.PmReadUnknown));
-                    premiumTextView.setVisibility(View.GONE);
-                } else if ("YOUR_PRIVACY_RESTRICTED".equals(err.text)) {
-                    isPremiumLocked = true;
-                    valueTextView.setText(LocaleController.getString(R.string.PmRead));
-                    premiumTextView.setText(LocaleController.getString(R.string.PmReadShowWhen));
-                } else {
-                    valueTextView.setText(LocaleController.getString("UnknownError"));
-                    premiumTextView.setVisibility(View.GONE);
-                    BulletinFactory.of(Bulletin.BulletinWindow.make(getContext()), resourcesProvider).showForError(err);
-                }
-            } else if (res instanceof TLRPC.TL_outboxReadDate) {
-                TLRPC.TL_outboxReadDate r = (TLRPC.TL_outboxReadDate) res;
-                ReadReceiptHelper.saveExactReadDate(currentAccount, dialogId, messageId, r.date);
-                valueTextView.setText(LocaleController.formatPmSeenDate(r.date));
-                premiumTextView.setVisibility(View.GONE);
+        ReadReceiptController.getReadDateAsync(currentAccount, dialogId, messageId, localReadDate -> AndroidUtilities.runOnUIThread(() -> {
+            if (reqGen != requestGeneration) {
+                return;
             }
-            valueLayout.animate().alpha(1f).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).setDuration(320).start();
-            loadingView.animate().alpha(0f).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).setDuration(320).start();
-
-            if (isPremiumLocked) {
-                ThemeBind.selectorBackground(this, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), 6, 0), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
-                setOnClickListener(v -> showSheet(getContext(), currentAccount, dialogId, false, dismiss, this::request, resourcesProvider));
-            } else {
+            if (localReadDate > 0 && messageDiff >= MessagesController.getInstance(currentAccount).config.pmReadDateExpirePeriod.get()) {
+                isPremiumLocked = false;
+                valueTextView.setText(LocaleController.formatPmSeenDate(localReadDate));
+                premiumTextView.setVisibility(View.GONE);
+                valueLayout.setAlpha(1f);
+                loadingView.setAlpha(0f);
                 setBackground(null);
                 setOnClickListener(null);
+                return;
             }
+
+            TLRPC.TL_messages_getOutboxReadDate req = new TLRPC.TL_messages_getOutboxReadDate();
+            req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+            req.msg_id = messageId;
+            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                if (reqGen != requestGeneration) {
+                    return;
+                }
+                if (err != null) {
+                    int fallbackReadDate = localReadDate > 0
+                            ? localReadDate
+                            : ReadReceiptController.getCachedReadDate(currentAccount, dialogId, messageId);
+                    if (fallbackReadDate > 0) {
+                        isPremiumLocked = false;
+                        valueTextView.setText(LocaleController.formatPmSeenDate(fallbackReadDate));
+                        premiumTextView.setVisibility(View.GONE);
+                    } else if ("USER_PRIVACY_RESTRICTED".equals(err.text)) {
+                        valueTextView.setText(LocaleController.getString(R.string.PmReadUnknown));
+                        premiumTextView.setVisibility(View.GONE);
+                    } else if ("YOUR_PRIVACY_RESTRICTED".equals(err.text)) {
+                        isPremiumLocked = true;
+                        valueTextView.setText(LocaleController.getString(R.string.PmRead));
+                        premiumTextView.setText(LocaleController.getString(R.string.PmReadShowWhen));
+                    } else {
+                        valueTextView.setText(LocaleController.getString("UnknownError"));
+                        premiumTextView.setVisibility(View.GONE);
+                        BulletinFactory.of(Bulletin.BulletinWindow.make(getContext()), resourcesProvider).showForError(err);
+                    }
+                } else if (res instanceof TLRPC.TL_outboxReadDate) {
+                    TLRPC.TL_outboxReadDate r = (TLRPC.TL_outboxReadDate) res;
+                    ReadReceiptController.saveExactReadDate(currentAccount, dialogId, messageId, r.date);
+                    valueTextView.setText(LocaleController.formatPmSeenDate(r.date));
+                    premiumTextView.setVisibility(View.GONE);
+                }
+                valueLayout.animate().alpha(1f).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).setDuration(320).start();
+                loadingView.animate().alpha(0f).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).setDuration(320).start();
+
+                if (isPremiumLocked) {
+                    ThemeBind.selectorBackground(this, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), 6, 0), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+                    setOnClickListener(v -> showSheet(getContext(), currentAccount, dialogId, false, dismiss, this::request, resourcesProvider));
+                } else {
+                    setBackground(null);
+                    setOnClickListener(null);
+                }
+            }));
         }));
     }
 
@@ -368,6 +380,7 @@ public class MessagePrivateSeenView extends FrameLayout {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        requestGeneration++;
         if (Bulletin.getVisibleBulletin() != null) {
             Bulletin bulletin = Bulletin.getVisibleBulletin();
             if (bulletin.getLayout() != null && bulletin.getLayout().getParent() != null && bulletin.getLayout().getParent().getParent() instanceof Bulletin.BulletinWindow.BulletinWindowLayout) {

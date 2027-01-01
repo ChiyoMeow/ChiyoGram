@@ -153,20 +153,18 @@ import java.util.Set;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 import java.util.HashSet;
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
+import io.github.chiyomeow.chiyogram.ui.theme.MonetColors;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
+import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsActivity;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
+import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MainTabsHelper;
-import tw.nekomimi.nekogram.helpers.MonetHelper;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
-import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
-import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
-import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
-import xyz.nextalone.nagram.NaConfig;
 
-import kotlin.Unit;
-
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 public class SettingsActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate, ImageUpdater.ImageUpdaterDelegate, MainTabsActivity.TabFragmentDelegate, FactorAnimator.Target {
 
     private static final int ANIMATOR_ID_SEARCH_PAGE_VISIBLE = 0;
@@ -228,7 +226,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             .createObserversGroup(this)
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.starBalanceUpdated)
-            .add(NotificationCenter.newSuggestionsAvailable);
+            .add(NotificationCenter.newSuggestionsAvailable)
+            .add(NotificationCenter.updateSearchSettings);
 
         if (arguments != null) {
             hasMainTabs = arguments.getBoolean("hasMainTabs", false);
@@ -241,6 +240,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
+        if (search != null) {
+            search.refreshVisibility();
+        }
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(false);
         }
@@ -558,6 +560,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (listView != null) {
                 listView.adapter.update(true);
             }
+        } else if (id == NotificationCenter.updateSearchSettings) {
+            if (search != null) {
+                search.refreshVisibility();
+            }
         }
     }
 
@@ -573,12 +579,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarView.setForUserOrChat(user, avatarDrawable);
         titleView.setText(UserObject.getUserName(user));
         final StringBuilder sb = new StringBuilder();
-        if (!NekoConfig.hidePhone.Bool() && user != null) {
+        if (!GeneralConfig.HIDE_PHONE.get() && user != null) {
             sb.append(PhoneFormat.getInstance().format("+" + user.phone));
         }
         final String username = UserObject.getPublicUsername(user);
         if (username != null) {
-            sb.append(NekoConfig.hidePhone.Bool() ? "@" : " • @").append(username);
+            sb.append(GeneralConfig.HIDE_PHONE.get() ? "@" : " • @").append(username);
         }
         subtitleView.setText(sb);
 
@@ -761,7 +767,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (PasscodeHelper.isAccountHidden(a)) continue;
+            if (PasscodeManager.isAccountHidden(a)) continue;
             if (UserConfig.getInstance(a).isClientActivated() && currentAccount != a) {
                 accountNumbers.add(a);
             }
@@ -837,7 +843,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
-        if (NaConfig.INSTANCE.getShowStickersRowToplevel().Bool()) {
+        if (NavigationConfig.SHOW_STICKERS_ROW_TOPLEVEL.get()) {
             items.add(SettingCell.Factory.of(101, 0xFFF38B31, 0xFFE26314, R.drawable.msg_premium_stickers, getString(R.string.StickersName), getString(R.string.StickersNameInfo2)));
         }
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
@@ -848,8 +854,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(SettingCell.Factory.of(9, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, getString(R.string.SettingsPowerSaving), getString(R.string.SettingsPowerSavingInfo)));
         items.add(SettingCell.Factory.of(10, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));
 
-        boolean hidePremium = NaConfig.INSTANCE.getHidePremiumSection().Bool();
-        boolean hideHelp = NaConfig.INSTANCE.getHideHelpSection().Bool();
+        boolean hidePremium = NavigationConfig.HIDE_PREMIUM_SECTION.get();
+        boolean hideHelp = NavigationConfig.HIDE_HELP_SECTION.get();
         boolean hasWalletBelow = !walletAbove && getMessagesController().config.walletAvailable.get();
 
         if (!(hidePremium && hideHelp) || hasWalletBelow) {
@@ -957,6 +963,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         } else if (item.instanceOf(SettingsSearchCell.Factory.class)) {
             if (item.object instanceof ProfileActivity.SearchAdapter.SearchResult) {
                 final ProfileActivity.SearchAdapter.SearchResult r = (ProfileActivity.SearchAdapter.SearchResult) item.object;
+                if (!ProfileActivity.SearchAdapter.isSearchResultAvailable(currentAccount, r.guid)) {
+                    if (search != null) {
+                        search.refreshVisibility();
+                    }
+                    return;
+                }
                 r.open(getParentLayout());
             } else if (item.object instanceof MessagesController.FaqSearchResult) {
                 final MessagesController.FaqSearchResult r = (MessagesController.FaqSearchResult) item.object;
@@ -1047,7 +1059,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             }
             case 100: {
-                presentFragment(new NekoSettingsActivity());
+                presentFragment(new ChiyoSettingsActivity());
                 break;
             }
         }
@@ -1109,7 +1121,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     public String getVersionName() {
-        return AndroidUtil.getVersionText();
+        return DeviceUtils.getVersionText();
     }
 
     @Override
@@ -1409,7 +1421,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             subtitleView.setTranslationX(icon == 0 ? dp(2) : 0);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Theme.getActiveTheme().isMonet()) {
-                int flatHarmonizedColor = MonetHelper.harmonizeColor(ColorUtils.blendARGB(iconColorTop, iconColorBottom, 0.5f));
+                int flatHarmonizedColor = MonetColors.harmonizeColor(ColorUtils.blendARGB(iconColorTop, iconColorBottom, 0.5f));
                 iconColorTop = flatHarmonizedColor;
                 iconColorBottom = flatHarmonizedColor;
             }
@@ -1633,74 +1645,67 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private void showVersionMenu() {
         String message = versionView.getText().toString();
-        BottomBuilder builder = new BottomBuilder(getParentActivity(), false);
+        BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity(), false);
         builder.addTitle(message);
 
         builder.addItem(getString(R.string.Copy), R.drawable.msg_copy_solar, (it) -> {
             if (AndroidUtilities.addToClipboard(message)) {
                 BulletinFactory.of(SettingsActivity.this).createCopyLinkBulletin().show();
             }
-            return Unit.INSTANCE;
         });
 
         builder.addItem(BuildVars.LOGS_ENABLED ? getString(R.string.DebugMenuDisableLogs) : getString(R.string.DebugMenuEnableLogs), R.drawable.bug_solar, (it) -> {
-            AndroidUtil.toggleLogs();
+            DeviceUtils.toggleLogs();
             listView.adapter.update(true);
-            return Unit.INSTANCE;
         });
 
         builder.addItem(getString(R.string.CheckUpdate), R.drawable.msg_search_solar, (it) -> {
             Browser.openUrl(getContext(), "tg://update");
-            return Unit.INSTANCE;
         });
 
         String currentChannel = " - ";
-        switch (NaConfig.INSTANCE.getAutoUpdateChannel().Int()) {
-            case UpdateHelper.UPDATE_OFF:
+        switch (UpdateConfig.getChannel()) {
+            case UpdateConfig.CHANNEL_OFF:
                 currentChannel += getString(R.string.AutoCheckUpdateOFF);
                 break;
-            case UpdateHelper.UPDATE_CHANNEL_RELEASE:
+            case UpdateConfig.CHANNEL_RELEASE:
                 currentChannel += getString(R.string.AutoCheckUpdateRelease);
                 break;
-            case UpdateHelper.UPDATE_CHANNEL_BETA:
+            case UpdateConfig.CHANNEL_BETA:
                 currentChannel += getString(R.string.AutoCheckUpdateBeta);
                 break;
         }
 
         builder.addItem(getString(R.string.AutoCheckUpdateSwitch) + currentChannel, R.drawable.sync_outline_28, (it) -> {
-            BottomBuilder switchBuilder = new BottomBuilder(getParentActivity());
+            BottomSheetBuilder switchBuilder = new BottomSheetBuilder(getParentActivity());
             switchBuilder.addTitle(getString(R.string.AutoCheckUpdateSwitch));
-            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_OFF, (radioButtonCell) -> {
-                NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_OFF);
+            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF, (radioButtonCell) -> {
+                UpdateConfig.setChannel(UpdateConfig.CHANNEL_OFF);
                 switchBuilder.doRadioCheck(radioButtonCell);
                 AndroidUtilities.runOnUIThread(() -> {
                     switchBuilder.dismiss();
-                    UpdateHelper.cleanAppUpdate();
+                    GitHubUpdateManager.getInstance().cleanAppUpdate();
                 }, 500);
-                return Unit.INSTANCE;
             });
-            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_CHANNEL_RELEASE, (radioButtonCell) -> {
-                NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_CHANNEL_RELEASE);
+            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_RELEASE, (radioButtonCell) -> {
+                UpdateConfig.setChannel(UpdateConfig.CHANNEL_RELEASE);
                 GitHubUpdateManager.getInstance().onChannelChanged();
                 switchBuilder.doRadioCheck(radioButtonCell);
                 AndroidUtilities.runOnUIThread(() -> {
                     switchBuilder.dismiss();
                     Browser.openUrl(getContext(), "tg://update");
                 }, 500);
-                return Unit.INSTANCE;
             });
-            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_CHANNEL_BETA, (radioButtonCell) -> {
-                NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(UpdateHelper.UPDATE_CHANNEL_BETA);
+            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_BETA, (radioButtonCell) -> {
+                UpdateConfig.setChannel(UpdateConfig.CHANNEL_BETA);
                 GitHubUpdateManager.getInstance().onChannelChanged();
                 switchBuilder.doRadioCheck(radioButtonCell);
                 AndroidUtilities.runOnUIThread(() -> {
                     switchBuilder.dismiss();
                     Browser.openUrl(getContext(), "tg://update");
                 }, 500);
-                return Unit.INSTANCE;
             });
             showDialog(switchBuilder.create());
-            return Unit.INSTANCE;
         });
         builder.show();
     }

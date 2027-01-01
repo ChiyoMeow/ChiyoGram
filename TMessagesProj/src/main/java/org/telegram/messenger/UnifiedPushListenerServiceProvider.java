@@ -7,6 +7,8 @@ import org.unifiedpush.android.connector.UnifiedPush;
 
 import java.util.List;
 
+import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
+
 public class UnifiedPushListenerServiceProvider implements PushListenerController.IPushListenerServiceProvider {
     public UnifiedPushListenerServiceProvider(){}
 
@@ -23,10 +25,8 @@ public class UnifiedPushListenerServiceProvider implements PushListenerControlle
     @Override
     public void onRequestPushToken() {
         String currentPushString = SharedConfig.pushString;
-        if (!TextUtils.isEmpty(currentPushString)) {
-            FileLog.d("UnifiedPush endpoint = " + currentPushString);
-        } else {
-            FileLog.d("No UnifiedPush string found");
+        if (BuildVars.LOGS_ENABLED) {
+            FileLog.d(PushServiceCoordinator.formatEndpointPresenceDiagnostic("UnifiedPush", currentPushString));
         }
         Utilities.globalQueue.postRunnable(() -> {
             try {

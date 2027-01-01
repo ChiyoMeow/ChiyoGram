@@ -44,7 +44,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import java.util.ArrayList;
 import java.util.HashSet;
 
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
 public class GroupInviteActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
@@ -164,7 +164,7 @@ public class GroupInviteActivity extends BaseFragment implements NotificationCen
                 if (invite == null) {
                     return;
                 }
-                ProxyUtil.showQrDialog(getParentActivity(),invite.link);
+                QrCodeDialog.showQrDialog(getParentActivity(),invite.link);
             } else if (position == revokeLinkRow) {
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setMessage(LocaleController.getString(R.string.RevokeAlert));

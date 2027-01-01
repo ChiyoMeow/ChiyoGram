@@ -170,12 +170,11 @@ import java.util.HashSet;
 
 import me.vkryl.core.BitwiseUtils;
 
-import kotlin.Unit;
-import tw.nekomimi.nekogram.ui.BottomBuilder;
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.utils.AlertUtil;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
+import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class ChannelAdminLogActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private final @NonNull GlassSourceWrapped navbarContentSourceWallpaper;
@@ -2803,7 +2802,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
     }
 
     public void showOpenUrlAlert(final String url, boolean ask) {
-        if (Browser.isInternalUrl(url, null) || !ask || NekoConfig.skipOpenLinkConfirm.Bool()) {
+        if (Browser.isInternalUrl(url, null) || !ask || ChatInteractionConfig.SKIP_OPEN_LINK_CONFIRM.get()) {
             Browser.openUrl(getParentActivity(), url, true);
         } else {
             AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
@@ -3097,7 +3096,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         } else {
                             final String urlFinal = ((URLSpan) url).getURL();
                             if (longPress) {
-                                BottomBuilder builder = new BottomBuilder(getParentActivity());
+                                BottomSheetBuilder builder = new BottomSheetBuilder(getParentActivity());
                                 builder.addTitle(urlFinal);
                                 builder.addItems(
                                         new String[]{LocaleController.getString(R.string.Open), LocaleController.getString(R.string.Copy), LocaleController.getString("ShareQRCode", R.string.ShareQRCode)},
@@ -3106,7 +3105,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                                                 if (which == 0) {
                                                     Browser.openUrl(getParentActivity(), urlFinal);
                                                 } else {
-                                                    ProxyUtil.showQrDialog(getParentActivity(), urlFinal);
+                                                    QrCodeDialog.showQrDialog(getParentActivity(), urlFinal);
                                                 }
                                             } else if (which == 1) {
                                                 String url1 = urlFinal;
@@ -3116,9 +3115,8 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                                                     url1 = url1.substring(4);
                                                 }
                                                 AndroidUtilities.addToClipboard(url1);
-                                                AlertUtil.showToast(LocaleController.getString("LinkCopied", R.string.LinkCopied));
+                                                AlertHelper.showToast(LocaleController.getString("LinkCopied", R.string.LinkCopied));
                                             }
-                                            return Unit.INSTANCE;
                                         });
                                 showDialog(builder.create());
                             } else {

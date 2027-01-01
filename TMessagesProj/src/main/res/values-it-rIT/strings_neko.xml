@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="NekoSettings">N-Impostazioni</string>
+    <string name="NekoSettings">Chiyo-Impostazioni</string>
     <string name="IPv6">Preferisci IPv6</string>
     <string name="MessageMenu">Menu Messaggi</string>
     <string name="HidePhone">Nascondi numero di telefono</string>
@@ -109,7 +109,7 @@
     <string name="enhancedFileLoader">Aumenta Velocità di Download</string>
     <string name="mapDriftingFixForGoogleMaps">Fixa il Drifting di Google Maps in Cina</string>
     <string name="useOSMDroidMap">Utilizza OSMDroid Map</string>
-    <string name="UnknownNekoSettingsOption">Non esiste alcuna opzione N-Impostazioni di questo tipo.</string>
+    <string name="UnknownNekoSettingsOption">Non esiste alcuna opzione Chiyo-Impostazioni di questo tipo.</string>
     <string name="PasscodeNeeded">Devi prima abilitare il blocco con codice di accesso</string>
     <string name="PasscodeNeko">Codice</string>
     <string name="PasscodeShowInSettings">Mostra in N-Impostazioni</string>

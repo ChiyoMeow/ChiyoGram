@@ -5,8 +5,6 @@ import android.content.SharedPreferences;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.ui.Components.Paint.PersistColorPalette;
 
-import tw.nekomimi.nekogram.helpers.UserHelper;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
 
 public class AccountInstance {
 
@@ -99,14 +97,6 @@ public class AccountInstance {
 
     public SharedPreferences getNotificationsSettings() {
         return MessagesController.getNotificationsSettings(currentAccount);
-    }
-
-    public MessageHelper getMessageHelper() {
-        return MessageHelper.getInstance(currentAccount);
-    }
-
-    public UserHelper getUserHelper() {
-        return UserHelper.getInstance(currentAccount);
     }
 
     public MemberRequestsController getMemberRequestsController() {

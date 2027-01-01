@@ -1,0 +1,97 @@
+package io.github.chiyomeow.chiyogram.features.history;
+
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLRPC;
+
+/**
+ * Snapshot of message metadata captured when a message is edited or deleted.
+ */
+public final class HistorySavePreferences {
+    private final TLRPC.Message message;
+    private final int accountId;
+    private final long userId;
+    private long dialogId = -1;
+    private long topicId = -1;
+    private int messageId = -1;
+    private int requestCatchTime = -1;
+
+    public HistorySavePreferences(
+            TLRPC.Message msg,
+            int accountId,
+            long dialogId,
+            long topicId,
+            int messageId,
+            int requestCatchTime
+    ) {
+        this.message = msg;
+        this.accountId = accountId;
+        this.userId = UserConfig.getInstance(accountId).getClientUserId();
+
+        if (msg == null) {
+            return;
+        }
+
+        this.dialogId = dialogId;
+        this.topicId = topicId;
+        this.messageId = messageId;
+        this.requestCatchTime = requestCatchTime;
+    }
+
+    public HistorySavePreferences(TLRPC.Message msg, int accountId) {
+        this.message = msg;
+        this.accountId = accountId;
+        this.userId = UserConfig.getInstance(accountId).getClientUserId();
+
+        if (msg == null) {
+            return;
+        }
+
+        this.dialogId = msg.dialog_id;
+        this.topicId = MessageObject.getTopicId(accountId, msg, false);
+        this.messageId = msg.id;
+        this.requestCatchTime = (int) (System.currentTimeMillis() / 1000);
+    }
+
+    public TLRPC.Message getMessage() {
+        return message;
+    }
+
+    public int getAccountId() {
+        return accountId;
+    }
+
+    public long getUserId() {
+        return userId;
+    }
+
+    public long getDialogId() {
+        return dialogId;
+    }
+
+    public void setDialogId(long dialogId) {
+        if (dialogId == 0) {
+            return;
+        }
+        this.dialogId = dialogId;
+    }
+
+    public long getTopicId() {
+        return topicId;
+    }
+
+    public int getMessageId() {
+        return messageId;
+    }
+
+    public int getRequestCatchTime() {
+        return requestCatchTime;
+    }
+
+    public long getFromUserId() {
+        if (message == null || message.from_id == null) {
+            return 0;
+        }
+        return message.from_id.user_id;
+    }
+}

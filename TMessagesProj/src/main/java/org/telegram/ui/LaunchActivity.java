@@ -270,20 +270,20 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import kotlin.text.StringsKt;
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MonetHelper;
-import tw.nekomimi.nekogram.helpers.SettingsHelper;
-import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
-import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
-import tw.nekomimi.nekogram.updater.GitHubUpdateManager;
-import tw.nekomimi.nekogram.updater.UpdateSecurityPolicy;
-import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
-import tw.nekomimi.nekogram.utils.AlertUtil;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
-import xyz.nextalone.nagram.NaConfig;
-import tw.nekomimi.nekogram.ui.icons.IconsResources;
+import io.github.chiyomeow.chiyogram.features.appearance.icons.IconsResources;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.MonetThemeController;
+import io.github.chiyomeow.chiyogram.settings.navigation.SettingsRouter;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
+import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
+import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
+import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsActivity;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
+import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
+import io.github.chiyomeow.chiyogram.features.proxy.ProxyNetworkMonitor;
 
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class LaunchActivity extends BasePermissionsActivity implements INavigationLayout.INavigationLayoutDelegate, NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate {
     public final static String EXTRA_FORCE_NOT_INTERNAL_APPS = "force_not_internal_apps";
     public final static String EXTRA_VOIP_ANSWER_TOKEN = "voip_answer_token";
@@ -765,12 +765,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         AndroidUtilities.enableEdgeToEdge(this);
 
         Utilities.globalQueue.postRunnable(() -> {
-            EmojiHelper.getInstance().checkEmojiPacks();
+            EmojiPackManager.getInstance().checkEmojiPacks();
         });
         BackupAgent.requestBackup();
 
         RestrictedLanguagesSelectActivity.checkRestrictedLanguages(false);
-        if (Build.VERSION.SDK_INT >= 34 && NaConfig.INSTANCE.getBackAnimationStyle().Int() == ActionBarLayout.BACK_ANIMATION_PREDICTIVE) {
+        if (Build.VERSION.SDK_INT >= 34 && ExperimentalConfig.BACK_ANIMATION_STYLE.get() == ActionBarLayout.BACK_ANIMATION_PREDICTIVE) {
             if (onBackAnimationCallback == null) {
                 onBackAnimationCallback =  new OnBackAnimationCallback() {
                     private AnimationNotificationsLocker locker = new AnimationNotificationsLocker();
@@ -1271,6 +1271,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         UserConfig.getInstance(0).saveConfig(false);
 
         checkCurrentAccount();
+        io.github.chiyomeow.chiyogram.features.privacy.lastseen.LastSeenController.invalidatePendingAndCache();
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.activeAccountChanged, account);
         if (AndroidUtilities.isTablet()) {
             layersActionBarLayout.removeAllFragments();
@@ -1298,7 +1299,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (!ApplicationLoader.mainInterfacePaused) {
             ConnectionsManager.getInstance(currentAccount).setAppPaused(false, false);
         }
-        tw.nekomimi.nekogram.helpers.BotHelper.syncBotForegroundConnections(!ApplicationLoader.mainInterfacePaused, currentAccount);
+        io.github.chiyomeow.chiyogram.features.bot.BotHelper.syncBotForegroundConnections(!ApplicationLoader.mainInterfacePaused, currentAccount);
         if (UserConfig.getInstance(account).unacceptedTermsOfService != null) {
             showTosActivity(account, UserConfig.getInstance(account).unacceptedTermsOfService);
         }
@@ -1505,6 +1506,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             selectAnimatedEmojiDialog = null;
         }
         SharedConfig.appLocked = true;
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onAppLocked();
         if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
             SecretMediaViewer.getInstance().closePhoto(false, false);
         } else if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
@@ -2199,8 +2201,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                                 conferenceSlug = path.replace("call/", "");
                                             } else if (path.startsWith("addemoji/")) {
                                                 emoji = path.replace("addemoji/", "");
-                                            } else if (path.startsWith("nasettings/")) {
-                                                SettingsHelper.processDeepLink(this, data, fragment -> {
+                                            } else if (SettingsRouter.isSettingsWebPath(path)) {
+                                                SettingsRouter.processDeepLink(this, data, fragment -> {
                                                     AndroidUtilities.runOnUIThread(() -> presentFragment(fragment, false, false));
                                                     if (AndroidUtilities.isTablet()) {
                                                         actionBarLayout.showLastFragment();
@@ -2779,10 +2781,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             FileLog.e(e);
                                         }
                                         checkAppUpdate(true, null, updateAlways);
-                                    } else if (url.startsWith("tg:neko") || url.startsWith("tg://neko")) {
-                                        url = url.replace("tg:neko", "tg://t.me/nasettings").replace("tg://neko", "tg://t.me/nasettings");
+                                    } else if (SettingsRouter.normalizeTgSchemeUrl(url) != null) {
+                                        url = SettingsRouter.normalizeTgSchemeUrl(url);
                                         data = Uri.parse(url);
-                                        SettingsHelper.processDeepLink(this, data, fragment -> {
+                                        SettingsRouter.processDeepLink(this, data, fragment -> {
                                             AndroidUtilities.runOnUIThread(() -> presentFragment(fragment, false, false));
                                             if (AndroidUtilities.isTablet()) {
                                                 actionBarLayout.showLastFragment();
@@ -3291,13 +3293,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     bulletinText = "Locked in release.";
                 } else if (open_settings == 7) {
                     bulletinText = "Logs enabled.";
-                    AndroidUtil.toggleLogs();
+                    DeviceUtils.toggleLogs();
                     // ApplicationLoader.applicationContext.getSharedPreferences("systemConfig", Context.MODE_PRIVATE).edit().putBoolean("logsEnabled", BuildVars.LOGS_ENABLED = true).commit();
                 } else if (open_settings == 8) {
                     ProfileActivity.sendLogs(LaunchActivity.this, false);
                 } else if (open_settings == 9) {
                     bulletinText = "Logs disabled.";
-                    AndroidUtil.toggleLogs();
+                    DeviceUtils.toggleLogs();
                     // ApplicationLoader.applicationContext.getSharedPreferences("systemConfig", Context.MODE_PRIVATE).edit().putBoolean("logsEnabled", BuildVars.LOGS_ENABLED = false).commit();
                 }
                 NotificationCenter.getInstance(intentAccount[0]).postNotificationName(NotificationCenter.updateInterfaces, 0);
@@ -3344,7 +3346,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                     fragment = null;
                 } else if (open_settings == 100) {
-                    fragment = new NekoSettingsActivity();
+                    fragment = new ChiyoSettingsActivity();
                 } else if (ApplicationLoader.applicationLoaderInstance != null) {
                     fragment = ApplicationLoader.applicationLoaderInstance.openSettings(open_settings);
                 } else {
@@ -3543,7 +3545,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (fragment != null) {
                 Bulletin.make(fragment, layout, duration).show();
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) fragment.fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) fragment.fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignored) {}
             }
         });
@@ -3987,7 +3989,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                     getActionBarLayout().presentFragment(fragment, removeLast, false, true, false);
                 } else {
-                    AlertUtil.showToast(error);
+                    AlertHelper.showToast(error);
                     if (documentsUrisArray == null) {
                         documentsUrisArray = new ArrayList<>();
                     }
@@ -6276,13 +6278,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 }
             }
-            GitHubUpdateManager.getInstance().checkForUpdate(force, (release, error, rateLimited) -> {
+            GitHubUpdateManager.getInstance().checkForUpdateWithResult(force, result -> {
                 if (progress != null) {
                     progress.end();
                 }
-                if (isFinishing()) {
+                if (isFinishing() || result.isCancelled()) {
                     return;
                 }
+                UpdateReleaseInfo release = result.release;
+                String error = result.errorMessage;
                 if (release != null) {
                     boolean shouldShowPopup = force
                             || (!ApplicationLoader.applicationLoaderInstance.isDownloadingUpdate()
@@ -6326,7 +6330,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         final int accountNum = currentAccount;
         if (progress != null) progress.init();
-        UpdateHelper.getInstance().checkNewVersionAvailable((res, error) -> {
+        GitHubUpdateManager.completeLegacyUpdateCheck((res, error) -> {
             SharedConfig.lastUpdateCheckTime = System.currentTimeMillis();
             SharedConfig.saveConfig();
             AndroidUtilities.runOnUIThread(() -> {
@@ -7097,7 +7101,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             doNotPause = ApplicationLoader.applicationLoaderInstance.onPause();
         }
         ConnectionsManager.getInstance(currentAccount).setAppPaused(!doNotPause, false);
-        tw.nekomimi.nekogram.helpers.BotHelper.syncBotForegroundConnections(doNotPause, currentAccount);
+        io.github.chiyomeow.chiyogram.features.bot.BotHelper.syncBotForegroundConnections(doNotPause, currentAccount);
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().onPause();
         }
@@ -7170,6 +7174,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, @NonNull Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        if (isInPictureInPictureMode) {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onEnteredPictureInPicture();
+        }
         PipCoordinator.getInstance().onPictureInPictureModeChanged(isInPictureInPictureMode);
 
         if (!isInPictureInPictureMode && !isStarted) {
@@ -7399,7 +7406,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         // Check Monet color changes
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            MonetHelper.refreshMonetThemeIfChanged();
+            MonetThemeController.refreshMonetThemeIfChanged();
         }
         LocationController.onAppResumed();
         checkWasMutedByAdmin(true);
@@ -7443,12 +7450,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         }
 
-        if (NaConfig.INSTANCE.getDisableProxyWhenVpnEnabled().Bool()) {
-            ProxyUtil.registerNetworkCallback();
-        }
+        ProxyNetworkMonitor.syncRegistration();
 
         ConnectionsManager.getInstance(currentAccount).setAppPaused(false, false);
-        tw.nekomimi.nekogram.helpers.BotHelper.syncBotForegroundConnections(true, currentAccount);
+        io.github.chiyomeow.chiyogram.features.bot.BotHelper.syncBotForegroundConnections(true, currentAccount);
         updateCurrentConnectionState(currentAccount);
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().onResume();

@@ -43,11 +43,11 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.BaseCell;
 
 import me.vkryl.android.animator.BoolAnimator;
+import io.github.chiyomeow.chiyogram.features.appearance.theme.MonetThemeController;
+import io.github.chiyomeow.chiyogram.ui.theme.MonetColors;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.MonetHelper;
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.appearance.theme.ThemeConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
 public class Switch extends View implements Theme.Colorable {
 
     @Override
@@ -135,7 +135,7 @@ public class Switch extends View implements Theme.Colorable {
         checkDrawable = ContextCompat.getDrawable(context, R.drawable.floating_check).mutate();
         checkDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(trackCheckedColorKey, resourcesProvider), PorterDuff.Mode.MULTIPLY));
 
-        setHapticFeedbackEnabled(!NekoConfig.disableVibration.Bool());
+        setHapticFeedbackEnabled(!ChatInteractionConfig.DISABLE_VIBRATION.get());
     }
 
     @Keep
@@ -407,7 +407,7 @@ public class Switch extends View implements Theme.Colorable {
             return;
         }
 
-        int switchStyle = NaConfig.INSTANCE.getSwitchStyle().Int();
+        int switchStyle = ThemeConfig.SWITCH_STYLE.get();
         if (switchStyle != SWITCH_STYLE_DEFAULT) {
             drawCustomSwitch(canvas, switchStyle);
             return;
@@ -620,7 +620,7 @@ public class Switch extends View implements Theme.Colorable {
 
         int trackCheckedFillKey = trackCheckedColorKey;
         int thumbCheckedKey = thumbCheckedColorKey;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetHelper.useMonetMd3Colors()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetThemeController.useMonetMd3Colors()) {
             trackCheckedFillKey = Theme.key_dialogRoundCheckBox;
             thumbCheckedKey = Theme.getActiveTheme().isMonetNight()
                     ? Theme.key_statisticChartRipple // a1_800
@@ -637,8 +637,8 @@ public class Switch extends View implements Theme.Colorable {
 
         int trackColor = processColor(Theme.getColor(trackColorKey, resourcesProvider));
         int md3PermissionTrackColor = trackColor;
-        if (isMd3PermissionStyle && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetHelper.useMonetMd3Colors()) {
-            md3PermissionTrackColor = processColor(MonetHelper.harmonizeColor(md3PermissionTrackColor));
+        if (isMd3PermissionStyle && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetThemeController.useMonetMd3Colors()) {
+            md3PermissionTrackColor = processColor(MonetColors.harmonizeColor(md3PermissionTrackColor));
         }
         int md3OffTrackFillColor = 0;
         if (isMd3) {

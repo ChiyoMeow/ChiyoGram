@@ -67,9 +67,9 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.filters.ReactionFilter;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.filters.ReactionFilter;
 
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
 public class ReactionsLayoutInBubble {
 
     private final static int ANIMATION_TYPE_IN = 1;
@@ -242,7 +242,7 @@ public class ReactionsLayoutInBubble {
                         reactionCount = visibleReactionCounts.get(i);
                     }
                     ReactionButton old = null;
-                    if (!NaConfig.INSTANCE.getPremiumItemStarInReactions().Bool() && reactionCount.reaction instanceof TLRPC.TL_reactionPaid) {
+                    if (!ChatBehaviorConfig.PREMIUM_ITEM_STAR_IN_REACTIONS.get() && reactionCount.reaction instanceof TLRPC.TL_reactionPaid) {
                         continue;
                     }
                     for (int j = 0; j < oldButtons.size(); ++j) {
@@ -942,7 +942,7 @@ public class ReactionsLayoutInBubble {
                         Drawable thumb = svgThumb != null ? svgThumb : Emoji.getEmojiDrawable(visibleReaction.emojicon);
                         imageReceiver.setImage(ImageLocation.getForDocument(r.center_icon), "40_40_lastreactframe", thumb, "webp", r, 1);
                     } else {
-                        imageReceiver.setImageBitmap(tw.nekomimi.nekogram.helpers.BotHelper.getReactionEmojiDrawable(visibleReaction.emojicon, 1));
+                        imageReceiver.setImageBitmap(io.github.chiyomeow.chiyogram.features.bot.BotHelper.getReactionEmojiDrawable(visibleReaction.emojicon, 1));
                     }
                 } else if (visibleReaction.documentId != 0) {
                     animatedEmojiDrawable = new AnimatedEmojiDrawable(getCacheType(), currentAccount, visibleReaction.documentId);

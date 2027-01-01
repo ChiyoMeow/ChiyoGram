@@ -68,9 +68,9 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Timer;
 
-import tw.nekomimi.nekogram.settings.NekoTranslatorSettingsActivity;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.settings.screens.TranslatorSettingsActivity;
 
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 public class LanguageSelectActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private ListAdapter listAdapter;
@@ -261,7 +261,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
                     }
                     return;
                 } else if (view instanceof TextCell) {
-                    presentFragment(new NekoTranslatorSettingsActivity());
+                    presentFragment(new TranslatorSettingsActivity());
                     return;
                 } else if (view instanceof TextSettingsCell) {
 //                    if (listAdapter.getItemViewType(position) == VIEW_TYPE_SETTINGS_2) {
@@ -349,7 +349,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
                         });
                     }
 
-                    if (!NaConfig.INSTANCE.getKeepTranslatorPreferences().Bool()) {
+                    if (!TranslatorConfig.KEEP_TRANSLATOR_PREFERENCES.get()) {
                         String langCode = localeInfo.pluralLangCode,
                                 prevLangCode = prevLocale.pluralLangCode;
                         HashSet<String> selectedLanguages = RestrictedLanguagesSelectActivity.getRestrictedLanguages();

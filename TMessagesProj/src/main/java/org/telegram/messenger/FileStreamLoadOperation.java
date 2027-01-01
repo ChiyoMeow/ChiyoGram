@@ -94,7 +94,8 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
         document.id = Utilities.parseLong(uri.getQueryParameter("id"));
         document.size = Utilities.parseLong(uri.getQueryParameter("size"));
         document.dc_id = Utilities.parseInt(uri.getQueryParameter("dc"));
-        document.mime_type = uri.getQueryParameter("mime");
+        String rawMime = uri.getQueryParameter("mime");
+        document.mime_type = (rawMime != null && !rawMime.trim().isEmpty()) ? rawMime.trim() : "video/mp4";
         document.file_reference = Utilities.hexToBytes(uri.getQueryParameter("reference"));
         TLRPC.TL_documentAttributeFilename filename = new TLRPC.TL_documentAttributeFilename();
         filename.file_name = uri.getQueryParameter("name");
@@ -289,28 +290,63 @@ public class FileStreamLoadOperation implements DataSource, FileLoadOperationStr
 
     @Nullable
     public static Uri prepareUri(int currentAccount, TLRPC.Document document, Object parent) {
+        if (document == null) {
+            return null;
+        }
         String attachFileName = FileLoader.getAttachFileName(document);
         File file = FileLoader.getInstance(currentAccount).getPathToAttach(document);
 
         if (file != null && file.exists()) {
             return Uri.fromFile(file);
         }
+        String query = buildEncodedStreamQuery(
+                currentAccount,
+                document,
+                FileLoader.getInstance(currentAccount).getFileReference(parent),
+                FileLoader.getDocumentFileName(document)
+        );
+        return query != null ? Uri.parse("tg://" + attachFileName + "?" + query) : null;
+    }
+
+    /**
+     * Pure-Java streaming query string encoder shared by {@link #prepareUri} and JVM unit tests.
+     * Normalizes missing/blank MIME types to {@code "video/mp4"} and null filenames to {@code ""}
+     * before URL encoding.
+     */
+    @Nullable
+    public static String buildEncodedStreamQuery(
+            int currentAccount,
+            @Nullable TLRPC.Document document,
+            int fileReferenceId,
+            @Nullable String documentFileName
+    ) {
+        if (document == null) {
+            return null;
+        }
         try {
-            String params =
-                "?account=" + currentAccount +
-                "&id=" + document.id +
-                "&hash=" + document.access_hash +
-                "&dc=" + document.dc_id +
-                "&size=" + document.size +
-                "&mime=" + URLEncoder.encode(document.mime_type, "UTF-8") +
-                "&rid=" + FileLoader.getInstance(currentAccount).getFileReference(parent) +
-                "&name=" + URLEncoder.encode(FileLoader.getDocumentFileName(document), "UTF-8") +
-                "&reference=" + Utilities.bytesToHex(document.file_reference != null ? document.file_reference : new byte[0]);
-            return Uri.parse("tg://" + attachFileName + params);
+            String safeMime = (document.mime_type != null && !document.mime_type.trim().isEmpty())
+                    ? document.mime_type.trim()
+                    : "video/mp4";
+            String safeName = documentFileName != null ? documentFileName : "";
+            byte[] ref = document.file_reference != null ? document.file_reference : new byte[0];
+            StringBuilder hexRef = new StringBuilder(ref.length * 2);
+            for (byte b : ref) {
+                hexRef.append(Character.forDigit((b >>> 4) & 0xF, 16));
+                hexRef.append(Character.forDigit(b & 0xF, 16));
+            }
+            return "account=" + currentAccount +
+                    "&id=" + document.id +
+                    "&hash=" + document.access_hash +
+                    "&dc=" + document.dc_id +
+                    "&size=" + document.size +
+                    "&mime=" + URLEncoder.encode(safeMime, "UTF-8") +
+                    "&rid=" + fileReferenceId +
+                    "&name=" + URLEncoder.encode(safeName, "UTF-8") +
+                    "&reference=" + hexRef.toString().toUpperCase(java.util.Locale.US);
         } catch (UnsupportedEncodingException e) {
             FileLog.e(e);
+            return null;
         }
-        return null;
     }
 
 

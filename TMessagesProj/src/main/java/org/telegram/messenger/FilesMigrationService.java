@@ -36,10 +36,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import io.github.chiyomeow.chiyogram.utils.FileUtils;
 
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.utils.FileUtil;
-
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 @RequiresApi(api = Build.VERSION_CODES.R)
 public class FilesMigrationService extends Service {
 
@@ -67,7 +66,7 @@ public class FilesMigrationService extends Service {
         Notification notification = new Notification.Builder(this, NotificationsController.OTHER_NOTIFICATIONS_CHANNEL)
                 .setContentTitle(LocaleController.getString(R.string.MigratingFiles))
                 .setAutoCancel(false)
-                .setSmallIcon(R.drawable.notification)
+                .setSmallIcon(NotificationsController.getNotificationIconResId())
                 .build();
 
         isRunning = true;
@@ -93,7 +92,7 @@ public class FilesMigrationService extends Service {
     }
 
     public void migrateOldFolder() {
-        File path = new File(NekoConfig.cachePath.String());
+        File path = new File(GeneralConfig.CACHE_PATH.get());
         if (!path.exists() || !path.isDirectory()) {
             return;
         }
@@ -131,7 +130,7 @@ public class FilesMigrationService extends Service {
 
         File oldCacheDir = new File(path, "caches");
         if (oldCacheDir.exists()) {
-            FileUtil.deleteDirectory(oldCacheDir);
+            FileUtils.deleteDirectory(oldCacheDir);
         }
 
         long dt = System.currentTimeMillis() - moveStart;
@@ -205,7 +204,7 @@ public class FilesMigrationService extends Service {
                 Notification notification = new Notification.Builder(FilesMigrationService.this, NotificationsController.OTHER_NOTIFICATIONS_CHANNEL)
                         .setContentTitle(LocaleController.getString(R.string.MigratingFiles))
                         .setContentText(String.format("%s/%s", currentCount, totalFilesCount))
-                        .setSmallIcon(R.drawable.notification)
+                        .setSmallIcon(NotificationsController.getNotificationIconResId())
                         .setAutoCancel(false)
                         .setProgress(totalFilesCount, currentCount, false)
                         .build();
@@ -221,7 +220,7 @@ public class FilesMigrationService extends Service {
             return;
         }
 
-        File path = new File(NekoConfig.cachePath.String());
+        File path = new File(GeneralConfig.CACHE_PATH.get());
         if (!path.exists() || !path.isDirectory()) {
             return;
         }

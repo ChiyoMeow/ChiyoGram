@@ -141,9 +141,9 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Objects;
 
-import tw.nekomimi.nekogram.helpers.LocalNameHelper;
-import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
-import xyz.nextalone.nagram.helper.BookmarksHelper;
+import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
+import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 
 public class CacheControlActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
@@ -403,7 +403,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 return;
             }
             stickersCacheSize += cacheEmojiSize;
-            cacheCustomEmojiSize = EmojiHelper.getInstance().getEmojiSize();
+            cacheCustomEmojiSize = EmojiPackManager.getInstance().getEmojiSize();
             if (canceled) {
                 return;
             }
@@ -1086,7 +1086,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 if (file != null) {
                     cleanDirJava(file.getAbsolutePath(), 3, null, updateProgress);
                 }
-                EmojiHelper.getInstance().deleteAll();
+                EmojiPackManager.getInstance().deleteAll();
                 clearDirI[0]++;
                 next.run();
             }
@@ -1144,7 +1144,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 stickersCacheSize = getDirectorySize(new File(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), "acache"), documentsMusicType);
                 cacheEmojiSize = getDirectorySize(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE), 3);
                 stickersCacheSize += cacheEmojiSize;
-                cacheCustomEmojiSize = EmojiHelper.getInstance().getEmojiSize();
+                cacheCustomEmojiSize = EmojiPackManager.getInstance().getEmojiSize();
                 stickersCacheSize += cacheCustomEmojiSize;
             }
         }
@@ -1284,11 +1284,20 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                                 AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
                                 progressDialog.setCanCancel(false);
                                 progressDialog.show();
+                                final int accountId = currentAccount;
+                                final long expectedUserId = getUserConfig().getClientUserId();
                                 Utilities.globalQueue.postRunnable(() -> {
-                                    BookmarksHelper.clearAllBookmarks(currentAccount);
+                                    boolean cleared = false;
+                                    if (org.telegram.messenger.UserConfig.getInstance(accountId).getClientUserId() == expectedUserId) {
+                                        BookmarkRepository.clearAllBookmarksForUser(accountId, expectedUserId);
+                                        cleared = true;
+                                    }
+                                    final boolean showDone = cleared;
                                     AndroidUtilities.runOnUIThread(() -> {
                                         progressDialog.dismiss();
-                                        BulletinFactory.of(CacheControlActivity.this).createSimpleBulletin(R.raw.done, getString(R.string.ClearAllBookmarksNotification)).show();
+                                        if (showDone) {
+                                            BulletinFactory.of(CacheControlActivity.this).createSimpleBulletin(R.raw.done, getString(R.string.ClearAllBookmarksNotification)).show();
+                                        }
                                     });
                                 });
                             })
@@ -1304,7 +1313,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                                 progressDialog.setCanCancel(false);
                                 progressDialog.show();
                                 Utilities.globalQueue.postRunnable(() -> {
-                                    LocalNameHelper.clearAllLocalNameOverrides();
+                                    LocalNameRepository.clearAllLocalNameOverrides();
                                     AndroidUtilities.runOnUIThread(() -> {
                                         progressDialog.dismiss();
                                         BulletinFactory.of(CacheControlActivity.this).createSimpleBulletin(R.raw.done, getString(R.string.ResetChatNameNotification)).show();

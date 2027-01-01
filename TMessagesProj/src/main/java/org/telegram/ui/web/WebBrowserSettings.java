@@ -66,8 +66,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.general.GeneralConfig;
 public class WebBrowserSettings extends UniversalFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private Drawable addIcon;
@@ -363,7 +362,7 @@ items.add(UItem.asShadow(LocaleController.getString(R.string.BrowserSettingsNeve
             items.add(UItem.asCheck(13, "only local IV").setChecked(SharedConfig.onlyLocalInstantView));
         }
         items.add(UItem.asHeader(getString(R.string.NekoSettings)));
-        items.add(UItem.asCheck(14, getString(R.string.DisableInAppBrowserGestures)).setChecked(NaConfig.INSTANCE.getDisableInAppBrowserGestures().Bool()));
+        items.add(UItem.asCheck(14, getString(R.string.DisableInAppBrowserGestures)).setChecked(GeneralConfig.DISABLE_IN_APP_BROWSER_GESTURES.get()));
     }
 
     @Override
@@ -375,7 +374,7 @@ items.add(UItem.asShadow(LocaleController.getString(R.string.BrowserSettingsNeve
             SharedConfig.toggleLocalInstantView();
             ((TextCheckCell) view).setChecked(SharedConfig.onlyLocalInstantView);
         } else if (item.id == 14) {
-            ((TextCheckCell) view).setChecked(NaConfig.INSTANCE.getDisableInAppBrowserGestures().toggleConfigBool());
+            ((TextCheckCell) view).setChecked(GeneralConfig.DISABLE_IN_APP_BROWSER_GESTURES.toggle());
         } else if (item.id == BUTTON_BROWSER_CLOSE_BUTTON) {
             final boolean newUseCustomTabs = !getMessagesController().isWebBrowserUseCustomTabs();
 

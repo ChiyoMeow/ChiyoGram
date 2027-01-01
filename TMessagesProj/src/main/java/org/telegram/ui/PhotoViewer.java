@@ -345,28 +345,37 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import kotlin.Unit;
-import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.NekoXConfig;
-import tw.nekomimi.nekogram.helpers.ChatsHelper;
-import tw.nekomimi.nekogram.llm.LlmConfig;
-import tw.nekomimi.nekogram.translate.Translator;
-import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.utils.AlertUtil;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
-import tw.nekomimi.nekogram.utils.ProxyUtil;
-import xyz.nextalone.nagram.NaConfig;
-import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.streaming.MediaStreamingProvider;
+import io.github.chiyomeow.chiyogram.features.messages.ChatsHelper;
+import io.github.chiyomeow.chiyogram.features.translator.PinnedTranslationTracker;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationLocaleUtils;
+import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
+import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
+import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
+import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationSelectorPopups;
+import io.github.chiyomeow.chiyogram.features.llm.LlmConfig;
+import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
+import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
+import io.github.chiyomeow.chiyogram.ui.dialogs.QrCodeDialog;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
+import io.github.chiyomeow.chiyogram.features.media.VideoFrameClipboardHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageClipboardHelper;
+import io.github.chiyomeow.chiyogram.features.messages.MessageMediaPathResolver;
+import io.github.chiyomeow.chiyogram.features.media.streaming.MediaStreamingProvider;
 
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.core.reference.ReferenceList;
 
+import io.github.chiyomeow.chiyogram.features.appearance.dialogs.DialogAppearanceConfig;
+import io.github.chiyomeow.chiyogram.features.media.MediaConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatInteractionConfig;
+import io.github.chiyomeow.chiyogram.features.messages.menus.ChatMenuConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 @SuppressLint("WrongConstant")
 @SuppressWarnings("unchecked")
 @OptIn(markerClass = UnstableApi.class)
 public class PhotoViewer implements NotificationCenter.NotificationCenterDelegate, GestureDetector2.OnGestureListener, GestureDetector2.OnDoubleTapListener, FactorAnimator.Target {
-    private static final boolean centerTitle = NaConfig.INSTANCE.getCenterActionBarTitle().Bool() && NaConfig.INSTANCE.getCenterActionBarTitleType().Int() != 2;
+    private static final boolean centerTitle = DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE.get() && DialogAppearanceConfig.CENTER_ACTION_BAR_TITLE_TYPE.get() != 2;
     private static final int ANIMATOR_ID_POLL_ATTACH_BUTTONS_VISIBLE = 0;
     private final BoolAnimator animatorPollAttachButtonsVisibility = new BoolAnimator(ANIMATOR_ID_POLL_ATTACH_BUTTONS_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
 
@@ -1474,7 +1483,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         bottomSheet.scrollNavBar = true;
         bottomSheet.show();
         try {
-            if (!NekoConfig.disableVibration.Bool()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } catch (Exception ignore) {}
         bottomSheet.setItemColor(0,0xffffffff, 0xffffffff);
         bottomSheet.setItemColor(1,0xffffffff, 0xffffffff);
@@ -4651,7 +4660,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 return;
             }
 
-            if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+            if (SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
                 return;
             }
 
@@ -5266,9 +5275,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             showDownloadAlert();
                             return;
                         }
-                        ProxyUtil.tryReadQR(parentActivity, bitmap);
+                        QrCodeDialog.tryReadQR(parentActivity, bitmap);
                     } catch (Exception ignored) {
-                        AlertUtil.showToast(LocaleController.getString("NoQrFound", R.string.NoQrFound));
+                        AlertHelper.showToast(LocaleController.getString("NoQrFound", R.string.NoQrFound));
                     }
                 } else if (id == gallery_menu_showall) {
                     if (currentDialogId != 0) {
@@ -5433,10 +5442,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                 for (int a = 0; a < dids.size(); a++) {
                                     long did = dids.get(a).dialogId;
                                     if (message != null) {
-                                        SendMessagesHelper.getInstance(currentAccount).sendMessage(SendMessagesHelper.SendMessageParams.of(message.toString(), did, null, null, null, true, null, null, null, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0, null, false));
+                                        SendMessagesHelper.getInstance(currentAccount).sendMessage(SendMessagesHelper.SendMessageParams.of(message.toString(), did, null, null, null, true, null, null, null, !GhostConfig.isSilentMessageByDefaultEffective(), 0, 0, null, false));
                                     }
                                     boolean effectiveNoQuote = id == gallery_menu_send_noquote || (currentMessageObject != null && currentMessageObject.isAyuDeleted());
-                                    SendMessagesHelper.getInstance(currentAccount).sendMessage(fmessages, did, effectiveNoQuote, false, !NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0);
+                                    SendMessagesHelper.getInstance(currentAccount).sendMessage(fmessages, did, effectiveNoQuote, false, !GhostConfig.isSilentMessageByDefaultEffective(), 0, 0);
                                 }
                                 fragment1.finishFragment();
                                 if (parentChatActivityFinal != null) {
@@ -5911,7 +5920,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
 
                     if (f != null && f.exists()) {
-                        MessageHelper.addFileToClipboard(f, () -> BulletinFactory.of(containerView, null).createCopyBulletin(LocaleController.getString("PhotoCopied", R.string.PhotoCopied)).show());
+                        MessageClipboardHelper.copyFileToClipboard(f, () -> BulletinFactory.of(containerView, null).createCopyBulletin(LocaleController.getString("PhotoCopied", R.string.PhotoCopied)).show());
                     } else {
                         showDownloadAlert();
                     }
@@ -5921,9 +5930,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                     final long currentPosition = videoPlayer.getCurrentPosition();
                     final MessageObject messageObject = currentMessageObject;
-                    final String videoPath = messageObject != null ? MessageHelper.getPathToMessage(messageObject) : null;
+                    final String videoPath = messageObject != null ? MessageMediaPathResolver.resolvePath(messageObject) : null;
                     final File videoFile = !TextUtils.isEmpty(videoPath) ? new File(videoPath) : null;
-                    MessageHelper.copyVideoFrameToClipboard(videoFile, currentPosition, containerView, resourcesProvider, () -> {
+                    VideoFrameClipboardHelper.copyVideoFrameToClipboard(videoFile, currentPosition, containerView, resourcesProvider, () -> {
                         if (captureCurrentVideoFrameToClipboard()) {
                             return;
                         }
@@ -5985,8 +5994,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         menuItem.hideSubItem(gallery_menu_translate);
                         menuItem.showSubItem(gallery_menu_hide_translation);
                     }, 32);
+                    MessagesController.getInstance(currentAccount).getTranslateController().translatePhoto(
+                            messageObject, () -> onPhotoTranslationFinished(messageObject));
                     updateCaptionTranslated();
-                    MessagesController.getInstance(currentAccount).getTranslateController().translatePhoto(messageObject, PhotoViewer.this::updateCaptionTranslated);
                 } else if (id == gallery_menu_hide_translation) {
                     captionTranslated = false;
                     AndroidUtilities.runOnUIThread(() -> {
@@ -6208,17 +6218,17 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         menuItem.addSubItem(gallery_menu_showinchat, R.drawable.msg_message, getString(R.string.ShowInChat)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_create_sticker, R.drawable.msg_sticker, getString(R.string.CreateSticker)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_reply, R.drawable.menu_reply, getString(R.string.Reply)).setColors(0xfffafafa, 0xfffafafa);
-        if (NaConfig.INSTANCE.getMediaViewerMenuItemForward().Bool()) menuItem.addSubItem(gallery_menu_send_forward, R.drawable.msg_forward, getString(R.string.Forward)).setColors(0xfffafafa, 0xfffafafa);
-        if (NaConfig.INSTANCE.getMediaViewerMenuItemNoQuoteForward().Bool()) menuItem.addSubItem(gallery_menu_send_noquote, R.drawable.msg_forward_noquote, getString(R.string.NoQuoteForward)).setColors(0xfffafafa, 0xfffafafa);
+        if (ChatMenuConfig.MEDIA_VIEWER_FORWARD.get()) menuItem.addSubItem(gallery_menu_send_forward, R.drawable.msg_forward, getString(R.string.Forward)).setColors(0xfffafafa, 0xfffafafa);
+        if (ChatMenuConfig.MEDIA_VIEWER_NO_QUOTE_FORWARD.get()) menuItem.addSubItem(gallery_menu_send_noquote, R.drawable.msg_forward_noquote, getString(R.string.NoQuoteForward)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_report, R.drawable.msg_report, getString(R.string.ReportProfilePhoto)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_share, R.drawable.msg_shareout, getString(R.string.ShareFile)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_masks2, R.drawable.msg_sticker, getString(R.string.ShowStickers)).setColors(0xfffafafa, 0xfffafafa);
         //menuItem.addSubItem(gallery_menu_edit_avatar, R.drawable.photo_paint, LocaleController.getString(R.string.EditPhoto)).setColors(0xfffafafa, 0xfffafafa);
 
-        if (NaConfig.INSTANCE.getMediaViewerMenuItemCopyPhoto().Bool()) menuItem.addSubItem(gallery_menu_copy, R.drawable.msg_copy_photo, getString(R.string.CopyPhoto)).setColors(0xfffafafa, 0xfffafafa);
-        if (NaConfig.INSTANCE.getMediaViewerMenuItemCopyFrame().Bool()) menuItem.addSubItem(gallery_menu_copy_frame, R.drawable.msg_copy_photo, getString(R.string.CopyVideoFrame)).setColors(0xfffafafa, 0xfffafafa);
-        if (NaConfig.INSTANCE.getMediaViewerMenuItemSetProfilePhoto().Bool()) menuItem.addSubItem(gallery_menu_set_photo, R.drawable.msg_openprofile, getString(R.string.SetProfilePhoto)).setColors(0xfffafafa, 0xfffafafa);
-        if (NaConfig.INSTANCE.getMediaViewerMenuItemScanQRCode().Bool()) menuItem.addSubItem(gallery_menu_scan, R.drawable.msg_qrcode, getString(R.string.ScanQRCode)).setColors(0xfffafafa, 0xfffafafa);
+        if (ChatMenuConfig.MEDIA_VIEWER_COPY_PHOTO.get()) menuItem.addSubItem(gallery_menu_copy, R.drawable.msg_copy_photo, getString(R.string.CopyPhoto)).setColors(0xfffafafa, 0xfffafafa);
+        if (ChatMenuConfig.MEDIA_VIEWER_COPY_FRAME.get()) menuItem.addSubItem(gallery_menu_copy_frame, R.drawable.msg_copy_photo, getString(R.string.CopyVideoFrame)).setColors(0xfffafafa, 0xfffafafa);
+        if (ChatMenuConfig.MEDIA_VIEWER_SET_PROFILE_PHOTO.get()) menuItem.addSubItem(gallery_menu_set_photo, R.drawable.msg_openprofile, getString(R.string.SetProfilePhoto)).setColors(0xfffafafa, 0xfffafafa);
+        if (ChatMenuConfig.MEDIA_VIEWER_SCAN_QR_CODE.get()) menuItem.addSubItem(gallery_menu_scan, R.drawable.msg_qrcode, getString(R.string.ScanQRCode)).setColors(0xfffafafa, 0xfffafafa);
 
         menuItem.addSubItem(gallery_menu_set_as_main, R.drawable.msg_openprofile, getString(R.string.SetAsMain)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_translate, R.drawable.msg_translate, getString(R.string.TranslateMessage)).setColors(0xfffafafa, 0xfffafafa);
@@ -7738,7 +7748,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (parentChatActivity != null && parentChatActivity.isInScheduleMode() && !parentChatActivity.isEditingMessageMedia()) {
                 showScheduleDatePickerDialog();
             } else {
-                sendPressed(!NaConfig.INSTANCE.getSilentMessageByDefault().Bool(), 0, 0);
+                sendPressed(!GhostConfig.isSilentMessageByDefaultEffective(), 0, 0);
             }
         });
         pickerViewSendButton.setOnLongClickListener(view -> {
@@ -7764,7 +7774,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             final boolean canEdit = placeProvider != null && placeProvider.canEdit(currentIndex);
             final boolean canReplace = placeProvider != null && placeProvider.canReplace(currentIndex);
             final boolean userIsSelf = UserObject.isUserSelf(user);
-            final boolean silentByDefault = NaConfig.INSTANCE.getSilentMessageByDefault().Bool();
+            final boolean silentByDefault = GhostConfig.isSilentMessageByDefaultEffective();
 
             Object currentObject = imagesArrLocals.get(currentIndex);
             boolean canSpoiler = fragment instanceof ChatActivity && !((ChatActivity) fragment).isSecretChat() && currentObject instanceof MediaController.PhotoEntry;
@@ -7798,15 +7808,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             final boolean showCaptionTranslate = captionEdit != null && captionEdit.getText().length() > 0 && (!canEdit || canReplace);
             final boolean showSpoiler = canSpoiler && (!canEdit || canReplace);
             final boolean multipleSelected = placeProvider != null &&  placeProvider.getSelectedCount() > 1;
-            final String languageText = Translator.getInputTranslateLangForChat(ChatsHelper.getChatId()).toUpperCase();
+            final String languageText = TranslatorConfig.getInputTranslateLangForChat(ChatsHelper.getChatId()).toUpperCase();
 
             final ItemOptions options = ItemOptions.makeOptions(containerView, new DarkThemeResourceProvider(), view)
                 .setGravity(Gravity.RIGHT);
-            if (showCaptionTranslate && LlmConfig.isLLMTranslatorAvailable() && !LlmConfig.llmIsDefaultProvider()) {
-                addTranslateCommentOption(options, R.drawable.magic_stick_solar, getString(R.string.TranslateMessageLLM) + ' ' + "(" + languageText + ")", Translator.providerLLMTranslator);
+            if (showCaptionTranslate && LlmConfig.isLLMTranslatorAvailable() && !TranslatorConfig.isLlmDefaultProvider()) {
+                addTranslateCommentOption(options, R.drawable.magic_stick_solar, getString(R.string.TranslateMessageLLM) + ' ' + "(" + languageText + ")", TranslationProviderId.LLM);
             }
             if (showCaptionTranslate) {
-                addTranslateCommentOption(options, LlmConfig.llmIsDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate, getString(R.string.TranslateMessage) + ' ' + "(" + languageText + ")", 0);
+                addTranslateCommentOption(options, TranslatorConfig.isLlmDefaultProvider() ? R.drawable.magic_stick_solar : R.drawable.ic_translate, getString(R.string.TranslateMessage) + ' ' + "(" + languageText + ")", TranslationProviderId.AUTO);
             }
             options
                 .addIf(showSendAsFile, R.drawable.msg_sendfile, getString(multipleSelected ? R.string.SendAsFiles : R.string.SendAsFile), () -> sendPressed(!silentByDefault, 0, 0, false, true, false))
@@ -7827,7 +7837,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
             if (options.getItemsCount() == 0) return false;
             try {
-                if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                if (!ChatInteractionConfig.DISABLE_VIBRATION.get()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             } catch (Exception ignored) {}
 
             options.show();
@@ -8359,15 +8369,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void addTranslateCommentOption(ItemOptions options, int icon, CharSequence text, int provider) {
-        options.add(icon, text, () -> translateComment(Translator.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()), provider));
+        options.add(icon, text, () -> translateComment(TranslatorConfig.getInputTranslateLangLocaleForChat(ChatsHelper.getChatId()), provider));
         ActionBarMenuSubItem item = options.getLast();
         if (item != null) {
             item.setOnLongClickListener(v -> {
-                Translator.showTargetLangSelect(item, true, locale -> {
+                TranslationSelectorPopups.showTargetLangSelect(item, true, locale -> {
                     options.dismiss();
                     translateComment(locale, provider);
-                    Translator.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslatorKt.getLocale2code(locale));
-                    return Unit.INSTANCE;
+                    TranslatorConfig.setInputTranslateLangForChat(ChatsHelper.getChatId(), TranslationLocaleUtils.formatLocaleCode(locale));
                 });
                 return true;
             });
@@ -8378,35 +8387,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (captionEdit == null) return;
 
         String origin = captionEdit.getText().toString();
-        Translator.translate(target, origin, provider, new Translator.Companion.TranslateCallBack() {
-
-            final AtomicBoolean cancel = new AtomicBoolean();
-            AlertDialog status = AlertUtil.showProgress(parentActivity);
-
-            {
-                status.setOnCancelListener((__) -> {
-                    cancel.set(true);
-                });
-                status.show();
-            }
-
-            @Override
-            public void onSuccess(@NotNull String translation) {
-                status.dismiss();
-                captionEdit.setText(translation);
-                setCaption(captionEdit.getText());
-            }
-
-            @Override
-            public void onFailed(boolean unsupported, @NotNull String message) {
-                status.dismiss();
-                AlertUtil.showTransFailedDialog(parentActivity, unsupported, message, () -> {
-                    status = AlertUtil.showProgress(parentActivity);
-                    status.show();
-                    Translator.translate(origin, this);
-                });
-            }
-        });
+        DialogTranslationController.translateInlineInput(
+                parentActivity,
+                target,
+                origin,
+                provider,
+                null,
+                currentAccount,
+                translation -> {
+                    if (captionEdit != null) {
+                        captionEdit.setText(translation);
+                        setCaption(captionEdit.getText());
+                    }
+                }
+        );
     }
 
 
@@ -9496,6 +9490,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (videoPlayer == null || !textureUploaded || changingTextureView || switchingInlineMode || isInline) {
             return;
         }
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onEnteredPictureInPicture();
         if (PipInstance != null) {
             PipInstance.destroyPhotoViewer();
         }
@@ -10760,6 +10755,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             isPlaying = false;
             AndroidUtilities.cancelRunOnUIThread(updateProgressRunnable);
             if (playbackState == ExoPlayer.STATE_ENDED) {
+                if (videoPlayer != null) {
+                    io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onPlayerCompleted(videoPlayer);
+                }
                 if (isCurrentVideo) {
                     if (!videoTimelineView.isDragging()) {
                         videoTimelineView.setProgress(videoTimelineView.getLeftProgress());
@@ -10795,6 +10793,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     pipSession.onVideoCompleted();
                 }
             }
+        }
+        if (videoPlayer != null && isVisible() && playWhenReady && playbackState == ExoPlayer.STATE_READY) {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance()
+                    .warmBindIfEligible(buildBackgroundVideoEligibility(
+                            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason.SCREEN_OFF));
         }
         invalidatePipSession();
         videoPlayerSeekbar.updateTimestamps(currentMessageObject, getVideoDuration());
@@ -11014,11 +11017,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     if (videoPlayer != player) {
                         return;
                     }
+                    io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onPlayerError(player);
                     FileLog.e(e);
                     if (!menuItem.isSubItemVisible(gallery_menu_openin)) {
                         return;
                     }
-                    if (currentMessageObject != null && currentMessageObject.isGif() && NekoConfig.takeGIFasVideo.Bool()) {
+                    if (currentMessageObject != null && currentMessageObject.isGif() && MediaConfig.TAKE_GIF_AS_VIDEO.get()) {
                         return;
                     }
                     AlertDialog.Builder builder = new AlertDialog.Builder(parentActivity, resourcesProvider);
@@ -11401,7 +11405,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         hidePipFrame();
         usedSurfaceView = false;
         releasePipSession();
+        clearPendingBackgroundSurfaceRestoreCallback();
         if (videoPlayer != null) {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onPlayerReleased(videoPlayer);
             cancelVideoPlayRunnable();
             AndroidUtilities.cancelRunOnUIThread(setLoadingRunnable);
             AndroidUtilities.cancelRunOnUIThread(hideActionBarRunnable);
@@ -14967,7 +14973,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogPhotosUpdate, dialogPhotos);
             }
         }
-        if (currentMessageObject != null && (currentMessageObject.isVideo() || (currentMessageObject.isGif() && NekoConfig.takeGIFasVideo.Bool())) || currentBotInlineResult != null && (currentBotInlineResult.type.equals("video") || MessageObject.isVideoDocument(currentBotInlineResult.document)) || (pageBlocksAdapter != null && (pageBlocksAdapter.isVideo(index) || pageBlocksAdapter.isHardwarePlayer(index))) || (sendPhotoType == SELECT_TYPE_NO_SELECT && ((MediaController.PhotoEntry)imagesArrLocals.get(index)).isVideo)) {
+        if (currentMessageObject != null && (currentMessageObject.isVideo() || (currentMessageObject.isGif() && MediaConfig.TAKE_GIF_AS_VIDEO.get())) || currentBotInlineResult != null && (currentBotInlineResult.type.equals("video") || MessageObject.isVideoDocument(currentBotInlineResult.document)) || (pageBlocksAdapter != null && (pageBlocksAdapter.isVideo(index) || pageBlocksAdapter.isHardwarePlayer(index))) || (sendPhotoType == SELECT_TYPE_NO_SELECT && ((MediaController.PhotoEntry)imagesArrLocals.get(index)).isVideo)) {
             playerAutoStarted = true;
             onActionClick(false);
         } else if (!imagesArrLocals.isEmpty()) {
@@ -15064,7 +15070,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             newMessageObject = imagesArr.get(switchingToIndex);
             newMessageObject.updateTranslation();
             isLivePhoto = newMessageObject.isLivePhoto();
-            isVideo = newMessageObject.isVideo() || (newMessageObject.isGif() && NekoConfig.takeGIFasVideo.Bool());
+            isVideo = newMessageObject.isVideo() || (newMessageObject.isGif() && MediaConfig.TAKE_GIF_AS_VIDEO.get());
 
             title = FilteredSearchView.createFromInfoString(newMessageObject, opennedFromMedia && !openedFromProfile, 0);
             CharSequence subtitle = null;
@@ -15211,11 +15217,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 String restrictionReason = MessagesController.getInstance(newMessageObject.currentAccount).getRestrictionReason(newMessageObject.messageOwner.restriction_reason);
                 if (!TextUtils.isEmpty(restrictionReason)) {
                     caption = restrictionReason;
-                } else if (captionTranslated && newMessageObject.messageOwner != null && newMessageObject.messageOwner.translatedText != null && TextUtils.equals(newMessageObject.messageOwner.translatedToLanguage, NekoConfig.translateToLang.String()/*TranslateAlert2.getToLanguage()*/)) {
+                } else if (captionTranslated && newMessageObject.messageOwner != null && newMessageObject.messageOwner.translatedText != null && PinnedTranslationTracker.matchesConfiguredTargetLanguage(newMessageObject.messageOwner.translatedToLanguage)) {
                     caption = postProcessTranslated(newMessageObject);
                 } else {
                     caption = newMessageObject.caption;
-                    captionTranslating = captionTranslated;
+                    captionTranslating = captionTranslated
+                            && MessagesController.getInstance(currentAccount).getTranslateController().isTranslatingPhoto(newMessageObject);
                 }
             }
 
@@ -15876,6 +15883,29 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
     }
 
+    private void onPhotoTranslationFinished(MessageObject finishedMessage) {
+        if (imagesArr.isEmpty() || switchingToIndex < 0 || switchingToIndex >= imagesArr.size()) {
+            return;
+        }
+        MessageObject current = imagesArr.get(switchingToIndex);
+        if (current != finishedMessage) {
+            return;
+        }
+        boolean hasValidTranslation = current != null
+                && current.messageOwner != null
+                && current.messageOwner.translatedText != null
+                && PinnedTranslationTracker.matchesConfiguredTargetLanguage(current.messageOwner.translatedToLanguage);
+        if (captionTranslated && !hasValidTranslation
+                && !MessagesController.getInstance(currentAccount).getTranslateController().isTranslatingPhoto(current)) {
+            captionTranslated = false;
+            if (menuItem != null) {
+                menuItem.showSubItem(gallery_menu_translate);
+                menuItem.hideSubItem(gallery_menu_hide_translation);
+            }
+        }
+        updateCaptionTranslated();
+    }
+
     private void updateCaptionTranslated() {
         if (!imagesArr.isEmpty()) {
             if (switchingToIndex < 0 || switchingToIndex >= imagesArr.size()) {
@@ -15885,10 +15915,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (messageObject == null) {
                 return;
             }
-            if (captionTranslated && messageObject.messageOwner != null && messageObject.messageOwner.translatedText != null && TextUtils.equals(messageObject.messageOwner.translatedToLanguage, NekoConfig.translateToLang.String()/*TranslateAlert2.getToLanguage()*/)) {
+            if (captionTranslated && messageObject.messageOwner != null && messageObject.messageOwner.translatedText != null && PinnedTranslationTracker.matchesConfiguredTargetLanguage(messageObject.messageOwner.translatedToLanguage)) {
                 setCurrentCaption(messageObject, postProcessTranslated(messageObject), false, true);
             } else {
-                setCurrentCaption(messageObject, messageObject.caption, captionTranslated, true);
+                boolean stillTranslating = captionTranslated
+                        && MessagesController.getInstance(currentAccount).getTranslateController().isTranslatingPhoto(messageObject);
+                setCurrentCaption(messageObject, messageObject.caption, stillTranslating, true);
             }
         }
     }
@@ -16954,7 +16986,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (!isCaptionEmpty) {
             Theme.createChatResources(null, true);
             CharSequence str;
-            if (messageObject != null && captionTranslated && messageObject.messageOwner != null && messageObject.messageOwner.translatedText != null && TextUtils.equals(messageObject.messageOwner.translatedToLanguage, NekoConfig.translateToLang.String()/*TranslateAlert2.getToLanguage()*/)) {
+            if (messageObject != null && captionTranslated && messageObject.messageOwner != null && messageObject.messageOwner.translatedText != null && PinnedTranslationTracker.matchesConfiguredTargetLanguage(messageObject.messageOwner.translatedToLanguage)) {
                 str = caption;
             } else if (messageObject != null && !messageObject.messageOwner.entities.isEmpty()) {
                 Spannable spannableString = new SpannableString(caption);
@@ -19095,7 +19127,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     animationInProgress = 0;
                     invalidateBlur();
                     onPhotoClosed(object);
-                    MediaController.getInstance().tryResumePausedAudio();
+                    if (!SharedConfig.appLocked) {
+                        MediaController.getInstance().tryResumePausedAudio();
+                    }
                     // a shared gallery list would create an entry for every row here; such lists have no temporary files
                     if (stickerEmpty && !stickerEmptySent && imagesArrLocals != null && !(imagesArrLocals instanceof SharedLocalsList)) {
                         for (Object obj : imagesArrLocals) {
@@ -19160,7 +19194,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     onPhotoClosed(object);
                     containerView.setScaleX(1.0f);
                     containerView.setScaleY(1.0f);
-                    MediaController.getInstance().tryResumePausedAudio();
+                    if (!SharedConfig.appLocked) {
+                        MediaController.getInstance().tryResumePausedAudio();
+                    }
                     if (stickerEmpty && !stickerEmptySent && imagesArrLocals != null && !(imagesArrLocals instanceof SharedLocalsList)) {
                         for (Object obj : imagesArrLocals) {
                             if (obj instanceof MediaController.PhotoEntry) {
@@ -19413,8 +19449,19 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     public void onResume() {
         redraw(0); //workaround for camera bug
         updateWindowHdrColorMode();
-        if (videoPlayer != null) {
-            videoPlayer.seekTo(videoPlayer.getCurrentPosition() + 1);
+        boolean bgRestored = tryRestoreBackgroundVideoToForeground();
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator bgCoordinator =
+                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance();
+        boolean bgStillNeedsRestore = bgCoordinator.needsForegroundRestore();
+        boolean bgStillActive = bgCoordinator.isBackgroundTakeoverActive();
+        if (!bgRestored && bgStillNeedsRestore
+                && !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isDeviceLocked(parentActivity)) {
+            backgroundVideoBridge.requestForegroundRestoreIfUnlocked();
+        }
+        if (videoPlayer != null && !bgStillNeedsRestore) {
+            if (!bgRestored) {
+                videoPlayer.seekTo(videoPlayer.getCurrentPosition() + 1);
+            }
             if (playerLooping) {
                 videoPlayer.setLooping(true);
             }
@@ -19422,7 +19469,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (photoPaintView != null) {
             photoPaintView.onResume();
         }
-        if (pausedOnPause && NekoConfig.autoPauseVideo.Bool() && videoPlayer != null && !videoPlayer.isPlaying()) {
+        if (!bgRestored && !bgStillActive && !bgStillNeedsRestore && pausedOnPause && MediaConfig.AUTO_PAUSE_VIDEO.get() && videoPlayer != null && !videoPlayer.isPlaying()) {
             pausedOnPause = false;
             videoPlayer.play();
         }
@@ -19442,9 +19489,23 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (videoPlayer != null && playerLooping) {
             videoPlayer.setLooping(allowLoopingOnPause());
         }
-        if (NekoConfig.autoPauseVideo.Bool() && videoPlayer != null && videoPlayer.isPlaying()) {
+        if (MediaConfig.AUTO_PAUSE_VIDEO.get() && videoPlayer != null && videoPlayer.isPlaying()) {
             pausedOnPause = true;
             videoPlayer.pause();
+            return;
+        }
+        if (videoPlayer != null) {
+            boolean screenOff = !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isDeviceInteractive(parentActivity);
+            if (screenOff) {
+                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onViewerPause(
+                        buildBackgroundVideoEligibility(
+                                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason.SCREEN_OFF),
+                        videoPlayer,
+                        backgroundVideoBridge
+                );
+            } else {
+                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().unbindWarmServiceIfIdle();
+            }
         }
     }
 
@@ -19455,6 +19516,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     public void onStop() {
         // the app went to the background without picture-in-picture: the video must not keep playing there
         if (AndroidUtilities.isInPictureInPictureMode(parentActivity)) {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onEnteredPictureInPicture();
             return;
         }
         // floating windows and split screen: some systems (e.g. MagicOS) stop the window once another one gets focus, though it stays on screen
@@ -19462,9 +19524,304 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             FileLog.d("PhotoViewer: onStop in multi-window mode, keep playing");
             return;
         }
+        if (videoPlayer != null) {
+            boolean screenOff = !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isDeviceInteractive(parentActivity);
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason reason =
+                    screenOff
+                            ? io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason.SCREEN_OFF
+                            : io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason.APP_BACKGROUND;
+            boolean keepPlaying = io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onViewerStop(
+                    buildBackgroundVideoEligibility(reason),
+                    videoPlayer,
+                    backgroundVideoBridge
+            );
+            if (keepPlaying) {
+                return;
+            }
+        }
         if (videoPlayer != null ? isPlaying : photoViewerWebView != null && photoViewerWebView.isControllable() && photoViewerWebView.isPlaying()) {
             pauseVideoOrWeb();
         }
+    }
+
+    private final io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.ViewerBridge backgroundVideoBridge =
+            new io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.ViewerBridge() {
+                @Override
+                public void disableVideoTrackForBackground() {
+                    if (videoPlayer != null) {
+                        videoPlayer.disableVideoTrackForBackground();
+                    }
+                }
+
+                @Override
+                public void restoreVideoTrackOnly() {
+                    if (videoPlayer != null) {
+                        videoPlayer.restoreVideoTrackOnly();
+                    }
+                }
+
+                @Override
+                public boolean restoreVideoTrackAndRebindSurface() {
+                    return videoPlayer != null && videoPlayer.restoreVideoTrackAndRebindSurface();
+                }
+
+                @Override
+                public void pauseNativePlayer() {
+                    if (videoPlayer != null) {
+                        videoPlayer.pause();
+                    }
+                }
+
+                @Override
+                public void resumeNativePlayer() {
+                    if (videoPlayer != null) {
+                        videoPlayer.play();
+                    }
+                }
+
+                @Override
+                public void setDuckVolume(float volume) {
+                    if (videoPlayer != null && !muteVideo && !CastSync.isActive()) {
+                        videoPlayer.setVolume(volume);
+                    }
+                }
+
+                @Override
+                public long getPlaybackPositionMs() {
+                    return videoPlayer != null ? videoPlayer.getCurrentPosition() : 0L;
+                }
+
+                @Override
+                public long getBufferedPositionMs() {
+                    return videoPlayer != null ? videoPlayer.getBufferedPosition() : 0L;
+                }
+
+                @Override
+                public long getDurationMs() {
+                    return videoPlayer != null ? videoPlayer.getDuration() : -1L;
+                }
+
+                @Override
+                public boolean isPlayWhenReady() {
+                    return videoPlayer != null && videoPlayer.getPlayWhenReady();
+                }
+
+                @Override
+                public int getExoPlaybackState() {
+                    return videoPlayer != null ? videoPlayer.getPlaybackState() : ExoPlayer.STATE_IDLE;
+                }
+
+                @Override
+                public void requestForegroundRestoreIfUnlocked() {
+                    AndroidUtilities.runOnUIThread(PhotoViewer.this::scheduleBackgroundSurfaceRestoreWhenReady);
+                }
+            };
+
+    @Nullable
+    private android.view.SurfaceHolder pendingBgRestoreSurfaceHolder;
+    @Nullable
+    private android.view.SurfaceHolder.Callback pendingBgRestoreSurfaceCallback;
+    @Nullable
+    private TextureView pendingBgRestoreTextureView;
+    @Nullable
+    private ViewTreeObserver.OnPreDrawListener pendingBgRestorePreDrawListener;
+
+    private void clearPendingBackgroundSurfaceRestoreCallback() {
+        if (pendingBgRestoreSurfaceHolder != null && pendingBgRestoreSurfaceCallback != null) {
+            try {
+                pendingBgRestoreSurfaceHolder.removeCallback(pendingBgRestoreSurfaceCallback);
+            } catch (Throwable ignore) {
+            }
+        }
+        pendingBgRestoreSurfaceHolder = null;
+        pendingBgRestoreSurfaceCallback = null;
+        if (pendingBgRestoreTextureView != null && pendingBgRestorePreDrawListener != null) {
+            try {
+                ViewTreeObserver vto = pendingBgRestoreTextureView.getViewTreeObserver();
+                if (vto != null && vto.isAlive()) {
+                    vto.removeOnPreDrawListener(pendingBgRestorePreDrawListener);
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        pendingBgRestoreTextureView = null;
+        pendingBgRestorePreDrawListener = null;
+    }
+
+    private void scheduleBackgroundSurfaceRestoreWhenReady() {
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator coordinator =
+                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance();
+        if (!coordinator.needsForegroundRestore()) {
+            clearPendingBackgroundSurfaceRestoreCallback();
+            return;
+        }
+        if (tryRestoreBackgroundVideoToForeground()) {
+            clearPendingBackgroundSurfaceRestoreCallback();
+            return;
+        }
+        if (videoSurfaceView != null && videoSurfaceView.getHolder() != null) {
+            android.view.SurfaceHolder holder = videoSurfaceView.getHolder();
+            if (pendingBgRestoreSurfaceHolder != holder || pendingBgRestoreSurfaceCallback == null) {
+                clearPendingBackgroundSurfaceRestoreCallback();
+                android.view.SurfaceHolder.Callback cb = new android.view.SurfaceHolder.Callback() {
+                    @Override
+                    public void surfaceCreated(android.view.SurfaceHolder h) {
+                        if (tryRestoreBackgroundVideoToForeground()
+                                || !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().needsForegroundRestore()) {
+                            clearPendingBackgroundSurfaceRestoreCallback();
+                        }
+                    }
+
+                    @Override
+                    public void surfaceChanged(android.view.SurfaceHolder h, int format, int width, int height) {
+                        if (width > 0 && height > 0 && (tryRestoreBackgroundVideoToForeground()
+                                || !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().needsForegroundRestore())) {
+                            clearPendingBackgroundSurfaceRestoreCallback();
+                        }
+                    }
+
+                    @Override
+                    public void surfaceDestroyed(android.view.SurfaceHolder h) {
+                    }
+                };
+                pendingBgRestoreSurfaceHolder = holder;
+                pendingBgRestoreSurfaceCallback = cb;
+                holder.addCallback(cb);
+            }
+        } else if (videoTextureView != null && videoTextureView.getViewTreeObserver() != null) {
+            if (pendingBgRestoreTextureView != videoTextureView || pendingBgRestorePreDrawListener == null) {
+                clearPendingBackgroundSurfaceRestoreCallback();
+                ViewTreeObserver.OnPreDrawListener listener = () -> {
+                    if (tryRestoreBackgroundVideoToForeground()
+                            || !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().needsForegroundRestore()) {
+                        clearPendingBackgroundSurfaceRestoreCallback();
+                    }
+                    return true;
+                };
+                pendingBgRestoreTextureView = videoTextureView;
+                pendingBgRestorePreDrawListener = listener;
+                videoTextureView.getViewTreeObserver().addOnPreDrawListener(listener);
+            }
+        }
+        if (containerView != null) {
+            containerView.post(() -> {
+                if (tryRestoreBackgroundVideoToForeground()) {
+                    clearPendingBackgroundSurfaceRestoreCallback();
+                }
+            });
+        }
+    }
+
+    private boolean isCurrentVideoSurfaceReady() {
+        if (videoSurfaceView != null && videoSurfaceView.getHolder() != null
+                && videoSurfaceView.getHolder().getSurface() != null
+                && videoSurfaceView.getHolder().getSurface().isValid()) {
+            return true;
+        }
+        return videoTextureView != null && videoTextureView.isAvailable();
+    }
+
+    private boolean tryRestoreBackgroundVideoToForeground() {
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator coordinator =
+                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance();
+        if (!coordinator.needsForegroundRestore()) {
+            clearPendingBackgroundSurfaceRestoreCallback();
+            return false;
+        }
+        boolean unlocked = !io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isDeviceLocked(parentActivity);
+        boolean surfaceReady = isCurrentVideoSurfaceReady();
+        long userId = currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
+                ? UserConfig.getInstance(currentAccount).getClientUserId()
+                : 0L;
+        boolean restored = coordinator.onViewerForegroundReturn(
+                currentAccount,
+                userId,
+                buildCurrentVideoMediaIdentity(),
+                videoPlayer,
+                isVisible(),
+                unlocked,
+                surfaceReady,
+                backgroundVideoBridge
+        );
+        if (restored) {
+            clearPendingBackgroundSurfaceRestoreCallback();
+            if (videoPlayer != null) {
+                long pos = Math.max(0L, videoPlayer.getCurrentPosition());
+                if (!coordinator.isPreservingPausedState() && videoPlayer.isPlaying()) {
+                    videoPlayer.seekTo(pos + 1);
+                } else {
+                    videoPlayer.seekTo(pos);
+                }
+                if (playerLooping) {
+                    videoPlayer.setLooping(true);
+                }
+                if (containerView != null) {
+                    containerView.invalidate();
+                }
+            }
+        }
+        return restored;
+    }
+
+    private io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.EligibilityRequest buildBackgroundVideoEligibility(
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason reason
+    ) {
+        boolean inPip = AndroidUtilities.isInPictureInPictureMode(parentActivity);
+        boolean inMulti = AndroidUtilities.isInMultiwindow
+                || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && parentActivity != null && parentActivity.isInMultiWindowMode());
+        boolean webViewActive = photoViewerWebView != null && photoViewerWebView.isControllable();
+        boolean isSecretChat = (parentChatActivity != null && parentChatActivity.isSecretChat())
+                || (currentMessageObject != null && DialogObject.isEncryptedDialog(currentMessageObject.getDialogId()));
+        boolean isSecretMedia = currentMessageObject != null && currentMessageObject.isSecretMedia();
+        int ttlSeconds = 0;
+        if (currentMessageObject != null && currentMessageObject.messageOwner != null) {
+            ttlSeconds = Math.max(0, currentMessageObject.messageOwner.ttl);
+            TLRPC.MessageMedia media = MessageObject.getMedia(currentMessageObject.messageOwner);
+            if (media != null && media.ttl_seconds > ttlSeconds) {
+                ttlSeconds = media.ttl_seconds;
+            }
+        }
+        long userId = currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
+                ? UserConfig.getInstance(currentAccount).getClientUserId()
+                : 0L;
+        return io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.EligibilityRequest.builder()
+                .keepVideoPlayingWhenScreenOff(io.github.chiyomeow.chiyogram.features.media.MediaConfig.KEEP_VIDEO_PLAYING_WHEN_SCREEN_OFF.get())
+                .autoPauseVideo(MediaConfig.AUTO_PAUSE_VIDEO.get())
+                .transitionReason(reason)
+                .inPictureInPicture(inPip)
+                .inMultiWindow(inMulti)
+                .webViewVideo(webViewActive)
+                .hasNativePlayer(videoPlayer != null)
+                .playIntent(videoPlayer != null && videoPlayer.isPlaying())
+                .manuallyPaused(manuallyPaused)
+                .endedOrIdle(videoPlayer == null || videoPlayer.isPlaybackEndedOrIdle())
+                .muted(muteVideo || (videoPlayer != null && videoPlayer.isMuted()))
+                .hasAudioTrack(videoPlayer != null && videoPlayer.hasAudioTrack())
+                .gif(currentMessageObject != null && currentMessageObject.isGif())
+                .inPreview(inPreview || isCurrentVideo || centerImageIsLivePhoto
+                        || sendPhotoType != 0 || currentEditMode != EDIT_MODE_NONE || switchingToMode > 0)
+                .castActive(CastSync.isActive())
+                .secretChat(isSecretChat)
+                .secretMedia(isSecretMedia)
+                .ttlSeconds(ttlSeconds)
+                .accountHidden(io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isAccountHidden(currentAccount))
+                .appLocked(SharedConfig.appLocked || SharedConfig.isWaitingForPasscodeEnter)
+                .callActive(io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.isAnyCallActive(parentActivity))
+                .account(currentAccount)
+                .accountUserId(userId)
+                .mediaIdentity(buildCurrentVideoMediaIdentity())
+                .build();
+    }
+
+    @Nullable
+    private String buildCurrentVideoMediaIdentity() {
+        if (currentMessageObject != null) {
+            return "msg:" + currentMessageObject.getDialogId() + ":" + currentMessageObject.getId();
+        }
+        if (currentPlayingVideoFile != null) {
+            return "uri:" + currentPlayingVideoFile.toString().hashCode();
+        }
+        return null;
     }
 
     public boolean isVisible() {
@@ -21273,7 +21630,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                 }
                 if ((file == null || !file.exists()) && (hasSingleSource || currentMessageObject.isAyuDeleted() || !currentMessageObject.hasVideoQualities())) {
-                    String p = MessageHelper.getPathToMessage(currentMessageObject);
+                    String p = MessageMediaPathResolver.resolvePath(currentMessageObject);
                     if (!TextUtils.isEmpty(p)) {
                         File f = new File(p);
                         if (f.exists()) {
@@ -21291,7 +21648,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         isStreaming = true;
                         checkProgress(0, false, false);
                     } else {
-                        String p = MessageHelper.getPathToMessage(currentMessageObject);
+                        String p = MessageMediaPathResolver.resolvePath(currentMessageObject);
                         if (!TextUtils.isEmpty(p)) {
                             File f = new File(p);
                             if (f.exists()) {
@@ -24599,7 +24956,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             pipSession = null;
             if (PipInstance == PhotoViewer.this) {
                 destroyPhotoViewer();
-                MediaController.getInstance().tryResumePausedAudio();
+                if (!SharedConfig.appLocked) {
+                    MediaController.getInstance().tryResumePausedAudio();
+                }
             } else if (Instance == PhotoViewer.this) {
                 if (pipPrimaryHidden) {
                     // closed from system PiP: bring the window back so the regular close path
@@ -24855,12 +25214,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private boolean captureCurrentVideoFrameToClipboard() {
         if (usedSurfaceView && videoSurfaceView != null && videoSurfaceView.getWidth() > 0 && videoSurfaceView.getHeight() > 0) {
             Bitmap bitmap = Bitmaps.createBitmap(videoSurfaceView.getWidth(), videoSurfaceView.getHeight(), Bitmap.Config.ARGB_8888);
-            AndroidUtilities.getBitmapFromSurface(videoSurfaceView, bitmap, () -> MessageHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider));
+            AndroidUtilities.getBitmapFromSurface(videoSurfaceView, bitmap, () -> VideoFrameClipboardHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider));
             return true;
         } else if (videoTextureView != null && videoTextureView.getWidth() > 0 && videoTextureView.getHeight() > 0) {
             Bitmap bitmap = videoTextureView.getBitmap();
             if (bitmap != null) {
-                MessageHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider);
+                VideoFrameClipboardHelper.saveFrameBitmapToClipboard(bitmap, containerView, resourcesProvider);
                 return true;
             }
         }
@@ -24891,14 +25250,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             return;
         }
         if (windowDisplayHdrCapable == null) {
-            windowDisplayHdrCapable = AndroidUtil.isScreenHDR();
+            windowDisplayHdrCapable = DeviceUtils.isScreenHDR();
         }
         if (!windowDisplayHdrCapable) {
             setWindowHdrColorMode(false);
             return;
         }
         Bitmap bitmap = centerImage != null ? centerImage.getBitmap() : null;
-        boolean enabled = !centerImageIsVideo && AndroidUtil.hasGainmap(bitmap);
+        boolean enabled = !centerImageIsVideo && DeviceUtils.hasGainmap(bitmap);
         setWindowHdrColorMode(enabled);
     }
 }

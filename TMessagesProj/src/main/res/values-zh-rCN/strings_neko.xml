@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="NekoSettings">N-设置</string>
+    <string name="NekoSettings">Chiyo-设置</string>
     <string name="IPv6">偏好 IPv6</string>
     <string name="MessageMenu">消息菜单</string>
     <string name="HidePhone">隐藏手机号码</string>
@@ -78,6 +78,11 @@
     <string name="MediaPreview">聊天列表中的媒体预览</string>
     <string name="AutoPauseVideo">自动暂停视频</string>
     <string name="AutoPauseVideoAbout">当锁定屏幕/切换到后台时。</string>
+    <string name="KeepVideoPlayingWhenScreenOff">熄屏时继续播放视频</string>
+    <string name="KeepVideoPlayingWhenScreenOffAbout">熄屏时继续播放有声视频的声音；若已开启「自动暂停视频」，将优先自动暂停。</string>
+    <string name="KeepVideoPlayingWhenScreenOffOverridden">当前已被「自动暂停视频」覆盖，您的开关偏好仍会保留。</string>
+    <string name="BackgroundVideoPlaying">正在播放视频</string>
+    <string name="BackgroundVideoPaused">视频已暂停</string>
     <string name="DisableProximityEvents">禁用距离传感器事件</string>
     <string name="SelectBetween">选择范围内消息</string>
     <string name="ProviderDeepLTranslate">DeepL 翻译</string>
@@ -109,7 +114,7 @@
     <string name="enhancedFileLoader">下载加速</string>
     <string name="mapDriftingFixForGoogleMaps">修复 Google 地图在中国的漂移问题</string>
     <string name="useOSMDroidMap">使用 OSMDroid 地图</string>
-    <string name="UnknownNekoSettingsOption">找不到这个 N-设置 选项。</string>
+    <string name="UnknownNekoSettingsOption">找不到这个 Chiyo-设置 选项。</string>
     <string name="PasscodeNeeded">您必须先启用密码锁</string>
     <string name="PasscodeNeko">锁定码</string>
     <string name="PasscodeShowInSettings">在 N-设置 中显示</string>
@@ -127,6 +132,12 @@
     <string name="PasscodePanicCodeRemoveConfirmMessage">您确定要关闭紧急代码吗？</string>
     <string name="PasscodeRemoveConfirmMessage">您确定要移除这个账户的锁定码吗？</string>
     <string name="PasscodePanicCodeAbout">在紧急情况下您可以使用紧急代码退出登录。</string>
+    <string name="PasscodeSwitchToPinWarningTitle">存在不兼容的账户或紧急锁定码</string>
+    <string name="PasscodeSwitchToPinWarningMessage">切换为 4 位数字 PIN 后，已设置的非 PIN 账户锁定码或紧急代码将无法在锁屏输入。是否清除这些不兼容锁定码并继续切换？</string>
+    <string name="PasscodeSwitchToPinWarningHiddenMessage">切换为 4 位数字 PIN 后，已设置的非 PIN 账户锁定码或紧急代码将无法在锁屏输入。清除后，受影响的隐藏账户将恢复可见，需重新配置。是否继续？</string>
+    <string name="PasscodeSwitchToPinClearConfirm">清除并切换</string>
+    <string name="PasscodeSwitchToPinCleanupPendingTitle">新 PIN 已生效，旧凭据待清理</string>
+    <string name="PasscodeSwitchToPinCleanupPendingMessage">新的 4 位数字 PIN 已保存生效，但旧的不兼容账户锁定码或紧急代码暂未清理成功。您可以立即重试，或在下次重启应用时自动完成清理。</string>
     <string name="RestrictionReason">限制原因</string>
     <string name="InvalidCustomEmojiTypeface">无效的字体文件。</string>
     <string name="DownloadEmojiSet">下载 %s</string>

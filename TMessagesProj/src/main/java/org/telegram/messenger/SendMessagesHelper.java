@@ -51,9 +51,9 @@ import androidx.annotation.UiThread;
 import androidx.collection.LongSparseArray;
 import androidx.core.view.inputmethod.InputContentInfoCompat;
 
-import com.radolyn.ayugram.utils.AyuGhostPreferences;
-import com.radolyn.ayugram.utils.AyuGhostUtils;
-import com.radolyn.ayugram.utils.AyuState;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModeController;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostState;
 
 import org.json.JSONObject;
 import org.telegram.messenger.audioinfo.AudioInfo;
@@ -136,13 +136,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import com.radolyn.ayugram.utils.AyuGhostUtils;
+import io.github.chiyomeow.chiyogram.features.messages.copy.CopyMediaCacheCoordinator;
+import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopyPolicy;
+import io.github.chiyomeow.chiyogram.features.messages.copy.MessageCopySender;
+import io.github.chiyomeow.chiyogram.utils.text.TextSpacingUtils;
 
-import tw.nekomimi.nekogram.helpers.MessageHelper;
-import tw.nekomimi.nekogram.utils.StringUtils;
-import tw.nekomimi.nekogram.NekoConfig;
-import xyz.nextalone.nagram.NaConfig;
-
+import io.github.chiyomeow.chiyogram.features.experimental.ExperimentalConfig;
+import io.github.chiyomeow.chiyogram.features.messages.ChatBehaviorConfig;
 public class SendMessagesHelper extends BaseController implements NotificationCenter.NotificationCenterDelegate {
 
     public static final int MEDIA_TYPE_DICE = 11;
@@ -1722,7 +1722,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 mode = ChatActivity.MODE_SCHEDULED;
             }
             for (int i = 0; i < messageIds.size(); i++) {
-                AyuState.permitDeleteMessage(dialogId, messageIds.get(i));
+                GhostState.permitDeleteMessage(currentAccount, dialogId, messageIds.get(i));
             }
             getMessagesController().deleteMessages(messageIds, null, null, dialogId, topicId, false, mode);
         }
@@ -2277,7 +2277,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return sendMessagesWithAyuDeleted(messages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
         }
         if (scheduleDate == 0 && payStars <= 0 && suggestionParams == null) {
-            int stealthScheduleDate = AyuGhostUtils.getStealthScheduleDate(currentAccount, peer, false);
+            int stealthScheduleDate = GhostModeController.getStealthScheduleDate(currentAccount, peer, false);
             if (stealthScheduleDate != 0) {
                 return sendMessage(messages, peer, forwardFromMyName, hideCaption, notify, stealthScheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
             }
@@ -2561,10 +2561,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     newMsg.message = "";
                 }
 
-                if (!((newMsg.params.containsKey("fwd_id") || newMsg.params.containsKey("fwd_peer")) || msgObj.isForwarded() || MessageObject.isForwardedMessage(newMsg)) && NaConfig.INSTANCE.getEnablePanguOnSending().Bool()) {
-                    var pair = StringUtils.spacingText(newMsg.message, msgObj.messageOwner.entities);
-                    newMsg.message = pair.getFirst();
-                    newMsg.entities = pair.getSecond();
+                if (!((newMsg.params.containsKey("fwd_id") || newMsg.params.containsKey("fwd_peer")) || msgObj.isForwarded() || MessageObject.isForwardedMessage(newMsg)) && ExperimentalConfig.ENABLE_PANGU_ON_SENDING.get()) {
+                    TextSpacingUtils.SpacedText spaced = TextSpacingUtils.spacingText(newMsg.message, msgObj.messageOwner.entities);
+                    newMsg.message = spaced.text();
+                    newMsg.entities = spaced.entities();
                 } else {
                     newMsg.entities = msgObj.messageOwner.entities;
                 }
@@ -3138,10 +3138,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         ArrayList<MessageObject> missingMedia = deletedMessages.isEmpty()
                 ? null
-                : MessageHelper.getInstance(currentAccount).findMissingMediaForCopy(deletedMessages);
+                : MessageCopyPolicy.findMissingMediaForCopy(currentAccount, deletedMessages);
         if (missingMedia != null && !missingMedia.isEmpty()) {
             final int initialResult = sendResult;
-            MessageHelper.getInstance(currentAccount).ensureMediaCachedAndRun(missingMedia, new MessageHelper.MediaCacheCallback() {
+            CopyMediaCacheCoordinator.ensureMediaCachedAndRun(currentAccount, missingMedia, new CopyMediaCacheCoordinator.MediaCacheCallback() {
                 @Override
                 public void onReady(Map<MessageObject, String> resolvedPaths) {
                     int err = dispatchMessagesWithAyuDeleted(allowedMessages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, safeReplyToTop, video_timestamp, payStars, monoForumPeerId, suggestionParams, resolvedPaths);
@@ -3185,21 +3185,24 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 i++;
             }
             if (isDeletedBatch) {
-                boolean sent = MessageHelper.getInstance(currentAccount).sendMessagesAsCopy(
+                boolean sent = MessageCopySender.sendMessagesAsCopy(
+                    currentAccount,
                     batch,
-                    peer,
-                    null,
-                    safeReplyToTop,
-                    null,
-                    notify,
-                    scheduleDate,
-                    scheduleDate != 0 ? ChatActivity.MODE_SCHEDULED : 0,
-                    null,
-                    0,
-                    payStars,
-                    monoForumPeerId,
-                    suggestionParams,
-                    hideCaption,
+                    new MessageCopyPolicy.CopySendOptions(
+                        peer,
+                        null,
+                        safeReplyToTop,
+                        null,
+                        notify,
+                        scheduleDate,
+                        scheduleDate != 0 ? ChatActivity.MODE_SCHEDULED : 0,
+                        null,
+                        0,
+                        payStars,
+                        monoForumPeerId,
+                        suggestionParams,
+                        hideCaption
+                    ),
                     resolvedPaths
                 );
                 if (!sent && sendResult == 0) {
@@ -4266,21 +4269,28 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             req.flags |= 2;
             req.big = true;
         }
-        // --- Ghost Mode ---
-        if (!isBot && req.msg_id != 0 && NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()) {
-            if (!AyuGhostPreferences.getGhostModeReadExclusion(AyuGhostUtils.getDialogId(req.peer))) {
-                AyuGhostUtils.markReadOnServer(req.msg_id, req.peer, false);
-            }
-        }
-        // --- Ghost Mode ---
+        final long reactionOwnerUserId = getUserConfig().getClientUserId();
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (response != null) {
+                // --- Ghost Mode ---
+                if (GhostModeController.shouldMarkReadAfterReactionSuccess(
+                        isBot,
+                        req.msg_id,
+                        req.peer,
+                        reactionOwnerUserId,
+                        getUserConfig().getClientUserId(),
+                        response,
+                        error
+                )) {
+                    GhostModeController.markReadOnServer(currentAccount, req.msg_id, req.peer, false);
+                }
+                // --- Ghost Mode ---
                 if (isBot && response instanceof TLRPC.Updates) {
                     TLRPC.Updates updates = (TLRPC.Updates) response;
                     String chosenEmoji = null;
                     for (int i = 0; i < req.reaction.size(); i++) {
                         if (req.reaction.get(i) instanceof TLRPC.TL_reactionEmoji) {
-                            chosenEmoji = tw.nekomimi.nekogram.helpers.BotHelper.normalizeReactionEmoji(((TLRPC.TL_reactionEmoji) req.reaction.get(i)).emoticon);
+                            chosenEmoji = io.github.chiyomeow.chiyogram.features.bot.BotHelper.normalizeReactionEmoji(((TLRPC.TL_reactionEmoji) req.reaction.get(i)).emoticon);
                             break;
                         }
                     }
@@ -4294,7 +4304,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                         TLRPC.ReactionCount rc = ru.reactions.results.get(j);
                                         boolean isChosen = chosenEmoji != null
                                                 && rc.reaction instanceof TLRPC.TL_reactionEmoji
-                                                && chosenEmoji.equals(tw.nekomimi.nekogram.helpers.BotHelper.normalizeReactionEmoji(((TLRPC.TL_reactionEmoji) rc.reaction).emoticon));
+                                                && chosenEmoji.equals(io.github.chiyomeow.chiyogram.features.bot.BotHelper.normalizeReactionEmoji(((TLRPC.TL_reactionEmoji) rc.reaction).emoticon));
                                         rc.chosen = isChosen;
                                         if (isChosen) {
                                             rc.flags |= 1;
@@ -4782,7 +4792,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         TL_iv.RichMessage richMessage = sendMessageParams.richMessage;
 
         boolean canSendGames = sendMessageParams.canSendGames;
-        boolean canUsePangu = sendMessageParams.canUsePangu == null ? NaConfig.INSTANCE.getEnablePanguOnSending().Bool() : sendMessageParams.canUsePangu;
+        boolean canUsePangu = sendMessageParams.canUsePangu == null ? ExperimentalConfig.ENABLE_PANGU_ON_SENDING.get() : sendMessageParams.canUsePangu;
 
         if (sendMessageChatArguments.welcomeMessageChatId != 0) {
             peer = -sendMessageChatArguments.welcomeMessageChatId;
@@ -4811,7 +4821,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         final boolean isWelcomeMessageTemplate = sendMessageChatArguments.welcomeMessageChatId != 0;
         if (scheduleDate == 0 && retryMessageObject == null && !isWelcomeMessageTemplate && quick_reply_shortcut == null && sendMessageParams.suggestionParams == null && _payStars <= 0) {
             boolean hasMedia = photo != null || videoEditedInfo != null || document != null || !TextUtils.isEmpty(path);
-            scheduleDate = AyuGhostUtils.getStealthScheduleDate(currentAccount, peer, hasMedia);
+            scheduleDate = GhostModeController.getStealthScheduleDate(currentAccount, peer, hasMedia);
         }
         final long ephemeralReceiverBotId;
         if (isWelcomeMessageTemplate) {
@@ -5048,9 +5058,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
 
                     if (poll.poll != null && canUsePangu) {
-                        poll.poll.question = StringUtils.spacingText(poll.poll.question);
+                        poll.poll.question = TextSpacingUtils.spacingText(poll.poll.question);
                         for (int i = 0; i < poll.poll.answers.size(); i++) {
-                            poll.poll.answers.get(i).text = StringUtils.spacingText(poll.poll.answers.get(i).text);
+                            poll.poll.answers.get(i).text = TextSpacingUtils.spacingText(poll.poll.answers.get(i).text);
                         }
                     }
 
@@ -5595,17 +5605,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
 
             if (!((params != null && params.containsKey("fwd_id")) || MessageObject.isForwardedMessage(newMsg)) && canUsePangu) {
-                kotlin.Pair<String, ArrayList<TLRPC.MessageEntity>> pair;
+                TextSpacingUtils.SpacedText spaced;
                 if (caption != null) {
-                    pair = StringUtils.spacingText(caption, entities);
-                    caption = pair.getFirst();
+                    spaced = TextSpacingUtils.spacingText(caption, entities);
+                    caption = spaced.text();
                 } else {
-                    pair = StringUtils.spacingText(message, entities);
-                    message = pair.getFirst();
+                    spaced = TextSpacingUtils.spacingText(message, entities);
+                    message = spaced.text();
                 }
-                entities = pair.getSecond();
+                entities = spaced.entities();
 
-                newMsg.message = pair.getFirst();
+                newMsg.message = spaced.text();
                 if (entities != null && !entities.isEmpty()) {
                     newMsg.entities = entities;
                 }
@@ -11266,7 +11276,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return;
         }
         if (scheduleDate == 0 && editingMessageObject == null && pollToAddOptionMessageObject == null && mode == 0 && payStars <= 0 && suggestionParams == null && (sendMessageChatArguments == null || (sendMessageChatArguments.welcomeMessageChatId == 0 && sendMessageChatArguments.quickReplyShortcut == null))) {
-            int stealthScheduleDate = AyuGhostUtils.getStealthScheduleDate(accountInstance.getCurrentAccount(), dialogId, true);
+            int stealthScheduleDate = GhostModeController.getStealthScheduleDate(accountInstance.getCurrentAccount(), dialogId, true);
             if (stealthScheduleDate != 0) {
                 prepareSendingMedia(accountInstance, media, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, forceDocument, groupMedia, editingMessageObject, pollToAddOptionMessageObject, notify, stealthScheduleDate, scheduleRepeatPeriod, mode, updateStikcersOrder, inputContent, sendMessageChatArguments, effectId, invertMedia, payStars, monoForumPeerId, suggestionParams, pollSendParams, forcedPollDoNotSendFinal);
                 return;
@@ -11643,7 +11653,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             videoEditedInfo = info.videoEditedInfo != null ? info.videoEditedInfo : createCompressionSettings(info.path, info.livePhotoVideoOffset);
                         }
 
-                        if (NaConfig.INSTANCE.getSendMp4DocumentAsVideo().Bool() || (!forceDocument && (videoEditedInfo != null || info.path.endsWith("mp4")) || info.isLivePhoto)) {
+                        if (ExperimentalConfig.SEND_MP4_DOCUMENT_AS_VIDEO.get() || (!forceDocument && (videoEditedInfo != null || info.path.endsWith("mp4")) || info.isLivePhoto)) {
                             if (info.path == null && info.searchImage != null) {
                                 if (info.searchImage.photo instanceof TLRPC.TL_photo) {
                                     info.path = FileLoader.getInstance(accountInstance.getCurrentAccount()).getPathToAttach(info.searchImage.photo, true).getAbsolutePath();
@@ -12728,7 +12738,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         public MessageObject replyToMsg;
         public MessageObject replyToTopMsg;
         public TLRPC.WebPage webPage;
-        public boolean searchLinks = !NekoConfig.disableLinkPreviewByDefault.Bool();
+        public boolean searchLinks = !ChatBehaviorConfig.DISABLE_LINK_PREVIEW_BY_DEFAULT.get();
         public MessageObject retryMessageObject;
         public ArrayList<TLRPC.MessageEntity> entities;
         public TLRPC.ReplyMarkup replyMarkup;

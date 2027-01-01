@@ -94,16 +94,17 @@ import java.util.Collections;
 
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
-import tw.nekomimi.nekogram.BackButtonMenuRecent;
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
-import tw.nekomimi.nekogram.helpers.MainTabsHelper;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
-import tw.nekomimi.nekogram.settings.NekoBottomBarSettingsActivity;
-import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
-import tw.nekomimi.nekogram.ui.BookmarkManagerActivity;
-import tw.nekomimi.nekogram.utils.BrowserUtils;
-import xyz.nextalone.nagram.NaConfig;
+import io.github.chiyomeow.chiyogram.features.messages.BackButtonMenuRecent;
+import io.github.chiyomeow.chiyogram.core.process.AppRestartActivity;
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
+import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
+import io.github.chiyomeow.chiyogram.settings.screens.BottomBarSettingsActivity;
+import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsActivity;
+import io.github.chiyomeow.chiyogram.features.bookmarks.ui.BookmarkManagerActivity;
+import io.github.chiyomeow.chiyogram.utils.BrowserUtils;
 
+import io.github.chiyomeow.chiyogram.features.appearance.navigation.NavigationConfig;
+import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkConfig;
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
 
     public static final int TABS_COUNT = 4;
@@ -177,7 +178,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private MainTabsLayout tabsView;
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
-    private boolean lastHideContacts = NaConfig.INSTANCE.getMainTabsHideContacts().Bool();
+    private boolean lastHideContacts = NavigationConfig.MAIN_TABS_HIDE_CONTACTS.get();
     private boolean lastNewsTabShown;
     private String lastTabsSignature = MainTabsHelper.getTabsSignature();
 
@@ -201,7 +202,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
             @Override
             public int getBottomOffset(int tag) {
-                return navigationBarHeight + (NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? 0 : dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()));
+                return navigationBarHeight + (NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get() ? 0 : dp(MainTabsHelper.getMainTabsHeight() + MainTabsHelper.getMainTabsMargin()));
             }
         };
 
@@ -740,7 +741,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (PasscodeHelper.isAccountHidden(a)) continue;
+            if (PasscodeManager.isAccountHidden(a)) continue;
             if (UserConfig.getInstance(a).isClientActivated()) {
                 accountNumbers.add(a);
             }
@@ -1070,7 +1071,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private boolean canScrollInternal(MotionEvent ev, boolean forward) {
-        if (NaConfig.INSTANCE.getHideBottomNavigationBar().Bool()) {
+        if (NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get()) {
             return false;
         }
         final BaseFragment fragment = getCurrentVisibleFragment();
@@ -1105,7 +1106,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         ViewGroup.MarginLayoutParams lp;
         {
-            final int height = navigationBarHeight + updateLayoutHeight + (NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? 0 : dp(MainTabsHelper.getMainTabsHeightWithMargins()));
+            final int height = navigationBarHeight + updateLayoutHeight + (NavigationConfig.HIDE_BOTTOM_NAVIGATION_BAR.get() ? 0 : dp(MainTabsHelper.getMainTabsHeightWithMargins()));
             lp = (ViewGroup.MarginLayoutParams) fadeView.getLayoutParams();
             if (lp.height != height) {
                 lp.height = height;
@@ -1563,11 +1564,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         if (index == INDEX_SETTINGS) {
             ItemOptions o = ItemOptions.makeOptions(this, button);
-            o.add(R.drawable.msg_settings, getString(R.string.NekoSettings), () -> presentFragment(new NekoSettingsActivity()));
+            o.add(R.drawable.msg_settings, getString(R.string.NekoSettings), () -> presentFragment(new ChiyoSettingsActivity()));
             o.add(R.drawable.web_browser, getString(R.string.InappBrowser), () -> presentFragment(new WebBrowserSettings(null)), () -> BrowserUtils.openBrowserHome(currentAccount, null, true));
             o.addGap();
             o.add(R.drawable.msg_retry_solar, getString(R.string.RestartApp), () ->
-                AppRestartHelper.triggerRebirth(
+                AppRestartActivity.triggerRebirth(
                     ApplicationLoader.applicationContext,
                     new Intent(ApplicationLoader.applicationContext, LaunchActivity.class)
                 )
@@ -1606,11 +1607,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
             presentFragment(new ChatActivity(args));
         });
-        if (NaConfig.INSTANCE.getShowAddToBookmark().Bool()) {
+        if (BookmarkConfig.SHOW_ADD_TO_BOOKMARK.get()) {
             o.add(R.drawable.msg_fave, getString(R.string.BookmarksManager), () -> presentFragment(new BookmarkManagerActivity()));
         }
         o.addGap();
-        o.add(R.drawable.ic_bottom_bar_customize, getString(R.string.CustomizeBottomBar), () -> presentFragment(new NekoBottomBarSettingsActivity()));
+        o.add(R.drawable.ic_bottom_bar_customize, getString(R.string.CustomizeBottomBar), () -> presentFragment(new BottomBarSettingsActivity()));
     }
 
     private void setupPopupMenuStyle(ItemOptions options) {
