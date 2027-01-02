@@ -138,6 +138,25 @@ public final class UpdateChannelPromptPolicy {
         return UpdateConfig.applyDirtyChannelGuard(mainStore, raw);
     }
 
+    /**
+     * Inspects {@code AutoUpdateChannel} from a raw preferences map snapshot (for example,
+     * captured before a backup import commits) without mutating any store.
+     */
+    @NonNull
+    public static ChannelInspection inspectRawMap(@Nullable Map<String, ?> rawMainStoreMap) {
+        if (rawMainStoreMap == null) {
+            return new ChannelInspection(ChannelPresence.CORRUPT, UpdateConfig.CHANNEL_OFF);
+        }
+        if (!rawMainStoreMap.containsKey(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL)) {
+            return new ChannelInspection(ChannelPresence.ABSENT, UpdateConfig.CHANNEL_OFF);
+        }
+        Object raw = rawMainStoreMap.get(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL);
+        if (raw instanceof Integer value && UpdateConfig.isValidChannel(value)) {
+            return new ChannelInspection(ChannelPresence.VALID, value);
+        }
+        return new ChannelInspection(ChannelPresence.CORRUPT, UpdateConfig.CHANNEL_OFF);
+    }
+
     @NonNull
     static ChannelInspection inspectChannelRaw(@Nullable ConfigStore mainStore) {
         if (mainStore == null) {

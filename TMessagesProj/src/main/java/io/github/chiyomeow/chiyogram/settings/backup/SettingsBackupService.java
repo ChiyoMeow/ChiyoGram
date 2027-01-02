@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.bookmarks.BookmarkRepository;
 import io.github.chiyomeow.chiyogram.features.filters.FilterEngine;
 import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
@@ -30,6 +31,7 @@ import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import io.github.chiyomeow.chiyogram.updater.UpdateChannelCoordinator;
+import io.github.chiyomeow.chiyogram.updater.UpdateChannelPromptPolicy;
 
 /**
  * Pure-Java-testable backup export and import execution service replacing legacy
@@ -75,6 +77,14 @@ public final class SettingsBackupService {
 
     public interface PostImportHooks {
         void onStoresCommitted();
+
+        default void onStoresCommitted(
+                @Nullable UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore,
+                boolean mainStoreCommitted,
+                boolean isFullReset
+        ) {
+            onStoresCommitted();
+        }
     }
 
     public static final class ImportExecutionResult {
@@ -145,17 +155,33 @@ public final class SettingsBackupService {
         }
     };
 
-    private static final PostImportHooks PRODUCTION_POST_IMPORT_HOOKS = () -> {
-        LlmConfig.bumpConfigEpoch();
-        TranscribeConfig.bumpConfigEpoch();
-        TranscribeClient.cancelAll();
-        FilterEngine.rebuildCache();
-        GhostModePreferences.invalidateCache();
-        SaveDeletedPreferences.invalidateCache();
-        BookmarkRepository.invalidateCache();
-        LocalNameRepository.invalidateCaches();
-        PushListenerController.reconcilePushRegistration();
-        UpdateChannelCoordinator.reconcileAfterExternalStoreChange();
+    private static final PostImportHooks PRODUCTION_POST_IMPORT_HOOKS = new PostImportHooks() {
+        @Override
+        public void onStoresCommitted() {
+            onStoresCommitted(null, true, false);
+        }
+
+        @Override
+        public void onStoresCommitted(
+                @Nullable UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore,
+                boolean mainStoreCommitted,
+                boolean isFullReset
+        ) {
+            LlmConfig.bumpConfigEpoch();
+            TranscribeConfig.bumpConfigEpoch();
+            TranscribeClient.cancelAll();
+            FilterEngine.rebuildCache();
+            GhostModePreferences.invalidateCache();
+            SaveDeletedPreferences.invalidateCache();
+            BookmarkRepository.invalidateCache();
+            LocalNameRepository.invalidateCaches();
+            PushListenerController.reconcilePushRegistration();
+            if (isFullReset) {
+                UpdateChannelCoordinator.reconcileAfterSettingsReset(mainChannelBefore);
+            } else {
+                UpdateChannelCoordinator.reconcileAfterBackupImport(mainChannelBefore, mainStoreCommitted);
+            }
+        }
     };
 
     private SettingsBackupService() {
@@ -163,6 +189,12 @@ public final class SettingsBackupService {
 
     public static void invalidateCachesAfterStoreMutation() {
         PRODUCTION_POST_IMPORT_HOOKS.onStoresCommitted();
+    }
+
+    public static void invalidateCachesAfterSettingsReset(
+            @Nullable UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore
+    ) {
+        PRODUCTION_POST_IMPORT_HOOKS.onStoresCommitted(mainChannelBefore, true, true);
     }
 
     public static String exportSettingsJson(boolean isCloud, int indentSpaces) {
@@ -222,6 +254,9 @@ public final class SettingsBackupService {
         Objects.requireNonNull(configJson, "configJson");
         Objects.requireNonNull(backend, "backend");
 
+        UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore =
+                UpdateChannelPromptPolicy.inspectRawMap(backend.readAll(ConfigStores.STORE_MAIN));
+
         Map<String, Integer> configTypes = BackupConfigRegistry.getRestorableMainConfigTypes();
         SettingsBackupCodec.ImportPlan plan = SettingsBackupCodec.planImport(
                 configJson,
@@ -255,7 +290,11 @@ public final class SettingsBackupService {
         }
 
         if (!committed.isEmpty() && hooks != null) {
-            hooks.onStoresCommitted();
+            hooks.onStoresCommitted(
+                    mainChannelBefore,
+                    committed.contains(ConfigStores.STORE_MAIN),
+                    false
+            );
         }
         return new ImportExecutionResult(plan, committed, failed);
     }

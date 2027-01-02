@@ -17,6 +17,7 @@ import java.util.function.BooleanSupplier;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
 import io.github.chiyomeow.chiyogram.features.history.MessageHistoryController;
+import io.github.chiyomeow.chiyogram.updater.UpdateChannelPromptPolicy;
 
 /**
  * Resets user-resettable ChiyoGram preference stores ({@code nekocloud}, {@code nekox_config},
@@ -75,9 +76,11 @@ public final class SettingsResetController {
 
     @NonNull
     public static ResetResult resetAll() {
+        UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore =
+                UpdateChannelPromptPolicy.inspectChannel(ConfigStores.main());
         return resetAll(
                 ANDROID_CLEARER,
-                SettingsBackupService::invalidateCachesAfterStoreMutation,
+                () -> SettingsBackupService.invalidateCachesAfterSettingsReset(mainChannelBefore),
                 MessageHistoryController::migrateLegacyPendingQuarantinesSync
         );
     }

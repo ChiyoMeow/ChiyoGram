@@ -345,6 +345,104 @@ public class UpdateChannelCoordinatorTest {
         assertTrue(UpdateConfig.isPromptHandled(updaterStore));
     }
 
+    @Test
+    public void backupImportReconciliationIsNoOpForUnrelatedSameChannelAndPartialFailures() {
+        // 1. Theme/unrelated-only import across all 3 channels (0, 1, 2) -> NO_OP, 0 runtime calls
+        for (int ch : new int[]{UpdateConfig.CHANNEL_BETA, UpdateConfig.CHANNEL_RELEASE, UpdateConfig.CHANNEL_OFF}) {
+            setUp();
+            mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, ch);
+            updaterStore.putBoolean(UpdateConfig.KEY_UPDATE_CHANNEL_PROMPT_HANDLED, true);
+            UpdateChannelPromptPolicy.ChannelInspection before =
+                    UpdateChannelPromptPolicy.inspectChannel(mainStore);
+            mainStore.putBoolean("OtherAppearanceSetting", true);
+
+            assertEquals(UpdateChannelCoordinator.ReconcileAction.NO_OP,
+                    UpdateChannelCoordinator.reconcileAfterBackupImport(
+                            before, true, mainStore, updaterStore, runtime));
+            assertEquals(0, runtime.onChannelChangedCalls.get());
+            assertEquals(0, runtime.cleanAppUpdateCalls.get());
+        }
+
+        // 2. Same effective channel (ABSENT -> explicit 0 in backup): NO_OP runtime, STILL backfills handled!
+        setUp();
+        UpdateChannelPromptPolicy.ChannelInspection beforeAbsent =
+                UpdateChannelPromptPolicy.inspectChannel(mainStore);
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_OFF);
+        assertEquals(UpdateChannelCoordinator.ReconcileAction.NO_OP,
+                UpdateChannelCoordinator.reconcileAfterBackupImport(
+                        beforeAbsent, true, mainStore, updaterStore, runtime));
+        assertTrue("Valid explicit 0 restored from backup must backfill handled marker independently",
+                UpdateConfig.isPromptHandled(updaterStore));
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+
+        // 3. Partial store commit failure (nkmrcfg did NOT commit) -> NO_OP, 0 runtime calls
+        setUp();
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_BETA);
+        UpdateChannelPromptPolicy.ChannelInspection beforeBeta =
+                UpdateChannelPromptPolicy.inspectChannel(mainStore);
+        assertEquals(UpdateChannelCoordinator.ReconcileAction.NO_OP,
+                UpdateChannelCoordinator.reconcileAfterBackupImport(
+                        beforeBeta, false, mainStore, updaterStore, runtime));
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+    }
+
+    @Test
+    public void backupImportAndFullResetInvalidateRuntimeOnlyOnActualEffectiveChannelChanges() {
+        // 4. Real channel switch in backup: Release (1) -> Beta (2) calls onChannelChanged once
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_RELEASE);
+        UpdateChannelPromptPolicy.ChannelInspection beforeRel =
+                UpdateChannelPromptPolicy.inspectChannel(mainStore);
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_BETA);
+        assertEquals(UpdateChannelCoordinator.ReconcileAction.RESET_FOR_ENABLED_CHANNEL,
+                UpdateChannelCoordinator.reconcileAfterBackupImport(
+                        beforeRel, true, mainStore, updaterStore, runtime));
+        assertEquals(1, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
+
+        // Beta (2) -> Off (0) calls cleanAppUpdate once
+        runtime.reset();
+        UpdateChannelPromptPolicy.ChannelInspection beforeBeta =
+                UpdateChannelPromptPolicy.inspectChannel(mainStore);
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_OFF);
+        assertEquals(UpdateChannelCoordinator.ReconcileAction.CLEANED_FOR_OFF,
+                UpdateChannelCoordinator.reconcileAfterBackupImport(
+                        beforeBeta, true, mainStore, updaterStore, runtime));
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(1, runtime.cleanAppUpdateCalls.get());
+
+        // 5a. Full settings reset from Beta (2) -> ABSENT (effective 0): cleans once, preserves handled
+        setUp();
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_BETA);
+        updaterStore.putBoolean(UpdateConfig.KEY_UPDATE_CHANNEL_PROMPT_HANDLED, true);
+        UpdateChannelPromptPolicy.ChannelInspection beforeResetBeta =
+                UpdateChannelPromptPolicy.inspectChannel(mainStore);
+        mainStore.remove(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL);
+        assertEquals(UpdateChannelCoordinator.ReconcileAction.CLEANED_FOR_OFF,
+                UpdateChannelCoordinator.reconcileAfterSettingsReset(
+                        beforeResetBeta, mainStore, updaterStore, runtime));
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(1, runtime.cleanAppUpdateCalls.get());
+        assertTrue("Full settings reset must preserve device-local handled marker",
+                UpdateConfig.isPromptHandled(updaterStore));
+
+        // 5b. Full settings reset when already OFF (0) -> ABSENT (effective 0): NO_OP, preserves handled
+        setUp();
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_OFF);
+        updaterStore.putBoolean(UpdateConfig.KEY_UPDATE_CHANNEL_PROMPT_HANDLED, true);
+        UpdateChannelPromptPolicy.ChannelInspection beforeResetOff =
+                UpdateChannelPromptPolicy.inspectChannel(mainStore);
+        mainStore.remove(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL);
+        assertEquals(UpdateChannelCoordinator.ReconcileAction.NO_OP,
+                UpdateChannelCoordinator.reconcileAfterSettingsReset(
+                        beforeResetOff, mainStore, updaterStore, runtime));
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
+    }
+
     private static ConfigStore createMemoryBeforeDiskFailureProxy(ConfigStore real, boolean failRollback) {
         return (ConfigStore) Proxy.newProxyInstance(
                 ConfigStore.class.getClassLoader(),

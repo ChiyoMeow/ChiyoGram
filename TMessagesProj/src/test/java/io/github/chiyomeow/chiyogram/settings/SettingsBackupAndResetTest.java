@@ -27,6 +27,9 @@ import io.github.chiyomeow.chiyogram.settings.backup.BackupConfigRegistry;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupCodec;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsBackupService;
 import io.github.chiyomeow.chiyogram.settings.backup.SettingsResetController;
+import io.github.chiyomeow.chiyogram.updater.UpdateChannelCoordinator;
+import io.github.chiyomeow.chiyogram.updater.UpdateChannelPromptPolicy;
+import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 
 /**
  * Step 6C.1 unit tests verifying {@link BackupConfigRegistry}, {@link SettingsBackupService}
@@ -184,5 +187,91 @@ public class SettingsBackupAndResetTest {
         assertEquals(List.of(ConfigStores.STORE_MAIN), migrationFailed.failedStores);
         assertEquals("STORE_MAIN must NOT be cleared when pre-reset migration fails", 0, mainClearCalls.get());
         assertEquals(0, hooksWhenMigrationFails.get());
+    }
+
+    @Test
+    public void importServicePassesBeforeChannelSnapshotAndMainCommitFlagToPostImportHooks() {
+        UpdateConfig.register();
+        Map<String, Map<String, Object>> backing = new LinkedHashMap<>();
+        Map<String, Object> mainMap = new LinkedHashMap<>();
+        mainMap.put(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_BETA);
+        backing.put(ConfigStores.STORE_MAIN, mainMap);
+        backing.put(ConfigStores.STORE_TG_MAIN, new LinkedHashMap<>());
+
+        // Case A: Theme-only import touching only STORE_TG_MAIN -> mainStoreCommitted == false -> updater NO_OP
+        JsonObject themeOnly = new JsonObject();
+        JsonObject tgMain = new JsonObject();
+        tgMain.addProperty("font_size", 18);
+        themeOnly.add(ConfigStores.STORE_TG_MAIN, tgMain);
+
+        AtomicInteger runtimeReset = new AtomicInteger();
+        AtomicInteger runtimeClean = new AtomicInteger();
+        UpdateChannelCoordinator.UpdaterRuntime spyRuntime = new UpdateChannelCoordinator.UpdaterRuntime() {
+            @Override public void onChannelChanged() { runtimeReset.incrementAndGet(); }
+            @Override public void cleanAppUpdate() { runtimeClean.incrementAndGet(); }
+        };
+        SettingsBackupService.PreferencesBackend memBackend = new SettingsBackupService.PreferencesBackend() {
+            @NonNull
+            @Override
+            public Map<String, ?> readAll(@NonNull String storeName) {
+                return backing.getOrDefault(storeName, Collections.emptyMap());
+            }
+
+            @Override
+            public boolean writeStore(
+                    @NonNull String storeName,
+                    @Nullable Set<String> keysToRemove,
+                    @NonNull Map<String, Object> valuesToWrite
+            ) {
+                Map<String, Object> target = backing.computeIfAbsent(storeName, k -> new LinkedHashMap<>());
+                if (keysToRemove != null) {
+                    keysToRemove.forEach(target::remove);
+                }
+                target.putAll(valuesToWrite);
+                if (ConfigStores.STORE_MAIN.equals(storeName)) {
+                    Object ch = target.get(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL);
+                    if (ch instanceof Integer v) {
+                        ConfigStores.main().putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, v);
+                    }
+                }
+                return true;
+            }
+        };
+        ConfigStores.main().putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_BETA);
+
+        SettingsBackupService.PostImportHooks updaterHook = new SettingsBackupService.PostImportHooks() {
+            @Override public void onStoresCommitted() {}
+            @Override
+            public void onStoresCommitted(
+                    @Nullable UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore,
+                    boolean mainStoreCommitted,
+                    boolean isFullReset
+            ) {
+                UpdateChannelCoordinator.reconcileAfterBackupImport(
+                        mainChannelBefore, mainStoreCommitted, ConfigStores.main(), ConfigStores.updater(), spyRuntime);
+            }
+        };
+
+        SettingsBackupService.importSettings(themeOnly, memBackend, updaterHook);
+        assertEquals(0, runtimeReset.get());
+        assertEquals(0, runtimeClean.get());
+
+        // Case B: Unrelated nkmrcfg import preserving Beta -> Beta -> updater NO_OP
+        JsonObject unrelatedMain = new JsonObject();
+        JsonObject nekoObj = new JsonObject();
+        nekoObj.addProperty("CombineMessage", 1);
+        unrelatedMain.add(ConfigStores.STORE_MAIN, nekoObj);
+        SettingsBackupService.importSettings(unrelatedMain, memBackend, updaterHook);
+        assertEquals(0, runtimeReset.get());
+        assertEquals(0, runtimeClean.get());
+
+        // Case C: Real channel change in backup (Beta -> Release) -> onChannelChanged called once
+        JsonObject switchChannel = new JsonObject();
+        JsonObject nekoSwitch = new JsonObject();
+        nekoSwitch.addProperty(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_RELEASE);
+        switchChannel.add(ConfigStores.STORE_MAIN, nekoSwitch);
+        SettingsBackupService.importSettings(switchChannel, memBackend, updaterHook);
+        assertEquals(1, runtimeReset.get());
+        assertEquals(0, runtimeClean.get());
     }
 }

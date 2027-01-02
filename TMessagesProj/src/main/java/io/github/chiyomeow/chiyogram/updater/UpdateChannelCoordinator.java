@@ -89,6 +89,8 @@ public final class UpdateChannelCoordinator {
     }
 
     public enum ReconcileAction {
+        /** Effective update channel did not change; runtime checks, caches, and downloads stay intact. */
+        NO_OP,
         CLEANED_FOR_OFF,
         RESET_FOR_ENABLED_CHANNEL
     }
@@ -323,8 +325,71 @@ public final class UpdateChannelCoordinator {
     }
 
     /**
+     * Reconciles updater state after a partial or full settings backup import by comparing the
+     * effective channel before and after store commit. Unrelated imports and same-channel imports
+     * are runtime {@link ReconcileAction#NO_OP}s while still backfilling the local handled marker
+     * when a valid channel is present.
+     */
+    @NonNull
+    public static ReconcileAction reconcileAfterBackupImport(
+            @Nullable UpdateChannelPromptPolicy.ChannelInspection beforeMain,
+            boolean mainStoreCommitted
+    ) {
+        return reconcileAfterBackupImport(
+                beforeMain,
+                mainStoreCommitted,
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                PRODUCTION_RUNTIME
+        );
+    }
+
+    @NonNull
+    public static ReconcileAction reconcileAfterBackupImport(
+            @Nullable UpdateChannelPromptPolicy.ChannelInspection beforeMain,
+            boolean mainStoreCommitted,
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull UpdaterRuntime runtime
+    ) {
+        Objects.requireNonNull(runtime, "runtime");
+        if (!mainStoreCommitted) {
+            return ReconcileAction.NO_OP;
+        }
+        return reconcileCommittedMainStore(beforeMain, mainStore, updaterStore, runtime, true);
+    }
+
+    /**
+     * Reconciles updater state after a full settings reset ({@code SettingsResetController}).
+     * Preserves the device-local prompt-handled marker and only invalidates updater runtime state
+     * when the effective channel actually changed (e.g. Release/Beta reset to OFF).
+     */
+    @NonNull
+    public static ReconcileAction reconcileAfterSettingsReset(
+            @Nullable UpdateChannelPromptPolicy.ChannelInspection beforeMain
+    ) {
+        return reconcileAfterSettingsReset(
+                beforeMain,
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                PRODUCTION_RUNTIME
+        );
+    }
+
+    @NonNull
+    public static ReconcileAction reconcileAfterSettingsReset(
+            @Nullable UpdateChannelPromptPolicy.ChannelInspection beforeMain,
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull UpdaterRuntime runtime
+    ) {
+        Objects.requireNonNull(runtime, "runtime");
+        return reconcileCommittedMainStore(beforeMain, mainStore, updaterStore, runtime, false);
+    }
+
+    /**
      * Reconciles in-memory updater state and local prompt-handled metadata after an external
-     * store mutation such as settings backup restore or full settings reset.
+     * store mutation when the pre-mutation channel is unknown.
      */
     @NonNull
     public static ReconcileAction reconcileAfterExternalStoreChange() {
@@ -342,20 +407,51 @@ public final class UpdateChannelCoordinator {
             @NonNull UpdaterRuntime runtime
     ) {
         Objects.requireNonNull(runtime, "runtime");
-        UpdateChannelPromptPolicy.ChannelInspection current =
-                UpdateChannelPromptPolicy.inspectChannel(mainStore);
-        if (current.presence == UpdateChannelPromptPolicy.ChannelPresence.VALID) {
-            if (!UpdateConfig.isPromptHandled(updaterStore)) {
+        return reconcileCommittedMainStore(null, mainStore, updaterStore, runtime, true);
+    }
+
+    @NonNull
+    private static ReconcileAction reconcileCommittedMainStore(
+            @Nullable UpdateChannelPromptPolicy.ChannelInspection beforeMain,
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull UpdaterRuntime runtime,
+            boolean backfillHandledOnValid
+    ) {
+        synchronized (UpdateConfig.CHANNEL_WRITE_LOCK) {
+            if (mainStore != null) {
+                UpdateConfig.clearDirtyChannelGuard(mainStore.getName());
+            }
+            UpdateChannelPromptPolicy.ChannelInspection after =
+                    UpdateChannelPromptPolicy.inspectChannel(mainStore);
+
+            if (backfillHandledOnValid
+                    && after.presence == UpdateChannelPromptPolicy.ChannelPresence.VALID
+                    && !UpdateConfig.isPromptHandled(updaterStore)) {
                 UpdateConfig.markPromptHandledCommit(updaterStore);
             }
-            if (current.validChannel == UpdateConfig.CHANNEL_OFF) {
+
+            int afterEffective = after.presence == UpdateChannelPromptPolicy.ChannelPresence.VALID
+                    ? after.validChannel
+                    : UpdateConfig.CHANNEL_OFF;
+
+            if (beforeMain != null && after.presence != UpdateChannelPromptPolicy.ChannelPresence.CORRUPT) {
+                int beforeEffective = beforeMain.presence == UpdateChannelPromptPolicy.ChannelPresence.VALID
+                        ? beforeMain.validChannel
+                        : UpdateConfig.CHANNEL_OFF;
+                if (beforeEffective == afterEffective
+                        && beforeMain.presence != UpdateChannelPromptPolicy.ChannelPresence.CORRUPT) {
+                    return ReconcileAction.NO_OP;
+                }
+            }
+
+            if (afterEffective == UpdateConfig.CHANNEL_OFF
+                    || after.presence == UpdateChannelPromptPolicy.ChannelPresence.CORRUPT) {
                 runtime.cleanAppUpdate();
                 return ReconcileAction.CLEANED_FOR_OFF;
             }
             runtime.onChannelChanged();
             return ReconcileAction.RESET_FOR_ENABLED_CHANNEL;
         }
-        runtime.cleanAppUpdate();
-        return ReconcileAction.CLEANED_FOR_OFF;
     }
 }
