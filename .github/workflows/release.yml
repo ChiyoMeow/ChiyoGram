@@ -213,6 +213,7 @@ jobs:
             --apk-dir artifacts \
             --output-dir release-bundle \
             --expected-package io.github.chiyomeow.ChiyoGram \
+            --expected-cert-sha256 4d4f15b6ee46435b15db937c2236a3198f2c2600b22944b594d7165ee039e693 \
             --prerelease "${PRERELEASE}" \
             --required-abis "${REQUIRED_ABIS}" \
             --aapt2 "${ANDROID_HOME}/build-tools/36.0.0/aapt2" \
