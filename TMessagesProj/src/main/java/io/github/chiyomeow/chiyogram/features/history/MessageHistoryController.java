@@ -948,10 +948,94 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
             return new ArrayList<>();
         }
         try {
-            return databaseManager.read(session -> session.deletedMessageDao().getExistingMessageIds(userId, dialogId, messageIds));
+            return databaseManager.read(session -> {
+                DeletedMessageDao dao = session.deletedMessageDao();
+                if (messageIds.size() <= MEDIA_PATH_QUERY_BATCH_SIZE) {
+                    List<Integer> found = dao.getExistingMessageIds(userId, dialogId, messageIds);
+                    return found != null ? found : Collections.emptyList();
+                }
+                List<Integer> merged = new ArrayList<>();
+                for (int start = 0; start < messageIds.size(); start += MEDIA_PATH_QUERY_BATCH_SIZE) {
+                    int end = Math.min(start + MEDIA_PATH_QUERY_BATCH_SIZE, messageIds.size());
+                    List<Integer> found = dao.getExistingMessageIds(userId, dialogId, messageIds.subList(start, end));
+                    if (found != null && !found.isEmpty()) {
+                        merged.addAll(found);
+                    }
+                }
+                return merged;
+            });
         } catch (DatabaseUnavailableException e) {
             return Collections.emptyList();
         }
+    }
+
+    /**
+     * Asynchronously checks which of {@code permittedMessageIds} exist in the archived
+     * deleted-message table, removes those archived records (and unreferenced owned attachments),
+     * and dispatches {@code onDecision} on the UI thread with {@code true} when the caller should
+     * still send the Telegram server delete RPC or {@code false} when every ID in
+     * {@code allMessageIds} existed solely as a locally archived deleted message.
+     *
+     * <p>All Room database access executes strictly on {@link #cleanupExecutor} (never on the UI
+     * thread). Unexpected archive read errors fail open ({@code true}) so live server deletion is
+     * never silently dropped.
+     */
+    public void deleteArchivedAndDecideServerRpcAsync(
+            long userId,
+            long dialogId,
+            @NonNull List<Integer> allMessageIds,
+            @NonNull List<Integer> permittedMessageIds,
+            @NonNull Consumer<Boolean> onDecision
+    ) {
+        deleteArchivedAndDecideServerRpcAsync(
+                userId,
+                dialogId,
+                allMessageIds,
+                permittedMessageIds,
+                AndroidUtilities::runOnUIThread,
+                onDecision
+        );
+    }
+
+    public void deleteArchivedAndDecideServerRpcAsync(
+            long userId,
+            long dialogId,
+            @NonNull List<Integer> allMessageIds,
+            @NonNull List<Integer> permittedMessageIds,
+            @NonNull Consumer<Runnable> callbackDispatcher,
+            @NonNull Consumer<Boolean> onDecision
+    ) {
+        Objects.requireNonNull(allMessageIds, "allMessageIds");
+        Objects.requireNonNull(permittedMessageIds, "permittedMessageIds");
+        Objects.requireNonNull(callbackDispatcher, "callbackDispatcher");
+        Objects.requireNonNull(onDecision, "onDecision");
+
+        if (userId == 0L || allMessageIds.isEmpty() || permittedMessageIds.isEmpty()) {
+            callbackDispatcher.accept(() -> onDecision.accept(true));
+            return;
+        }
+
+        final List<Integer> allSnapshot = new ArrayList<>(allMessageIds);
+        final List<Integer> permittedSnapshot = new ArrayList<>(permittedMessageIds);
+        cleanupExecutor.accept(() -> {
+            boolean shouldSendServerRpc = true;
+            try {
+                List<Integer> existingIds = getExistingMessageIds(userId, dialogId, permittedSnapshot);
+                if (existingIds != null && !existingIds.isEmpty()) {
+                    try {
+                        deleteMessages(userId, dialogId, existingIds);
+                    } catch (Throwable deleteError) {
+                        FileLog.e("deleteArchivedAndDecideServerRpcAsync.deleteMessages", deleteError);
+                    }
+                    shouldSendServerRpc = !new HashSet<>(existingIds).containsAll(allSnapshot);
+                }
+            } catch (Throwable readError) {
+                FileLog.e("deleteArchivedAndDecideServerRpcAsync.read", readError);
+                shouldSendServerRpc = true;
+            }
+            final boolean sendRpc = shouldSendServerRpc;
+            callbackDispatcher.accept(() -> onDecision.accept(sendRpc));
+        });
     }
 
     public List<DeletedMessageFull> getMessagesByIds(long userId, long dialogId, List<Integer> messageIds) {

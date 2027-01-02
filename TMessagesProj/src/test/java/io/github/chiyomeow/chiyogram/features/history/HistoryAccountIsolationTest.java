@@ -409,6 +409,138 @@ public class HistoryAccountIsolationTest {
     }
 
     @Test
+    public void deleteArchivedAndDecideServerRpcRunsOffMainThreadAndHandlesLiveArchivedMixedAndErrorCases() throws Exception {
+        File ownedDir = tempFolder.newFolder("Saved Attachments AsyncDelete");
+        InMemoryDeletedDao deletedDao = new InMemoryDeletedDao();
+        InMemoryEditedDao editedDao = new InMemoryEditedDao();
+        Thread simulatedMainThread = Thread.currentThread();
+        deletedDao.forbiddenMainThread = simulatedMainThread;
+
+        ExecutorService bgExecutor = Executors.newSingleThreadExecutor();
+        try {
+            MessageHistoryController controller = MessageHistoryController.createForTesting(
+                    deletedDao,
+                    editedDao,
+                    () -> ownedDir,
+                    Runnable::run,
+                    bgExecutor::execute
+            );
+
+            long accountA = 7001L;
+            long accountB = 7002L;
+            long dialogId = -100777L;
+
+            // Seed one archived deleted message (200) for Account A with an exclusive attachment,
+            // plus one shared attachment referenced by Account B.
+            File exclusiveFile = new File(ownedDir, "archived_200.jpg");
+            FileUtils.writeUtf8String("archived", exclusiveFile);
+            deletedDao.insert(deletedRow(accountA, dialogId, 200, exclusiveFile.getAbsolutePath()));
+
+            File sharedFile = new File(ownedDir, "archived_shared.jpg");
+            FileUtils.writeUtf8String("shared", sharedFile);
+            deletedDao.insert(deletedRow(accountA, dialogId, 201, sharedFile.getAbsolutePath()));
+            deletedDao.insert(deletedRow(accountB, dialogId, 201, sharedFile.getAbsolutePath()));
+
+            // 1. Live message (100, not in archive) with keepLocally=false -> must NOT touch DAO on main thread
+            //    and must decide shouldSendServerRpc=true.
+            CountDownLatch liveLatch = new CountDownLatch(1);
+            AtomicReference<Boolean> liveSendRpc = new AtomicReference<>();
+            controller.deleteArchivedAndDecideServerRpcAsync(
+                    accountA, dialogId,
+                    Collections.singletonList(100),
+                    Collections.singletonList(100),
+                    Runnable::run,
+                    send -> {
+                        liveSendRpc.set(send);
+                        liveLatch.countDown();
+                    }
+            );
+            assertTrue(liveLatch.await(5, TimeUnit.SECONDS));
+            assertEquals("Live message must still send server delete RPC", Boolean.TRUE, liveSendRpc.get());
+
+            // 2. Purely archived deleted message (200) -> removes Room row & exclusive file, skips server RPC.
+            CountDownLatch archivedLatch = new CountDownLatch(1);
+            AtomicReference<Boolean> archivedSendRpc = new AtomicReference<>();
+            controller.deleteArchivedAndDecideServerRpcAsync(
+                    accountA, dialogId,
+                    Arrays.asList(200, 200), // duplicate IDs must still be recognized as fully archived
+                    Collections.singletonList(200),
+                    Runnable::run,
+                    send -> {
+                        archivedSendRpc.set(send);
+                        archivedLatch.countDown();
+                    }
+            );
+            assertTrue(archivedLatch.await(5, TimeUnit.SECONDS));
+            assertEquals("Archived-only message must skip unnecessary server RPC", Boolean.FALSE, archivedSendRpc.get());
+            assertNull("Archived message row must be removed for Account A", deletedDao.getMessage(accountA, dialogId, 200));
+            assertFalse("Exclusive archived attachment must be deleted", exclusiveFile.exists());
+
+            // 3. Mixed selection (live 101 + archived 201) -> deletes Account A's archived row, preserves Account B's
+            //    row & shared attachment, and STILL sends server delete RPC for live message 101.
+            CountDownLatch mixedLatch = new CountDownLatch(1);
+            AtomicReference<Boolean> mixedSendRpc = new AtomicReference<>();
+            controller.deleteArchivedAndDecideServerRpcAsync(
+                    accountA, dialogId,
+                    Arrays.asList(101, 201),
+                    Arrays.asList(101, 201),
+                    Runnable::run,
+                    send -> {
+                        mixedSendRpc.set(send);
+                        mixedLatch.countDown();
+                    }
+            );
+            assertTrue(mixedLatch.await(5, TimeUnit.SECONDS));
+            assertEquals("Mixed selection with live message must send server RPC", Boolean.TRUE, mixedSendRpc.get());
+            assertNull(deletedDao.getMessage(accountA, dialogId, 201));
+            assertNotNull("Account B's archived row must remain untouched", deletedDao.getMessage(accountB, dialogId, 201));
+            assertTrue("Shared attachment still referenced by Account B must survive", sharedFile.exists());
+
+            // 4. Bulk (>400 IDs) lookup batches cleanly without hitting SQLite's 999-parameter cap.
+            List<Integer> bulkIds = new ArrayList<>();
+            for (int i = 1; i <= 850; i++) {
+                bulkIds.add(10_000 + i);
+            }
+            deletedDao.existingQueryCalls.set(0);
+            CountDownLatch bulkLatch = new CountDownLatch(1);
+            AtomicReference<Boolean> bulkSendRpc = new AtomicReference<>();
+            controller.deleteArchivedAndDecideServerRpcAsync(
+                    accountA, dialogId, bulkIds, bulkIds, Runnable::run,
+                    send -> {
+                        bulkSendRpc.set(send);
+                        bulkLatch.countDown();
+                    }
+            );
+            assertTrue(bulkLatch.await(5, TimeUnit.SECONDS));
+            assertEquals(Boolean.TRUE, bulkSendRpc.get());
+            int expectedBulkBatches = (850 + MessageHistoryController.MEDIA_PATH_QUERY_BATCH_SIZE - 1)
+                    / MessageHistoryController.MEDIA_PATH_QUERY_BATCH_SIZE;
+            assertEquals("850 IDs must be queried in 3 chunks of <=400",
+                    expectedBulkBatches, deletedDao.existingQueryCalls.get());
+
+            // 5. Unexpected archive read exception must fail open (still send server delete RPC).
+            deletedDao.failExistingQuery = true;
+            CountDownLatch errLatch = new CountDownLatch(1);
+            AtomicReference<Boolean> errSendRpc = new AtomicReference<>();
+            controller.deleteArchivedAndDecideServerRpcAsync(
+                    accountA, dialogId,
+                    Collections.singletonList(300),
+                    Collections.singletonList(300),
+                    Runnable::run,
+                    send -> {
+                        errSendRpc.set(send);
+                        errLatch.countDown();
+                    }
+            );
+            assertTrue(errLatch.await(5, TimeUnit.SECONDS));
+            assertEquals("Archive read error must fail open so live delete RPC is never dropped",
+                    Boolean.TRUE, errSendRpc.get());
+        } finally {
+            bgExecutor.shutdownNow();
+        }
+    }
+
+    @Test
     public void cleanupIncludesOwnedHqThumbPathsAndRespectsCrossColumnAndCrossAccountReferences() throws Exception {
         File ownedDir = tempFolder.newFolder("Saved Attachments Thumbs");
         File externalDir = tempFolder.newFolder("External Thumbs");
@@ -666,6 +798,9 @@ public class HistoryAccountIsolationTest {
         private final List<DeletedMessageReaction> reactions = new ArrayList<>();
         final AtomicInteger perPathCountCalls = new AtomicInteger(0);
         final AtomicInteger batchRefCalls = new AtomicInteger(0);
+        final AtomicInteger existingQueryCalls = new AtomicInteger(0);
+        volatile Thread forbiddenMainThread;
+        volatile boolean failExistingQuery;
         private long nextFakeId = 1L;
         private long nextReactionId = 1L;
 
@@ -896,7 +1031,25 @@ public class HistoryAccountIsolationTest {
 
         @Override
         public List<Integer> getExistingMessageIds(long userId, long dialogId, List<Integer> messageIds) {
-            return Collections.emptyList();
+            if (forbiddenMainThread != null && Thread.currentThread() == forbiddenMainThread) {
+                throw new IllegalStateException(
+                        "Cannot access database on the main thread since it may potentially lock the UI for a long period of time.");
+            }
+            existingQueryCalls.incrementAndGet();
+            if (failExistingQuery) {
+                throw new RuntimeException("Simulated archive query failure");
+            }
+            List<Integer> out = new ArrayList<>();
+            if (messageIds == null || messageIds.isEmpty()) {
+                return out;
+            }
+            Set<Integer> wanted = new HashSet<>(messageIds);
+            for (DeletedMessage m : rows) {
+                if (m.userId == userId && m.dialogId == dialogId && wanted.contains(m.messageId)) {
+                    out.add(m.messageId);
+                }
+            }
+            return out;
         }
 
         @Override

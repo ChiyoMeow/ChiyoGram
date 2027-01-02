@@ -7600,7 +7600,8 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         // --- AyuGram hook
-        int ayuDeletedMessagesCount = 0;
+        ArrayList<Integer> permittedForAyuDeletion = null;
+        long ayuDeleteUserId = 0L;
         if (!scheduled && SaveDeletedConfig.ENABLE_SAVE_DELETED_MESSAGES.get()) {
             var ayuMessagesController = MessageHistoryController.getInstance();
             if (DialogObject.isEncryptedDialog(dialogId) && messages != null && !messages.isEmpty()) { // process TTL messages from secrets
@@ -7654,18 +7655,16 @@ public class MessagesController extends BaseController implements NotificationCe
                         getNotificationCenter().postNotificationName(HistoryConstants.MESSAGES_DELETED_NOTIFICATION, dialogIdFinal, invalidate);
                     });
                 });
-            } else if ((messages != null && !messages.isEmpty())) { // process manual deletion of deleted messages
-                var userId = UserConfig.getInstance(currentAccount).clientUserId;
-                ArrayList<Integer> permittedForAyuDeletion = new ArrayList<>();
+            } else if ((messages != null && !messages.isEmpty())) { // process manual deletion of deleted messages off the main thread
+                ayuDeleteUserId = UserConfig.getInstance(currentAccount).clientUserId;
+                ArrayList<Integer> permitted = new ArrayList<>();
                 for (var msgId : messages) {
                     if (GhostState.isDeletePermitted(currentAccount, dialogId, msgId)) {
-                        permittedForAyuDeletion.add(msgId);
+                        permitted.add(msgId);
                     }
                 }
-                var existingMessageIds = ayuMessagesController.getExistingMessageIds(userId, dialogId, permittedForAyuDeletion);
-                if (!existingMessageIds.isEmpty()) {
-                    Utilities.globalQueue.postRunnable(() -> ayuMessagesController.deleteMessages(userId, dialogId, existingMessageIds));
-                    ayuDeletedMessagesCount = existingMessageIds.size();
+                if (!permitted.isEmpty()) {
+                    permittedForAyuDeletion = permitted;
                 }
             }
         }
@@ -7725,11 +7724,76 @@ public class MessagesController extends BaseController implements NotificationCe
             return;
         }
 
-       // nax: do not send request if deleting ayuDeleted messages
-        if (messages != null && messages.size() == ayuDeletedMessagesCount) {
+        // Check & delete archived Room rows strictly off the main thread before deciding whether
+        // to send the server delete RPC (avoids Room main-thread IllegalStateException).
+        if (permittedForAyuDeletion != null && !permittedForAyuDeletion.isEmpty() && messages != null) {
+            final long finalChannelId = channelId;
+            final ArrayList<Integer> finalToSend = toSend;
+            final ArrayList<Long> finalRandoms = randoms != null ? new ArrayList<>(randoms) : null;
+            final ArrayList<Integer> finalMessages = new ArrayList<>(messages);
+            final ArrayList<Integer> finalPermitted = permittedForAyuDeletion;
+            final long finalUserId = ayuDeleteUserId;
+            MessageHistoryController.getInstance().deleteArchivedAndDecideServerRpcAsync(
+                    finalUserId,
+                    dialogId,
+                    finalMessages,
+                    finalPermitted,
+                    shouldSendServerRpc -> {
+                        if (!shouldSendServerRpc) {
+                            return;
+                        }
+                        if (UserConfig.getInstance(currentAccount).clientUserId != finalUserId) {
+                            return;
+                        }
+                        sendDeleteMessagesRequest(
+                                finalToSend,
+                                finalRandoms,
+                                encryptedChat,
+                                dialogId,
+                                finalChannelId,
+                                forAll,
+                                scheduled,
+                                quickReplies,
+                                welcomeMessages,
+                                taskId,
+                                taskRequest,
+                                topicId
+                        );
+                    }
+            );
             return;
         }
 
+        sendDeleteMessagesRequest(
+                toSend,
+                randoms,
+                encryptedChat,
+                dialogId,
+                channelId,
+                forAll,
+                scheduled,
+                quickReplies,
+                welcomeMessages,
+                taskId,
+                taskRequest,
+                topicId
+        );
+    }
+
+    private void sendDeleteMessagesRequest(
+            ArrayList<Integer> toSend,
+            ArrayList<Long> randoms,
+            TLRPC.EncryptedChat encryptedChat,
+            long dialogId,
+            long channelId,
+            boolean forAll,
+            boolean scheduled,
+            boolean quickReplies,
+            boolean welcomeMessages,
+            long taskId,
+            TLObject taskRequest,
+            int topicId
+    ) {
         long newTaskId;
         if (scheduled) {
             TLRPC.TL_messages_deleteScheduledMessages req;
