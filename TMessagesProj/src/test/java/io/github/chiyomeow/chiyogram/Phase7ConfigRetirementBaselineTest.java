@@ -84,7 +84,15 @@ public class Phase7ConfigRetirementBaselineTest {
         Set<String> blockedPush = BackupConfigRegistry.getDeviceSpecificPushKeys();
 
         assertEquals("Baseline registered nkmrcfg static keys", 346, staticKeys.size());
-        assertEquals("Baseline restorable nkmrcfg key types", 338, restorableTypes.size());
+        assertEquals("Baseline restorable nkmrcfg key types", 337, restorableTypes.size());
+
+        ConfigKey<?> simDiagKey = staticKeys.get(
+                io.github.chiyomeow.chiyogram.features.privacy.simbind.SimBindPrivacyPolicy.KEY_SIM_BIND_DIAGNOSTICS_ENABLED);
+        assertNotNull("Missing SimBindDiagnosticsEnabled key", simDiagKey);
+        assertEquals(BackupPolicy.DEVICE_ONLY, simDiagKey.getBackupPolicy());
+        assertEquals(ConfigScope.DEVICE, simDiagKey.getScope());
+        assertFalse("DEVICE_ONLY SIM diagnostics opt-in must not be restorable from backups",
+                restorableTypes.containsKey(simDiagKey.getKey()));
 
         // 1) All 4 device-specific UnifiedPush/WebPush keys must be DEVICE_ONLY + DEVICE + "" default.
         for (String keyName : PUSH_DEVICE_KEYS) {

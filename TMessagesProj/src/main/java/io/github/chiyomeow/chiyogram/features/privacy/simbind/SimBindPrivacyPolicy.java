@@ -36,8 +36,8 @@ public final class SimBindPrivacyPolicy {
             ConfigStores.STORE_MAIN,
             KEY_SIM_BIND_DIAGNOSTICS_ENABLED,
             false,
-            BackupPolicy.NORMAL,
-            ConfigScope.GLOBAL
+            BackupPolicy.DEVICE_ONLY,
+            ConfigScope.DEVICE
     );
 
     static {
