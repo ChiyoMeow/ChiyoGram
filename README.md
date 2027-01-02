@@ -3,7 +3,7 @@
 **English** | [简体中文](README_zh.md)
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Telegram Core](https://img.shields.io/badge/Telegram%20Core-13.4.6-26A5E4?logo=telegram&logoColor=white)](https://github.com/DrKLO/Telegram)
+[![Telegram Core](https://img.shields.io/badge/Telegram%20Core-13.5.0-26A5E4?logo=telegram&logoColor=white)](https://github.com/DrKLO/Telegram)
 [![GitHub Release](https://img.shields.io/github/v/release/ChiyoMeow/ChiyoGram?include_prereleases&label=Release)](https://github.com/ChiyoMeow/ChiyoGram/releases)
 [![CI](https://github.com/ChiyoMeow/ChiyoGram/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiyoMeow/ChiyoGram/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://github.com/ChiyoMeow/ChiyoGram/releases)
@@ -16,11 +16,11 @@ It keeps the rich feature set of NagramX while removing crash telemetry and upst
 
 ## Highlights
 
-- **Fast Upstream Sync & Timely Security Updates** — Maintains minimal invasive changes against official Telegram for Android (`13.4.6`) so upstream bug fixes and security patches can be merged quickly.
+- **Fast Upstream Sync & Timely Security Updates** — Maintains minimal invasive changes against official Telegram for Android (`13.5.0`) so upstream bug fixes and security patches can be merged quickly.
 - **Privacy-Hardened & Telemetry-Cleaned** — Firebase Crashlytics and Firebase Phone Number Verification (`firebase-pnv`) are completely removed, Firebase Analytics & Advertising ID collection are disabled, Google `datatransport` (Firelog) uploads are blocked, upstream hidden metadata channels and third-party cloud settings bots (`NextAloneBot`) are removed, and automatic update checks are **OFF by default**.
 - **De-Google Friendly** — Works smoothly on standard Android as well as de-Googled setups (GrapheneOS, LineageOS without GApps, microG). Switching push to **In-App** or **UnifiedPush** automatically disables Firebase Messaging auto-init, paired with **OSMDroid (OpenStreetMap)** for maps.
 - **100% Open-Source & Verifiable Releases** — Licensed under GPL-3.0 with zero closed-source binaries or plugin runtimes. Built in public via least-privilege GitHub Actions with automated privacy guards, `SHA256SUMS.txt`, and `update-metadata.json`. The built-in GitHub Releases updater verifies HTTPS host allowlists, SHA-256 digest, package name, anti-downgrade `versionCode`, and signing certificate match before handing off to Android's standard Package Installer.
-- **Full NagramX Feature Set** — Inherits all features and customizations from NagramX (`N-Settings`), including multi-engine & AI translation, local `.ttf` emoji management, offline JSON settings backup/import, and extensive UI/chat customization.
+- **Full NagramX Feature Set** — Inherits all features and customizations from NagramX (`Chiyo-Settings`), including multi-engine & AI translation, local `.ttf` emoji management, offline JSON settings backup/import, and extensive UI/chat customization.
 - **Bot Token Login & Multi-Account Support** — Log in directly with a Telegram Bot Token, open conversations by Chat ID or `@username`, use a streamlined bot UI with local short-circuiting of user-only RPCs, and keep logged-in bot accounts synced in foreground alongside normal accounts or when main accounts wake from push notifications.
 
 ---
@@ -59,9 +59,9 @@ apksigner verify --print-certs ChiyoGram-v*.apk
 
 ChiyoGram uses Google FCM by default on devices with Play Services so background notifications work out of the box. If you prefer a de-Googled setup (or use GrapheneOS / LineageOS without GApps), apply these three settings:
 
-1. **Disable Google Push**: Go to `Settings → N-Settings → General → Notifications → Push Service Type` and select **In-App** or **UnifiedPush**, then restart the app. Firebase Messaging auto-init is automatically turned off once a non-FCM mode is selected.
-2. **Switch Maps to OpenStreetMap**: Go to `Settings → N-Settings → General → Map` and enable **Use OSMDroid Map**.
-3. **Control Network & On-Device Services**: Keep `Settings → N-Settings → About → Update Channel` set to **OFF** (use manual update checks whenever you like), optionally disable **Detect Message Language** under `Settings → N-Settings → Translator → Options` to stop invoking on-device ML Kit, and keep online translators/AI endpoints disabled or configured to your own provider.
+1. **Disable Google Push**: Go to `Settings → Chiyo-Settings → General → Notifications → Push Service Type` and select **In-App** or **UnifiedPush**, then restart the app. Firebase Messaging auto-init is automatically turned off once a non-FCM mode is selected.
+2. **Switch Maps to OpenStreetMap**: Go to `Settings → Chiyo-Settings → General → Map` and enable **Use OSMDroid Map**.
+3. **Control Network & On-Device Services**: Keep `Settings → Chiyo-Settings → About → Update Channel` set to **OFF** (use manual update checks whenever you like), optionally disable **Detect Message Language** under `Settings → Chiyo-Settings → Translator → Options` to stop invoking on-device ML Kit, and keep online translators/AI endpoints disabled or configured to your own provider.
 
 ---
 
@@ -77,12 +77,12 @@ ChiyoGram aims to be transparent about what was removed and which optional exter
 | **Google Datatransport (Firelog / CCT)** | **Removed** (`TransportBackendDiscovery`, `JobInfoSchedulerService`, and `AlarmManagerSchedulerBroadcastReceiver` removed from manifest; MLKit and FCM telemetry cannot be queued or uploaded to `firebaselogging.googleapis.com`) |
 | **Upstream Telegram Metadata Channel** | **Removed** (emoji packs and link-preview rules are 100% local) |
 | **Upstream Cloud Settings Sync (`NextAloneBot`)** | **Removed** (use local offline JSON export/import instead) |
-| **Optional SIM Binding Diagnostics (`account.reportSimBindDiagnostics`)** | **Disabled by default** (optional SIM telemetry snapshots/uploads are blocked locally even if enabled remotely; required Telegram SIM verification protocols stay intact and local SIM debug logs redact MCC/MNC, carrier names, subscription IDs, and VPN/network flags) |
-| **GitHub Releases Updater** | **Opt-in / Manual** (auto-check defaults to `OFF`; connects only to `api.github.com` and GitHub release asset hosts when triggered) |
+| **Optional SIM Binding Diagnostics (`account.reportSimBindDiagnostics`)** | **Disabled by default (`DEVICE_ONLY`)** (optional SIM telemetry snapshots/uploads are blocked locally even if enabled remotely and excluded from settings backups; required Telegram SIM verification protocols stay intact and local SIM debug logs redact MCC/MNC, carrier names, subscription IDs, and VPN/network flags) |
+| **GitHub Releases Updater** | **Opt-in / Manual** (auto-check defaults to `OFF` with a one-time, skippable first-launch choice; zero automatic requests before explicit opt-in; connects only to `api.github.com` and GitHub release asset hosts when triggered) |
 | **Push Notifications (FCM / microG / UnifiedPush / In-App)** | **Configurable** (default FCM on GMS devices; switching to `In-App` or `UnifiedPush` disables Firebase Messaging auto-init; UnifiedPush gateway is user-configurable) |
 | **Maps (Google Maps / OpenStreetMap)** | **Configurable** (enable **Use OSMDroid Map** to use OpenStreetMap tiles instead of Google Maps) |
 | **Translation & Voice Transcription** | **User-triggered only** (only connects to the translation or AI API provider you explicitly invoke) |
-| **Telegram Core GMS / MLKit Libraries** | **Retained for upstream compatibility (runtime de-Google)** (offline MLKit language ID runs locally with Firelog upload disabled and can be turned off in `N-Settings → Translator → Options`; on-demand features like Chromecast, Google Sign-In, or sticker cutout only connect when explicitly invoked; pre-download meta-data removed) |
+| **Telegram Core GMS / MLKit Libraries** | **Retained for upstream compatibility (runtime de-Google)** (offline MLKit language ID runs locally with Firelog upload disabled and can be turned off in `Chiyo-Settings → Translator → Options`; on-demand features like Chromecast, Google Sign-In, or sticker cutout only connect when explicitly invoked; pre-download meta-data removed) |
 
 ---
 

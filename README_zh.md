@@ -3,7 +3,7 @@
 [English](README.md) | **简体中文**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Telegram Core](https://img.shields.io/badge/Telegram%20Core-13.4.6-26A5E4?logo=telegram&logoColor=white)](https://github.com/DrKLO/Telegram)
+[![Telegram Core](https://img.shields.io/badge/Telegram%20Core-13.5.0-26A5E4?logo=telegram&logoColor=white)](https://github.com/DrKLO/Telegram)
 [![GitHub Release](https://img.shields.io/github/v/release/ChiyoMeow/ChiyoGram?include_prereleases&label=Release)](https://github.com/ChiyoMeow/ChiyoGram/releases)
 [![CI](https://github.com/ChiyoMeow/ChiyoGram/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiyoMeow/ChiyoGram/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://github.com/ChiyoMeow/ChiyoGram/releases)
@@ -16,11 +16,11 @@
 
 ## 核心特性
 
-- **紧追 Telegram 官方内核与安全修复** — 尽量减少对官方 Telegram for Android（当前 `13.4.6`）核心代码的侵入式修改，便于在上游发布新版本或安全补丁后第一时间跟进合并。
+- **紧追 Telegram 官方内核与安全修复** — 尽量减少对官方 Telegram for Android（当前 `13.5.0`）核心代码的侵入式修改，便于在上游发布新版本或安全补丁后第一时间跟进合并。
 - **隐私强化与去遥测** — 彻底移除 Firebase Crashlytics 与 Firebase 手机号验证（`firebase-pnv`），关闭 Firebase Analytics 与广告 ID 采集，切断 Google `datatransport`（Firelog）后台上报，移除上游隐藏 Metadata 频道拉取和 `NextAloneBot` 云端设置同步，自动更新默认**关闭**。
 - **De-Google（去谷歌）友好** — 既支持常规 Android 设备的开箱即用，也兼容无 Google Play Services 环境（如 GrapheneOS、无 GApps 的 LineageOS、microG）。将推送切换为 **内置 (In-App)** 或 **UnifiedPush** 后会自动关闭 Firebase Messaging 自启，并可搭配 **OSMDroid (OpenStreetMap)** 替代 Google 地图。
 - **100% 开源可验证构建与安全更新** — 坚持 GPL-3.0 完整开源分发，不包含任何闭源二进制或插件运行时。基于最小权限 GitHub Actions 公开构建并内置自动化隐私防回归守卫，产出 `SHA256SUMS.txt` 与 `update-metadata.json`。内置 GitHub Releases 更新器在调用 Android 标准安装器前，会依次校验 HTTPS 域名白名单、SHA-256 摘要、包名、防降级 `versionCode` 以及签名证书一致性，不强制更新、不静默安装。
-- **完整继承 NagramX 功能性** — 完整继承 NagramX 的全部功能与 `N-设置` 自定义能力，包括多引擎与 AI 翻译、本地 `.ttf` Emoji 字体管理、离线 JSON 设置导出/导入以及丰富的界面与聊天自定义选项。
+- **完整继承 NagramX 功能性** — 完整继承 NagramX 的全部功能与 `Chiyo-设置` 自定义能力，包括多引擎与 AI 翻译、本地 `.ttf` Emoji 字体管理、离线 JSON 设置导出/导入以及丰富的界面与聊天自定义选项。
 - **机器人（Bot）令牌登录与多账号联动** — 支持直接使用 Telegram Bot Token 登录，提供按 Chat ID / `@username` 打开对话、Bot 专属精简界面与用户态 RPC 本地拦截，并在使用普通主账号前台聊天或收到推送唤醒时自动联动拉取机器人消息。
 
 ---
@@ -59,9 +59,9 @@ apksigner verify --print-certs ChiyoGram-v*.apk
 
 在带有 Google Play Services 的设备上，ChiyoGram 默认使用 Google FCM 以保证开箱即用的后台推送体验。如果你希望减少 Google 服务交互，或正在使用 GrapheneOS / 无 GApps 的类原生系统，可按以下三步配置：
 
-1. **切换推送服务**：前往 `设置 → N-设置 → 通用 → 通知 → 推送服务类型`，选择 **内置** 或 **UnifiedPush** 并重启应用。选择非 FCM 推送后，应用会自动关闭 Firebase Messaging 自动初始化。
-2. **地图切换为 OpenStreetMap**：前往 `设置 → N-设置 → 通用 → 地图`，开启 **使用 OSMDroid 地图**。
-3. **按需控制在线与本地组件**：保持 `设置 → N-设置 → 关于 → 更新通道` 为 **禁用**（需要时手动点“检查更新”即可）；如需彻底不调用本地 ML Kit，可在 `设置 → N-设置 → 翻译 → 选项` 中关闭 **自动识别消息语言**；在线翻译与 AI 翻译仅在主动点击或配置个人 API 时才会发出请求。
+1. **切换推送服务**：前往 `设置 → Chiyo-设置 → 通用 → 通知 → 推送服务类型`，选择 **内置** 或 **UnifiedPush** 并重启应用。选择非 FCM 推送后，应用会自动关闭 Firebase Messaging 自动初始化。
+2. **地图切换为 OpenStreetMap**：前往 `设置 → Chiyo-设置 → 通用 → 地图`，开启 **使用 OSMDroid 地图**。
+3. **按需控制在线与本地组件**：保持 `设置 → Chiyo-设置 → 关于 → 更新通道` 为 **禁用**（需要时手动点“检查更新”即可）；如需彻底不调用本地 ML Kit，可在 `设置 → Chiyo-设置 → 翻译 → 选项` 中关闭 **自动识别消息语言**；在线翻译与 AI 翻译仅在主动点击或配置个人 API 时才会发出请求。
 
 ---
 
@@ -77,12 +77,12 @@ ChiyoGram 对“已删除项”和“保留的可选外部服务”保持完全�
 | **Google Datatransport (Firelog / CCT)** | **已切断**（从 Manifest 移除 `TransportBackendDiscovery`、`JobInfoSchedulerService` 与 `AlarmManagerSchedulerBroadcastReceiver`，阻断 MLKit 与 FCM 向 `firebaselogging.googleapis.com` 队列写入和后台上报） |
 | **上游 Telegram Metadata 频道** | **已移除**（Emoji 字体包与链接预览修复规则均改为纯本地运行） |
 | **上游云端设置同步 (`NextAloneBot`)** | **已移除**（改为使用本地离线 JSON 备份与导入） |
-| **可选 SIM 绑定诊断遥测 (`account.reportSimBindDiagnostics`)** | **默认禁用**（即使服务端开启 `sim_bind_diagnostics`，本地也默认阻止生成与上报可选诊断队列并清理残留；保留 Telegram 必需的正常 SIM 验证协议，并对本地 SIM 日志脱敏运营商编码、名称、订阅 ID 与 VPN/网络状态） |
-| **GitHub Releases 自动更新** | **默认关闭 / 手动触发**（仅在主动检查更新或用户开启通道时连接 `api.github.com` 及 GitHub Release 资源域名） |
+| **可选 SIM 绑定诊断遥测 (`account.reportSimBindDiagnostics`)** | **默认禁用（仅限本机 `DEVICE_ONLY`）**（即使服务端开启 `sim_bind_diagnostics`，本地也默认阻止生成与上报可选诊断队列、禁止随设置备份导入或导出并清理残留；保留 Telegram 必需的正常 SIM 验证协议，并对本地 SIM 日志脱敏运营商编码、名称、订阅 ID 与 VPN/网络状态） |
+| **GitHub Releases 自动更新** | **默认关闭 / 手动触发**（首次启动提供一次可跳过的通道选择，未显式确认前零自动联网请求；仅在主动检查更新或用户开启通道时连接 `api.github.com` 及 GitHub Release 资源域名） |
 | **推送服务（FCM / microG / UnifiedPush / 内置）** | **可自由切换**（GMS 设备默认 FCM；切到内置或 UnifiedPush 自动关闭 Firebase 自启；UnifiedPush 网关可自定义） |
 | **地图服务（Google Maps / OpenStreetMap）** | **可自由切换**（开启 **使用 OSMDroid 地图** 即可改用 OpenStreetMap） |
 | **消息翻译与语音转文字** | **仅主动触发**（仅在用户主动调用时连接所选翻译源或自行配置的 AI API） |
-| **Telegram 核心自带的 GMS / MLKit 依赖** | **为贴合上游核心而保留（运行时去谷歌）**（本地离线语种识别默认开启但已切断 Firelog 上报，且可在 `N-设置 → 翻译 → 选项` 中手动关闭；Chromecast、Google 登录、贴纸抠图等仅在主动点击时按需触发，已移除抠图模型预下载声明） |
+| **Telegram 核心自带的 GMS / MLKit 依赖** | **为贴合上游核心而保留（运行时去谷歌）**（本地离线语种识别默认开启但已切断 Firelog 上报，且可在 `Chiyo-设置 → 翻译 → 选项` 中手动关闭；Chromecast、Google 登录、贴纸抠图等仅在主动点击时按需触发，已移除抠图模型预下载声明） |
 
 ---
 
