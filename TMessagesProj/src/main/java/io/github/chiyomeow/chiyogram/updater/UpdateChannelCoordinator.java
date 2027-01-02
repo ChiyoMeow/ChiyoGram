@@ -4,6 +4,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
@@ -29,6 +32,12 @@ public final class UpdateChannelCoordinator {
 
         void cleanAppUpdate();
     }
+
+    private static final Executor PERSIST_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "ChiyoUpdateChannelPersist");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private static final UpdaterRuntime PRODUCTION_RUNTIME = new UpdaterRuntime() {
         @Override
@@ -114,36 +123,78 @@ public final class UpdateChannelCoordinator {
             throw new IllegalArgumentException("Unsupported update channel: " + newChannel);
         }
 
-        UpdateChannelPromptPolicy.ChannelInspection previous =
-                UpdateChannelPromptPolicy.inspectChannel(mainStore);
-        int previousEffective = previous.presence == UpdateChannelPromptPolicy.ChannelPresence.VALID
-                ? previous.validChannel
-                : UpdateConfig.CHANNEL_OFF;
-        boolean needsPersist = previous.presence != UpdateChannelPromptPolicy.ChannelPresence.VALID
-                || previous.validChannel != newChannel;
-        boolean effectiveChanged = previous.presence == UpdateChannelPromptPolicy.ChannelPresence.CORRUPT
-                || previousEffective != newChannel;
+        synchronized (UpdateConfig.CHANNEL_WRITE_LOCK) {
+            UpdateChannelPromptPolicy.ChannelInspection previous =
+                    UpdateChannelPromptPolicy.inspectChannel(mainStore);
+            int previousEffective = previous.presence == UpdateChannelPromptPolicy.ChannelPresence.VALID
+                    ? previous.validChannel
+                    : UpdateConfig.CHANNEL_OFF;
+            boolean needsPersist = previous.presence != UpdateChannelPromptPolicy.ChannelPresence.VALID
+                    || previous.validChannel != newChannel;
+            boolean effectiveChanged = previous.presence == UpdateChannelPromptPolicy.ChannelPresence.CORRUPT
+                    || previousEffective != newChannel;
 
-        if (needsPersist) {
-            boolean persisted = UpdateConfig.setChannelCommit(mainStore, newChannel);
-            if (!persisted) {
-                return new SettingsApplyResult(false, false, previousEffective);
+            if (needsPersist) {
+                boolean persisted = UpdateConfig.setChannelCommit(mainStore, newChannel);
+                if (!persisted) {
+                    return new SettingsApplyResult(false, false, previousEffective);
+                }
             }
-        }
 
-        if (!UpdateConfig.isPromptHandled(updaterStore)) {
-            UpdateConfig.markPromptHandledCommit(updaterStore);
-        }
-
-        if (effectiveChanged) {
-            if (newChannel == UpdateConfig.CHANNEL_OFF) {
-                runtime.cleanAppUpdate();
-            } else {
-                runtime.onChannelChanged();
+            if (!UpdateConfig.isPromptHandled(updaterStore)) {
+                UpdateConfig.markPromptHandledCommit(updaterStore);
             }
-        }
 
-        return new SettingsApplyResult(true, effectiveChanged, newChannel);
+            if (effectiveChanged) {
+                if (newChannel == UpdateConfig.CHANNEL_OFF) {
+                    runtime.cleanAppUpdate();
+                } else {
+                    runtime.onChannelChanged();
+                }
+            }
+
+            return new SettingsApplyResult(true, effectiveChanged, newChannel);
+        }
+    }
+
+    /**
+     * Serializes a settings channel commit off the UI thread and delivers the result via
+     * {@code callbackExecutor}.
+     */
+    public static void applySettingsChannelChoiceAsync(
+            int newChannel,
+            @NonNull Executor callbackExecutor,
+            @Nullable Consumer<SettingsApplyResult> onComplete
+    ) {
+        applySettingsChannelChoiceAsync(
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                PRODUCTION_RUNTIME,
+                PERSIST_EXECUTOR,
+                callbackExecutor,
+                newChannel,
+                onComplete
+        );
+    }
+
+    static void applySettingsChannelChoiceAsync(
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull UpdaterRuntime runtime,
+            @NonNull Executor writeExecutor,
+            @NonNull Executor callbackExecutor,
+            int newChannel,
+            @Nullable Consumer<SettingsApplyResult> onComplete
+    ) {
+        Objects.requireNonNull(writeExecutor, "writeExecutor");
+        Objects.requireNonNull(callbackExecutor, "callbackExecutor");
+        writeExecutor.execute(() -> {
+            SettingsApplyResult result =
+                    applySettingsChannelChoice(mainStore, updaterStore, runtime, newChannel);
+            if (onComplete != null) {
+                callbackExecutor.execute(() -> onComplete.accept(result));
+            }
+        });
     }
 
     /**
@@ -169,13 +220,54 @@ public final class UpdateChannelCoordinator {
             int selectedChannel
     ) {
         Objects.requireNonNull(runtime, "runtime");
-        UpdateChannelPromptPolicy.SaveOutcome outcome =
-                UpdateChannelPromptPolicy.saveExplicitSelection(mainStore, updaterStore, selectedChannel);
-        if (outcome == UpdateChannelPromptPolicy.SaveOutcome.SAVED_AUTO_ENABLED) {
-            runtime.onChannelChanged();
-            return new FirstLaunchResult(outcome, true);
+        synchronized (UpdateConfig.CHANNEL_WRITE_LOCK) {
+            UpdateChannelPromptPolicy.SaveOutcome outcome =
+                    UpdateChannelPromptPolicy.saveExplicitSelection(mainStore, updaterStore, selectedChannel);
+            if (outcome == UpdateChannelPromptPolicy.SaveOutcome.SAVED_AUTO_ENABLED) {
+                runtime.onChannelChanged();
+                return new FirstLaunchResult(outcome, true);
+            }
+            return new FirstLaunchResult(outcome, false);
         }
-        return new FirstLaunchResult(outcome, false);
+    }
+
+    /**
+     * Serializes a first-launch prompt selection commit off the UI thread.
+     */
+    public static void saveFirstLaunchChoiceAsync(
+            int selectedChannel,
+            @NonNull Executor callbackExecutor,
+            @Nullable Consumer<FirstLaunchResult> onComplete
+    ) {
+        saveFirstLaunchChoiceAsync(
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                PRODUCTION_RUNTIME,
+                PERSIST_EXECUTOR,
+                callbackExecutor,
+                selectedChannel,
+                onComplete
+        );
+    }
+
+    static void saveFirstLaunchChoiceAsync(
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull UpdaterRuntime runtime,
+            @NonNull Executor writeExecutor,
+            @NonNull Executor callbackExecutor,
+            int selectedChannel,
+            @Nullable Consumer<FirstLaunchResult> onComplete
+    ) {
+        Objects.requireNonNull(writeExecutor, "writeExecutor");
+        Objects.requireNonNull(callbackExecutor, "callbackExecutor");
+        writeExecutor.execute(() -> {
+            FirstLaunchResult result =
+                    saveFirstLaunchChoice(mainStore, updaterStore, runtime, selectedChannel);
+            if (onComplete != null) {
+                callbackExecutor.execute(() -> onComplete.accept(result));
+            }
+        });
     }
 
     /**
@@ -195,6 +287,39 @@ public final class UpdateChannelCoordinator {
         UpdateChannelPromptPolicy.SaveOutcome outcome =
                 UpdateChannelPromptPolicy.recordExplicitSkip(mainStore, updaterStore);
         return new FirstLaunchResult(outcome, false);
+    }
+
+    /**
+     * Serializes an explicit skip persistence off the UI thread.
+     */
+    public static void recordFirstLaunchSkipAsync(
+            @NonNull Executor callbackExecutor,
+            @Nullable Consumer<FirstLaunchResult> onComplete
+    ) {
+        recordFirstLaunchSkipAsync(
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                PERSIST_EXECUTOR,
+                callbackExecutor,
+                onComplete
+        );
+    }
+
+    static void recordFirstLaunchSkipAsync(
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull Executor writeExecutor,
+            @NonNull Executor callbackExecutor,
+            @Nullable Consumer<FirstLaunchResult> onComplete
+    ) {
+        Objects.requireNonNull(writeExecutor, "writeExecutor");
+        Objects.requireNonNull(callbackExecutor, "callbackExecutor");
+        writeExecutor.execute(() -> {
+            FirstLaunchResult result = recordFirstLaunchSkip(mainStore, updaterStore);
+            if (onComplete != null) {
+                callbackExecutor.execute(() -> onComplete.accept(result));
+            }
+        });
     }
 
     /**

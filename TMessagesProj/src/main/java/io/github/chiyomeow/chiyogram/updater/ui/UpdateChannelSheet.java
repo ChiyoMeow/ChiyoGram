@@ -60,6 +60,7 @@ public final class UpdateChannelSheet extends BottomSheet {
 
     private boolean sessionAcquired = false;
     private boolean handledByUserAction = false;
+    private boolean writeInProgress = false;
     private boolean dismissedForLifecycle = false;
     private boolean scheduleAutoCheckOnDismiss = false;
     private boolean dismissCleanupDone = false;
@@ -206,7 +207,7 @@ public final class UpdateChannelSheet extends BottomSheet {
         if (firstLaunchMode) {
             if (!handledByUserAction && !dismissedForLifecycle) {
                 handledByUserAction = true;
-                UpdateChannelCoordinator.recordFirstLaunchSkip();
+                UpdateChannelCoordinator.recordFirstLaunchSkipAsync(AndroidUtilities::runOnUIThread, null);
             }
             boolean shouldTriggerAutoCheck = scheduleAutoCheckOnDismiss && !dismissedForLifecycle;
             scheduleAutoCheckOnDismiss = false;
@@ -313,6 +314,10 @@ public final class UpdateChannelSheet extends BottomSheet {
         footer.setOrientation(LinearLayout.VERTICAL);
         footer.setPadding(dp(16), dp(12), dp(16), dp(8));
 
+        TextView errorView = createInlineErrorView(context, textGravity);
+        footer.addView(errorView, LayoutHelper.createLinear(
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, textGravity, 8, 0, 8, 8));
+
         TextView saveButton = new TextView(context);
         saveButton.setTypeface(AndroidUtilities.bold());
         saveButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -348,46 +353,91 @@ public final class UpdateChannelSheet extends BottomSheet {
             stableCell.setChecked(selectedChannel == UpdateConfig.CHANNEL_RELEASE, true);
             betaCell.setChecked(selectedChannel == UpdateConfig.CHANNEL_BETA, true);
             manualCell.setChecked(selectedChannel == UpdateConfig.CHANNEL_OFF, true);
-            boolean hasChoice = selectedChannel != SELECTION_NONE;
+            boolean hasChoice = selectedChannel != SELECTION_NONE && !writeInProgress;
             saveButton.setEnabled(hasChoice);
             saveButton.setAlpha(hasChoice ? 1.0f : 0.45f);
+            notNowButton.setEnabled(!writeInProgress);
+            stableCell.setEnabled(!writeInProgress);
+            betaCell.setEnabled(!writeInProgress);
+            manualCell.setEnabled(!writeInProgress);
         };
 
         stableCell.setOnClickListener(v -> {
+            if (writeInProgress) return;
+            errorView.setVisibility(View.GONE);
             selectedChannel = UpdateConfig.CHANNEL_RELEASE;
             updateSelectionUi.run();
             v.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED);
         });
         betaCell.setOnClickListener(v -> {
+            if (writeInProgress) return;
+            errorView.setVisibility(View.GONE);
             selectedChannel = UpdateConfig.CHANNEL_BETA;
             updateSelectionUi.run();
             v.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED);
         });
         manualCell.setOnClickListener(v -> {
+            if (writeInProgress) return;
+            errorView.setVisibility(View.GONE);
             selectedChannel = UpdateConfig.CHANNEL_OFF;
             updateSelectionUi.run();
             v.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED);
         });
 
         saveButton.setOnClickListener(v -> {
-            if (selectedChannel == SELECTION_NONE || handledByUserAction) {
+            if (selectedChannel == SELECTION_NONE || handledByUserAction || writeInProgress) {
                 return;
             }
-            handledByUserAction = true;
-            UpdateChannelCoordinator.FirstLaunchResult result =
-                    UpdateChannelCoordinator.saveFirstLaunchChoice(selectedChannel);
-            scheduleAutoCheckOnDismiss = result.shouldScheduleOneAutoCheck;
-            dismiss();
+            final int chosen = selectedChannel;
+            writeInProgress = true;
+            errorView.setVisibility(View.GONE);
+            updateSelectionUi.run();
+            UpdateChannelCoordinator.saveFirstLaunchChoiceAsync(
+                    chosen,
+                    AndroidUtilities::runOnUIThread,
+                    result -> {
+                        writeInProgress = false;
+                        if (dismissedForLifecycle || isDismissed()) {
+                            return;
+                        }
+                        if (result.outcome == UpdateChannelPromptPolicy.SaveOutcome.WRITE_FAILED) {
+                            errorView.setText(getString(R.string.ChiyoUpdateChannelSaveFailed));
+                            errorView.setVisibility(View.VISIBLE);
+                            updateSelectionUi.run();
+                            return;
+                        }
+                        handledByUserAction = true;
+                        scheduleAutoCheckOnDismiss = result.shouldScheduleOneAutoCheck;
+                        dismiss();
+                    }
+            );
         });
 
         notNowButton.setOnClickListener(v -> {
-            if (handledByUserAction) {
+            if (handledByUserAction || writeInProgress) {
                 return;
             }
-            handledByUserAction = true;
-            UpdateChannelCoordinator.recordFirstLaunchSkip();
-            scheduleAutoCheckOnDismiss = false;
-            dismiss();
+            writeInProgress = true;
+            errorView.setVisibility(View.GONE);
+            updateSelectionUi.run();
+            UpdateChannelCoordinator.recordFirstLaunchSkipAsync(
+                    AndroidUtilities::runOnUIThread,
+                    result -> {
+                        writeInProgress = false;
+                        if (dismissedForLifecycle || isDismissed()) {
+                            return;
+                        }
+                        if (result.outcome == UpdateChannelPromptPolicy.SaveOutcome.WRITE_FAILED) {
+                            errorView.setText(getString(R.string.ChiyoUpdateChannelSaveFailed));
+                            errorView.setVisibility(View.VISIBLE);
+                            updateSelectionUi.run();
+                            return;
+                        }
+                        handledByUserAction = true;
+                        scheduleAutoCheckOnDismiss = false;
+                        dismiss();
+                    }
+            );
         });
 
         return root;
@@ -425,6 +475,10 @@ public final class UpdateChannelSheet extends BottomSheet {
         content.addView(titleView, LayoutHelper.createLinear(
                 LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, textGravity, 24, 0, 24, 8));
 
+        TextView errorView = createInlineErrorView(context, textGravity);
+        content.addView(errorView, LayoutHelper.createLinear(
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, textGravity, 24, 0, 24, 8));
+
         RadioButtonCell offCell = createOptionCell(
                 context,
                 getString(R.string.AutoCheckUpdateOFF),
@@ -455,30 +509,55 @@ public final class UpdateChannelSheet extends BottomSheet {
                 LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         View.OnClickListener pickHandler = v -> {
-            if (handledByUserAction) {
+            if (handledByUserAction || writeInProgress) {
                 return;
             }
-            handledByUserAction = true;
+            writeInProgress = true;
+            errorView.setVisibility(View.GONE);
+            offCell.setEnabled(false);
+            releaseCell.setEnabled(false);
+            betaCell.setEnabled(false);
+
             int targetChannel = (int) v.getTag();
             offCell.setChecked(targetChannel == UpdateConfig.CHANNEL_OFF, true);
             releaseCell.setChecked(targetChannel == UpdateConfig.CHANNEL_RELEASE, true);
             betaCell.setChecked(targetChannel == UpdateConfig.CHANNEL_BETA, true);
 
-            UpdateChannelCoordinator.SettingsApplyResult result =
-                    UpdateChannelCoordinator.applySettingsChannelChoice(targetChannel);
-            if (onChannelChangedUiRefresh != null) {
-                onChannelChangedUiRefresh.run();
-            }
-
-            long delayMs = result.effectiveChannelChanged ? 220L : 80L;
-            AndroidUtilities.runOnUIThread(() -> {
-                if (isShowing()) {
-                    dismiss();
-                }
-                if (result.shouldTriggerImmediateCheck() && onRequestManualCheck != null) {
-                    onRequestManualCheck.run();
-                }
-            }, delayMs);
+            UpdateChannelCoordinator.applySettingsChannelChoiceAsync(
+                    targetChannel,
+                    AndroidUtilities::runOnUIThread,
+                    result -> {
+                        writeInProgress = false;
+                        if (isDismissed()) {
+                            return;
+                        }
+                        if (!result.committed) {
+                            int confirmed = UpdateConfig.getChannel();
+                            offCell.setChecked(confirmed == UpdateConfig.CHANNEL_OFF, true);
+                            releaseCell.setChecked(confirmed == UpdateConfig.CHANNEL_RELEASE, true);
+                            betaCell.setChecked(confirmed == UpdateConfig.CHANNEL_BETA, true);
+                            offCell.setEnabled(true);
+                            releaseCell.setEnabled(true);
+                            betaCell.setEnabled(true);
+                            errorView.setText(getString(R.string.ChiyoUpdateChannelSaveFailed));
+                            errorView.setVisibility(View.VISIBLE);
+                            return;
+                        }
+                        handledByUserAction = true;
+                        if (onChannelChangedUiRefresh != null) {
+                            onChannelChangedUiRefresh.run();
+                        }
+                        long delayMs = result.effectiveChannelChanged ? 180L : 60L;
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (isShowing()) {
+                                dismiss();
+                            }
+                            if (result.shouldTriggerImmediateCheck() && onRequestManualCheck != null) {
+                                onRequestManualCheck.run();
+                            }
+                        }, delayMs);
+                    }
+            );
         };
 
         offCell.setTag(UpdateConfig.CHANNEL_OFF);
@@ -490,6 +569,16 @@ public final class UpdateChannelSheet extends BottomSheet {
         betaCell.setOnClickListener(pickHandler);
 
         return scrollView;
+    }
+
+    private static TextView createInlineErrorView(@NonNull Context context, int textGravity) {
+        TextView errorView = new TextView(context);
+        errorView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        errorView.setTextColor(Theme.getColor(Theme.key_text_RedRegular));
+        errorView.setGravity(textGravity);
+        errorView.setVisibility(View.GONE);
+        errorView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        return errorView;
     }
 
     private static RadioButtonCell createOptionCell(

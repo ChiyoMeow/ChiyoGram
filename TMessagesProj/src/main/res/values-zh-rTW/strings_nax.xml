@@ -253,6 +253,7 @@
     <string name="ChiyoUpdateChannelManualDescription">僅在你主動檢查時查詢穩定版。</string>
     <string name="ChiyoUpdateChannelSaveChoice">儲存選擇</string>
     <string name="ChiyoUpdateChannelNotNow">暫不開啟</string>
+    <string name="ChiyoUpdateChannelSaveFailed">儲存更新通道設定失敗，請重試。</string>
     <string name="ChiyoSimBindSmsFallbackUnavailableTitle">無法使用自動簡訊驗證</string>
     <string name="ChiyoSimBindSmsFallbackUnavailableMessage">Telegram 的 SIM 綁定簡訊回退依賴綁定官方用戶端簽章的 Google SMS Retriever，無法在 ChiyoGram 等第三方用戶端中自動完成。\n\n如需驗證或解凍此帳號，請先授予本機號碼讀取權限以嘗試原生 SIM 驗證，或在本機的官方 Telegram 用戶端完成一次驗證（完成後 ChiyoGram 會自動解除限制）。</string>
     <string name="ChiyoSimBindRetryNative">嘗試原生驗證</string>

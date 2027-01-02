@@ -8,11 +8,13 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
@@ -237,6 +239,127 @@ public class UpdateChannelCoordinatorTest {
         assertFalse(UpdateConfig.isPromptHandled(updaterStore));
         assertEquals(0, runtime.onChannelChangedCalls.get());
         assertEquals(1, runtime.cleanAppUpdateCalls.get());
+    }
+
+    @Test
+    public void memoryBeforeDiskCommitFailureOnFirstLaunchEnableRollsBackAndBlocksAutoChecks() {
+        ConfigStore dirtyFailMain = createMemoryBeforeDiskFailureProxy(mainStore, false);
+
+        UpdateChannelCoordinator.FirstLaunchResult result =
+                UpdateChannelCoordinator.saveFirstLaunchChoice(
+                        dirtyFailMain, updaterStore, runtime, UpdateConfig.CHANNEL_BETA);
+
+        assertEquals(UpdateChannelPromptPolicy.SaveOutcome.WRITE_FAILED, result.outcome);
+        assertFalse(result.shouldScheduleOneAutoCheck);
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+        assertEquals(UpdateConfig.CHANNEL_OFF, UpdateConfig.getChannel());
+        assertFalse(UpdateConfig.isAutoCheckEnabled());
+        assertFalse(UpdateConfig.isPromptHandled(updaterStore));
+        assertEquals(UpdateChannelPromptPolicy.LaunchDecision.DEFER,
+                UpdateChannelPromptPolicy.evaluateOnLaunch(null));
+
+        // Retry after disk recovers succeeds cleanly.
+        UpdateChannelCoordinator.FirstLaunchResult retry =
+                UpdateChannelCoordinator.saveFirstLaunchChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_BETA);
+        assertEquals(UpdateChannelPromptPolicy.SaveOutcome.SAVED_AUTO_ENABLED, retry.outcome);
+        assertTrue(retry.shouldScheduleOneAutoCheck);
+        assertEquals(UpdateConfig.CHANNEL_BETA, UpdateConfig.getChannel());
+        assertTrue(UpdateConfig.isAutoCheckEnabled());
+        assertEquals(1, runtime.onChannelChangedCalls.get());
+    }
+
+    @Test
+    public void memoryBeforeDiskCommitFailureWithBrokenRollbackStillGuardsUnconfirmedValue() {
+        ConfigStore hostileMain = createMemoryBeforeDiskFailureProxy(mainStore, true);
+
+        UpdateChannelCoordinator.FirstLaunchResult result =
+                UpdateChannelCoordinator.saveFirstLaunchChoice(
+                        hostileMain, updaterStore, runtime, UpdateConfig.CHANNEL_BETA);
+
+        assertEquals(UpdateChannelPromptPolicy.SaveOutcome.WRITE_FAILED, result.outcome);
+        assertFalse(result.shouldScheduleOneAutoCheck);
+        assertEquals("Dirty memory must remain masked even if rollback throws",
+                UpdateConfig.CHANNEL_OFF, UpdateConfig.getChannel());
+        assertFalse(UpdateConfig.isAutoCheckEnabled());
+        assertEquals(UpdateChannelPromptPolicy.LaunchDecision.DEFER,
+                UpdateChannelPromptPolicy.evaluateOnLaunch(null));
+
+        // Subsequent successful commit clears the guard.
+        UpdateChannelCoordinator.FirstLaunchResult retry =
+                UpdateChannelCoordinator.saveFirstLaunchChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_RELEASE);
+        assertEquals(UpdateChannelPromptPolicy.SaveOutcome.SAVED_AUTO_ENABLED, retry.outcome);
+        assertEquals(UpdateConfig.CHANNEL_RELEASE, UpdateConfig.getChannel());
+        assertTrue(UpdateConfig.isAutoCheckEnabled());
+    }
+
+    @Test
+    public void memoryBeforeDiskCommitFailureOnSettingsSwitchAndDisablePreservesConfirmedChannel() {
+        // Switch Release -> Beta fails disk commit after mutating memory
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_RELEASE);
+        ConfigStore dirtyFailMain = createMemoryBeforeDiskFailureProxy(mainStore, false);
+
+        UpdateChannelCoordinator.SettingsApplyResult switchRes =
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        dirtyFailMain, updaterStore, runtime, UpdateConfig.CHANNEL_BETA);
+        assertFalse(switchRes.committed);
+        assertFalse(switchRes.effectiveChannelChanged);
+        assertFalse(switchRes.shouldTriggerImmediateCheck());
+        assertEquals(UpdateConfig.CHANNEL_RELEASE, switchRes.effectiveChannel);
+        assertEquals(UpdateConfig.CHANNEL_RELEASE, UpdateConfig.getChannel());
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+
+        // Disable Beta -> Off fails disk commit after mutating memory
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_BETA);
+        UpdateChannelCoordinator.SettingsApplyResult disableRes =
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        dirtyFailMain, updaterStore, runtime, UpdateConfig.CHANNEL_OFF);
+        assertFalse(disableRes.committed);
+        assertFalse(disableRes.effectiveChannelChanged);
+        assertEquals(UpdateConfig.CHANNEL_BETA, disableRes.effectiveChannel);
+        assertEquals(UpdateConfig.CHANNEL_BETA, UpdateConfig.getChannel());
+        assertTrue(UpdateConfig.isAutoCheckEnabled());
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+    }
+
+    @Test
+    public void memoryBeforeDiskCommitFailureOnSkipRollsBackHandledMarkerAndAllowsRetry() {
+        ConfigStore dirtyFailUpdater = createMemoryBeforeDiskFailureProxy(updaterStore, false);
+
+        UpdateChannelCoordinator.FirstLaunchResult skipRes =
+                UpdateChannelCoordinator.recordFirstLaunchSkip(mainStore, dirtyFailUpdater);
+        assertEquals(UpdateChannelPromptPolicy.SaveOutcome.WRITE_FAILED, skipRes.outcome);
+        assertFalse(skipRes.shouldScheduleOneAutoCheck);
+        assertFalse(UpdateConfig.isPromptHandled(updaterStore));
+        assertTrue(UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck(mainStore, updaterStore));
+
+        // Async serialized retry succeeds cleanly
+        AtomicReference<UpdateChannelCoordinator.FirstLaunchResult> asyncResult = new AtomicReference<>();
+        UpdateChannelCoordinator.recordFirstLaunchSkipAsync(
+                mainStore, updaterStore, Runnable::run, Runnable::run, asyncResult::set);
+        assertEquals(UpdateChannelPromptPolicy.SaveOutcome.SKIPPED, asyncResult.get().outcome);
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
+    }
+
+    private static ConfigStore createMemoryBeforeDiskFailureProxy(ConfigStore real, boolean failRollback) {
+        return (ConfigStore) Proxy.newProxyInstance(
+                ConfigStore.class.getClassLoader(),
+                new Class<?>[]{ConfigStore.class},
+                (proxy, method, args) -> {
+                    if (failRollback && ("remove".equals(method.getName()) || "putInt".equals(method.getName()))) {
+                        throw new RuntimeException("Simulated rollback failure");
+                    }
+                    Object result = method.invoke(real, args);
+                    if ("editCommit".equals(method.getName())) {
+                        return false;
+                    }
+                    return result;
+                }
+        );
     }
 
     private static final class RecordingRuntime implements UpdateChannelCoordinator.UpdaterRuntime {

@@ -130,10 +130,16 @@ public final class UpdateChannelPromptPolicy {
 
     /**
      * Inspects {@code AutoUpdateChannel} directly from {@code mainStore} without coercing missing
-     * or corrupt entries to {@code 0}.
+     * or corrupt entries to {@code 0}, honoring any in-process dirty-memory rollback guard.
      */
     @NonNull
     public static ChannelInspection inspectChannel(@Nullable ConfigStore mainStore) {
+        ChannelInspection raw = inspectChannelRaw(mainStore);
+        return UpdateConfig.applyDirtyChannelGuard(mainStore, raw);
+    }
+
+    @NonNull
+    static ChannelInspection inspectChannelRaw(@Nullable ConfigStore mainStore) {
         if (mainStore == null) {
             return new ChannelInspection(ChannelPresence.CORRUPT, UpdateConfig.CHANNEL_OFF);
         }
@@ -245,21 +251,23 @@ public final class UpdateChannelPromptPolicy {
         if (!UpdateConfig.isValidChannel(selectedChannel)) {
             throw new IllegalArgumentException("Unsupported update channel: " + selectedChannel);
         }
-        ChannelInspection current = inspectChannel(mainStore);
-        if (current.presence != ChannelPresence.ABSENT || readHandledSafe(updaterStore)) {
-            if (current.presence == ChannelPresence.VALID && !readHandledSafe(updaterStore)) {
-                UpdateConfig.markPromptHandledCommit(updaterStore);
+        synchronized (UpdateConfig.CHANNEL_WRITE_LOCK) {
+            ChannelInspection current = inspectChannel(mainStore);
+            if (current.presence != ChannelPresence.ABSENT || readHandledSafe(updaterStore)) {
+                if (current.presence == ChannelPresence.VALID && !readHandledSafe(updaterStore)) {
+                    UpdateConfig.markPromptHandledCommit(updaterStore);
+                }
+                return SaveOutcome.STALE_ABORTED;
             }
-            return SaveOutcome.STALE_ABORTED;
+            boolean channelCommitted = UpdateConfig.setChannelCommit(mainStore, selectedChannel);
+            if (!channelCommitted) {
+                return SaveOutcome.WRITE_FAILED;
+            }
+            UpdateConfig.markPromptHandledCommit(updaterStore);
+            return selectedChannel == UpdateConfig.CHANNEL_OFF
+                    ? SaveOutcome.SAVED_MANUAL
+                    : SaveOutcome.SAVED_AUTO_ENABLED;
         }
-        boolean channelCommitted = UpdateConfig.setChannelCommit(mainStore, selectedChannel);
-        if (!channelCommitted) {
-            return SaveOutcome.WRITE_FAILED;
-        }
-        UpdateConfig.markPromptHandledCommit(updaterStore);
-        return selectedChannel == UpdateConfig.CHANNEL_OFF
-                ? SaveOutcome.SAVED_MANUAL
-                : SaveOutcome.SAVED_AUTO_ENABLED;
     }
 
     /**
@@ -278,18 +286,20 @@ public final class UpdateChannelPromptPolicy {
             @Nullable ConfigStore mainStore,
             @Nullable ConfigStore updaterStore
     ) {
-        ChannelInspection current = inspectChannel(mainStore);
-        if (current.presence == ChannelPresence.VALID) {
-            if (!readHandledSafe(updaterStore)) {
-                UpdateConfig.markPromptHandledCommit(updaterStore);
+        synchronized (UpdateConfig.CHANNEL_WRITE_LOCK) {
+            ChannelInspection current = inspectChannel(mainStore);
+            if (current.presence == ChannelPresence.VALID) {
+                if (!readHandledSafe(updaterStore)) {
+                    UpdateConfig.markPromptHandledCommit(updaterStore);
+                }
+                return SaveOutcome.STALE_ABORTED;
             }
-            return SaveOutcome.STALE_ABORTED;
+            if (current.presence == ChannelPresence.CORRUPT || readHandledSafe(updaterStore)) {
+                return SaveOutcome.STALE_ABORTED;
+            }
+            boolean handledCommitted = UpdateConfig.markPromptHandledCommit(updaterStore);
+            return handledCommitted ? SaveOutcome.SKIPPED : SaveOutcome.WRITE_FAILED;
         }
-        if (current.presence == ChannelPresence.CORRUPT || readHandledSafe(updaterStore)) {
-            return SaveOutcome.STALE_ABORTED;
-        }
-        boolean handledCommitted = UpdateConfig.markPromptHandledCommit(updaterStore);
-        return handledCommitted ? SaveOutcome.SKIPPED : SaveOutcome.WRITE_FAILED;
     }
 
     /**
@@ -319,13 +329,6 @@ public final class UpdateChannelPromptPolicy {
     }
 
     private static boolean readHandledSafe(@Nullable ConfigStore updaterStore) {
-        if (updaterStore == null) {
-            return false;
-        }
-        try {
-            return updaterStore.getBoolean(UpdateConfig.KEY_UPDATE_CHANNEL_PROMPT_HANDLED, false);
-        } catch (RuntimeException e) {
-            return false;
-        }
+        return UpdateConfig.isPromptHandled(updaterStore);
     }
 }

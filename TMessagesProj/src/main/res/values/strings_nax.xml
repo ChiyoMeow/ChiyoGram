@@ -266,6 +266,7 @@
     <string name="ChiyoUpdateChannelManualDescription">Only check stable releases when you check manually.</string>
     <string name="ChiyoUpdateChannelSaveChoice">Save Choice</string>
     <string name="ChiyoUpdateChannelNotNow">Not Now</string>
+    <string name="ChiyoUpdateChannelSaveFailed">Failed to save your update channel preference. Please try again.</string>
     <string name="ChiyoSimBindSmsFallbackUnavailableTitle">Automatic SMS Verification Unavailable</string>
     <string name="ChiyoSimBindSmsFallbackUnavailableMessage">Telegram requires Google SMS Retriever bound to the official Telegram app signature for SIM-binding SMS fallback, which cannot complete automatically in third-party clients like ChiyoGram.\n\nTo verify or unfreeze this account, grant SIM number access to try native verification, or verify once in the official Telegram app on this device (ChiyoGram will unlock automatically afterward).</string>
     <string name="ChiyoSimBindRetryNative">Try Native Verification</string>
