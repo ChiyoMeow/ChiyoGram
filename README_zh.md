@@ -77,6 +77,7 @@ ChiyoGram 对“已删除项”和“保留的可选外部服务”保持完全�
 | **Google Datatransport (Firelog / CCT)** | **已切断**（从 Manifest 移除 `TransportBackendDiscovery`、`JobInfoSchedulerService` 与 `AlarmManagerSchedulerBroadcastReceiver`，阻断 MLKit 与 FCM 向 `firebaselogging.googleapis.com` 队列写入和后台上报） |
 | **上游 Telegram Metadata 频道** | **已移除**（Emoji 字体包与链接预览修复规则均改为纯本地运行） |
 | **上游云端设置同步 (`NextAloneBot`)** | **已移除**（改为使用本地离线 JSON 备份与导入） |
+| **可选 SIM 绑定诊断遥测 (`account.reportSimBindDiagnostics`)** | **默认禁用**（即使服务端开启 `sim_bind_diagnostics`，本地也默认阻止生成与上报可选诊断队列并清理残留；保留 Telegram 必需的正常 SIM 验证协议，并对本地 SIM 日志脱敏运营商编码、名称、订阅 ID 与 VPN/网络状态） |
 | **GitHub Releases 自动更新** | **默认关闭 / 手动触发**（仅在主动检查更新或用户开启通道时连接 `api.github.com` 及 GitHub Release 资源域名） |
 | **推送服务（FCM / microG / UnifiedPush / 内置）** | **可自由切换**（GMS 设备默认 FCM；切到内置或 UnifiedPush 自动关闭 Firebase 自启；UnifiedPush 网关可自定义） |
 | **地图服务（Google Maps / OpenStreetMap）** | **可自由切换**（开启 **使用 OSMDroid 地图** 即可改用 OpenStreetMap） |

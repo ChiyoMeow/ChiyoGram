@@ -34,6 +34,8 @@ import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
+import io.github.chiyomeow.chiyogram.features.privacy.simbind.SimBindPrivacyPolicy;
+
 /**
  * SIM binding of the session (India, DoT, layers 237 and 239). The bound ("primary") mobile session proves with
  * account.reportSimStatus that the account's SIM is still in the device; the server restricts (401) or limits (403)
@@ -627,7 +629,11 @@ public class SimBindController extends BaseController {
                     prefs().edit().putLong("simb_seq", seq).commit();
                 }
             }
-            diagnostics.setPendingLogin(diagEvent(SimBindDiagnostics.TRIGGER_LOGIN));
+            if (SimBindPrivacyPolicy.isLocalDiagnosticsOptInEnabled()) {
+                diagnostics.setPendingLogin(diagEvent(SimBindDiagnostics.TRIGGER_LOGIN));
+            } else {
+                diagnostics.onConfigChanged();
+            }
             if (signedUp && (simCheckRequired || isLoginStatusNeeded(accountPhone()))) {
                 signUpSubId = TextUtils.equals(snapshotPhone, accountPhone()) ? snapshotSubId : -1;
                 forcePrompt = simCheckRequired;
@@ -1200,6 +1206,9 @@ public class SimBindController extends BaseController {
 
     public static void onAppBackground() {
         backgroundSince = SystemClock.elapsedRealtime();
+        if (!SimBindPrivacyPolicy.isLocalDiagnosticsOptInEnabled()) {
+            return;
+        }
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated()) {
                 final SimBindController c = getInstance(a);
@@ -1449,19 +1458,7 @@ public class SimBindController extends BaseController {
     }
 
     private static String describe(TLGen_InputSimStatus s) {
-        final StringBuilder sb = new StringBuilder().append(s.status)
-            .append(" seq=").append(s.seq).append(" matched=").append(s.matched_subscription_id).append(" ambiguous=").append(s.ambiguous)
-            .append(" count=").append(s.active_subscription_count);
-        if (s.slots != null) {
-            for (TLGen_InputSimSlot slot : s.slots) {
-                sb.append(" [slot ").append(slot.slot_index).append(" sub=").append(slot.subscription_id).append(" readable=").append(slot.number_readable)
-                    .append(" matches=").append(slot.number_matches).append(" mcc=").append(slot.home_mcc_mnc).append(']');
-            }
-        }
-        if (s.env != null) {
-            sb.append(" env wifi=").append(s.env.wifi).append(" cell=").append(s.env.cellular).append(" vpn=").append(s.env.vpn).append(" airplane=").append(s.env.airplane);
-        }
-        return sb.toString();
+        return SimBindPrivacyPolicy.formatRedactedSimStatus(s);
     }
 
     private void log(String s) {

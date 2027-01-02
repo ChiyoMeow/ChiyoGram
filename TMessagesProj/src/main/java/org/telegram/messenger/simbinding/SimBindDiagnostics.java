@@ -18,6 +18,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Locale;
 
+import io.github.chiyomeow.chiyogram.features.privacy.simbind.SimBindPrivacyPolicy;
+
 /**
  * Offline queue of account.reportSimBindDiagnostics events of one account: observations of how SIM binding works
  * on the device, never evidence of the SIM (the server changes nothing in the binding because of them).
@@ -79,9 +81,14 @@ final class SimBindDiagnostics {
         this.account = account;
     }
 
-    /** sim_bind_diagnostics of help.getAppConfig; may be read from any thread. */
+    /**
+     * Effective diagnostics gate: requires BOTH ChiyoGram's local opt-in (default OFF) AND
+     * {@code sim_bind_diagnostics} from {@code help.getAppConfig}. May be read from any thread.
+     */
     boolean isEnabled() {
-        return MessagesController.getInstance(account).config.simBindDiagnostics.get();
+        return SimBindPrivacyPolicy.isDiagnosticsUploadAllowed(
+                MessagesController.getInstance(account).config.simBindDiagnostics.get()
+        );
     }
 
     static String newId() {
@@ -103,6 +110,10 @@ final class SimBindDiagnostics {
 
     /** The values in the config may still be the previous account's: the event waits for the next fetch. */
     void setPendingLogin(TLGen_InputSimBindDiagnosticEvent event) {
+        if (!SimBindPrivacyPolicy.isLocalDiagnosticsOptInEnabled()) {
+            pendingLogin = null;
+            return;
+        }
         pendingLogin = event;
     }
 
@@ -128,6 +139,14 @@ final class SimBindDiagnostics {
 
     /** Timer tick of the account: a retry after an error or a flood wait. */
     void onTick() {
+        if (!isEnabled()) {
+            pendingLogin = null;
+            ensureLoaded();
+            if (!queue.isEmpty()) {
+                clearQueue();
+            }
+            return;
+        }
         if (loaded && queue.isEmpty()) {
             return;
         }
@@ -281,6 +300,10 @@ final class SimBindDiagnostics {
     }
 
     private boolean send(Runnable after) {
+        if (!isEnabled()) {
+            clearQueue();
+            return false;
+        }
         dropExpired();
         if (queue.isEmpty()) {
             return false;

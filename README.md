@@ -77,6 +77,7 @@ ChiyoGram aims to be transparent about what was removed and which optional exter
 | **Google Datatransport (Firelog / CCT)** | **Removed** (`TransportBackendDiscovery`, `JobInfoSchedulerService`, and `AlarmManagerSchedulerBroadcastReceiver` removed from manifest; MLKit and FCM telemetry cannot be queued or uploaded to `firebaselogging.googleapis.com`) |
 | **Upstream Telegram Metadata Channel** | **Removed** (emoji packs and link-preview rules are 100% local) |
 | **Upstream Cloud Settings Sync (`NextAloneBot`)** | **Removed** (use local offline JSON export/import instead) |
+| **Optional SIM Binding Diagnostics (`account.reportSimBindDiagnostics`)** | **Disabled by default** (optional SIM telemetry snapshots/uploads are blocked locally even if enabled remotely; required Telegram SIM verification protocols stay intact and local SIM debug logs redact MCC/MNC, carrier names, subscription IDs, and VPN/network flags) |
 | **GitHub Releases Updater** | **Opt-in / Manual** (auto-check defaults to `OFF`; connects only to `api.github.com` and GitHub release asset hosts when triggered) |
 | **Push Notifications (FCM / microG / UnifiedPush / In-App)** | **Configurable** (default FCM on GMS devices; switching to `In-App` or `UnifiedPush` disables Firebase Messaging auto-init; UnifiedPush gateway is user-configurable) |
 | **Maps (Google Maps / OpenStreetMap)** | **Configurable** (enable **Use OSMDroid Map** to use OpenStreetMap tiles instead of Google Maps) |

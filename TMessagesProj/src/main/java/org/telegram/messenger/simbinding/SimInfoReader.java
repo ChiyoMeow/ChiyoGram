@@ -18,6 +18,8 @@ import org.telegram.tlgen.*;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.chiyomeow.chiyogram.features.privacy.simbind.SimBindPrivacyPolicy;
+
 /**
  * Reads the SIM cards of the device without runtime permissions (SIM states per slot, subscription ids,
  * carrier names); with READ_PHONE_STATE granted the active subscription list fills gaps on old systems.
@@ -69,12 +71,7 @@ public final class SimInfoReader {
 
         @Override
         public String toString() {
-            StringBuilder sb = new StringBuilder("sim{status=").append(status).append(", subs=[");
-            for (int i = 0; i < subIds.length; i++) {
-                if (i > 0) sb.append(',');
-                sb.append(subIds[i]).append(':').append(carriers[i]);
-            }
-            return sb.append("], carrier=").append(carrier).append('}').toString();
+            return SimBindPrivacyPolicy.formatRedactedSimSnapshot(status, subIds.length);
         }
     }
 
