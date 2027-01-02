@@ -8,6 +8,7 @@ import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
 import io.github.chiyomeow.chiyogram.core.config.ConfigScope;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
 import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+import org.telegram.tlgen.*;
 
 /**
  * Authoritative configuration for Ghost Mode switches, lock flags, stealth scheduling,
@@ -256,7 +257,7 @@ public final class GhostConfig {
     }
 
     /**
-     * Computes the {@code offline} flag to send in {@code TL_account.updateStatus} right after
+     * Computes the {@code offline} flag to send in {@code TLMethod_account_updateStatus} right after
      * toggling Ghost Mode to {@code newGhostState}.
      *
      * <ul>

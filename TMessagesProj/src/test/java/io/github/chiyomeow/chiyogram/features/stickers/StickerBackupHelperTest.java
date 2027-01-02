@@ -10,6 +10,7 @@ import com.google.gson.JsonParser;
 
 import org.junit.Test;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -133,10 +134,10 @@ public class StickerBackupHelperTest {
         assertTrue(cancelledResult.sets().isEmpty());
     }
 
-    private static List<TLRPC.StickerSetCovered> buildCoveredPage(long startId, int count) {
-        List<TLRPC.StickerSetCovered> page = new ArrayList<>(count);
+    private static List<TLGen_StickerSetCovered> buildCoveredPage(long startId, int count) {
+        List<TLGen_StickerSetCovered> page = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            TLRPC.TL_stickerSetCovered covered = new TLRPC.TL_stickerSetCovered();
+            TLGen_StickerSetCovered_stickerSetCovered covered = new TLGen_StickerSetCovered_stickerSetCovered();
             TLRPC.TL_stickerSet set = new TLRPC.TL_stickerSet();
             set.id = startId + i;
             set.title = "Pack " + (startId + i);

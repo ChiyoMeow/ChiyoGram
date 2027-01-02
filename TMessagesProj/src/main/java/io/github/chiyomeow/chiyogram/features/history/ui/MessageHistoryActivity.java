@@ -45,11 +45,14 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
+import org.telegram.ui.ActionBar.ServiceFill;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.Bulletin;
@@ -146,8 +149,8 @@ public class MessageHistoryActivity extends ChiyoMessageListFragment {
 
         String name = switch (peer) {
             case null -> getString(R.string.EditsHistoryMenuText);
-            case TLRPC.User user -> user.first_name;
-            case TLRPC.Chat chat -> chat.title;
+            case TLGen_User user -> user.first_name;
+            case TLGen_Chat chat -> chat.title;
             default -> getString(R.string.EditsHistoryMenuText);
         };
 
@@ -248,15 +251,13 @@ public class MessageHistoryActivity extends ChiyoMessageListFragment {
         });
 
         emptyView = new AppCompatTextView(context) {
+            private final ServiceFill serviceFill = new ServiceFill(getResourceProvider());
+
             @Override
             protected void onDraw(Canvas canvas) {
-                Theme.applyServiceShaderMatrix(getMeasuredWidth(), frameLayout.getBackgroundSizeY(), getX(), getY());
-                Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackground);
+                serviceFill.setPosition(frameLayout.getWidth(), frameLayout.getBackgroundSizeY(), getX(), getY());
                 AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(30), dp(30), backgroundPaint);
-                if (Theme.hasGradientService()) {
-                    canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(30), dp(30), Theme.getThemePaint(Theme.key_paint_chatActionBackgroundDarken, getResourceProvider()));
-                }
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(30), dp(30), serviceFill.getPaint(ServiceType.ACTION, 1f));
                 super.onDraw(canvas);
             }
         };

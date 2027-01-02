@@ -5,6 +5,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -148,7 +149,7 @@ public class MessageTranslationPlannerAndContextTest {
     @Test
     public void plannerRichToggleChecksActiveProviderWhenProviderIsExplicit() {
         TLRPC.TL_message richOwner = new TLRPC.TL_message();
-        TL_iv.RichMessage rich = new TL_iv.RichMessage();
+        TLGen_RichMessage rich = new TLGen_RichMessage();
         TL_iv.pageBlockParagraph para = new TL_iv.pageBlockParagraph();
         TL_iv.textPlain plain = new TL_iv.textPlain();
         plain.text = "Rich body";

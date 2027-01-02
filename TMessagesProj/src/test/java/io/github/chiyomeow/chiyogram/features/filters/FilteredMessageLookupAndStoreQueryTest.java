@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -125,7 +126,7 @@ public class FilteredMessageLookupAndStoreQueryTest {
         TLRPC.TL_message unrestricted = new TLRPC.TL_message();
         TLRPC.TL_message newlyRestricted = new TLRPC.TL_message();
         newlyRestricted.restriction_reason = new ArrayList<>();
-        newlyRestricted.restriction_reason.add(new TLRPC.RestrictionReason());
+        newlyRestricted.restriction_reason.add(new TLGen_RestrictionReason());
 
         assertTrue(TelegramMessageStoreQuery.shouldKeepLocalMessageOnRestrictedEdit(unrestricted, newlyRestricted));
         assertFalse(TelegramMessageStoreQuery.shouldKeepLocalMessageOnRestrictedEdit(newlyRestricted, newlyRestricted));

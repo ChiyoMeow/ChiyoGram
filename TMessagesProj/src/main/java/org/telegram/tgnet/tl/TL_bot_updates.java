@@ -5,17 +5,19 @@ import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
 /**
  * Bot-only MTProto Update constructors omitted from the regular user Android client schema.
- * Deserializing them prevents TLParseException from aborting Updates / Difference packets
- * and stalling bot pts/qts synchronization (e.g., permanent "Updating..." state).
+ * Registered via {@code external} directives in {@code TMessagesProj/src/main/tlgen/classes.tlgen}
+ * so {@link TLGen_Update#TLdeserialize} dispatches them directly and prevents TLParseException
+ * from aborting Updates / Difference packets and stalling bot pts/qts synchronization.
  */
 public class TL_bot_updates {
 
-    public static TLRPC.Update fromConstructor(int constructor) {
+    public static TLGen_Update fromConstructor(int constructor) {
         switch (constructor) {
             case TL_updateBotInlineQuery.constructor:
                 return new TL_updateBotInlineQuery();
@@ -47,8 +49,6 @@ public class TL_bot_updates {
                 return new TL_updateBotMessageReaction();
             case TL_updateBotMessageReactions.constructor:
                 return new TL_updateBotMessageReactions();
-            case TL_updateSmsJob.constructor:
-                return new TL_updateSmsJob();
             case TL_updateBotBusinessConnect.constructor:
                 return new TL_updateBotBusinessConnect();
             case TL_updateBotNewBusinessMessage.constructor:
@@ -174,15 +174,15 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotInlineQuery extends TLRPC.Update {
+    public static class TL_updateBotInlineQuery extends TLGen_Update {
         public static final int constructor = 0x496f379c;
 
         public int flags;
         public long query_id;
         public long user_id;
         public String query;
-        public TLRPC.GeoPoint geo;
-        public TLRPC.InlineQueryPeerType peer_type;
+        public TLGen_GeoPoint geo;
+        public TLGen_InlineQueryPeerType peer_type;
         public String offset;
 
         @Override
@@ -192,10 +192,10 @@ public class TL_bot_updates {
             user_id = stream.readInt64(exception);
             query = stream.readString(exception);
             if (hasFlag(flags, FLAG_0)) {
-                geo = TLRPC.GeoPoint.TLdeserialize(stream, stream.readInt32(exception), exception);
+                geo = TLGen_GeoPoint.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_1)) {
-                peer_type = TLRPC.InlineQueryPeerType.TLdeserialize(stream, stream.readInt32(exception), exception);
+                peer_type = TLGen_InlineQueryPeerType.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             offset = stream.readString(exception);
         }
@@ -219,13 +219,13 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotInlineSend extends TLRPC.Update {
+    public static class TL_updateBotInlineSend extends TLGen_Update {
         public static final int constructor = 0x12f12a07;
 
         public int flags;
         public long user_id;
         public String query;
-        public TLRPC.GeoPoint geo;
+        public TLGen_GeoPoint geo;
         public String id;
         public BotInputBotInlineMessageID msg_id;
 
@@ -235,7 +235,7 @@ public class TL_bot_updates {
             user_id = stream.readInt64(exception);
             query = stream.readString(exception);
             if (hasFlag(flags, FLAG_0)) {
-                geo = TLRPC.GeoPoint.TLdeserialize(stream, stream.readInt32(exception), exception);
+                geo = TLGen_GeoPoint.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             id = stream.readString(exception);
             if (hasFlag(flags, FLAG_1)) {
@@ -261,13 +261,13 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotCallbackQuery extends TLRPC.Update {
+    public static class TL_updateBotCallbackQuery extends TLGen_Update {
         public static final int constructor = 0xb9cfc48d;
 
         public int flags;
         public long query_id;
         public long user_id;
-        public TLRPC.Peer peer;
+        public TLGen_Peer peer;
         public int msg_id;
         public long chat_instance;
         public byte[] data;
@@ -278,7 +278,7 @@ public class TL_bot_updates {
             flags = stream.readInt32(exception);
             query_id = stream.readInt64(exception);
             user_id = stream.readInt64(exception);
-            peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             msg_id = stream.readInt32(exception);
             chat_instance = stream.readInt64(exception);
             if (hasFlag(flags, FLAG_0)) {
@@ -309,7 +309,7 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateInlineBotCallbackQuery extends TLRPC.Update {
+    public static class TL_updateInlineBotCallbackQuery extends TLGen_Update {
         public static final int constructor = 0x691e9052;
 
         public int flags;
@@ -354,14 +354,14 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotWebhookJSON extends TLRPC.Update {
+    public static class TL_updateBotWebhookJSON extends TLGen_Update {
         public static final int constructor = 0x8317c0c3;
 
-        public TLRPC.TL_dataJSON data;
+        public TLGen_DataJSON data;
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
-            data = TLRPC.TL_dataJSON.TLdeserialize(stream, stream.readInt32(exception), exception);
+            data = TLGen_DataJSON.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         @Override
@@ -371,17 +371,17 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotWebhookJSONQuery extends TLRPC.Update {
+    public static class TL_updateBotWebhookJSONQuery extends TLGen_Update {
         public static final int constructor = 0x9b9240a6;
 
         public long query_id;
-        public TLRPC.TL_dataJSON data;
+        public TLGen_DataJSON data;
         public int timeout;
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
             query_id = stream.readInt64(exception);
-            data = TLRPC.TL_dataJSON.TLdeserialize(stream, stream.readInt32(exception), exception);
+            data = TLGen_DataJSON.TLdeserialize(stream, stream.readInt32(exception), exception);
             timeout = stream.readInt32(exception);
         }
 
@@ -394,20 +394,20 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotShippingQuery extends TLRPC.Update {
+    public static class TL_updateBotShippingQuery extends TLGen_Update {
         public static final int constructor = 0xb5aefd7d;
 
         public long query_id;
         public long user_id;
         public byte[] payload;
-        public TLRPC.TL_postAddress shipping_address;
+        public TLGen_PostAddress shipping_address;
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
             query_id = stream.readInt64(exception);
             user_id = stream.readInt64(exception);
             payload = stream.readByteArray(exception);
-            shipping_address = TLRPC.TL_postAddress.TLdeserialize(stream, stream.readInt32(exception), exception);
+            shipping_address = TLGen_PostAddress.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         @Override
@@ -420,14 +420,14 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotPrecheckoutQuery extends TLRPC.Update {
+    public static class TL_updateBotPrecheckoutQuery extends TLGen_Update {
         public static final int constructor = 0x8caa9a96;
 
         public int flags;
         public long query_id;
         public long user_id;
         public byte[] payload;
-        public TLRPC.TL_paymentRequestedInfo info;
+        public TLGen_PaymentRequestedInfo info;
         public String shipping_option_id;
         public String currency;
         public long total_amount;
@@ -439,7 +439,7 @@ public class TL_bot_updates {
             user_id = stream.readInt64(exception);
             payload = stream.readByteArray(exception);
             if (hasFlag(flags, FLAG_0)) {
-                info = TLRPC.TL_paymentRequestedInfo.TLdeserialize(stream, stream.readInt32(exception), exception);
+                info = TLGen_PaymentRequestedInfo.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_1)) {
                 shipping_option_id = stream.readString(exception);
@@ -468,7 +468,7 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateChatParticipant extends TLRPC.Update {
+    public static class TL_updateChatParticipant extends TLGen_Update {
         public static final int constructor = 0xd087663a;
 
         public int flags;
@@ -478,7 +478,7 @@ public class TL_bot_updates {
         public long user_id;
         public TLRPC.ChatParticipant prev_participant;
         public TLRPC.ChatParticipant new_participant;
-        public TLRPC.ExportedChatInvite invite;
+        public TLGen_ExportedChatInvite invite;
         public int qts;
 
         @Override
@@ -495,7 +495,7 @@ public class TL_bot_updates {
                 new_participant = TLRPC.ChatParticipant.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             if (hasFlag(flags, FLAG_2)) {
-                invite = TLRPC.ExportedChatInvite.TLdeserialize(stream, stream.readInt32(exception), exception);
+                invite = TLGen_ExportedChatInvite.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             qts = stream.readInt32(exception);
         }
@@ -524,7 +524,7 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotStopped extends TLRPC.Update {
+    public static class TL_updateBotStopped extends TLGen_Update {
         public static final int constructor = 0xc4870a49;
 
         public long user_id;
@@ -550,26 +550,26 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotChatInviteRequester extends TLRPC.Update {
+    public static class TL_updateBotChatInviteRequester extends TLGen_Update {
         public static final int constructor = 0x7cb34d79;
 
         public int flags;
-        public TLRPC.Peer peer;
+        public TLGen_Peer peer;
         public int date;
         public long user_id;
         public String about;
-        public TLRPC.ExportedChatInvite invite;
+        public TLGen_ExportedChatInvite invite;
         public int qts;
         public long query_id;
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
-            peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             date = stream.readInt32(exception);
             user_id = stream.readInt64(exception);
             about = stream.readString(exception);
-            invite = TLRPC.ExportedChatInvite.TLdeserialize(stream, stream.readInt32(exception), exception);
+            invite = TLGen_ExportedChatInvite.TLdeserialize(stream, stream.readInt32(exception), exception);
             qts = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_0)) {
                 query_id = stream.readInt64(exception);
@@ -592,23 +592,23 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotChatInviteRequester_legacy extends TLRPC.Update {
+    public static class TL_updateBotChatInviteRequester_legacy extends TLGen_Update {
         public static final int constructor = 0x11dfa986;
 
-        public TLRPC.Peer peer;
+        public TLGen_Peer peer;
         public int date;
         public long user_id;
         public String about;
-        public TLRPC.ExportedChatInvite invite;
+        public TLGen_ExportedChatInvite invite;
         public int qts;
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
-            peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             date = stream.readInt32(exception);
             user_id = stream.readInt64(exception);
             about = stream.readString(exception);
-            invite = TLRPC.ExportedChatInvite.TLdeserialize(stream, stream.readInt32(exception), exception);
+            invite = TLGen_ExportedChatInvite.TLdeserialize(stream, stream.readInt32(exception), exception);
             qts = stream.readInt32(exception);
         }
 
@@ -624,16 +624,16 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotChatBoost extends TLRPC.Update {
+    public static class TL_updateBotChatBoost extends TLGen_Update {
         public static final int constructor = 0x904dd49c;
 
-        public TLRPC.Peer peer;
+        public TLGen_Peer peer;
         public TL_stories.Boost boost;
         public int qts;
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
-            peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             boost = TL_stories.Boost.TLdeserialize(stream, stream.readInt32(exception), exception);
             qts = stream.readInt32(exception);
         }
@@ -647,23 +647,23 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotMessageReaction extends TLRPC.Update {
+    public static class TL_updateBotMessageReaction extends TLGen_Update {
         public static final int constructor = 0xac21d3ce;
 
-        public TLRPC.Peer peer;
+        public TLGen_Peer peer;
         public int msg_id;
         public int date;
-        public TLRPC.Peer actor;
+        public TLGen_Peer actor;
         public ArrayList<TLRPC.Reaction> old_reactions = new ArrayList<>();
         public ArrayList<TLRPC.Reaction> new_reactions = new ArrayList<>();
         public int qts;
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
-            peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             msg_id = stream.readInt32(exception);
             date = stream.readInt32(exception);
-            actor = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            actor = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             old_reactions = Vector.deserialize(stream, TLRPC.Reaction::TLdeserialize, exception);
             new_reactions = Vector.deserialize(stream, TLRPC.Reaction::TLdeserialize, exception);
             qts = stream.readInt32(exception);
@@ -682,10 +682,10 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotMessageReactions extends TLRPC.Update {
+    public static class TL_updateBotMessageReactions extends TLGen_Update {
         public static final int constructor = 0x09cb7759;
 
-        public TLRPC.Peer peer;
+        public TLGen_Peer peer;
         public int msg_id;
         public int date;
         public ArrayList<TLRPC.ReactionCount> reactions = new ArrayList<>();
@@ -693,7 +693,7 @@ public class TL_bot_updates {
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
-            peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             msg_id = stream.readInt32(exception);
             date = stream.readInt32(exception);
             reactions = Vector.deserialize(stream, TLRPC.ReactionCount::TLdeserialize, exception);
@@ -711,24 +711,7 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateSmsJob extends TLRPC.Update {
-        public static final int constructor = 0xf16269d4;
-
-        public String job_id;
-
-        @Override
-        public void readParams(InputSerializedData stream, boolean exception) {
-            job_id = stream.readString(exception);
-        }
-
-        @Override
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            stream.writeString(job_id);
-        }
-    }
-
-    public static class TL_updateBotBusinessConnect extends TLRPC.Update {
+    public static class TL_updateBotBusinessConnect extends TLGen_Update {
         public static final int constructor = 0x8ae5c97a;
 
         public TL_botBusinessConnection connection;
@@ -748,7 +731,7 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotNewBusinessMessage extends TLRPC.Update {
+    public static class TL_updateBotNewBusinessMessage extends TLGen_Update {
         public static final int constructor = 0x9ddb347c;
 
         public int flags;
@@ -782,7 +765,7 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotEditBusinessMessage extends TLRPC.Update {
+    public static class TL_updateBotEditBusinessMessage extends TLGen_Update {
         public static final int constructor = 0x07df587c;
 
         public int flags;
@@ -816,18 +799,18 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotDeleteBusinessMessage extends TLRPC.Update {
+    public static class TL_updateBotDeleteBusinessMessage extends TLGen_Update {
         public static final int constructor = 0xa02a982e;
 
         public String connection_id;
-        public TLRPC.Peer peer;
+        public TLGen_Peer peer;
         public ArrayList<Integer> messages = new ArrayList<>();
         public int qts;
 
         @Override
         public void readParams(InputSerializedData stream, boolean exception) {
             connection_id = stream.readString(exception);
-            peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            peer = TLGen_Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
             messages = Vector.deserializeInt(stream, exception);
             qts = stream.readInt32(exception);
         }
@@ -842,7 +825,7 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBusinessBotCallbackQuery extends TLRPC.Update {
+    public static class TL_updateBusinessBotCallbackQuery extends TLGen_Update {
         public static final int constructor = 0x1ea2fda7;
 
         public int flags;
@@ -890,7 +873,7 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotGuestChatQuery extends TLRPC.Update {
+    public static class TL_updateBotGuestChatQuery extends TLGen_Update {
         public static final int constructor = 0xcdd4093d;
 
         public int flags;
@@ -924,7 +907,7 @@ public class TL_bot_updates {
         }
     }
 
-    public static class TL_updateBotStarsSubscription extends TLRPC.Update {
+    public static class TL_updateBotStarsSubscription extends TLGen_Update {
         public static final int constructor = 0x6c0d8e23;
 
         public int flags;

@@ -3,7 +3,7 @@ package io.github.chiyomeow.chiyogram.features.privacy.lastseen;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayList;
@@ -39,7 +39,7 @@ public final class LastSeenController {
         return LastSeenRepository.getInstance().getLastSeen(userId);
     }
 
-    public static String getFormattedLastSeenOrDefault(TLRPC.User user, boolean[] madeShorter, String defaultValue) {
+    public static String getFormattedLastSeenOrDefault(TLGen_User user, boolean[] madeShorter, String defaultValue) {
         int savedLastSeen = getLastSeen(user.id);
         if (savedLastSeen > 0) {
             return LocaleController.formatDateOnline(savedLastSeen, madeShorter);
@@ -67,7 +67,7 @@ public final class LastSeenController {
         return LocaleController.formatString(R.string.LastSeenFormatted, relative);
     }
 
-    private static long getPeerId(TLRPC.Peer peer) {
+    private static long getPeerId(TLGen_Peer peer) {
         if (peer == null) {
             return 0;
         }
@@ -112,7 +112,7 @@ public final class LastSeenController {
                 continue;
             }
             for (int j = 0, rSize = messageObject.messageOwner.reactions.recent_reactions.size(); j < rSize; j++) {
-                TLRPC.MessagePeerReaction reaction = messageObject.messageOwner.reactions.recent_reactions.get(j);
+                TLGen_MessagePeerReaction reaction = messageObject.messageOwner.reactions.recent_reactions.get(j);
                 if (reaction == null || reaction.peer_id == null || reaction.date <= 0) {
                     continue;
                 }
@@ -153,14 +153,14 @@ public final class LastSeenController {
         }
     }
 
-    public static void saveLastSeenFromMessageReactions(TLRPC.TL_messageReactions reactions, long selfUserId) {
+    public static void saveLastSeenFromMessageReactions(TLGen_MessageReactions reactions, long selfUserId) {
         if (reactions == null || reactions.recent_reactions == null || reactions.recent_reactions.isEmpty()) {
             return;
         }
         saveLastSeenFromPeerReactions(reactions.recent_reactions, selfUserId);
     }
 
-    public static void saveLastSeenFromPeerReactions(List<TLRPC.MessagePeerReaction> reactions, long selfUserId) {
+    public static void saveLastSeenFromPeerReactions(List<TLGen_MessagePeerReaction> reactions, long selfUserId) {
         if (!SpyPrivacyConfig.SAVE_LOCAL_LAST_SEEN.get()) {
             return;
         }
@@ -168,7 +168,7 @@ public final class LastSeenController {
             return;
         }
         for (int i = 0; i < reactions.size(); i++) {
-            TLRPC.MessagePeerReaction reaction = reactions.get(i);
+            TLGen_MessagePeerReaction reaction = reactions.get(i);
             if (reaction == null || reaction.peer_id == null || reaction.date <= 0) {
                 continue;
             }

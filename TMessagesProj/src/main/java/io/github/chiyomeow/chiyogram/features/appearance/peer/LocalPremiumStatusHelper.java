@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -68,7 +69,7 @@ public final class LocalPremiumStatusHelper {
     }
 
     @Nullable
-    public static Long getDocumentId(@Nullable TLRPC.User user) {
+    public static Long getDocumentId(@Nullable TLGen_User user) {
         if (!LocalPeerAppearanceConfig.LOCAL_PREMIUM.get()) {
             return null;
         }

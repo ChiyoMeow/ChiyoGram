@@ -14,6 +14,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayList;
@@ -179,7 +180,7 @@ public final class MessageTextHelper {
         }
         boolean canSendGames = true;
         if (DialogObject.isChatDialog(dialogId)) {
-            TLRPC.Chat chat = parentFragment.getMessagesController().getChat(-dialogId);
+            TLGen_Chat chat = parentFragment.getMessagesController().getChat(-dialogId);
             canSendGames = ChatObject.canSendStickers(chat);
         }
         return canSendAsDice(text, canSendGames, parentFragment.getMessagesController().diceEmojies);

@@ -16,6 +16,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.TLRPC.MessageReplyHeader;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -113,13 +114,13 @@ public final class DeletedMessageHistoryHook {
                 }
             }
 
-            ArrayList<TLRPC.User> fetchedUsers = new ArrayList<>();
-            ArrayList<TLRPC.Chat> fetchedChats = new ArrayList<>();
+            ArrayList<TLGen_User> fetchedUsers = new ArrayList<>();
+            ArrayList<TLGen_Chat> fetchedChats = new ArrayList<>();
             try {
                 if (!usersToLoad.isEmpty()) {
                     ArrayList<Long> missingUserIds = new ArrayList<>();
                     for (Long userId : usersToLoad) {
-                        TLRPC.User user = messagesController.getUser(userId);
+                        TLGen_User user = messagesController.getUser(userId);
                         if (user != null) {
                             fetchedUsers.add(user);
                         } else {
@@ -137,7 +138,7 @@ public final class DeletedMessageHistoryHook {
                 if (!chatsToLoad.isEmpty()) {
                     ArrayList<Long> missingChatIds = new ArrayList<>();
                     for (Long chatId : chatsToLoad) {
-                        TLRPC.Chat chat = messagesController.getChat(chatId);
+                        TLGen_Chat chat = messagesController.getChat(chatId);
                         if (chat != null) {
                             fetchedChats.add(chat);
                         } else {
@@ -152,12 +153,12 @@ public final class DeletedMessageHistoryHook {
                 FileLog.e(e);
             }
 
-            LongSparseArray<TLRPC.User> usersById = new LongSparseArray<>();
-            LongSparseArray<TLRPC.Chat> chatsById = new LongSparseArray<>();
-            for (TLRPC.User user : fetchedUsers) {
+            LongSparseArray<TLGen_User> usersById = new LongSparseArray<>();
+            LongSparseArray<TLGen_Chat> chatsById = new LongSparseArray<>();
+            for (TLGen_User user : fetchedUsers) {
                 usersById.put(user.id, user);
             }
-            for (TLRPC.Chat chat : fetchedChats) {
+            for (TLGen_Chat chat : fetchedChats) {
                 chatsById.put(chat.id, chat);
             }
 
@@ -237,7 +238,7 @@ public final class DeletedMessageHistoryHook {
         HistoryMessageMapper.map(deletedMessageFull.message, tlMessage, accountId);
         List<DeletedMessageReaction> reactionsList = deletedMessageFull.reactions;
         if (reactionsList != null && !reactionsList.isEmpty()) {
-            tlMessage.reactions = new TLRPC.TL_messageReactions();
+            tlMessage.reactions = new TLGen_MessageReactions_messageReactions();
             int orderIndex = 0;
             for (DeletedMessageReaction deletedMessageReaction : deletedMessageFull.reactions) {
                 TLRPC.TL_reactionCount reactionCount = new TLRPC.TL_reactionCount();
@@ -266,8 +267,8 @@ public final class DeletedMessageHistoryHook {
     private static MessageObject createMessageObject(
             int currentAccount,
             TLRPC.TL_message message,
-            LongSparseArray<TLRPC.User> usersById,
-            LongSparseArray<TLRPC.Chat> chatsById
+            LongSparseArray<TLGen_User> usersById,
+            LongSparseArray<TLGen_Chat> chatsById
     ) {
         MessageObject messageObj = new MessageObject(currentAccount, message, usersById, chatsById, false, true);
         messageObj.setIsRead();

@@ -3,6 +3,7 @@ package io.github.chiyomeow.chiyogram.features.translator.messages;
 import org.junit.Test;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,7 +39,7 @@ public class RichMessageTranslationCoordinatorTest {
 
     @Test
     public void richMessageTextCollectorExtractsTranslatableBlocksAndSkipsPreformattedAndMentions() {
-        TL_iv.RichMessage rich = new TL_iv.RichMessage();
+        TLGen_RichMessage rich = new TLGen_RichMessage();
 
         // 1) Paragraph with mixed plain + mention + bold plain
         TL_iv.pageBlockParagraph p = new TL_iv.pageBlockParagraph();
@@ -69,8 +70,8 @@ public class RichMessageTranslationCoordinatorTest {
         TL_iv.textPlain title = new TL_iv.textPlain();
         title.text = "Summary";
         table.title = title;
-        TL_iv.pageTableRow row = new TL_iv.pageTableRow();
-        TL_iv.pageTableCell cell = new TL_iv.pageTableCell();
+        TLGen_PageTableRow row = new TLGen_PageTableRow();
+        TLGen_PageTableCell cell = new TLGen_PageTableCell();
         TL_iv.textPlain cellText = new TL_iv.textPlain();
         cellText.text = "Value";
         cell.text = cellText;
@@ -80,7 +81,7 @@ public class RichMessageTranslationCoordinatorTest {
 
         // 4) List item
         TL_iv.pageBlockList list = new TL_iv.pageBlockList();
-        TL_iv.TL_pageListItemText item = new TL_iv.TL_pageListItemText();
+        TLGen_PageListItem_pageListItemText item = new TLGen_PageListItem_pageListItemText();
         TL_iv.textPlain itemText = new TL_iv.textPlain();
         itemText.text = "Bullet";
         item.text = itemText;
@@ -94,7 +95,7 @@ public class RichMessageTranslationCoordinatorTest {
     @Test
     public void coordinatorTracksAccountScopedActiveSelectionAndClearsOnHide() {
         RichMessageTranslationCoordinator coordinator = new RichMessageTranslationCoordinator();
-        TL_iv.RichMessage rich = new TL_iv.RichMessage();
+        TLGen_RichMessage rich = new TLGen_RichMessage();
         TL_iv.pageBlockParagraph p = new TL_iv.pageBlockParagraph();
         TL_iv.textPlain t = new TL_iv.textPlain();
         t.text = "Hello";

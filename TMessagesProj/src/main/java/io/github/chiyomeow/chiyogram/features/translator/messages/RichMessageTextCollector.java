@@ -1,13 +1,14 @@
 package io.github.chiyomeow.chiyogram.features.translator.messages;
 
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
  * Pure-Java collector extracting translatable plain-text leaf segments from a Telegram
- * {@link TL_iv.RichMessage} in stable encounter order, skipping preformatted code blocks and
+ * {@link TLGen_RichMessage} in stable encounter order, skipping preformatted code blocks and
  * non-translatable entities (mentions, hashtags, bot commands, emails, phones, URLs, bank cards).
  */
 public final class RichMessageTextCollector {
@@ -15,7 +16,7 @@ public final class RichMessageTextCollector {
     private RichMessageTextCollector() {
     }
 
-    public static LinkedHashSet<String> collectPlainTexts(TL_iv.RichMessage richMessage) {
+    public static LinkedHashSet<String> collectPlainTexts(TLGen_RichMessage richMessage) {
         LinkedHashSet<String> texts = new LinkedHashSet<>();
         if (richMessage == null || richMessage.blocks == null) {
             return texts;
@@ -26,7 +27,7 @@ public final class RichMessageTextCollector {
         return texts;
     }
 
-    private static void collectCaption(TL_iv.PageCaption caption, Set<String> out) {
+    private static void collectCaption(TLGen_PageCaption caption, Set<String> out) {
         if (caption == null) {
             return;
         }
@@ -60,10 +61,10 @@ public final class RichMessageTextCollector {
             collectRichText(authorDate.author, out);
         } else if (block instanceof TL_iv.pageBlockList listBlock) {
             if (listBlock.items != null) {
-                for (TL_iv.PageListItem item : listBlock.items) {
-                    if (item instanceof TL_iv.TL_pageListItemText textItem) {
+                for (TLGen_PageListItem item : listBlock.items) {
+                    if (item instanceof TLGen_PageListItem_pageListItemText textItem) {
                         collectRichText(textItem.text, out);
-                    } else if (item instanceof TL_iv.TL_pageListItemBlocks blocksItem && blocksItem.blocks != null) {
+                    } else if (item instanceof TLGen_PageListItem_pageListItemBlocks blocksItem && blocksItem.blocks != null) {
                         for (TL_iv.PageBlock child : blocksItem.blocks) {
                             collectBlock(child, out);
                         }
@@ -98,9 +99,9 @@ public final class RichMessageTextCollector {
         } else if (block instanceof TL_iv.pageBlockTable table) {
             collectRichText(table.title, out);
             if (table.rows != null) {
-                for (TL_iv.pageTableRow row : table.rows) {
+                for (TLGen_PageTableRow row : table.rows) {
                     if (row != null && row.cells != null) {
-                        for (TL_iv.pageTableCell cell : row.cells) {
+                        for (TLGen_PageTableCell cell : row.cells) {
                             if (cell != null) {
                                 collectRichText(cell.text, out);
                             }
@@ -110,10 +111,10 @@ public final class RichMessageTextCollector {
             }
         } else if (block instanceof TL_iv.pageBlockOrderedList orderedList) {
             if (orderedList.items != null) {
-                for (TL_iv.PageListOrderedItem item : orderedList.items) {
-                    if (item instanceof TL_iv.TL_pageListOrderedItemText textItem) {
+                for (TLGen_PageListOrderedItem item : orderedList.items) {
+                    if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText textItem) {
                         collectRichText(textItem.text, out);
-                    } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks blocksItem && blocksItem.blocks != null) {
+                    } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks blocksItem && blocksItem.blocks != null) {
                         for (TL_iv.PageBlock child : blocksItem.blocks) {
                             collectBlock(child, out);
                         }

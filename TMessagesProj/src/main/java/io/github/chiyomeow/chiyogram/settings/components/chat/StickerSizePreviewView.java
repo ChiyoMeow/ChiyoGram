@@ -23,6 +23,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -73,7 +74,7 @@ public class StickerSizePreviewView extends LinearLayout {
         message.date = date + 10;
         message.dialog_id = 1;
         message.flags = 257;
-        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         message.from_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
         message.id = 1;
         message.media = new TLRPC.TL_messageMediaDocument();
@@ -92,7 +93,7 @@ public class StickerSizePreviewView extends LinearLayout {
         message.media.document.attributes.add(attributeImageSize);
         message.message = "";
         message.out = true;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = 0;
         messageObjects[0] = new MessageObject(currentAccount, message, true, false);
         messageObjects[0].useCustomPhoto = true;
@@ -105,7 +106,7 @@ public class StickerSizePreviewView extends LinearLayout {
         message.id = 2;
         message.media = new TLRPC.TL_messageMediaEmpty();
         message.out = false;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = 1;
         messageObjects[0].customReplyName = getString(R.string.StickerSizeDialogName);
         messageObjects[0].replyMessageObject = new MessageObject(currentAccount, message, true, false);
@@ -121,7 +122,7 @@ public class StickerSizePreviewView extends LinearLayout {
         message.reply_to.reply_to_msg_id = 2;
         message.media = new TLRPC.TL_messageMediaEmpty();
         message.out = false;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = 1;
         messageObjects[1] = new MessageObject(currentAccount, message, true, false);
         messageObjects[1].replyMessageObject = messageObjects[0];

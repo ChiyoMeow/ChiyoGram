@@ -7,43 +7,39 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_bots;
-import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_stories;
-import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 
 public class BotHelperTest {
 
     @Test
     public void isBlockedForBotRejectsUnsupportedUserOnlyRpcsAcrossCategories() {
-        assertTrue(BotHelper.isBlockedForBot(new TL_account.registerDevice()));
-        assertTrue(BotHelper.isBlockedForBot(new TL_account.unregisterDevice()));
-        assertTrue(BotHelper.isBlockedForBot(new TL_account.updateStatus()));
-        assertTrue(BotHelper.isBlockedForBot(new TL_account.getNotifySettings()));
-        assertTrue(BotHelper.isBlockedForBot(new TL_bots.getBotRecommendations()));
-        assertTrue(BotHelper.isBlockedForBot(new TL_stories.TL_stories_getAllStories()));
-        assertTrue(BotHelper.isBlockedForBot(new TL_stars.TL_payments_getStarsStatus()));
-        assertTrue(BotHelper.isBlockedForBot(new TL_wallet.getState()));
-        assertTrue(BotHelper.isBlockedForBot(new TLRPC.TL_contacts_getContacts()));
-        assertTrue(BotHelper.isBlockedForBot(new TLRPC.TL_messages_getDialogs()));
-        assertTrue(BotHelper.isBlockedForBot(new TLRPC.TL_messages_getAvailableReactions()));
-        assertTrue(BotHelper.isBlockedForBot(new TLRPC.TL_messages_installStickerSet()));
-        assertTrue(BotHelper.isBlockedForBot(new TLRPC.TL_messages_uninstallStickerSet()));
-        assertTrue(BotHelper.isBlockedForBot(new TLRPC.TL_messages_readHistory()));
-        assertTrue(BotHelper.isBlockedForBot(new TLRPC.TL_reportMessagesDelivery()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_account_registerDevice()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_account_unregisterDevice()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_account_updateStatus()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_account_getNotifySettings()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_bots_getBotRecommendations()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_stories_getAllStories()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_payments_getStarsStatus()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_wallet_getState()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_contacts_getContacts()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_messages_getDialogs()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_messages_getAvailableReactions()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_messages_installStickerSet()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_messages_uninstallStickerSet()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_messages_readHistory()));
+        assertTrue(BotHelper.isBlockedForBot(new TLMethod_messages_reportMessagesDelivery()));
     }
 
     @Test
     public void isBlockedForBotAllowsCoreBotMessagingReactionsAndLookupRpcs() {
         assertFalse(BotHelper.isBlockedForBot(null));
         assertFalse(BotHelper.isBlockedForBot(new TLRPC.TL_messages_sendMessage()));
-        assertFalse(BotHelper.isBlockedForBot(new TLRPC.TL_messages_sendReaction()));
-        assertFalse(BotHelper.isBlockedForBot(new TLRPC.TL_messages_getStickerSet()));
-        assertFalse(BotHelper.isBlockedForBot(new TLRPC.TL_users_getUsers()));
-        assertFalse(BotHelper.isBlockedForBot(new TLRPC.TL_messages_getChats()));
-        assertFalse(BotHelper.isBlockedForBot(new TLRPC.TL_channels_getChannels()));
-        assertFalse(BotHelper.isBlockedForBot(new TLRPC.TL_updates_getDifference()));
+        assertFalse(BotHelper.isBlockedForBot(new TLMethod_messages_sendReaction()));
+        assertFalse(BotHelper.isBlockedForBot(new TLMethod_messages_getStickerSet()));
+        assertFalse(BotHelper.isBlockedForBot(new TLMethod_users_getUsers()));
+        assertFalse(BotHelper.isBlockedForBot(new TLMethod_messages_getChats()));
+        assertFalse(BotHelper.isBlockedForBot(new TLMethod_channels_getChannels()));
+        assertFalse(BotHelper.isBlockedForBot(new TLMethod_updates_getDifference()));
     }
 
     @Test

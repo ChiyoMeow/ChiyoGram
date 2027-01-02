@@ -16,6 +16,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.io.IOException;
@@ -843,7 +844,7 @@ public final class MessageHistoryController implements DeletedMessageReadStore {
         }
     }
 
-    public static List<DeletedMessageReaction> extractDeletedReactions(TLRPC.TL_messageReactions reactions) {
+    public static List<DeletedMessageReaction> extractDeletedReactions(TLGen_MessageReactions reactions) {
         if (reactions == null || reactions.results == null || reactions.results.isEmpty()) {
             return new ArrayList<>();
         }

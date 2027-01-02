@@ -10,6 +10,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -46,26 +47,26 @@ public class SelfHistoryDeletionPlannerTest {
         return m;
     }
 
-    private static TLRPC.TL_inputPeerChannel channelPeer(long id) {
-        TLRPC.TL_inputPeerChannel p = new TLRPC.TL_inputPeerChannel();
+    private static TLGen_InputPeer_inputPeerChannel channelPeer(long id) {
+        TLGen_InputPeer_inputPeerChannel p = new TLGen_InputPeer_inputPeerChannel();
         p.channel_id = id;
         return p;
     }
 
     @Test
     public void buildSearchRequestDistinguishesForumTopicAndMonoForumFlags() {
-        TLRPC.InputPeer peer = channelPeer(100L);
-        TLRPC.InputPeer self = new TLRPC.TL_inputPeerSelf();
-        TLRPC.InputPeer savedPeer = channelPeer(777L);
+        TLGen_InputPeer peer = channelPeer(100L);
+        TLGen_InputPeer self = new TLGen_InputPeer_inputPeerSelf();
+        TLGen_InputPeer savedPeer = channelPeer(777L);
 
-        TLRPC.TL_messages_search forumReq = SelfHistoryDeletionPlanner.buildSearchRequest(
+        TLMethod_messages_search forumReq = SelfHistoryDeletionPlanner.buildSearchRequest(
                 peer, self, 42, false, null, Integer.MAX_VALUE, 0L);
         assertEquals(self, forumReq.from_id);
         assertEquals(42, forumReq.top_msg_id);
         assertNull(forumReq.saved_peer_id);
         assertEquals(3, forumReq.flags); // flags |= 1 | 2
 
-        TLRPC.TL_messages_search monoReq = SelfHistoryDeletionPlanner.buildSearchRequest(
+        TLMethod_messages_search monoReq = SelfHistoryDeletionPlanner.buildSearchRequest(
                 peer, self, 42, true, savedPeer, Integer.MAX_VALUE, 0L);
         assertNull(monoReq.from_id);
         assertEquals(0, monoReq.top_msg_id);
@@ -102,8 +103,8 @@ public class SelfHistoryDeletionPlannerTest {
 
         SelfHistoryDeletionPlanner.PeerResolver resolver = new SelfHistoryDeletionPlanner.PeerResolver() {
             @Override
-            public TLRPC.InputPeer getInputPeer(long did) {
-                TLRPC.TL_inputPeerChannel p = new TLRPC.TL_inputPeerChannel();
+            public TLGen_InputPeer getInputPeer(long did) {
+                TLGen_InputPeer_inputPeerChannel p = new TLGen_InputPeer_inputPeerChannel();
                 p.channel_id = Math.abs(did);
                 return p;
             }
@@ -115,7 +116,7 @@ public class SelfHistoryDeletionPlannerTest {
         };
 
         SelfHistoryDeletionPlanner.SearchTransport transport = (req, cb) -> {
-            long peerChannel = ((TLRPC.TL_inputPeerChannel) req.peer).channel_id;
+            long peerChannel = ((TLGen_InputPeer_inputPeerChannel) req.peer).channel_id;
             if (peerChannel == Math.abs(primaryDialogId)) {
                 if (req.offset_id == Integer.MAX_VALUE) {
                     cb.onResult(primaryPage1, false, null);
@@ -145,7 +146,7 @@ public class SelfHistoryDeletionPlannerTest {
                 55, // forum topic
                 mergedDialogId,
                 beforeTs,
-                new TLRPC.TL_inputPeerSelf(),
+                new TLGen_InputPeer_inputPeerSelf(),
                 resolver,
                 transport,
                 (did, ids) -> executedBatches.add(new SelfHistoryDeletionPlanner.DialogDeleteBatch(did, ids)),
@@ -194,7 +195,7 @@ public class SelfHistoryDeletionPlannerTest {
     private static final SelfHistoryDeletionPlanner.PeerResolver reviewPeers =
             new SelfHistoryDeletionPlanner.PeerResolver() {
                 @Override
-                public TLRPC.InputPeer getInputPeer(long id) {
+                public TLGen_InputPeer getInputPeer(long id) {
                     return channelPeer(Math.abs(id));
                 }
 
@@ -209,7 +210,7 @@ public class SelfHistoryDeletionPlannerTest {
         AtomicInteger errors = new AtomicInteger();
         AtomicInteger armed = new AtomicInteger();
         SelfHistoryDeletionPlanner.searchAndPlanDeletionAsync(
-                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                0, -100L, 0, 0L, 200, new TLGen_InputPeer_inputPeerSelf(), reviewPeers,
                 (req, callback) -> {
                     if (req.offset_id == Integer.MAX_VALUE) {
                         callback.onResult(Collections.singletonList(msg(12, true, false, 100)),
@@ -229,7 +230,7 @@ public class SelfHistoryDeletionPlannerTest {
     @Test
     public void stalledOffsetMustNotDuplicateIds() {
         var plan = SelfHistoryDeletionPlanner.collectPlan(
-                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                0, -100L, 0, 0L, 200, new TLGen_InputPeer_inputPeerSelf(), reviewPeers,
                 (req, callback) -> callback.onResult(
                         Collections.singletonList(msg(12, true, false, 100)), false, null),
                 error -> {
@@ -246,9 +247,9 @@ public class SelfHistoryDeletionPlannerTest {
         AtomicInteger errors = new AtomicInteger();
         AtomicInteger armed = new AtomicInteger();
         SelfHistoryDeletionPlanner.searchAndPlanDeletionAsync(
-                0, -100L, 0, -200L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                0, -100L, 0, -200L, 200, new TLGen_InputPeer_inputPeerSelf(), reviewPeers,
                 (req, callback) -> {
-                    long ch = ((TLRPC.TL_inputPeerChannel) req.peer).channel_id;
+                    long ch = ((TLGen_InputPeer_inputPeerChannel) req.peer).channel_id;
                     if (ch == 100L) {
                         if (req.offset_id == Integer.MAX_VALUE) {
                             callback.onResult(Collections.singletonList(msg(50, true, false, 100)), false, null);
@@ -270,7 +271,7 @@ public class SelfHistoryDeletionPlannerTest {
 
         // 2) Overlapping IDs across advancing pages are deduplicated cleanly.
         var dedupPlan = SelfHistoryDeletionPlanner.collectPlan(
-                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                0, -100L, 0, 0L, 200, new TLGen_InputPeer_inputPeerSelf(), reviewPeers,
                 (req, callback) -> {
                     if (req.offset_id == Integer.MAX_VALUE) {
                         callback.onResult(java.util.Arrays.asList(msg(20, true, false, 100), msg(15, true, false, 100)), false, null);
@@ -295,7 +296,7 @@ public class SelfHistoryDeletionPlannerTest {
         AtomicInteger armed = new AtomicInteger();
 
         SelfHistoryDeletionPlanner.searchAndPlanDeletionAsync(
-                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                0, -100L, 0, 0L, 200, new TLGen_InputPeer_inputPeerSelf(), reviewPeers,
                 (req, callback) -> savedCb.set(callback),
                 (id, ids) -> {
                     throw new AssertionError("Detached fragment must not delete");
@@ -327,7 +328,7 @@ public class SelfHistoryDeletionPlannerTest {
         var pending = new AtomicReference<Runnable>();
         var deleted = new AtomicInteger();
         SelfHistoryDeletionPlanner.searchAndPlanDeletionAsync(
-                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                0, -100L, 0, 0L, 200, new TLGen_InputPeer_inputPeerSelf(), reviewPeers,
                 (req, cb) -> cb.onResult(req.offset_id == Integer.MAX_VALUE
                         ? Collections.singletonList(msg(12, true, false, 100))
                         : Collections.emptyList(), false, null),
@@ -358,7 +359,7 @@ public class SelfHistoryDeletionPlannerTest {
         var batchCalls = new AtomicInteger();
         var deletedCount = new AtomicInteger();
         SelfHistoryDeletionPlanner.searchAndPlanDeletionAsync(
-                0, -100L, 0, 0L, 200, new TLRPC.TL_inputPeerSelf(), reviewPeers,
+                0, -100L, 0, 0L, 200, new TLGen_InputPeer_inputPeerSelf(), reviewPeers,
                 (req, cb) -> cb.onResult(req.offset_id == Integer.MAX_VALUE
                         ? Collections.singletonList(msg(42, true, false, 100))
                         : Collections.emptyList(), false, null),

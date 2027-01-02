@@ -15,6 +15,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.UserCell;
@@ -135,7 +136,7 @@ public class SaveExclusionsSettingsActivity extends BaseChiyoSettingsActivity {
             return getMessagesController().getChat(-storedDialogId);
         }
         // Positive IDs may be a user (v2) OR a legacy v1 abs(chatId) group/channel.
-        TLRPC.User user = getMessagesController().getUser(storedDialogId);
+        TLGen_User user = getMessagesController().getUser(storedDialogId);
         if (user != null) {
             return user;
         }
@@ -150,7 +151,7 @@ public class SaveExclusionsSettingsActivity extends BaseChiyoSettingsActivity {
         if (storedDialogId < 0L) {
             return getMessagesStorage().getChat(-storedDialogId);
         }
-        TLRPC.User user = getMessagesStorage().getUser(storedDialogId);
+        TLGen_User user = getMessagesStorage().getUser(storedDialogId);
         if (user != null) {
             return user;
         }
@@ -170,10 +171,10 @@ public class SaveExclusionsSettingsActivity extends BaseChiyoSettingsActivity {
             TLObject peer = resolvedPeers.get(dialogId);
             CharSequence title;
             CharSequence subtitle;
-            if (peer instanceof TLRPC.Chat chat) {
+            if (peer instanceof TLGen_Chat chat) {
                 title = chat.title;
                 subtitle = !TextUtils.isEmpty(chat.username) ? "@" + chat.username : "ID: " + dialogId;
-            } else if (peer instanceof TLRPC.User user) {
+            } else if (peer instanceof TLGen_User user) {
                 title = UserObject.getUserName(user);
                 subtitle = !TextUtils.isEmpty(user.username) ? "@" + user.username : "ID: " + dialogId;
             } else {

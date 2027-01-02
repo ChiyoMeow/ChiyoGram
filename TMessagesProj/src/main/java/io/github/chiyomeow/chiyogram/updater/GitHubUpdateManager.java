@@ -15,7 +15,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AlertsCreator;
 
 import java.io.File;
@@ -40,7 +40,7 @@ public final class GitHubUpdateManager {
     private static final int MAX_CANDIDATES_TO_RESOLVE = 5;
 
     public interface LegacyUpdateDelegate {
-        void onLegacyResponse(TLRPC.TL_help_appUpdate res, String error);
+        void onLegacyResponse(TLGen_help_AppUpdate_appUpdate res, String error);
     }
 
     /**

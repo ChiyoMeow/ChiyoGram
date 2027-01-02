@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.WeakHashMap;
 
 import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
+import org.telegram.tlgen.*;
 
 /**
  * Account-, provider-, and variant-aware in-memory translation cache for rich message segments.
@@ -28,7 +29,7 @@ import io.github.chiyomeow.chiyogram.features.llm.LlmProviderConfig;
  *       invalidation triggers whenever provider, model, preset, or context changes.</li>
  * </ul>
  *
- * @param <M> message payload key type (for example {@code TL_iv.RichMessage})
+ * @param <M> message payload key type (for example {@code TLGen_RichMessage})
  */
 public final class RichMessageTranslationCache<M> {
 

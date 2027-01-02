@@ -14,6 +14,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.HashMap;
 import java.util.List;
@@ -214,7 +215,7 @@ public final class FilteredMessageLookup {
                     continue;
                 }
                 if (controller.getUser(obj.getSenderId()) == null) {
-                    TLRPC.User user = storage.getUser(obj.getSenderId());
+                    TLGen_User user = storage.getUser(obj.getSenderId());
                     if (user != null) {
                         controller.putUser(user, true);
                     }

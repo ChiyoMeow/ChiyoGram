@@ -3,7 +3,7 @@ package io.github.chiyomeow.chiyogram.integrations.telegram;
 import android.text.TextUtils;
 
 import org.telegram.messenger.LocaleController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 /**
  * Telegram language-pack metadata helpers used during onboarding language suggestion.
@@ -20,7 +20,7 @@ public final class TelegramLocaleHelper {
         return null;
     }
 
-    public static LocaleController.LocaleInfo localeInfoFromLanguage(TLRPC.TL_langPackLanguage language) {
+    public static LocaleController.LocaleInfo localeInfoFromLanguage(TLGen_LangPackLanguage language) {
         if (language == null || TextUtils.isEmpty(language.lang_code)) {
             return null;
         }

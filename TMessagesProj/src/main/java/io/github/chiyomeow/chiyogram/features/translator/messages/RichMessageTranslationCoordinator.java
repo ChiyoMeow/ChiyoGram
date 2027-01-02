@@ -3,7 +3,7 @@ package io.github.chiyomeow.chiyogram.features.translator.messages;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 
 import java.util.LinkedHashSet;
 
@@ -18,7 +18,7 @@ public final class RichMessageTranslationCoordinator {
 
     private static final RichMessageTranslationCoordinator DEFAULT = new RichMessageTranslationCoordinator();
 
-    private final RichMessageTranslationCache<TL_iv.RichMessage> cache = new RichMessageTranslationCache<>();
+    private final RichMessageTranslationCache<TLGen_RichMessage> cache = new RichMessageTranslationCache<>();
 
     public RichMessageTranslationCoordinator() {
     }
@@ -103,7 +103,7 @@ public final class RichMessageTranslationCoordinator {
     }
 
     public String getCachedTranslation(
-            TL_iv.RichMessage richMessage,
+            TLGen_RichMessage richMessage,
             long accountId,
             int providerId,
             String variantKey,
@@ -115,7 +115,7 @@ public final class RichMessageTranslationCoordinator {
     }
 
     public void putCachedTranslation(
-            TL_iv.RichMessage richMessage,
+            TLGen_RichMessage richMessage,
             long accountId,
             int providerId,
             String variantKey,
@@ -128,7 +128,7 @@ public final class RichMessageTranslationCoordinator {
     }
 
     public void setActiveSelection(
-            TL_iv.RichMessage richMessage,
+            TLGen_RichMessage richMessage,
             long accountId,
             int providerId,
             String variantKey
@@ -136,12 +136,12 @@ public final class RichMessageTranslationCoordinator {
         cache.setActiveSelection(richMessage, accountId, providerId, variantKey);
     }
 
-    public void clearActiveProvider(TL_iv.RichMessage richMessage) {
+    public void clearActiveProvider(TLGen_RichMessage richMessage) {
         cache.clearActiveProvider(richMessage);
     }
 
     public boolean hasFullCache(
-            TL_iv.RichMessage richMessage,
+            TLGen_RichMessage richMessage,
             long accountId,
             int providerId,
             String variantKey,
@@ -163,7 +163,7 @@ public final class RichMessageTranslationCoordinator {
     }
 
     public boolean matchesActiveSelection(
-            TL_iv.RichMessage richMessage,
+            TLGen_RichMessage richMessage,
             long accountId,
             int providerId,
             String variantKey
@@ -176,7 +176,7 @@ public final class RichMessageTranslationCoordinator {
         if (language == null) {
             return false;
         }
-        TL_iv.RichMessage richMessage = messageObject.messageOwner.rich_message;
+        TLGen_RichMessage richMessage = messageObject.messageOwner.rich_message;
         return richMessage != null && cache.hasActiveFullCache(richMessage, language, collectPlainTexts(richMessage));
     }
 
@@ -185,11 +185,11 @@ public final class RichMessageTranslationCoordinator {
         if (language == null) {
             return false;
         }
-        TL_iv.RichMessage richMessage = message.rich_message;
+        TLGen_RichMessage richMessage = message.rich_message;
         return richMessage != null && cache.hasActiveFullCache(richMessage, language, collectPlainTexts(richMessage));
     }
 
-    public static LinkedHashSet<String> collectPlainTexts(TL_iv.RichMessage richMessage) {
+    public static LinkedHashSet<String> collectPlainTexts(TLGen_RichMessage richMessage) {
         return RichMessageTextCollector.collectPlainTexts(richMessage);
     }
 

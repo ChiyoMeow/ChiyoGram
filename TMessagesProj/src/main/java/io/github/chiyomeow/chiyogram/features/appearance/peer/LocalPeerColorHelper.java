@@ -7,7 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -78,7 +78,7 @@ public final class LocalPeerColorHelper {
     }
 
     @Nullable
-    public static Integer getColorId(@Nullable TLRPC.User user) {
+    public static Integer getColorId(@Nullable TLGen_User user) {
         if (!LocalPeerAppearanceConfig.LOCAL_PREMIUM.get()) {
             return null;
         }
@@ -90,7 +90,7 @@ public final class LocalPeerColorHelper {
     }
 
     @Nullable
-    public static Long getEmojiId(@Nullable TLRPC.User user) {
+    public static Long getEmojiId(@Nullable TLGen_User user) {
         if (!LocalPeerAppearanceConfig.LOCAL_PREMIUM.get()) {
             return null;
         }
@@ -102,7 +102,7 @@ public final class LocalPeerColorHelper {
     }
 
     @Nullable
-    public static Integer getProfileColorId(@Nullable TLRPC.User user) {
+    public static Integer getProfileColorId(@Nullable TLGen_User user) {
         if (!LocalPeerAppearanceConfig.LOCAL_PREMIUM.get()) {
             return null;
         }
@@ -114,7 +114,7 @@ public final class LocalPeerColorHelper {
     }
 
     @Nullable
-    public static Long getProfileEmojiId(@Nullable TLRPC.User user) {
+    public static Long getProfileEmojiId(@Nullable TLGen_User user) {
         if (!LocalPeerAppearanceConfig.LOCAL_PREMIUM.get()) {
             return null;
         }

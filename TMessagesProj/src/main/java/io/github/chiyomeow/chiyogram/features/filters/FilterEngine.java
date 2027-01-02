@@ -11,7 +11,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -581,7 +581,7 @@ public final class FilterEngine {
                 if (did == null || did >= 0L) {
                     continue;
                 }
-                TLRPC.Chat chat = mc.getChat(-did);
+                TLGen_Chat chat = mc.getChat(-did);
                 if (chat == null) {
                     chat = ms.getChatSync(-did);
                 }
@@ -689,7 +689,7 @@ public final class FilterEngine {
         }
     }
 
-    public static void updateCustomFilteredUserFromLocalUser(@Nullable TLRPC.User user) {
+    public static void updateCustomFilteredUserFromLocalUser(@Nullable TLGen_User user) {
         if (user == null || user.id <= 0L) {
             return;
         }

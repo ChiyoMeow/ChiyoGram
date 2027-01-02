@@ -9,7 +9,7 @@ import org.telegram.messenger.R;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -114,19 +114,23 @@ public class Phase4BehaviorBaselineTest {
 
     @Test
     public void rpcErrorToastHelperFormatsLegacyAndModernTlMethodNamesSafely() {
-        // Legacy TLRPC$TL_messages_getHistory -> "messages.getHistory"
-        TLRPC.TL_messages_getHistory legacyReq = new TLRPC.TL_messages_getHistory();
+        // Generated TLMethod_messages_getHistory -> "messages.getHistory" via TLObject.getName()
+        TLMethod_messages_getHistory legacyReq = new TLMethod_messages_getHistory();
         assertEquals("messages.getHistory", RpcErrorToastHelper.getMethodName(legacyReq));
 
-        // Modern TL_account$getWebPagePreview -> "account.getWebPagePreview" (no longer truncated!)
-        TL_account.getWebPagePreview modernReq = new TL_account.getWebPagePreview();
-        assertEquals("account.getWebPagePreview", RpcErrorToastHelper.getMethodName(modernReq));
+        // Generated TLMethod_messages_getWebPagePreview & TLMethod_account_getAuthorizations
+        TLMethod_messages_getWebPagePreview webPreviewReq = new TLMethod_messages_getWebPagePreview();
+        assertEquals("messages.getWebPagePreview", RpcErrorToastHelper.getMethodName(webPreviewReq));
+        TLMethod_account_getAuthorizations authReq = new TLMethod_account_getAuthorizations();
+        assertEquals("account.getAuthorizations", RpcErrorToastHelper.getMethodName(authReq));
 
-        // Modern nested class whose inner name repeats the namespace prefix avoids double prefix.
-        TL_stories.TL_stories_getAllStories storiesReq = new TL_stories.TL_stories_getAllStories();
+        // Generated TLMethod_stories_getAllStories -> "stories.getAllStories"
+        TLMethod_stories_getAllStories storiesReq = new TLMethod_stories_getAllStories();
         assertEquals("stories.getAllStories", RpcErrorToastHelper.getMethodName(storiesReq));
 
-        // Direct string edge cases: top-level TL_, no '$', null, and Object.toString() suffix.
+        // Direct string edge cases: generated TLMethod_, top-level TL_, nested TL_*, null, and Object.toString() suffix.
+        assertEquals("messages.getHistory",
+                RpcErrorToastHelper.formatMethodClassName("org.telegram.tlgen.TLMethod_messages_getHistory"));
         assertEquals("account.getAuthorizations",
                 RpcErrorToastHelper.formatMethodClassName("org.telegram.tgnet.tl.TL_account$TL_getAuthorizations@1a2b3c"));
         assertEquals("ping",

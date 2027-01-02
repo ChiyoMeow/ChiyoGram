@@ -7,6 +7,7 @@ import androidx.annotation.Nullable;
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -135,7 +136,7 @@ public final class MessagePlainTextExtractor {
                 buttons.addAll(row.buttons);
             }
         } else if (message.reply_markup instanceof TLRPC.TL_replyKeyboardMarkup keyboardMarkup) {
-            for (TL_keyboard.KeyboardButtonRow row : keyboardMarkup.rows) {
+            for (TLGen_KeyboardButtonRow row : keyboardMarkup.rows) {
                 buttons.addAll(row.buttons);
             }
         }
@@ -185,7 +186,7 @@ public final class MessagePlainTextExtractor {
         return messageObject.messageOwner.message;
     }
 
-    private static String formatPollText(TLRPC.Poll poll) {
+    private static String formatPollText(TLGen_Poll poll) {
         StringBuilder pollText = new StringBuilder(poll.question.text).append('\n');
         for (TLRPC.PollAnswer answer : poll.answers) {
             pollText.append("\n\uD83D\uDD18 ");

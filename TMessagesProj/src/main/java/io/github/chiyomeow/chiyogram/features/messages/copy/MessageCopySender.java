@@ -15,6 +15,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.io.File;
@@ -89,7 +90,7 @@ public final class MessageCopySender {
 
         if (messageObject.messageOwner.media != null
                 && !TextUtils.isEmpty(messageObject.messageOwner.media.phone_number)) {
-            TLRPC.User user = new TLRPC.TL_userContact_old2();
+            TLGen_User user = new TLRPC.TL_userContact_old2();
             user.phone = messageObject.messageOwner.media.phone_number;
             user.first_name = messageObject.messageOwner.media.first_name;
             user.last_name = messageObject.messageOwner.media.last_name;
@@ -171,7 +172,7 @@ public final class MessageCopySender {
                     && TextUtils.equals(text, messageObject.messageOwner.message))
                     ? new ArrayList<>(messageObject.messageOwner.entities)
                     : null;
-            TLRPC.WebPage webPage = messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage
+            TLGen_WebPage webPage = messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaWebPage
                     ? messageObject.messageOwner.media.webpage
                     : null;
             SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(

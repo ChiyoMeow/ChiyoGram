@@ -1,6 +1,7 @@
 package io.github.chiyomeow.chiyogram.features.translator;
 
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Arrays;
 
@@ -13,11 +14,11 @@ public final class PollTranslationUpdater {
     private PollTranslationUpdater() {
     }
 
-    public static void applyPollTranslations(TLRPC.TL_messageMediaPoll sourceMedia, TLRPC.TL_poll targetPoll) {
+    public static void applyPollTranslations(TLRPC.TL_messageMediaPoll sourceMedia, TLGen_Poll targetPoll) {
         if (sourceMedia == null || sourceMedia.poll == null || targetPoll == null) {
             return;
         }
-        TLRPC.Poll sourcePoll = sourceMedia.poll;
+        TLGen_Poll sourcePoll = sourceMedia.poll;
         targetPoll.translatedQuestion = sourcePoll.translatedQuestion;
         if (sourcePoll.answers == null || targetPoll.answers == null) {
             return;
@@ -33,7 +34,7 @@ public final class PollTranslationUpdater {
         }
     }
 
-    private static TLRPC.PollAnswer findMatchingAnswer(TLRPC.Poll sourcePoll, TLRPC.PollAnswer targetAnswer) {
+    private static TLRPC.PollAnswer findMatchingAnswer(TLGen_Poll sourcePoll, TLRPC.PollAnswer targetAnswer) {
         if (targetAnswer.option != null && targetAnswer.option.length > 0) {
             for (TLRPC.PollAnswer candidate : sourcePoll.answers) {
                 if (candidate != null && Arrays.equals(candidate.option, targetAnswer.option)) {

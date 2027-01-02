@@ -3,7 +3,7 @@ package io.github.chiyomeow.chiyogram.features.translator.messages;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessageObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -45,7 +45,7 @@ public final class MessageTranslationContextBuilder {
 
     public static String buildManualContext(
             int currentAccount,
-            TLRPC.Chat currentChat,
+            TLGen_Chat currentChat,
             List<MessageObject> loadedMessages,
             MessageObject targetMessage
     ) {

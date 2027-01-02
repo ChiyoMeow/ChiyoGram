@@ -1,6 +1,6 @@
 package io.github.chiyomeow.chiyogram.features.privacy.ghostmode;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -284,10 +284,10 @@ public final class GhostState {
     }
 
     private static Collection<Integer> extractReadContentMessageIds(Object requestIdentity) {
-        if (requestIdentity instanceof TLRPC.TL_messages_readMessageContents req) {
+        if (requestIdentity instanceof TLMethod_messages_readMessageContents req) {
             return req.id;
         }
-        if (requestIdentity instanceof TLRPC.TL_channels_readMessageContents req) {
+        if (requestIdentity instanceof TLMethod_channels_readMessageContents req) {
             return req.id;
         }
         return null;

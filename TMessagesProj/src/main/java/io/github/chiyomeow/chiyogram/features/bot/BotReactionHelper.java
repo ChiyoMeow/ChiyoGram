@@ -10,7 +10,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_bot_updates;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,8 +33,8 @@ public final class BotReactionHelper {
     };
 
     private static final Set<String> BOT_STANDARD_REACTION_SET = new HashSet<>();
-    private static List<TLRPC.TL_availableReaction> fallbackBotReactionsList;
-    private static HashMap<String, TLRPC.TL_availableReaction> fallbackBotReactionsMap;
+    private static List<TLGen_AvailableReaction> fallbackBotReactionsList;
+    private static HashMap<String, TLGen_AvailableReaction> fallbackBotReactionsMap;
 
     static {
         for (String emoji : BOT_STANDARD_REACTIONS) {
@@ -58,11 +58,11 @@ public final class BotReactionHelper {
         if (fallbackBotReactionsList != null) {
             return;
         }
-        ArrayList<TLRPC.TL_availableReaction> list = new ArrayList<>(BOT_STANDARD_REACTIONS.length);
-        HashMap<String, TLRPC.TL_availableReaction> map = new HashMap<>(BOT_STANDARD_REACTIONS.length * 2);
+        ArrayList<TLGen_AvailableReaction> list = new ArrayList<>(BOT_STANDARD_REACTIONS.length);
+        HashMap<String, TLGen_AvailableReaction> map = new HashMap<>(BOT_STANDARD_REACTIONS.length * 2);
         for (int i = 0; i < BOT_STANDARD_REACTIONS.length; i++) {
             String emoji = BOT_STANDARD_REACTIONS[i];
-            TLRPC.TL_availableReaction r = new TLRPC.TL_availableReaction();
+            TLGen_AvailableReaction r = new TLGen_AvailableReaction();
             r.reaction = emoji;
             r.title = emoji;
             r.inactive = false;
@@ -83,12 +83,12 @@ public final class BotReactionHelper {
      * Uses local Emoji drawables (null TGS document refs) so bots never fail on
      * cross-account file_references or render blank/grey circles in the picker.
      */
-    public static List<TLRPC.TL_availableReaction> getBotAvailableReactions(int botAccount) {
+    public static List<TLGen_AvailableReaction> getBotAvailableReactions(int botAccount) {
         ensureFallbackBotReactions();
         return fallbackBotReactionsList;
     }
 
-    public static HashMap<String, TLRPC.TL_availableReaction> getBotReactionsMap(int botAccount) {
+    public static HashMap<String, TLGen_AvailableReaction> getBotReactionsMap(int botAccount) {
         ensureFallbackBotReactions();
         return fallbackBotReactionsMap;
     }
@@ -124,7 +124,7 @@ public final class BotReactionHelper {
         return a instanceof TLRPC.TL_reactionPaid && b instanceof TLRPC.TL_reactionPaid;
     }
 
-    private static TLRPC.ReactionCount findReactionCount(TLRPC.MessageReactions mr, TLRPC.Reaction target) {
+    private static TLRPC.ReactionCount findReactionCount(TLGen_MessageReactions mr, TLRPC.Reaction target) {
         if (mr == null || mr.results == null || target == null) {
             return null;
         }
@@ -142,7 +142,7 @@ public final class BotReactionHelper {
      * into a standard TL_updateMessageReactions merged with locally cached message reactions.
      * Must be called on stageQueue (same thread as MessagesController.processUpdateArray).
      */
-    public static TL_update.TL_updateMessageReactions convertBotReactionUpdate(int currentAccount, TLRPC.Update baseUpdate) {
+    public static TLGen_Update_updateMessageReactions convertBotReactionUpdate(int currentAccount, TLGen_Update baseUpdate) {
         if (baseUpdate instanceof TL_bot_updates.TL_updateBotMessageReactions) {
             TL_bot_updates.TL_updateBotMessageReactions upd = (TL_bot_updates.TL_updateBotMessageReactions) baseUpdate;
             if (upd.peer == null) {
@@ -150,9 +150,9 @@ public final class BotReactionHelper {
             }
             long dialogId = MessageObject.getPeerId(upd.peer);
             TLRPC.Message existingMsg = MessagesStorage.getInstance(currentAccount).getMessage(dialogId, upd.msg_id);
-            TLRPC.MessageReactions existingReactions = existingMsg != null ? existingMsg.reactions : null;
+            TLGen_MessageReactions existingReactions = existingMsg != null ? existingMsg.reactions : null;
 
-            TLRPC.TL_messageReactions mr = new TLRPC.TL_messageReactions();
+            TLGen_MessageReactions_messageReactions mr = new TLGen_MessageReactions_messageReactions();
             mr.results = new ArrayList<>();
             if (upd.reactions != null) {
                 for (int i = 0; i < upd.reactions.size(); i++) {
@@ -169,7 +169,7 @@ public final class BotReactionHelper {
                     mr.results.add(incoming);
                 }
             }
-            TL_update.TL_updateMessageReactions synthetic = new TL_update.TL_updateMessageReactions();
+            TLGen_Update_updateMessageReactions synthetic = new TLGen_Update_updateMessageReactions();
             synthetic.peer = upd.peer;
             synthetic.msg_id = upd.msg_id;
             synthetic.reactions = mr;
@@ -188,11 +188,11 @@ public final class BotReactionHelper {
             boolean isSelf = actorId != 0 && actorId == selfId;
 
             TLRPC.Message existingMsg = MessagesStorage.getInstance(currentAccount).getMessage(dialogId, upd.msg_id);
-            TLRPC.TL_messageReactions mr;
-            if (existingMsg != null && existingMsg.reactions instanceof TLRPC.TL_messageReactions) {
-                mr = (TLRPC.TL_messageReactions) existingMsg.reactions;
+            TLGen_MessageReactions_messageReactions mr;
+            if (existingMsg != null && existingMsg.reactions instanceof TLGen_MessageReactions_messageReactions) {
+                mr = (TLGen_MessageReactions_messageReactions) existingMsg.reactions;
             } else {
-                mr = new TLRPC.TL_messageReactions();
+                mr = new TLGen_MessageReactions_messageReactions();
                 if (existingMsg != null && existingMsg.reactions != null) {
                     if (existingMsg.reactions.results != null) {
                         mr.results.addAll(existingMsg.reactions.results);
@@ -214,7 +214,7 @@ public final class BotReactionHelper {
                     boolean removedRecent = false;
                     if (actorId != 0 && mr.recent_reactions != null) {
                         for (int j = 0; j < mr.recent_reactions.size(); j++) {
-                            TLRPC.MessagePeerReaction pr = mr.recent_reactions.get(j);
+                            TLGen_MessagePeerReaction pr = mr.recent_reactions.get(j);
                             if (pr != null && pr.peer_id != null && MessageObject.getPeerId(pr.peer_id) == actorId && sameReaction(pr.reaction, oldR)) {
                                 mr.recent_reactions.remove(j);
                                 removedRecent = true;
@@ -249,7 +249,7 @@ public final class BotReactionHelper {
                     boolean alreadyTrackedForActor = false;
                     if (actorId != 0 && mr.recent_reactions != null) {
                         for (int j = 0; j < mr.recent_reactions.size(); j++) {
-                            TLRPC.MessagePeerReaction pr = mr.recent_reactions.get(j);
+                            TLGen_MessagePeerReaction pr = mr.recent_reactions.get(j);
                             if (pr != null && pr.peer_id != null && MessageObject.getPeerId(pr.peer_id) == actorId && sameReaction(pr.reaction, newR)) {
                                 alreadyTrackedForActor = true;
                                 break;
@@ -281,7 +281,7 @@ public final class BotReactionHelper {
                         }
                     }
                     if (upd.actor != null && !alreadyTrackedForActor) {
-                        TLRPC.TL_messagePeerReaction pr = new TLRPC.TL_messagePeerReaction();
+                        TLGen_MessagePeerReaction_messagePeerReaction pr = new TLGen_MessagePeerReaction_messagePeerReaction();
                         pr.peer_id = upd.actor;
                         pr.date = upd.date;
                         pr.reaction = newR;
@@ -299,7 +299,7 @@ public final class BotReactionHelper {
                 mr.flags &= ~2;
             }
 
-            TL_update.TL_updateMessageReactions synthetic = new TL_update.TL_updateMessageReactions();
+            TLGen_Update_updateMessageReactions synthetic = new TLGen_Update_updateMessageReactions();
             synthetic.peer = upd.peer;
             synthetic.msg_id = upd.msg_id;
             synthetic.reactions = mr;

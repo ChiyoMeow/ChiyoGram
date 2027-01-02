@@ -6,6 +6,7 @@ import org.junit.Test;
 import org.telegram.messenger.TranslateController;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
@@ -202,7 +203,7 @@ public class ChiyoTranslatorFacadeTest {
     @Test
     public void pollTranslationUpdaterMatchesByOptionBytesFirstThenTextFallback() {
         TLRPC.TL_messageMediaPoll sourceMedia = new TLRPC.TL_messageMediaPoll();
-        sourceMedia.poll = new TLRPC.TL_poll();
+        sourceMedia.poll = new TLGen_Poll_poll();
         sourceMedia.poll.translatedQuestion = "问题译文";
 
         TLRPC.TL_pollAnswer s1 = new TLRPC.TL_pollAnswer();
@@ -220,7 +221,7 @@ public class ChiyoTranslatorFacadeTest {
         sourceMedia.poll.answers.add(s1);
         sourceMedia.poll.answers.add(s2);
 
-        TLRPC.TL_poll target = new TLRPC.TL_poll();
+        TLGen_Poll_poll target = new TLGen_Poll_poll();
         TLRPC.TL_pollAnswer t1 = new TLRPC.TL_pollAnswer();
         t1.option = new byte[]{2};
         t1.text = new TLRPC.TL_textWithEntities();

@@ -9,6 +9,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessageSuggestionParams;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayList;
@@ -278,7 +279,7 @@ public final class MessageCopyPolicy {
     public static boolean shouldRepeatMessagesAsCopy(
             int account,
             @Nullable List<MessageObject> messages,
-            @Nullable TLRPC.Chat currentChat
+            @Nullable TLGen_Chat currentChat
     ) {
         if (MessagesController.getInstance(account).isChatNoForwards(currentChat)) {
             return true;

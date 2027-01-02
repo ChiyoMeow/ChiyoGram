@@ -17,7 +17,7 @@ import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -78,7 +78,7 @@ public final class BotStickerHelper {
         if (context == null || shortName == null || shortName.isEmpty()) {
             return;
         }
-        TLRPC.TL_inputStickerSetShortName inputSet = new TLRPC.TL_inputStickerSetShortName();
+        TLGen_InputStickerSet_inputStickerSetShortName inputSet = new TLGen_InputStickerSet_inputStickerSetShortName();
         inputSet.short_name = shortName;
         StickersAlert alert = new StickersAlert(context, fragment, inputSet, null, null, resourcesProvider, false);
         alert.show();

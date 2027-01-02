@@ -5,7 +5,7 @@ import android.graphics.Color;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 /**
@@ -16,7 +16,7 @@ public final class OnlineStatusHelper {
     private OnlineStatusHelper() {
     }
 
-    public static int getOnlineColor(TLRPC.User user, Theme.ResourcesProvider resourcesProvider) {
+    public static int getOnlineColor(TLGen_User user, Theme.ResourcesProvider resourcesProvider) {
         if (!MessageBehaviorConfig.SHOW_ONLINE_STATUS.get()) {
             return 0;
         }

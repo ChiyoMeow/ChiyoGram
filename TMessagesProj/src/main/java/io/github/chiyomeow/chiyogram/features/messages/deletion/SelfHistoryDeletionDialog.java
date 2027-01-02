@@ -28,6 +28,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -54,7 +55,7 @@ public final class SelfHistoryDeletionDialog {
     public static void showDeleteHistoryAlert(
             @Nullable BaseFragment fragment,
             int account,
-            @Nullable TLRPC.Chat chat,
+            @Nullable TLGen_Chat chat,
             @Nullable TLRPC.TL_forumTopic forumTopic,
             long mergeDialogId,
             @Nullable Theme.ResourcesProvider resourcesProvider
@@ -65,7 +66,7 @@ public final class SelfHistoryDeletionDialog {
     private static void showDeleteHistoryAlert(
             @Nullable BaseFragment fragment,
             int account,
-            @Nullable TLRPC.Chat chat,
+            @Nullable TLGen_Chat chat,
             @Nullable TLRPC.TL_forumTopic forumTopic,
             long mergeDialogId,
             int before,

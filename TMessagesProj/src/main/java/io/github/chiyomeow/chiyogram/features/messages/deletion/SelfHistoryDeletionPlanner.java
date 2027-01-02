@@ -13,6 +13,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -118,11 +119,11 @@ public final class SelfHistoryDeletionPlanner {
     }
 
     public interface SearchTransport {
-        void searchPage(@NonNull TLRPC.TL_messages_search request, @NonNull SearchPageCallback callback);
+        void searchPage(@NonNull TLMethod_messages_search request, @NonNull SearchPageCallback callback);
     }
 
     public interface PeerResolver {
-        TLRPC.InputPeer getInputPeer(long dialogId);
+        TLGen_InputPeer getInputPeer(long dialogId);
 
         boolean isMonoForum(long dialogId);
     }
@@ -149,25 +150,25 @@ public final class SelfHistoryDeletionPlanner {
     }
 
     /**
-     * Builds a Telegram {@link TLRPC.TL_messages_search} request preserving exact forum topic vs.
+     * Builds a Telegram {@link TLMethod_messages_search} request preserving exact forum topic vs.
      * monoforum peer/flag semantics.
      */
     @NonNull
-    public static TLRPC.TL_messages_search buildSearchRequest(
-            @NonNull TLRPC.InputPeer peer,
-            @Nullable TLRPC.InputPeer fromId,
+    public static TLMethod_messages_search buildSearchRequest(
+            @NonNull TLGen_InputPeer peer,
+            @Nullable TLGen_InputPeer fromId,
             int replyMessageId,
             boolean isMonoForum,
-            @Nullable TLRPC.InputPeer savedPeerId,
+            @Nullable TLGen_InputPeer savedPeerId,
             int offsetId,
             long hash
     ) {
-        TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+        TLMethod_messages_search req = new TLMethod_messages_search();
         req.peer = peer;
         req.limit = SEARCH_PAGE_LIMIT;
         req.q = "";
         req.offset_id = offsetId;
-        req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
         if (!isMonoForum) {
             req.from_id = fromId;
             req.flags |= 1;
@@ -246,7 +247,7 @@ public final class SelfHistoryDeletionPlanner {
             int replyMessageId,
             long mergeDialogId,
             int beforeTimestamp,
-            @Nullable TLRPC.InputPeer fromId,
+            @Nullable TLGen_InputPeer fromId,
             @NonNull PeerResolver peerResolver,
             @NonNull SearchTransport transport,
             @Nullable Consumer<String> onSearchError
@@ -294,7 +295,7 @@ public final class SelfHistoryDeletionPlanner {
             int replyMessageId,
             long mergeDialogId,
             int beforeTimestamp,
-            @Nullable TLRPC.InputPeer fromId,
+            @Nullable TLGen_InputPeer fromId,
             @NonNull PeerResolver peerResolver,
             @NonNull SearchTransport transport,
             @NonNull BooleanSupplier stillValid,
@@ -342,7 +343,7 @@ public final class SelfHistoryDeletionPlanner {
             List<DialogSearchTarget> targets,
             int index,
             int beforeTimestamp,
-            @Nullable TLRPC.InputPeer fromId,
+            @Nullable TLGen_InputPeer fromId,
             PeerResolver peerResolver,
             SearchTransport transport,
             BooleanSupplier stillValid,
@@ -364,13 +365,13 @@ public final class SelfHistoryDeletionPlanner {
         }
 
         DialogSearchTarget target = targets.get(index);
-        TLRPC.InputPeer peer = peerResolver.getInputPeer(target.dialogId);
+        TLGen_InputPeer peer = peerResolver.getInputPeer(target.dialogId);
         if (peer == null) {
             finishOnce.accept(DeletionPlan.failed(account, "MISSING_PEER"));
             return;
         }
         boolean isMonoForum = peerResolver.isMonoForum(target.dialogId);
-        TLRPC.InputPeer savedPeer = (target.replyMessageId != 0 && isMonoForum)
+        TLGen_InputPeer savedPeer = (target.replyMessageId != 0 && isMonoForum)
                 ? peerResolver.getInputPeer(target.replyMessageId)
                 : null;
 
@@ -418,10 +419,10 @@ public final class SelfHistoryDeletionPlanner {
     private static void paginateDialogAsync(
             int account,
             DialogSearchTarget target,
-            TLRPC.InputPeer peer,
-            @Nullable TLRPC.InputPeer fromId,
+            TLGen_InputPeer peer,
+            @Nullable TLGen_InputPeer fromId,
             boolean isMonoForum,
-            @Nullable TLRPC.InputPeer savedPeer,
+            @Nullable TLGen_InputPeer savedPeer,
             int beforeTimestamp,
             int offsetId,
             long hash,
@@ -445,7 +446,7 @@ public final class SelfHistoryDeletionPlanner {
             return;
         }
 
-        TLRPC.TL_messages_search req = buildSearchRequest(
+        TLMethod_messages_search req = buildSearchRequest(
                 peer, fromId, target.replyMessageId, isMonoForum, savedPeer, offsetId, hash);
         AtomicBoolean pageHandled = new AtomicBoolean(false);
         try {
@@ -532,7 +533,7 @@ public final class SelfHistoryDeletionPlanner {
         if (expectedUserId == 0L || !initialUserConfig.isClientActivated()) {
             return;
         }
-        TLRPC.InputPeer fromId = MessagesController.getInputPeer(initialUserConfig.getCurrentUser());
+        TLGen_InputPeer fromId = MessagesController.getInputPeer(initialUserConfig.getCurrentUser());
 
         BooleanSupplier effectiveStillValid = () -> {
             UserConfig current = UserConfig.getInstance(account);
@@ -544,7 +545,7 @@ public final class SelfHistoryDeletionPlanner {
 
         PeerResolver peerResolver = new PeerResolver() {
             @Override
-            public TLRPC.InputPeer getInputPeer(long did) {
+            public TLGen_InputPeer getInputPeer(long did) {
                 return messagesController.getInputPeer(did);
             }
 
@@ -555,8 +556,8 @@ public final class SelfHistoryDeletionPlanner {
         };
 
         SearchTransport transport = (req, callback) -> connectionsManager.sendRequest(req, (response, error) -> {
-            if (response instanceof TLRPC.messages_Messages res) {
-                boolean notModified = response instanceof TLRPC.TL_messages_messagesNotModified;
+            if (response instanceof TLGen_messages_Messages res) {
+                boolean notModified = response instanceof TLGen_messages_Messages_messagesNotModified;
                 callback.onResult(res.messages, notModified, null);
             } else {
                 callback.onResult(null, false, error != null ? error.text : "");
@@ -590,7 +591,7 @@ public final class SelfHistoryDeletionPlanner {
             int replyMessageId,
             long mergeDialogId,
             int beforeTimestamp,
-            @Nullable TLRPC.InputPeer fromId,
+            @Nullable TLGen_InputPeer fromId,
             @NonNull PeerResolver peerResolver,
             @NonNull SearchTransport transport,
             @NonNull BatchDeleter deleter,
@@ -623,7 +624,7 @@ public final class SelfHistoryDeletionPlanner {
             int replyMessageId,
             long mergeDialogId,
             int beforeTimestamp,
-            @Nullable TLRPC.InputPeer fromId,
+            @Nullable TLGen_InputPeer fromId,
             @NonNull PeerResolver peerResolver,
             @NonNull SearchTransport transport,
             @NonNull BatchDeleter deleter,

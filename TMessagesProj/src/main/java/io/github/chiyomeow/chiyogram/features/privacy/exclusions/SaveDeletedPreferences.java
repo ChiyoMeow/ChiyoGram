@@ -9,7 +9,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -479,14 +479,14 @@ public final class SaveDeletedPreferences {
             if (mc == null) {
                 return null;
             }
-            TLRPC.Chat chat = mc.getChat(chatId);
+            TLGen_Chat chat = mc.getChat(chatId);
             if (chat != null && chat.migrated_to != null && chat.migrated_to.channel_id != 0L) {
                 long supergroupDialogId = -chat.migrated_to.channel_id;
                 if (supergroupDialogId != dialogId) {
                     return new MigratedPair(dialogId, supergroupDialogId);
                 }
             }
-            TLRPC.ChatFull full = mc.getChatFull(chatId);
+            TLGen_ChatFull full = mc.getChatFull(chatId);
             if (full != null && full.migrated_from_chat_id != 0L) {
                 long basicGroupDialogId = -full.migrated_from_chat_id;
                 if (basicGroupDialogId != dialogId) {
@@ -778,14 +778,14 @@ public final class SaveDeletedPreferences {
             if (isExcludedForUser(accountUserId, fromUserId)) {
                 return false;
             }
-            TLRPC.User fromUser = lookupUserSafely(accountId, fromUserId);
+            TLGen_User fromUser = lookupUserSafely(accountId, fromUserId);
             if (fromUser != null) {
                 return !fromUser.bot || SaveDeletedConfig.SAVE_DELETED_MESSAGE_FOR_BOT_USER.get();
             }
         }
 
         if (DialogObject.isUserDialog(dialogId)) {
-            TLRPC.User peerUser = MessagesController.getInstance(accountId).getUser(dialogId);
+            TLGen_User peerUser = MessagesController.getInstance(accountId).getUser(dialogId);
             if (peerUser != null) {
                 return !peerUser.bot || SaveDeletedConfig.SAVE_DELETED_MESSAGE_FOR_BOT.get();
             }
@@ -793,8 +793,8 @@ public final class SaveDeletedPreferences {
         return true;
     }
 
-    private static TLRPC.User lookupUserSafely(int accountId, long userId) {
-        TLRPC.User cached = MessagesController.getInstance(accountId).getUser(userId);
+    private static TLGen_User lookupUserSafely(int accountId, long userId) {
+        TLGen_User cached = MessagesController.getInstance(accountId).getUser(userId);
         if (cached != null) {
             return cached;
         }
@@ -810,7 +810,7 @@ public final class SaveDeletedPreferences {
             return null;
         }
         CountDownLatch latch = new CountDownLatch(1);
-        TLRPC.User[] holder = new TLRPC.User[]{null};
+        TLGen_User[] holder = new TLGen_User[]{null};
         storageQueue.postRunnable(() -> {
             try {
                 holder[0] = messagesStorage.getUser(userId);

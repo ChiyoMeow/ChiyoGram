@@ -5,8 +5,7 @@ import android.graphics.drawable.Drawable;
 import android.view.View;
 
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -57,11 +56,11 @@ public final class BotHelper {
         return BotReactionHelper.isFreeBotStandardReaction(emoticon);
     }
 
-    public static List<TLRPC.TL_availableReaction> getBotAvailableReactions(int botAccount) {
+    public static List<TLGen_AvailableReaction> getBotAvailableReactions(int botAccount) {
         return BotReactionHelper.getBotAvailableReactions(botAccount);
     }
 
-    public static HashMap<String, TLRPC.TL_availableReaction> getBotReactionsMap(int botAccount) {
+    public static HashMap<String, TLGen_AvailableReaction> getBotReactionsMap(int botAccount) {
         return BotReactionHelper.getBotReactionsMap(botAccount);
     }
 
@@ -69,7 +68,7 @@ public final class BotHelper {
         return BotReactionHelper.getReactionEmojiDrawable(emoticon, insetDp);
     }
 
-    public static TL_update.TL_updateMessageReactions convertBotReactionUpdate(int currentAccount, TLRPC.Update baseUpdate) {
+    public static TLGen_Update_updateMessageReactions convertBotReactionUpdate(int currentAccount, TLGen_Update baseUpdate) {
         return BotReactionHelper.convertBotReactionUpdate(currentAccount, baseUpdate);
     }
 

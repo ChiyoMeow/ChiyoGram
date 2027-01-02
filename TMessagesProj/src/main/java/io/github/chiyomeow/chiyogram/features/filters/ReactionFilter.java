@@ -12,6 +12,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -61,13 +62,13 @@ public final class ReactionFilter {
         return message != null && hasUnreadReactions(currentAccount, MessageObject.getDialogId(message), message.reactions);
     }
 
-    public static boolean hasUnreadReactions(int currentAccount, long dialogId, TLRPC.TL_messageReactions reactions) {
+    public static boolean hasUnreadReactions(int currentAccount, long dialogId, TLGen_MessageReactions reactions) {
         if (reactions == null || reactions.recent_reactions == null) {
             return false;
         }
         if (!shouldFilter(currentAccount, dialogId)) {
             for (int i = 0; i < reactions.recent_reactions.size(); i++) {
-                TLRPC.MessagePeerReaction reaction = reactions.recent_reactions.get(i);
+                TLGen_MessagePeerReaction reaction = reactions.recent_reactions.get(i);
                 if (reaction != null && reaction.unread) {
                     return true;
                 }
@@ -75,7 +76,7 @@ public final class ReactionFilter {
             return false;
         }
         for (int i = 0; i < reactions.recent_reactions.size(); i++) {
-            TLRPC.MessagePeerReaction reaction = reactions.recent_reactions.get(i);
+            TLGen_MessagePeerReaction reaction = reactions.recent_reactions.get(i);
             if (reaction != null && reaction.unread
                     && !isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id))) {
                 return true;
@@ -88,7 +89,7 @@ public final class ReactionFilter {
         return message != null && hasReactions(currentAccount, MessageObject.getDialogId(message), message.reactions);
     }
 
-    public static boolean hasReactions(int currentAccount, long dialogId, TLRPC.TL_messageReactions reactions) {
+    public static boolean hasReactions(int currentAccount, long dialogId, TLGen_MessageReactions reactions) {
         if (reactions == null || reactions.results == null) {
             return false;
         }
@@ -103,10 +104,10 @@ public final class ReactionFilter {
         return false;
     }
 
-    public static TLRPC.MessagePeerReaction getFirstReaction(
+    public static TLGen_MessagePeerReaction getFirstReaction(
             int currentAccount,
             long dialogId,
-            TLRPC.TL_messageReactions reactions
+            TLGen_MessageReactions reactions
     ) {
         if (reactions == null || reactions.recent_reactions == null || reactions.recent_reactions.isEmpty()) {
             return null;
@@ -115,7 +116,7 @@ public final class ReactionFilter {
             return reactions.recent_reactions.get(0);
         }
         for (int i = 0; i < reactions.recent_reactions.size(); i++) {
-            TLRPC.MessagePeerReaction reaction = reactions.recent_reactions.get(i);
+            TLGen_MessagePeerReaction reaction = reactions.recent_reactions.get(i);
             if (reaction != null && !isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id))) {
                 return reaction;
             }
@@ -126,7 +127,7 @@ public final class ReactionFilter {
     public static ArrayList<TLRPC.ReactionCount> getReactionCounts(
             int currentAccount,
             long dialogId,
-            TLRPC.TL_messageReactions reactions
+            TLGen_MessageReactions reactions
     ) {
         if (reactions == null || reactions.results == null) {
             return new ArrayList<>();
@@ -156,7 +157,7 @@ public final class ReactionFilter {
     public static ReactionCountResult getReactionCountResult(
             int currentAccount,
             long dialogId,
-            TLRPC.TL_messageReactions reactions
+            TLGen_MessageReactions reactions
     ) {
         if (reactions == null || reactions.results == null) {
             return new ReactionCountResult(new ArrayList<>(), 0, false);
@@ -203,7 +204,7 @@ public final class ReactionFilter {
     public static int getReactionCount(
             int currentAccount,
             long dialogId,
-            TLRPC.TL_messageReactions reactions,
+            TLGen_MessageReactions reactions,
             TLRPC.ReactionCount reactionCount
     ) {
         if (reactionCount == null) {
@@ -218,7 +219,7 @@ public final class ReactionFilter {
     private static int getFilteredReactionCount(
             int currentAccount,
             long dialogId,
-            TLRPC.TL_messageReactions reactions,
+            TLGen_MessageReactions reactions,
             TLRPC.ReactionCount reactionCount
     ) {
         if (reactionCount == null) {
@@ -229,7 +230,7 @@ public final class ReactionFilter {
             return count;
         }
         for (int i = 0; i < reactions.recent_reactions.size(); i++) {
-            TLRPC.MessagePeerReaction reaction = reactions.recent_reactions.get(i);
+            TLGen_MessagePeerReaction reaction = reactions.recent_reactions.get(i);
             if (reaction != null
                     && isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id))
                     && reactionsEqual(reaction.reaction, reactionCount.reaction)) {
@@ -239,12 +240,12 @@ public final class ReactionFilter {
         return Math.max(0, count);
     }
 
-    public static ArrayList<TLRPC.MessagePeerReaction> getPeerReactions(
+    public static ArrayList<TLGen_MessagePeerReaction> getPeerReactions(
             int currentAccount,
             long dialogId,
-            ArrayList<TLRPC.MessagePeerReaction> reactions
+            ArrayList<TLGen_MessagePeerReaction> reactions
     ) {
-        ArrayList<TLRPC.MessagePeerReaction> visibleReactions = new ArrayList<>();
+        ArrayList<TLGen_MessagePeerReaction> visibleReactions = new ArrayList<>();
         if (reactions == null) {
             return visibleReactions;
         }
@@ -252,7 +253,7 @@ public final class ReactionFilter {
             return reactions;
         }
         for (int i = 0; i < reactions.size(); i++) {
-            TLRPC.MessagePeerReaction reaction = reactions.get(i);
+            TLGen_MessagePeerReaction reaction = reactions.get(i);
             if (reaction == null
                     || !isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id))) {
                 visibleReactions.add(reaction);
@@ -283,7 +284,7 @@ public final class ReactionFilter {
         }
         boolean hasUnreadReaction = false;
         for (int i = 0; i < messageObject.messageOwner.reactions.recent_reactions.size(); i++) {
-            TLRPC.MessagePeerReaction reaction = messageObject.messageOwner.reactions.recent_reactions.get(i);
+            TLGen_MessagePeerReaction reaction = messageObject.messageOwner.reactions.recent_reactions.get(i);
             if (reaction != null && reaction.unread) {
                 hasUnreadReaction = true;
                 if (!isBlockedPeer(currentAccount, dialogId, MessageObject.getPeerId(reaction.peer_id))) {
@@ -314,13 +315,12 @@ public final class ReactionFilter {
             int lastVisibleMessageId,
             Consumer<Integer> callback
     ) {
-        TLRPC.TL_messages_getUnreadReactions req = new TLRPC.TL_messages_getUnreadReactions();
+        TLMethod_messages_getUnreadReactions req = new TLMethod_messages_getUnreadReactions();
         req.peer = messagesController.getInputPeer(dialogId);
         req.limit = 10;
         req.add_offset = addOffset;
         if (messagesController.isMonoForum(dialogId) && topicId != 0) {
             req.saved_peer_id = messagesController.getInputPeer(topicId);
-            req.flags |= 2;
         }
         ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, error) -> {
             int messageId = lastVisibleMessageId;
@@ -437,7 +437,7 @@ public final class ReactionFilter {
         long dialogId = messageObject.getDialogId();
         boolean hasUnreadReaction = false;
         for (int i = 0; i < messageObject.messageOwner.reactions.recent_reactions.size(); i++) {
-            TLRPC.MessagePeerReaction reaction = messageObject.messageOwner.reactions.recent_reactions.get(i);
+            TLGen_MessagePeerReaction reaction = messageObject.messageOwner.reactions.recent_reactions.get(i);
             if (reaction == null || !reaction.unread) {
                 continue;
             }

@@ -21,6 +21,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
@@ -58,9 +59,9 @@ public class DeletedMessagePreviewCell extends LinearLayout {
         message.media = new TLRPC.TL_messageMediaEmpty();
         message.out = false;
         message.ayuDeleted = true;
-        message.peer_id = new TLRPC.TL_peerChat();
+        message.peer_id = new TLGen_Peer_peerChat();
         message.peer_id.chat_id = 1;
-        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
         message.from_id.user_id = selfId != 0 ? selfId : 1;
 

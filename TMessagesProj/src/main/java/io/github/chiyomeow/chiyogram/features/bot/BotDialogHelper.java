@@ -17,8 +17,8 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -226,8 +226,8 @@ public final class BotDialogHelper {
             if (cancelled[0]) {
                 return;
             }
-            TLRPC.User localUser = (!isChannelPrefixed && !isNegative) ? ms.getUser(parsedId) : null;
-            TLRPC.Chat localChat = (localUser == null) ? ms.getChat(parsedId) : null;
+            TLGen_User localUser = (!isChannelPrefixed && !isNegative) ? ms.getUser(parsedId) : null;
+            TLGen_Chat localChat = (localUser == null) ? ms.getChat(parsedId) : null;
             AndroidUtilities.runOnUIThread(() -> {
                 if (cancelled[0] || fragment.getParentActivity() == null) {
                     return;
@@ -262,8 +262,8 @@ public final class BotDialogHelper {
 
     private static void resolveUser(BaseFragment fragment, int currentAccount, long userId,
                                     AlertDialog progressDialog, int[] activeReqId, boolean[] cancelled, Runnable onFailed) {
-        TLRPC.TL_users_getUsers req = new TLRPC.TL_users_getUsers();
-        TLRPC.TL_inputUser inputUser = new TLRPC.TL_inputUser();
+        TLMethod_users_getUsers req = new TLMethod_users_getUsers();
+        TLGen_InputUser_inputUser inputUser = new TLGen_InputUser_inputUser();
         inputUser.user_id = userId;
         inputUser.access_hash = 0;
         req.id.add(inputUser);
@@ -274,8 +274,8 @@ public final class BotDialogHelper {
             if (response instanceof Vector) {
                 Vector<?> vector = (Vector<?>) response;
                 for (Object obj : vector.objects) {
-                    if (obj instanceof TLRPC.User && !(obj instanceof TLRPC.TL_userEmpty)) {
-                        TLRPC.User user = (TLRPC.User) obj;
+                    if (obj instanceof TLGen_User && !(obj instanceof TLGen_User_userEmpty)) {
+                        TLGen_User user = (TLGen_User) obj;
                         MessagesController.getInstance(currentAccount).putUser(user, false);
                         MessagesStorage.getInstance(currentAccount).putUsersAndChats(new ArrayList<>(Collections.singletonList(user)), null, true, true);
                         dismissProgress(progressDialog);
@@ -290,16 +290,16 @@ public final class BotDialogHelper {
 
     private static void resolveBasicChat(BaseFragment fragment, int currentAccount, long chatId,
                                          AlertDialog progressDialog, int[] activeReqId, boolean[] cancelled, Runnable onFailed) {
-        TLRPC.TL_messages_getChats req = new TLRPC.TL_messages_getChats();
+        TLMethod_messages_getChats req = new TLMethod_messages_getChats();
         req.id.add(chatId);
         activeReqId[0] = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (cancelled[0] || fragment.getParentActivity() == null) {
                 return;
             }
-            if (response instanceof TLRPC.messages_Chats) {
-                TLRPC.messages_Chats chats = (TLRPC.messages_Chats) response;
-                for (TLRPC.Chat chat : chats.chats) {
-                    if (chat != null && !(chat instanceof TLRPC.TL_chatEmpty)) {
+            if (response instanceof TLGen_messages_Chats) {
+                TLGen_messages_Chats chats = (TLGen_messages_Chats) response;
+                for (TLGen_Chat chat : chats.chats) {
+                    if (chat != null && !(chat instanceof TLGen_Chat_chatEmpty)) {
                         MessagesController.getInstance(currentAccount).putChat(chat, false);
                         MessagesStorage.getInstance(currentAccount).putUsersAndChats(null, new ArrayList<>(Collections.singletonList(chat)), true, true);
                         dismissProgress(progressDialog);
@@ -314,8 +314,8 @@ public final class BotDialogHelper {
 
     private static void resolveChannel(BaseFragment fragment, int currentAccount, long channelId,
                                        AlertDialog progressDialog, int[] activeReqId, boolean[] cancelled, Runnable onFailed) {
-        TLRPC.TL_channels_getChannels req = new TLRPC.TL_channels_getChannels();
-        TLRPC.TL_inputChannel inputChannel = new TLRPC.TL_inputChannel();
+        TLMethod_channels_getChannels req = new TLMethod_channels_getChannels();
+        TLGen_InputChannel_inputChannel inputChannel = new TLGen_InputChannel_inputChannel();
         inputChannel.channel_id = channelId;
         inputChannel.access_hash = 0;
         req.id.add(inputChannel);
@@ -323,10 +323,10 @@ public final class BotDialogHelper {
             if (cancelled[0] || fragment.getParentActivity() == null) {
                 return;
             }
-            if (response instanceof TLRPC.messages_Chats) {
-                TLRPC.messages_Chats chats = (TLRPC.messages_Chats) response;
-                for (TLRPC.Chat chat : chats.chats) {
-                    if (chat != null && !(chat instanceof TLRPC.TL_chatEmpty)) {
+            if (response instanceof TLGen_messages_Chats) {
+                TLGen_messages_Chats chats = (TLGen_messages_Chats) response;
+                for (TLGen_Chat chat : chats.chats) {
+                    if (chat != null && !(chat instanceof TLGen_Chat_chatEmpty)) {
                         MessagesController.getInstance(currentAccount).putChat(chat, false);
                         MessagesStorage.getInstance(currentAccount).putUsersAndChats(null, new ArrayList<>(Collections.singletonList(chat)), true, true);
                         dismissProgress(progressDialog);

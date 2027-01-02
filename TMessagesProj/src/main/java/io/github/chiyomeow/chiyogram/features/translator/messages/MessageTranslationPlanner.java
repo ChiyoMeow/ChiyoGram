@@ -1,6 +1,7 @@
 package io.github.chiyomeow.chiyogram.features.translator.messages;
 
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Objects;
 
@@ -72,7 +73,7 @@ public final class MessageTranslationPlanner {
         if (!isPoll || owner == null || !(owner.media instanceof TLRPC.TL_messageMediaPoll mediaPoll)) {
             return false;
         }
-        TLRPC.Poll poll = mediaPoll.poll;
+        TLGen_Poll poll = mediaPoll.poll;
         if (poll == null || poll.translatedQuestion == null || poll.translatedQuestion.isEmpty()) {
             return false;
         }

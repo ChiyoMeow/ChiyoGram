@@ -4,6 +4,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -397,7 +398,7 @@ public final class TelegramTranslationProvider implements TranslationEngine {
     private static final class ConnectionsManagerRpc implements TelegramTranslateRpc {
         @Override
         public int sendTranslateRequest(int accountSlot, String text, String targetLang, RpcCallback callback) {
-            TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+            TLMethod_messages_translateText req = new TLMethod_messages_translateText();
             req.peer = null;
             req.flags |= 2;
             TLRPC.TL_textWithEntities item = new TLRPC.TL_textWithEntities();
@@ -405,7 +406,7 @@ public final class TelegramTranslationProvider implements TranslationEngine {
             req.text.add(item);
             req.to_lang = targetLang;
             return ConnectionsManager.getInstance(accountSlot).sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.TL_messages_translateResult translateResult
+                if (res instanceof TLGen_messages_TranslatedText translateResult
                         && translateResult.result != null
                         && !translateResult.result.isEmpty()) {
                     TLRPC.TL_textWithEntities first = translateResult.result.get(0);

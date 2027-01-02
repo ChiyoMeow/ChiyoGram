@@ -5,6 +5,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -1610,7 +1611,7 @@ public class MessageTranslationControllerTest {
         static FakeMessage rich(long dialogId, int id, String... paragraphs) {
             TLRPC.TL_message m = new TLRPC.TL_message();
             m.id = id;
-            TL_iv.RichMessage rich = new TL_iv.RichMessage();
+            TLGen_RichMessage rich = new TLGen_RichMessage();
             for (String p : paragraphs) {
                 TL_iv.pageBlockParagraph block = new TL_iv.pageBlockParagraph();
                 TL_iv.textPlain plain = new TL_iv.textPlain();
@@ -1626,7 +1627,7 @@ public class MessageTranslationControllerTest {
             TLRPC.TL_message m = new TLRPC.TL_message();
             m.id = id;
             TLRPC.TL_messageMediaPoll mediaPoll = new TLRPC.TL_messageMediaPoll();
-            TLRPC.TL_poll poll = new TLRPC.TL_poll();
+            TLGen_Poll_poll poll = new TLGen_Poll_poll();
             poll.question = new TLRPC.TL_textWithEntities();
             poll.question.text = question;
             poll.answers = new ArrayList<>();

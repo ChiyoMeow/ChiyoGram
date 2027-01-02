@@ -9,6 +9,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.BulletinFactory;
 
 import java.util.ArrayList;
@@ -62,8 +63,8 @@ public final class StickerSetHelper {
             ArrayList<TLRPC.TL_inputStickerSetItem> stickers,
             int currentAccount
     ) {
-        TLRPC.TL_stickers_createStickerSet req = new TLRPC.TL_stickers_createStickerSet();
-        req.user_id = new TLRPC.TL_inputUserSelf();
+        TLMethod_stickers_createStickerSet req = new TLMethod_stickers_createStickerSet();
+        req.user_id = new TLGen_InputUser_inputUserSelf();
         req.title = packName.toString();
         req.short_name = shortName.toString();
         req.stickers.addAll(stickers);

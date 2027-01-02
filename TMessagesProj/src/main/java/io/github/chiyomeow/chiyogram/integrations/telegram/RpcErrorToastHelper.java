@@ -4,6 +4,7 @@ import android.widget.Toast;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 
 /**
@@ -17,6 +18,15 @@ public final class RpcErrorToastHelper {
     public static String getMethodName(TLObject method) {
         if (method == null) {
             return "unknown";
+        }
+        if (method instanceof TLMethod<?>) {
+            String tlName = method.getName();
+            if (tlName != null && !tlName.isEmpty()
+                    && !tlName.startsWith("TL_")
+                    && !tlName.startsWith("TLMethod_")
+                    && !tlName.equals(method.getClass().getSimpleName())) {
+                return tlName;
+            }
         }
         return formatMethodClassName(method.getClass().getName());
     }
@@ -54,7 +64,9 @@ public final class RpcErrorToastHelper {
             return strippedInner.isEmpty() ? outer : strippedInner.replace('_', '.');
         }
 
-        String stripped = simple.startsWith("TL_") ? simple.substring(3) : simple;
+        String stripped = simple.startsWith("TLMethod_")
+                ? simple.substring("TLMethod_".length())
+                : (simple.startsWith("TL_") ? simple.substring(3) : simple);
         return stripped.isEmpty() ? simple : stripped.replace('_', '.');
     }
 

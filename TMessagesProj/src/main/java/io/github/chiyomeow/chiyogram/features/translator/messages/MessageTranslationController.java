@@ -10,7 +10,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayDeque;
@@ -56,7 +56,7 @@ import io.github.chiyomeow.chiyogram.features.translator.ui.TranslationErrorDial
  *
  * <p>Captures immutable message snapshots and optional LLM chat context on the UI thread before
  * launching bounded-concurrency background workers via {@link TranslationDispatcher}. Workers
- * never mutate {@link TLRPC.Message} or {@link TLRPC.Poll} off the UI thread; on delivery the
+ * never mutate {@link TLRPC.Message} or {@link TLGen_Poll} off the UI thread; on delivery the
  * controller verifies host attachment and post-edit staleness before committing translated fields.
  */
 public final class MessageTranslationController {
@@ -358,7 +358,7 @@ public final class MessageTranslationController {
                 pollInput = PollInput.capture(mediaPoll);
             }
 
-            TL_iv.RichMessage richMessage = (owner != null) ? owner.rich_message : null;
+            TLGen_RichMessage richMessage = (owner != null) ? owner.rich_message : null;
             LinkedHashSet<String> richPlainTexts = isRich
                     ? RichMessageTextCollector.collectPlainTexts(richMessage)
                     : new LinkedHashSet<>();
@@ -640,7 +640,7 @@ public final class MessageTranslationController {
     }
 
     private RichOutcome translateRichSegments(
-            TL_iv.RichMessage richMessage,
+            TLGen_RichMessage richMessage,
             LinkedHashSet<String> allTexts,
             Locale targetLocale,
             String targetLanguage,
@@ -1193,7 +1193,7 @@ public final class MessageTranslationController {
 
     private record PollInput(long pollId, String question, List<PollAnswerSnapshot> answers) {
         static PollInput capture(TLRPC.TL_messageMediaPoll mediaPoll) {
-            TLRPC.Poll poll = mediaPoll.poll;
+            TLGen_Poll poll = mediaPoll.poll;
             String qText = (poll.question != null && poll.question.text != null) ? poll.question.text : "";
             List<PollAnswerSnapshot> snapshots = new ArrayList<>();
             if (poll.answers != null) {
@@ -1208,7 +1208,7 @@ public final class MessageTranslationController {
             if (mediaPoll == null || mediaPoll.poll == null) {
                 return false;
             }
-            TLRPC.Poll poll = mediaPoll.poll;
+            TLGen_Poll poll = mediaPoll.poll;
             if (poll.id != pollId) {
                 return false;
             }
@@ -1254,7 +1254,7 @@ public final class MessageTranslationController {
             ArrayList<TLRPC.MessageEntity> summaryEntities,
             ArrayList<TLRPC.MessageEntity> originalEntities,
             PollInput pollInput,
-            TL_iv.RichMessage richMessage,
+            TLGen_RichMessage richMessage,
             LinkedHashSet<String> richPlainTexts
     ) {
     }

@@ -149,6 +149,7 @@ final class AudioCapture {
             if (audioRecord.getState() != AudioRecord.STATE_INITIALIZED) {
                 throw new IllegalStateException("Unable to initialize AudioRecord");
             }
+            io.github.chiyomeow.chiyogram.features.media.audio.AudioEnhanceHelper.initVoiceEnhance(audioRecord);
             audioRecord.startRecording();
             if (audioRecord.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 throw new IllegalStateException("Unable to start AudioRecord");
@@ -218,6 +219,7 @@ final class AudioCapture {
             } catch (Throwable error) {
                 if (failure == null) failure = asException(error);
             } finally {
+                io.github.chiyomeow.chiyogram.features.media.audio.AudioEnhanceHelper.releaseVoiceEnhance();
                 audioRecord.release();
                 audioRecord = null;
             }

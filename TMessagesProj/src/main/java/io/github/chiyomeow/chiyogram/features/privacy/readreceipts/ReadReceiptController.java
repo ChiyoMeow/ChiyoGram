@@ -3,7 +3,7 @@ package io.github.chiyomeow.chiyogram.features.privacy.readreceipts;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.function.IntConsumer;
 
@@ -36,7 +36,7 @@ public final class ReadReceiptController {
         if (SaveDeletedPreferences.isExcludedForUser(selfUserId, dialogId)) {
             return;
         }
-        TLRPC.User peerUser = MessagesController.getInstance(account).getUser(dialogId);
+        TLGen_User peerUser = MessagesController.getInstance(account).getUser(dialogId);
         if (peerUser != null && (peerUser.bot || peerUser.support || UserObject.isReplyUser(peerUser) || UserObject.isService(peerUser.id))) {
             return;
         }

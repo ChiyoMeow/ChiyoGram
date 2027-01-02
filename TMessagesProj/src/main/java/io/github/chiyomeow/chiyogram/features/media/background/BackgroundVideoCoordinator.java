@@ -875,12 +875,8 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
 
     @NonNull
     private static BackgroundVideoPolicy.TransportKind resolveTransportKind(int account) {
-        try {
-            if (account >= 0 && account < UserConfig.MAX_ACCOUNT_COUNT
-                    && AppGlobalConfig.mtprotoEngineAtStart(account)) {
-                return BackgroundVideoPolicy.TransportKind.RUST_MTPROTO;
-            }
-        } catch (Throwable ignore) {
+        if (account >= 0 && account < UserConfig.MAX_ACCOUNT_COUNT) {
+            return BackgroundVideoPolicy.TransportKind.RUST_MTPROTO;
         }
         return BackgroundVideoPolicy.TransportKind.TGNET;
     }

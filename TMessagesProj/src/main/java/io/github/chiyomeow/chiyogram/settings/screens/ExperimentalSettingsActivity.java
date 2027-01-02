@@ -10,8 +10,7 @@ import androidx.annotation.Nullable;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.UItem;
@@ -447,9 +446,9 @@ public class ExperimentalSettingsActivity extends BaseChiyoSettingsActivity {
     }
 
     private void checkSensitive() {
-        TL_account.getContentSettings req = new TL_account.getContentSettings();
+        TLMethod_account_getContentSettings req = new TLMethod_account_getContentSettings();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (error == null && response instanceof TL_account.contentSettings settings) {
+            if (error == null && response instanceof TLGen_account_ContentSettings settings) {
                 sensitiveEnabled = settings.sensitive_enabled;
                 sensitiveCanChange = settings.sensitive_can_change;
                 updateItems(true);
@@ -464,14 +463,14 @@ public class ExperimentalSettingsActivity extends BaseChiyoSettingsActivity {
             return;
         }
         final boolean targetEnabled = !sensitiveEnabled;
-        TL_account.setContentSettings req = new TL_account.setContentSettings();
+        TLMethod_account_setContentSettings req = new TLMethod_account_setContentSettings();
         req.sensitive_enabled = targetEnabled;
         AlertDialog progressDialog = new AlertDialog(getParentActivity(), 3);
         progressDialog.show();
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             progressDialog.dismiss();
             if (error == null) {
-                if (response instanceof TLRPC.TL_boolTrue) {
+                if (TLGen_Bool.boolTrue.is(response)) {
                     sensitiveEnabled = targetEnabled;
                     updateItems(true);
                 }

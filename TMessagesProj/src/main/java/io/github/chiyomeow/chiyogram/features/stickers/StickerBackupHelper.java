@@ -14,6 +14,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 
@@ -62,7 +63,7 @@ public final class StickerBackupHelper {
 
     public record ArchivedLoadResult(
             LoadStatus status,
-            List<TLRPC.StickerSetCovered> sets,
+            List<TLGen_StickerSetCovered> sets,
             @Nullable String errorMessage
     ) {
     }
@@ -80,7 +81,7 @@ public final class StickerBackupHelper {
     }
 
     interface ArchivedPageCallback {
-        void onSuccess(@Nullable List<TLRPC.StickerSetCovered> page);
+        void onSuccess(@Nullable List<TLGen_StickerSetCovered> page);
 
         void onError(int code, @Nullable String text);
     }
@@ -172,7 +173,7 @@ public final class StickerBackupHelper {
             updateStatus(progress, getString(R.string.ErrorOccurred) + suffix);
             return;
         }
-        for (TLRPC.StickerSetCovered covered : archivedResult.sets()) {
+        for (TLGen_StickerSetCovered covered : archivedResult.sets()) {
             if (covered != null && covered.set != null && covered.set.short_name != null) {
                 existingShortNames.add(covered.set.short_name);
             }
@@ -213,18 +214,18 @@ public final class StickerBackupHelper {
             }
 
             CountDownLatch latch = new CountDownLatch(1);
-            TLRPC.TL_messages_installStickerSet req = new TLRPC.TL_messages_installStickerSet();
-            TLRPC.TL_inputStickerSetShortName input = new TLRPC.TL_inputStickerSetShortName();
+            TLMethod_messages_installStickerSet req = new TLMethod_messages_installStickerSet();
+            TLGen_InputStickerSet_inputStickerSetShortName input = new TLGen_InputStickerSet_inputStickerSetShortName();
             input.short_name = entry.shortName();
             req.stickerset = input;
             req.archived = archived;
 
             fragment.getConnectionsManager().sendRequest(req, (response, error) -> {
                 try {
-                    if (!archived && response instanceof TLRPC.TL_messages_stickerSetInstallResultSuccess) {
+                    if (!archived && response instanceof TLGen_messages_StickerSetInstallResult_stickerSetInstallResultSuccess) {
                         fragment.getMediaDataController().loadStickers(MediaDataController.TYPE_IMAGE, false, true);
                         updateStatus(progress, getString(R.string.InstalledEmojiSet) + ": " + entry.title());
-                    } else if (response instanceof TLRPC.TL_messages_stickerSetInstallResultArchive archiveResult) {
+                    } else if (response instanceof TLGen_messages_StickerSetInstallResult_stickerSetInstallResultArchive archiveResult) {
                         fragment.getMediaDataController().loadStickers(MediaDataController.TYPE_IMAGE, false, true);
                         AndroidUtilities.runOnUIThread(() ->
                                 fragment.getNotificationCenter().postNotificationName(
@@ -274,7 +275,7 @@ public final class StickerBackupHelper {
                 return new ExportResult(archivedResult.status(), null, archivedResult.errorMessage());
             }
             archivedSets = new ArrayList<>(archivedResult.sets().size());
-            for (TLRPC.StickerSetCovered item : archivedResult.sets()) {
+            for (TLGen_StickerSetCovered item : archivedResult.sets()) {
                 if (item != null && item.set != null) {
                     archivedSets.add(item.set);
                 }
@@ -331,14 +332,14 @@ public final class StickerBackupHelper {
             AtomicBoolean cancelled
     ) {
         return loadArchivedStickers((offsetId, limit, callback) -> {
-            TLRPC.TL_messages_getArchivedStickers req = new TLRPC.TL_messages_getArchivedStickers();
+            TLMethod_messages_getArchivedStickers req = new TLMethod_messages_getArchivedStickers();
             req.offset_id = offsetId;
             req.limit = limit;
             req.masks = false;
             connectionsManager.sendRequest(req, (response, error) -> {
                 if (error != null) {
                     callback.onError(error.code, error.text);
-                } else if (response instanceof TLRPC.TL_messages_archivedStickers result) {
+                } else if (response instanceof TLGen_messages_ArchivedStickers result) {
                     callback.onSuccess(result.sets);
                 } else {
                     callback.onError(-1, "Unexpected archived stickers response");
@@ -354,7 +355,7 @@ public final class StickerBackupHelper {
         if (cancelled.get()) {
             return new ArchivedLoadResult(LoadStatus.CANCELLED, Collections.emptyList(), null);
         }
-        List<TLRPC.StickerSetCovered> archivedSets = Collections.synchronizedList(new ArrayList<>());
+        List<TLGen_StickerSetCovered> archivedSets = Collections.synchronizedList(new ArrayList<>());
         CountDownLatch done = new CountDownLatch(1);
         AtomicReference<LoadStatus> finalStatus = new AtomicReference<>(null);
         AtomicReference<String> errorMessage = new AtomicReference<>(null);
@@ -375,7 +376,7 @@ public final class StickerBackupHelper {
 
     private static void loadArchivedStickersPage(
             ArchivedPageFetcher fetcher,
-            List<TLRPC.StickerSetCovered> archivedSets,
+            List<TLGen_StickerSetCovered> archivedSets,
             long offsetId,
             AtomicBoolean cancelled,
             AtomicReference<LoadStatus> finalStatus,
@@ -390,7 +391,7 @@ public final class StickerBackupHelper {
 
         fetcher.fetchPage(offsetId, ARCHIVED_PAGE_SIZE, new ArchivedPageCallback() {
             @Override
-            public void onSuccess(@Nullable List<TLRPC.StickerSetCovered> page) {
+            public void onSuccess(@Nullable List<TLGen_StickerSetCovered> page) {
                 if (cancelled.get()) {
                     finalStatus.compareAndSet(null, LoadStatus.CANCELLED);
                     done.countDown();
@@ -408,7 +409,7 @@ public final class StickerBackupHelper {
                     done.countDown();
                     return;
                 }
-                TLRPC.StickerSetCovered last = page.get(page.size() - 1);
+                TLGen_StickerSetCovered last = page.get(page.size() - 1);
                 long nextOffset = (last != null && last.set != null) ? last.set.id : 0L;
                 if (nextOffset == 0L || nextOffset == offsetId) {
                     errorMessage.compareAndSet(null, "Invalid archived stickers pagination cursor");

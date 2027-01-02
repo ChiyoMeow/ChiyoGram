@@ -8,7 +8,7 @@ import com.google.android.gms.tasks.CancellationToken;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.TaskCompletionSource;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Collections;
 import java.util.List;
@@ -54,13 +54,13 @@ public class FirebasePhoneNumberVerificationHelper {
         }
     }
 
-    public static Task<TLRPC.auth_Authorization> loginViaFirebasePhoneNumberVerification(
+    public static Task<TLGen_auth_Authorization> loginViaFirebasePhoneNumberVerification(
             Context context,
             int currentAccount,
             CancellationToken cancellationToken,
             @Nullable Runnable onVerifying
     ) {
-        TaskCompletionSource<TLRPC.auth_Authorization> source = new TaskCompletionSource<>(cancellationToken);
+        TaskCompletionSource<TLGen_auth_Authorization> source = new TaskCompletionSource<>(cancellationToken);
         source.trySetException(new UnsupportedOperationException("Firebase PNV is disabled in ChiyoGram"));
         return source.getTask();
     }
