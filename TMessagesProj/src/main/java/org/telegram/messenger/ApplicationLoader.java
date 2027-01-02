@@ -65,6 +65,7 @@ import io.github.chiyomeow.chiyogram.features.general.PushServiceCoordinator;
 import io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoConfigBootstrap;
 import io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoFeatureWiring;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateChannelPromptPolicy;
 import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateBottomSheet;
 import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateLayout;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
@@ -807,13 +808,7 @@ public class ApplicationLoader extends Application {
         if (info == null) {
             return false;
         }
-        try {
-            new ChiyoUpdateBottomSheet(context, info).show();
-            return true;
-        } catch (Exception e) {
-            FileLog.e(e);
-            return false;
-        }
+        return ChiyoUpdateBottomSheet.showIfNoneActive(context, info);
     }
 
     public IUpdateLayout takeUpdateLayout(Activity activity, ViewGroup sideMenuContainer) {
@@ -873,6 +868,12 @@ public class ApplicationLoader extends Application {
         return GitHubUpdateManager.getInstance().getDownloadProgress();
     }
     public void checkUpdate(boolean force, Runnable whenDone) {
+        if (!force && UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+            if (whenDone != null) {
+                whenDone.run();
+            }
+            return;
+        }
         GitHubUpdateManager.getInstance().checkForUpdate(force, (release, error, rateLimited) -> {
             if (whenDone != null) {
                 whenDone.run();

@@ -30,7 +30,9 @@ import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateChannelPromptPolicy;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
+import java.lang.ref.WeakReference;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.ScaleStateListAnimator;
@@ -41,6 +43,29 @@ import io.noties.markwon.MarkwonConfiguration;
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin;
 
 public class ChiyoUpdateBottomSheet extends BottomSheet implements GitHubUpdateManager.UpdateStateListener {
+
+    private static WeakReference<ChiyoUpdateBottomSheet> activeSheetRef;
+
+    public static boolean isAnyShowing() {
+        ChiyoUpdateBottomSheet active = activeSheetRef != null ? activeSheetRef.get() : null;
+        return active != null && active.isShowing();
+    }
+
+    public static boolean showIfNoneActive(Context context, UpdateReleaseInfo release) {
+        if (context == null || release == null) {
+            return false;
+        }
+        if (isAnyShowing() || UpdateChannelPromptPolicy.isPromptSessionActive()) {
+            return false;
+        }
+        try {
+            ChiyoUpdateBottomSheet sheet = new ChiyoUpdateBottomSheet(context, release);
+            sheet.show();
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
 
     private final UpdateReleaseInfo release;
     private final Drawable shadowDrawable;
@@ -429,7 +454,23 @@ public class ChiyoUpdateBottomSheet extends BottomSheet implements GitHubUpdateM
     }
 
     @Override
+    public void show() {
+        activeSheetRef = new WeakReference<>(this);
+        try {
+            super.show();
+        } catch (Throwable t) {
+            if (activeSheetRef != null && activeSheetRef.get() == this) {
+                activeSheetRef = null;
+            }
+            throw t;
+        }
+    }
+
+    @Override
     public void dismissInternal() {
+        if (activeSheetRef != null && activeSheetRef.get() == this) {
+            activeSheetRef = null;
+        }
         GitHubUpdateManager.getInstance().removeListener(this);
         if (actionButton != null) {
             actionButton.cancelAnimation();

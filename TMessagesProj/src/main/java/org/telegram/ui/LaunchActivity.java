@@ -277,8 +277,11 @@ import io.github.chiyomeow.chiyogram.features.appearance.theme.MonetThemeControl
 import io.github.chiyomeow.chiyogram.settings.navigation.SettingsRouter;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateChannelPromptPolicy;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
+import io.github.chiyomeow.chiyogram.updater.ui.ChiyoUpdateBottomSheet;
+import io.github.chiyomeow.chiyogram.updater.ui.UpdateChannelSheet;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.ui.dialogs.AlertHelper;
 import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
@@ -368,6 +371,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private boolean loadingLocaleDialog;
     private HashMap<String, String> systemLocaleStrings;
     private HashMap<String, String> englishLocaleStrings;
+    private UpdateChannelSheet activeUpdateChannelSheet;
+    private boolean firstLaunchUpdateChannelEvalPosted;
+    private boolean externalIntentBlockingUpdatePrompt;
 
     private Intent passcodeSaveIntent;
     private boolean passcodeSaveIntentIsNew;
@@ -570,6 +576,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             checkSystemBarColors(true, false);
             if (getLastFragment() != null && getLastFragment().getLastStoryViewer() != null) {
                 getLastFragment().getLastStoryViewer().updatePlayingMode();
+            }
+            if (UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+                if (isHomeScreenVisible() && !ChiyoUpdateBottomSheet.isAnyShowing()) {
+                    externalIntentBlockingUpdatePrompt = false;
+                }
+                scheduleFirstLaunchUpdateChannelEvaluation();
             }
         });
         actionBarLayout.setDelegate(this);
@@ -1571,13 +1583,21 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             .alpha(0f)
                             .setDuration(150)
                             .setInterpolator(AndroidUtilities.accelerateInterpolator)
-                            .withEndAction(() -> termsOfServiceView.setVisibility(View.GONE))
+                            .withEndAction(() -> {
+                                termsOfServiceView.setVisibility(View.GONE);
+                                if (UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+                                    scheduleFirstLaunchUpdateChannelEvaluation();
+                                }
+                            })
                             .start();
                 }
 
                 @Override
                 public void onDeclineTerms(int account) {
                     termsOfServiceView.setVisibility(View.GONE);
+                    if (UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+                        scheduleFirstLaunchUpdateChannelEvaluation();
+                    }
                 }
             });
         }
@@ -1601,6 +1621,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             selectAnimatedEmojiDialog.dismiss();
             selectAnimatedEmojiDialog = null;
         }
+        dismissUpdateChannelSheetForLifecycle();
         SharedConfig.appLocked = true;
         io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onAppLocked();
         if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
@@ -1663,6 +1684,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             } catch (Exception e) {
                 FileLog.e(e);
             }
+            if (UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+                scheduleFirstLaunchUpdateChannelEvaluation();
+            }
         };
         passcodeDialog.passcodeView.setDelegate(delegate);
         for (PasscodeView overlay : overlayPasscodeViews) {
@@ -1707,6 +1731,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         int flags = intent.getFlags();
         String action = intent.getAction();
+        boolean launchedFromHistory = (flags & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        if (!restore && !launchedFromHistory) {
+            if (action == null || Intent.ACTION_MAIN.equals(action)) {
+                externalIntentBlockingUpdatePrompt = false;
+            } else {
+                externalIntentBlockingUpdatePrompt = true;
+            }
+        }
         final int[] intentAccount = new int[]{intent.getIntExtra("currentAccount", UserConfig.selectedAccount)};
         switchToAccount(intentAccount[0], true);
         final boolean isVoipIntent = action != null && action.equals("voip");
@@ -2886,6 +2918,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                         } catch (Exception e) {
                                             FileLog.e(e);
                                         }
+                                        dismissUpdateChannelSheetForLifecycle();
+                                        externalIntentBlockingUpdatePrompt = true;
                                         checkAppUpdate(true, null, updateAlways);
                                     } else if (SettingsRouter.normalizeTgSchemeUrl(url) != null) {
                                         url = SettingsRouter.normalizeTgSchemeUrl(url);
@@ -6507,6 +6541,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             FileLog.e(e);
                         }
                         localeDialog = null;
+                        if (UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+                            scheduleFirstLaunchUpdateChannelEvaluation();
+                        }
                     } else if (dialog == proxyErrorDialog) {
                         /*SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         SharedPreferences.Editor editor = MessagesController.getGlobalMainSettings().edit();
@@ -7179,6 +7216,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
 
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.activityPermissionsGranted, requestCode, permissions, grantResults);
+        if (requestedPermissions.size() == 0 && UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+            scheduleFirstLaunchUpdateChannelEvaluation();
+        }
     }
 
     @Override
@@ -7413,6 +7453,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         MediaController.getInstance().setBaseActivity(this, false);
         MediaController.getInstance().setFeedbackView(feedbackView, false);
 
+        dismissUpdateChannelSheetForLifecycle();
         try {
             for (int i = 0; i < visibleDialogs.size(); ++i) {
                 Dialog dialog = visibleDialogs.get(i);
@@ -7588,7 +7629,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } else if (SharedConfig.pendingAppUpdate != null && SharedConfig.pendingAppUpdate.can_not_skip) {
             showUpdateActivity(UserConfig.selectedAccount, SharedConfig.pendingAppUpdate, true);
         }
-        checkAppUpdate(false, null);
+        if (UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+            scheduleFirstLaunchUpdateChannelEvaluation();
+        } else {
+            UpdateChannelPromptPolicy.evaluateOnLaunch(null);
+            checkAppUpdate(false, null);
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             ApplicationLoader.canDrawOverlays = Settings.canDrawOverlays(this);
@@ -8524,9 +8570,173 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
     }
 
+    private void dismissUpdateChannelSheetForLifecycle() {
+        if (activeUpdateChannelSheet != null) {
+            UpdateChannelSheet sheet = activeUpdateChannelSheet;
+            activeUpdateChannelSheet = null;
+            sheet.dismissForLifecycleDestroy();
+        }
+    }
+
+    private boolean isMainAppProcess() {
+        if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
+            return false;
+        }
+        String packageName = getPackageName();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            String processName = android.app.Application.getProcessName();
+            return processName != null && processName.equals(packageName);
+        }
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                int myPid = android.os.Process.myPid();
+                List<ActivityManager.RunningAppProcessInfo> processes = am.getRunningAppProcesses();
+                if (processes != null) {
+                    for (ActivityManager.RunningAppProcessInfo info : processes) {
+                        if (info.pid == myPid) {
+                            return info.processName != null && info.processName.equals(packageName);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return packageName != null && !packageName.contains(":");
+    }
+
+    private boolean isHomeScreenVisible() {
+        if (actionBarLayout == null || actionBarLayout.getFragmentStack().isEmpty()) {
+            return false;
+        }
+        if (AndroidUtilities.isTablet()) {
+            if (layersActionBarLayout != null && !layersActionBarLayout.getFragmentStack().isEmpty()) {
+                return false;
+            }
+            if (rightActionBarLayout != null && !rightActionBarLayout.getFragmentStack().isEmpty()) {
+                return false;
+            }
+        }
+        if (!sheetFragmentsStack.isEmpty()) {
+            return false;
+        }
+        BaseFragment top = actionBarLayout.getLastFragment();
+        BaseFragment safeTop = actionBarLayout.getSafeLastFragment();
+        if (top == null || top != safeTop) {
+            return false;
+        }
+        if (top instanceof MainTabsActivity) {
+            BaseFragment inner = ((MainTabsActivity) top).getCurrentVisibleFragment();
+            if (inner == null) {
+                return true;
+            }
+            return inner instanceof DialogsActivity d
+                    && d.isMainDialogList()
+                    && !d.isArchive()
+                    && !d.isCommunity();
+        }
+        if (top instanceof DialogsActivity d) {
+            return d.isMainDialogList() && !d.isArchive() && !d.isCommunity();
+        }
+        return false;
+    }
+
+    private UpdateChannelPromptPolicy.ForegroundContext buildUpdateChannelForegroundContext() {
+        boolean mainProcess = isMainAppProcess();
+        boolean resumed = isResumed && !ApplicationLoader.mainInterfacePaused;
+        boolean finishingOrDestroyed = finished || isFinishing() || isDestroyed();
+        boolean loggedIn = UserConfig.getInstance(currentAccount).isClientActivated();
+        boolean homeVisible = isHomeScreenVisible();
+        boolean passcodeLocked = SharedConfig.appLocked
+                || SharedConfig.isWaitingForPasscodeEnter
+                || AndroidUtilities.needShowPasscode(true)
+                || (passcodeDialog != null
+                && passcodeDialog.passcodeView != null
+                && passcodeDialog.passcodeView.getVisibility() == View.VISIBLE);
+        boolean blockingFlow = loadingLocaleDialog
+                || (localeDialog != null && localeDialog.isShowing())
+                || (termsOfServiceView != null && termsOfServiceView.getVisibility() == View.VISIBLE)
+                || (blockingUpdateView != null && blockingUpdateView.getVisibility() == View.VISIBLE)
+                || (simBindSuggestDialog != null && simBindSuggestDialog.isShowing())
+                || SimBindController.isFrozen(currentAccount)
+                || UserConfig.getInstance(UserConfig.selectedAccount).unacceptedTermsOfService != null
+                || (SharedConfig.pendingAppUpdate != null && SharedConfig.pendingAppUpdate.can_not_skip)
+                || requestedPermissions.size() > 0
+                || (actionBarLayout != null && (actionBarLayout.isTransitionAnimationInProgress() || actionBarLayout.isSwipeInProgress()));
+        boolean deepLinkOrShare = externalIntentBlockingUpdatePrompt
+                || passcodeSaveIntent != null
+                || photoPathsArray != null
+                || videoPath != null
+                || voicePath != null
+                || sendingText != null
+                || sendingLocation != null
+                || documentsPathsArray != null
+                || documentsUrisArray != null
+                || exportingChatUri != null
+                || contactsToSend != null
+                || contactsToSendUri != null
+                || importingStickers != null;
+        BaseFragment top = getSafeLastFragment();
+        boolean otherOverlay = getVisibleDialog() != null
+                || ChiyoUpdateBottomSheet.isAnyShowing()
+                || (top != null && (top.getVisibleDialog() != null || BaseFragment.hasSheets(top)))
+                || (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible())
+                || (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible())
+                || (ArticleViewer.hasInstance() && ArticleViewer.getInstance().isVisible())
+                || StoryRecorder.isVisible()
+                || VoIPFragment.getInstance() != null;
+
+        return new UpdateChannelPromptPolicy.ForegroundContext(
+                mainProcess,
+                resumed,
+                finishingOrDestroyed,
+                loggedIn,
+                homeVisible,
+                passcodeLocked,
+                blockingFlow,
+                deepLinkOrShare,
+                otherOverlay
+        );
+    }
+
+    private void scheduleFirstLaunchUpdateChannelEvaluation() {
+        if (firstLaunchUpdateChannelEvalPosted || finished || isFinishing() || isDestroyed()) {
+            return;
+        }
+        firstLaunchUpdateChannelEvalPosted = true;
+        AndroidUtilities.runOnUIThread(() -> {
+            firstLaunchUpdateChannelEvalPosted = false;
+            if (finished || isFinishing() || isDestroyed()) {
+                return;
+            }
+            if (activeUpdateChannelSheet != null && activeUpdateChannelSheet.isShowing()) {
+                return;
+            }
+            UpdateChannelPromptPolicy.LaunchDecision decision =
+                    UpdateChannelPromptPolicy.evaluateOnLaunch(buildUpdateChannelForegroundContext());
+            if (decision == UpdateChannelPromptPolicy.LaunchDecision.SHOW_PROMPT) {
+                UpdateChannelSheet sheet = UpdateChannelSheet.createFirstLaunchPrompt(
+                        LaunchActivity.this,
+                        () -> {
+                            if (!finished && !isFinishing() && !isDestroyed()) {
+                                checkAppUpdate(false, null);
+                            }
+                        },
+                        () -> activeUpdateChannelSheet = null
+                );
+                if (sheet.tryShow()) {
+                    activeUpdateChannelSheet = sheet;
+                }
+            } else if (decision == UpdateChannelPromptPolicy.LaunchDecision.ADOPT_EXISTING && firstAppUpdateCheck) {
+                checkAppUpdate(false, null);
+            }
+        });
+    }
+
     private void showLanguageAlertInternal(LocaleController.LocaleInfo systemInfo, LocaleController.LocaleInfo englishInfo, String systemLang) {
         try {
             loadingLocaleDialog = false;
+            dismissUpdateChannelSheetForLifecycle();
             boolean firstSystem = systemInfo.builtIn || LocaleController.getInstance().isCurrentLocalLocale();
             AlertDialog.Builder builder = new AlertDialog.Builder(LaunchActivity.this);
             builder.setTitle(getStringForLanguageAlert(systemLocaleStrings, "ChooseYourLanguage", R.string.ChooseYourLanguage));
@@ -8583,6 +8793,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             preferences.edit().putStringSet("language_showed3", showedLangs).commit();
         } catch (Exception e) {
             FileLog.e(e);
+        } finally {
+            if (localeDialog == null && UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+                scheduleFirstLaunchUpdateChannelEvaluation();
+            }
         }
     }
 

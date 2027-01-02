@@ -88,7 +88,7 @@ public class ChiyoUpdateLayout extends IUpdateLayout {
                 manager.installUpdate(activity);
             } else if (state != GitHubUpdateManager.State.VERIFYING) {
                 if (activity != null && !activity.isFinishing()) {
-                    new ChiyoUpdateBottomSheet(activity, release).show();
+                    ChiyoUpdateBottomSheet.showIfNoneActive(activity, release);
                 }
             }
         });
