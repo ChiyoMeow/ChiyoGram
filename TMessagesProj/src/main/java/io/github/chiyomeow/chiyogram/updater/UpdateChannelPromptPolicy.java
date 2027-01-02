@@ -166,13 +166,9 @@ public final class UpdateChannelPromptPolicy {
             if (!mainStore.contains(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL)) {
                 return new ChannelInspection(ChannelPresence.ABSENT, UpdateConfig.CHANNEL_OFF);
             }
-            Map<String, ?> all = mainStore.getAll();
-            if (all == null || !all.containsKey(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL)) {
-                return new ChannelInspection(ChannelPresence.CORRUPT, UpdateConfig.CHANNEL_OFF);
-            }
-            Object raw = all.get(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL);
-            if (raw instanceof Integer value && UpdateConfig.isValidChannel(value)) {
-                return new ChannelInspection(ChannelPresence.VALID, value);
+            int raw = mainStore.getInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, Integer.MIN_VALUE);
+            if (UpdateConfig.isValidChannel(raw)) {
+                return new ChannelInspection(ChannelPresence.VALID, raw);
             }
             return new ChannelInspection(ChannelPresence.CORRUPT, UpdateConfig.CHANNEL_OFF);
         } catch (RuntimeException e) {
@@ -197,11 +193,12 @@ public final class UpdateChannelPromptPolicy {
             @Nullable ConfigStore mainStore,
             @Nullable ConfigStore updaterStore
     ) {
-        ChannelInspection inspection = inspectChannel(mainStore);
-        if (inspection.presence != ChannelPresence.ABSENT) {
+        // Fast O(1) path for handled devices: avoids touching nkmrcfg on every navigation event.
+        if (readHandledSafe(updaterStore)) {
             return false;
         }
-        return !readHandledSafe(updaterStore);
+        ChannelInspection inspection = inspectChannel(mainStore);
+        return inspection.presence == ChannelPresence.ABSENT;
     }
 
     /**

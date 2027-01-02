@@ -1388,9 +1388,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
         final String phone = user != null && !TextUtils.isEmpty(user.phone) ? PhoneFormat.getInstance().format("+" + user.phone) : "";
+        final Dialog.OnDismissListener onSimBindSuggestDismiss = d -> {
+            if (simBindSuggestDialog == d) {
+                simBindSuggestDialog = null;
+            }
+            if (UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+                scheduleFirstLaunchUpdateChannelEvaluation();
+            }
+        };
         if (controller.isLimited() && !simBindLimitedShown) {
             simBindLimitedShown = true;
-            simBindSuggestDialog = SimBindActivity.showLimitedAlert(fragment);
+            simBindSuggestDialog = SimBindActivity.showLimitedAlert(fragment, onSimBindSuggestDismiss);
             return;
         }
         final int prompt = controller.promptToShow();
@@ -1403,14 +1411,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     requestPermissions(new String[] { SimBindController.numberPermission() }, REQUEST_CODE_SIM_NUMBER);
                 })
                 .setNegativeButton(LocaleController.getString(R.string.SimBindLater), null)
-                .create());
+                .create(), onSimBindSuggestDismiss);
         } else if (prompt == SimBindController.PROMPT_BIND) {
             simBindSuggestDialog = fragment.showDialog(new AlertDialog.Builder(fragment.getParentActivity())
                 .setTitle(LocaleController.getString(R.string.SimBindSuggestTitle))
                 .setMessage(LocaleController.getString(R.string.SimBindSuggestText))
                 .setPositiveButton(LocaleController.getString(R.string.SimBindVerify), (d, w) -> SimBindActivity.verifyOrBind(fragment))
                 .setNegativeButton(LocaleController.getString(R.string.SimBindLater), null)
-                .create());
+                .create(), onSimBindSuggestDismiss);
         } else {
             return;
         }
@@ -6563,6 +6571,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 }
                 visibleDialogs.remove(dialog);
+                if (visibleDialogs.isEmpty() && UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+                    scheduleFirstLaunchUpdateChannelEvaluation();
+                }
             });
             visibleDialogs.add(dialog);
             return dialog;
@@ -7198,6 +7209,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (cb != null) {
                 cb.run(granted);
             }
+            if (UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+                scheduleFirstLaunchUpdateChannelEvaluation();
+            }
             return;
         }
         if (!checkPermissionsResult(requestCode, permissions, grantResults)) return;
@@ -7230,6 +7244,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.activityPermissionsGranted, requestCode, permissions, grantResults);
         if (requestedPermissions.size() == 0 && UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
+            scheduleFirstLaunchUpdateChannelEvaluation();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
             scheduleFirstLaunchUpdateChannelEvaluation();
         }
     }

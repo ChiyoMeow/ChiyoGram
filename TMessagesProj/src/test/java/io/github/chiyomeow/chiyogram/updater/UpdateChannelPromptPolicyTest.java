@@ -380,6 +380,84 @@ public class UpdateChannelPromptPolicyTest {
         assertEquals(0, networkCalls.get());
     }
 
+    @Test
+    public void singleKeyInspectionNeverCallsGetAllAndShortCircuitsMainStoreWhenHandled() {
+        AtomicInteger mainContainsCalls = new AtomicInteger();
+        AtomicInteger mainGetIntCalls = new AtomicInteger();
+        ConfigStores.InMemoryConfigStore backingMain = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_MAIN);
+        ConfigStores.InMemoryConfigStore backingUpdater = new ConfigStores.InMemoryConfigStore(ConfigStores.STORE_UPDATER);
+
+        ConfigStore noGetAllMain = new ConfigStore() {
+            @Override public String getName() { return backingMain.getName(); }
+            @Override public boolean contains(String key) {
+                mainContainsCalls.incrementAndGet();
+                return backingMain.contains(key);
+            }
+            @Override public boolean getBoolean(String key, boolean defaultValue) { return backingMain.getBoolean(key, defaultValue); }
+            @Override public void putBoolean(String key, boolean value) { backingMain.putBoolean(key, value); }
+            @Override public int getInt(String key, int defaultValue) {
+                mainGetIntCalls.incrementAndGet();
+                return backingMain.getInt(key, defaultValue);
+            }
+            @Override public void putInt(String key, int value) { backingMain.putInt(key, value); }
+            @Override public long getLong(String key, long defaultValue) { return backingMain.getLong(key, defaultValue); }
+            @Override public void putLong(String key, long value) { backingMain.putLong(key, value); }
+            @Override public float getFloat(String key, float defaultValue) { return backingMain.getFloat(key, defaultValue); }
+            @Override public void putFloat(String key, float value) { backingMain.putFloat(key, value); }
+            @Override public String getString(String key, String defaultValue) { return backingMain.getString(key, defaultValue); }
+            @Override public void putString(String key, String value) { backingMain.putString(key, value); }
+            @Override public void remove(String key) { backingMain.remove(key); }
+            @Override public void removeAll(Collection<String> keys) { backingMain.removeAll(keys); }
+            @Override public Map<String, ?> getAll() {
+                throw new AssertionError("Hot-path channel inspection must NEVER call getAll()");
+            }
+        };
+
+        // 1. Unhandled fresh device: single contains(), 0 getAll()
+        assertTrue(UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck(noGetAllMain, backingUpdater));
+        assertEquals(1, mainContainsCalls.get());
+        assertEquals(0, mainGetIntCalls.get());
+
+        // 2. Valid channel present: contains() + getInt(), 0 getAll()
+        backingMain.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_RELEASE);
+        UpdateChannelPromptPolicy.ChannelInspection valid =
+                UpdateChannelPromptPolicy.inspectChannel(noGetAllMain);
+        assertEquals(UpdateChannelPromptPolicy.ChannelPresence.VALID, valid.presence);
+        assertEquals(UpdateConfig.CHANNEL_RELEASE, valid.validChannel);
+
+        // 3. Handled device: shouldPauseStartupAutoCheck short-circuits without touching mainStore at all!
+        backingUpdater.putBoolean(UpdateConfig.KEY_UPDATE_CHANNEL_PROMPT_HANDLED, true);
+        int containsBefore = mainContainsCalls.get();
+        int getIntBefore = mainGetIntCalls.get();
+        assertFalse(UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck(noGetAllMain, backingUpdater));
+        assertEquals("Handled device must not touch nkmrcfg on navigation checks",
+                containsBefore, mainContainsCalls.get());
+        assertEquals(getIntBefore, mainGetIntCalls.get());
+
+        // 4. ClassCastException from Android SharedPreferences on wrong type -> CORRUPT (0 getAll)
+        ConfigStore throwingTypeStore = new ConfigStore() {
+            @Override public String getName() { return ConfigStores.STORE_MAIN; }
+            @Override public boolean contains(String key) { return UpdateConfig.KEY_AUTO_UPDATE_CHANNEL.equals(key); }
+            @Override public boolean getBoolean(String key, boolean defaultValue) { return defaultValue; }
+            @Override public void putBoolean(String key, boolean value) {}
+            @Override public int getInt(String key, int defaultValue) { throw new ClassCastException("String cannot be cast to Integer"); }
+            @Override public void putInt(String key, int value) {}
+            @Override public long getLong(String key, long defaultValue) { return defaultValue; }
+            @Override public void putLong(String key, long value) {}
+            @Override public float getFloat(String key, float defaultValue) { return defaultValue; }
+            @Override public void putFloat(String key, float value) {}
+            @Override public String getString(String key, String defaultValue) { return defaultValue; }
+            @Override public void putString(String key, String value) {}
+            @Override public void remove(String key) {}
+            @Override public void removeAll(Collection<String> keys) {}
+            @Override public Map<String, ?> getAll() {
+                throw new AssertionError("Corrupt type detection must NEVER call getAll()");
+            }
+        };
+        assertEquals(UpdateChannelPromptPolicy.ChannelPresence.CORRUPT,
+                UpdateChannelPromptPolicy.inspectChannel(throwingTypeStore).presence);
+    }
+
     private static GitHubUpdateManager createCountingManager(AtomicInteger networkCalls) {
         return createCountingManager(networkCalls, true, 1_735_200_000_000L);
     }

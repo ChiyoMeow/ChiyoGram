@@ -208,13 +208,13 @@ public class ChiyoConfigBootstrapTest {
                 Set<String> diff = new TreeSet<>(fullKeys.keySet());
                 diff.removeAll(domainKeys.keySet());
                 if (backupFirst) {
-                    assertEquals("fast=" + fastDevice + " backupFirst=true", 345, domainKeys.size());
+                    assertEquals("fast=" + fastDevice + " backupFirst=true", 346, domainKeys.size());
                     assertTrue("fast=" + fastDevice + " backupFirst=true diff=" + diff, diff.isEmpty());
                 } else {
-                    assertEquals("fast=" + fastDevice + " backupFirst=false", 340, domainKeys.size());
+                    assertEquals("fast=" + fastDevice + " backupFirst=false", 341, domainKeys.size());
                     assertEquals("fast=" + fastDevice + " backupFirst=false", expectedCompatOnlyKeys, diff);
                 }
-                assertEquals(345, fullKeys.size());
+                assertEquals(346, fullKeys.size());
 
                 // Verify appearance, translator, and experimental migrations all executed cleanly.
                 assertEquals("StrokeOnViews must match device performance flag on first boot",

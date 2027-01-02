@@ -83,8 +83,8 @@ public class Phase7ConfigRetirementBaselineTest {
         Map<String, Integer> restorableTypes = BackupConfigRegistry.getRestorableMainConfigTypes();
         Set<String> blockedPush = BackupConfigRegistry.getDeviceSpecificPushKeys();
 
-        assertEquals("Baseline registered nkmrcfg static keys", 345, staticKeys.size());
-        assertEquals("Baseline restorable nkmrcfg key types", 337, restorableTypes.size());
+        assertEquals("Baseline registered nkmrcfg static keys", 346, staticKeys.size());
+        assertEquals("Baseline restorable nkmrcfg key types", 338, restorableTypes.size());
 
         // 1) All 4 device-specific UnifiedPush/WebPush keys must be DEVICE_ONLY + DEVICE + "" default.
         for (String keyName : PUSH_DEVICE_KEYS) {
@@ -225,7 +225,7 @@ public class Phase7ConfigRetirementBaselineTest {
         ConfigRegistry.clearForTesting();
         io.github.chiyomeow.chiyogram.integrations.telegram.ChiyoConfigBootstrap.registerDomainConfigs();
         BackupConfigRegistry.registerAll();
-        assertEquals(345, ConfigRegistry.getKeysForStore(ConfigStores.STORE_MAIN).size());
+        assertEquals(346, ConfigRegistry.getKeysForStore(ConfigStores.STORE_MAIN).size());
 
         // Order 2: Backup/LegacyConfigPolicies first, then GeneralConfig & PushServiceCoordinator.
         ConfigRegistry.clearForTesting();
@@ -233,7 +233,7 @@ public class Phase7ConfigRetirementBaselineTest {
         GeneralConfig.registerAll();
         PushServiceCoordinator.registerAll();
         BackupConfigRegistry.registerAll();
-        assertEquals(345, ConfigRegistry.getKeysForStore(ConfigStores.STORE_MAIN).size());
+        assertEquals(346, ConfigRegistry.getKeysForStore(ConfigStores.STORE_MAIN).size());
 
         // Order 3: Repeated registration stays idempotent, while a DIFFERENT instance with the same
         // key name is still strictly rejected by ConfigRegistry.

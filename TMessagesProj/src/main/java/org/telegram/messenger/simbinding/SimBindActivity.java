@@ -231,6 +231,10 @@ public class SimBindActivity extends BaseFragment implements NotificationCenter.
 
     /** The account is limited: explains it and offers the check (a bound primary) or the binding (any other session). */
     public static Dialog showLimitedAlert(BaseFragment fragment) {
+        return showLimitedAlert(fragment, null);
+    }
+
+    public static Dialog showLimitedAlert(BaseFragment fragment, Dialog.OnDismissListener onDismissListener) {
         if (fragment.getParentActivity() == null) {
             return null;
         }
@@ -242,7 +246,7 @@ public class SimBindActivity extends BaseFragment implements NotificationCenter.
             .setMessage(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.SimBindLimitedText, phone)))
             .setPositiveButton(getString(R.string.SimBindVerify), (d, w) -> verifyOrBind(fragment))
             .setNegativeButton(getString(R.string.SimBindLater), null)
-            .create());
+            .create(), onDismissListener);
         if (dialog != null) {
             controller.onVerifyShown();
         }

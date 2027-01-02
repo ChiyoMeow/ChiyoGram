@@ -40,6 +40,7 @@ import io.github.chiyomeow.chiyogram.features.privacy.SpyPrivacyConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostConfig;
 import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeConfig;
+import io.github.chiyomeow.chiyogram.features.privacy.simbind.SimBindPrivacyPolicy;
 import io.github.chiyomeow.chiyogram.features.proxy.ProxyConfig;
 import io.github.chiyomeow.chiyogram.features.stickers.StickerDisplayConfig;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
@@ -90,6 +91,7 @@ public final class ChiyoConfigBootstrap {
         SaveDeletedConfig.registerAll();
         HistoryConfig.registerAll();
         SpyPrivacyConfig.registerAll();
+        SimBindPrivacyPolicy.registerAll();
         BookmarkConfig.registerAll();
         TranscribeConfig.registerAll();
         DownloadFilterPolicy.registerAll();
