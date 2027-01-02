@@ -147,13 +147,29 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
         @Override
         public void onServiceConnected(ComponentName name, IBinder service) {
             if (service instanceof BackgroundVideoPlaybackService.LocalBinder binder) {
-                liveService = binder.getService();
+                BackgroundVideoPlaybackService svc = binder.getService();
+                if (svc.isAlive()) {
+                    liveService = svc;
+                }
             }
         }
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
             liveService = null;
+            warmServiceBound = false;
+        }
+
+        @Override
+        public void onBindingDied(ComponentName name) {
+            liveService = null;
+            warmServiceBound = false;
+        }
+
+        @Override
+        public void onNullBinding(ComponentName name) {
+            liveService = null;
+            warmServiceBound = false;
         }
     };
 
@@ -301,6 +317,23 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
     }
 
     /**
+     * Starts silent local warm-binding (zero notification, zero wake lock, zero audio focus) while
+     * an eligible unmuted native video is preparing, before ExoPlayer finishes track extraction.
+     * Once {@code STATE_READY} / tracks arrive, {@link #warmBindIfEligible} enforces full audio
+     * track readiness and unbinds if the video is silent.
+     */
+    public void warmBindWhilePreparingIfEligible(@NonNull BackgroundVideoPolicy.EligibilityRequest brightScreenProbe) {
+        if (stateMachine.getState() != BackgroundVideoStateMachine.State.IDLE) {
+            return;
+        }
+        if (BackgroundVideoPolicy.isWarmBindPreEligible(brightScreenProbe)) {
+            bindWarmService();
+        } else {
+            unbindWarmServiceIfIdle();
+        }
+    }
+
+    /**
      * Warm-binds {@link BackgroundVideoPlaybackService} (zero notification, zero wake lock, zero
      * audio focus) while an eligible unmuted native video is actively playing on bright screen so
      * subsequent screen-off takeover can promote to foreground before {@code onStop()}.
@@ -342,7 +375,10 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
             @NonNull ViewerBridge bridge
     ) {
         if (eligibility.transitionReason != BackgroundVideoPolicy.TransitionReason.SCREEN_OFF) {
-            unbindWarmServiceIfIdle();
+            // Do NOT tear down the warm local binding on onPause() while still interactive: on
+            // Android 14-16 devices where PowerManager.isInteractive() flips between onPause() and
+            // onStop(), keeping the warm binding intact lets onViewerStop() promote synchronously.
+            // True APP_BACKGROUND switches still unbind cleanly in onViewerStop().
             return;
         }
         BackgroundVideoPolicy.DenialReason denial = BackgroundVideoPolicy.evaluateTakeover(eligibility);
@@ -378,9 +414,11 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
         long now = SystemClock.elapsedRealtime();
         // Handle devices where PowerManager.isInteractive() flipped between onPause() and onStop()
         // while the service was already warm-bound.
+        BackgroundVideoPlaybackService warmService = liveService;
         if (stateMachine.getState() == BackgroundVideoStateMachine.State.IDLE
                 && eligibility.transitionReason == BackgroundVideoPolicy.TransitionReason.SCREEN_OFF
-                && liveService != null
+                && warmService != null
+                && warmService.isAlive()
                 && BackgroundVideoPolicy.isTakeoverEligible(eligibility)) {
             activeBridgeRef = new WeakReference<>(bridge);
             sessionOriginElapsedMs = now;
@@ -444,7 +482,11 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
             mainHandler.removeCallbacks(prepareTimeoutRunnable);
             stopHeartbeat();
             unregisterScreenUnlockReceiver();
-            unbindWarmServiceIfIdle();
+            if (!viewerVisible || stateMachine.isPreservingPausedState()) {
+                unbindWarmServiceIfIdle();
+            } else {
+                bindWarmService();
+            }
             logAnonymous(prevId, BackgroundVideoPolicy.DiagnosticEvent.FOREGROUND_RESTORED);
         } else if (stateMachine.getState() == BackgroundVideoStateMachine.State.IDLE) {
             mainHandler.removeCallbacks(prepareTimeoutRunnable);
@@ -630,7 +672,7 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
         // If already warm-bound in-process, promote synchronously on the main thread so READY is
         // reached before PhotoViewer.onStop() executes (with zero main-thread blocking).
         BackgroundVideoPlaybackService service = liveService;
-        if (service != null) {
+        if (service != null && service.isAlive()) {
             service.tryPromoteSynchronously(sessionId);
         }
     }
@@ -776,6 +818,11 @@ public final class BackgroundVideoCoordinator implements BackgroundVideoStateMac
     }
 
     private void bindWarmService() {
+        BackgroundVideoPlaybackService current = liveService;
+        if (current != null && !current.isAlive()) {
+            liveService = null;
+            warmServiceBound = false;
+        }
         if (warmServiceBound) {
             return;
         }

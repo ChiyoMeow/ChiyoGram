@@ -160,6 +160,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         default void onSeekFinished(AnalyticsListener.EventTime eventTime) {
 
         }
+        default void onTracksChanged() {
+
+        }
     }
 
     public interface AudioVisualizerDelegate {
@@ -2238,6 +2241,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     @Override
     public void onTracksChanged(Tracks tracks) {
         Player.Listener.super.onTracksChanged(tracks);
+        if (delegate != null) {
+            delegate.onTracksChanged();
+        }
         if (onQualityChangeListener != null) {
             AndroidUtilities.runOnUIThread(onQualityChangeListener);
         }

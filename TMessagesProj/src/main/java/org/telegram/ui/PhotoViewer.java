@@ -6110,6 +6110,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
                 if (videoPlayer != null) {
                     videoPlayer.setMute(CastSync.isActive() || muteVideo);
+                    maybeWarmBindBackgroundVideo();
                 }
                 if (videoItemIcon != null) {
                     videoItemIcon.setCasting(CastSync.isActive(), true);
@@ -10814,10 +10815,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
             }
         }
-        if (videoPlayer != null && isVisible() && playWhenReady && playbackState == ExoPlayer.STATE_READY) {
-            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance()
-                    .warmBindIfEligible(buildBackgroundVideoEligibility(
-                            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason.SCREEN_OFF));
+        if (videoPlayer != null && isVisible() && playWhenReady) {
+            maybeWarmBindBackgroundVideo();
         }
         invalidatePipSession();
         videoPlayerSeekbar.updateTimestamps(currentMessageObject, getVideoDuration());
@@ -10867,6 +10866,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         lastBufferedPositionCheck = 0;
         firstAnimationDelay = true;
         inPreview = preview;
+        if (playWhenReady && !isCurrentVideo) {
+            manuallyPaused = false;
+        }
         releasePlayer(false);
         if (imagesArrLocals.isEmpty()) {
             createVideoTextureView(null);
@@ -10934,6 +10936,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 videoPlayer = injectingVideoPlayer;
                 injectingVideoPlayer = null;
                 playerInjected = true;
+                videoPlayer.setMute(CastSync.isActive() || muteVideo);
                 updatePlayerState(videoPlayer.getPlayWhenReady(), videoPlayer.getPlaybackState());
             } else {
                 videoPlayer = new VideoPlayer() {
@@ -11100,6 +11103,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     if (firstFrameView != null && (videoPlayer == null || !videoPlayer.isLooping())) {
                         AndroidUtilities.runOnUIThread(() -> firstFrameView.updateAlpha(), 64);
                     }
+                    maybeWarmBindBackgroundVideo();
+                }
+
+                @Override
+                public void onTracksChanged() {
+                    maybeWarmBindBackgroundVideo();
                 }
 
                 @Override
@@ -11248,6 +11257,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         inPreview = preview;
+        maybeWarmBindBackgroundVideo();
     }
 
     public void checkFullscreenButton() {
@@ -11499,6 +11509,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             isPlaying = false;
             AndroidUtilities.cancelRunOnUIThread(updateProgressRunnable);
         }
+        manuallyPaused = false;
         if (!onClose && !inPreview && !requestingPreview) {
             setVideoPlayerControlVisible(false, true);
         }
@@ -14080,8 +14091,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         cancelVideoPlayRunnable();
         AndroidUtilities.cancelRunOnUIThread(hideActionBarRunnable);
         if (playing) {
+            manuallyPaused = true;
             pauseVideoOrWeb();
         } else {
+            manuallyPaused = false;
             if (isCurrentVideo) {
                 if (Math.abs(videoTimelineView.getProgress() - videoTimelineView.getRightProgress()) < 0.01f || videoPlayer != null && videoPlayer.getCurrentPosition() == videoPlayer.getDuration()) {
                     seekVideoOrWebToProgress(videoTimelineView.getLeftProgress());
@@ -14093,6 +14106,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 scheduleActionBarHide();
             }
             playVideoOrWeb();
+            maybeWarmBindBackgroundVideo();
         }
         containerView.invalidate();
     }
@@ -14468,6 +14482,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         containerView.setTag(1);
         playerAutoStarted = false;
         isCurrentVideo = false;
+        manuallyPaused = false;
         shownControlsByEnd = false;
         imagesArr.clear();
         imagesArrLocations.clear();
@@ -18760,6 +18775,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     public void injectVideoPlayerToMediaController() {
         if (videoPlayer.isPlaying()) {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().onPlayerReleased(videoPlayer);
             if (playerLooping) {
                 videoPlayer.setLooping(false);
             }
@@ -19378,6 +19394,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
         isVisible = false;
         isVisibleOrAnimating = false;
+        manuallyPaused = false;
         cropInitied = false;
         disableShowCheck = true;
         currentMessageObject = null;
@@ -19509,6 +19526,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             pausedOnPause = false;
             videoPlayer.play();
         }
+        if (!bgStillActive && !bgStillNeedsRestore) {
+            maybeWarmBindBackgroundVideo();
+        }
     }
 
     public void onConfigurationChanged(Configuration newConfig) {}
@@ -19539,8 +19559,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         videoPlayer,
                         backgroundVideoBridge
                 );
-            } else {
-                io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance().unbindWarmServiceIfIdle();
             }
         }
     }
@@ -19795,8 +19813,29 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     containerView.invalidate();
                 }
             }
+            maybeWarmBindBackgroundVideo();
         }
         return restored;
+    }
+
+    private void maybeWarmBindBackgroundVideo() {
+        if (videoPlayer == null || !isVisible()) {
+            return;
+        }
+        int playbackState = videoPlayer.getPlaybackState();
+        if (!videoPlayer.isPlaying() || playbackState == ExoPlayer.STATE_ENDED) {
+            return;
+        }
+        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.EligibilityRequest probe =
+                buildBackgroundVideoEligibility(
+                        io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.TransitionReason.SCREEN_OFF);
+        if (playbackState == ExoPlayer.STATE_READY) {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance()
+                    .warmBindIfEligible(probe);
+        } else {
+            io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoCoordinator.getInstance()
+                    .warmBindWhilePreparingIfEligible(probe);
+        }
     }
 
     private io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPolicy.EligibilityRequest buildBackgroundVideoEligibility(
@@ -21968,7 +22007,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         } else {
                             if (state == PROGRESS_PLAY || state == PROGRESS_PAUSE) {
                                 if (photoProgressViews[0].isVisible()) {
-                                    manuallyPaused = true;
                                     toggleVideoPlayer();
                                     return true;
                                 }
@@ -22292,6 +22330,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     public void updateMuteButton() {
         if (videoPlayer != null) {
             videoPlayer.setMute(CastSync.isActive() || muteVideo);
+            maybeWarmBindBackgroundVideo();
         }
         if (!videoConvertSupported) {
             muteButton.setEnabled(false);
@@ -24521,6 +24560,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         if (videoPlayer != null) {
             videoPlayer.setMute(CastSync.isActive() || muteVideo);
+            maybeWarmBindBackgroundVideo();
         }
         if (videoPlayer != null && CastSync.isActive() && !CastSync.isUpdatePending()) {
             final long castedPosition = CastSync.getPosition();

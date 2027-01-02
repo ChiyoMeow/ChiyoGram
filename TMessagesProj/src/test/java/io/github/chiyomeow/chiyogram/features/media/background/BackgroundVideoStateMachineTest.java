@@ -944,6 +944,96 @@ public class BackgroundVideoStateMachineTest {
     }
 
     @Test
+    public void warmBindPreEligibilityEnforcesPrivacySafetyAndMuteGatesWhileAllowingPreReadyLoading() {
+        // Before ExoPlayer finishes probing local/stream container tracks, hasAudioTrack is still
+        // false and state may still be IDLE; pre-eligibility must allow silent warm-binding while
+        // full evaluateTakeover() continues to strictly deny until tracks and readiness arrive.
+        var loadingReq = eligibleRequest()
+                .hasAudioTrack(false)
+                .endedOrIdle(true)
+                .build();
+        assertTrue(BackgroundVideoPolicy.isWarmBindPreEligible(loadingReq));
+        assertEquals(BackgroundVideoPolicy.DenialReason.NO_ACTIVE_NATIVE_VIDEO,
+                BackgroundVideoPolicy.evaluateTakeover(loadingReq));
+
+        var readyWithoutAudio = eligibleRequest()
+                .hasAudioTrack(false)
+                .endedOrIdle(false)
+                .build();
+        assertTrue(BackgroundVideoPolicy.isWarmBindPreEligible(readyWithoutAudio));
+        assertEquals(BackgroundVideoPolicy.DenialReason.MUTED_OR_NO_AUDIO_TRACK,
+                BackgroundVideoPolicy.evaluateTakeover(readyWithoutAudio));
+
+        // Every feature, precedence, privacy, safety, mute, and ownership gate MUST still block
+        // warm-binding even during initial prepare so restricted media never even binds the service.
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().keepVideoPlayingWhenScreenOff(false).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().autoPauseVideo(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest()
+                .transitionReason(BackgroundVideoPolicy.TransitionReason.APP_BACKGROUND).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().inPictureInPicture(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().inMultiWindow(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().webViewVideo(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().castActive(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().callActive(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().appLocked(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().accountHidden(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().secretChat(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().secretMedia(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().ttlSeconds(5).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().gif(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().inPreview(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().hasNativePlayer(false).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().playIntent(false).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().manuallyPaused(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().muted(true).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().account(-1).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().accountUserId(0L).build()));
+        assertFalse(BackgroundVideoPolicy.isWarmBindPreEligible(eligibleRequest().mediaIdentity(" ").build()));
+    }
+
+    @Test
+    public void repeatedScreenOffCyclesOnSameAndReenteredPlayerLeaveZeroLeakedResources() {
+        RecordingActions actions = new RecordingActions();
+        BackgroundVideoStateMachine sm = new BackgroundVideoStateMachine(actions, 2_000L);
+        var req = eligibleRequest().build();
+
+        // Two consecutive screen-off -> screen-on cycles on player 1, then release and re-enter
+        // with player 2 on the same media identity.
+        Object player1 = new Object();
+        for (int cycle = 1; cycle <= 2; cycle++) {
+            long base = cycle * 10_000L;
+            long sid = sm.beginPreparing(req, player1, base);
+            assertTrue(sid > 0L);
+            assertTrue(sm.onForegroundServiceConfirmed(sid, true, base + 10L));
+            assertTrue(sm.onViewerStop(req, player1, base + 20L));
+            assertEquals(BackgroundVideoStateMachine.State.ACTIVE_PLAYING, sm.getState());
+            assertEquals(4, sm.getActiveResourceCount());
+            assertTrue(sm.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", player1, true, true, true));
+            assertEquals(BackgroundVideoStateMachine.State.IDLE, sm.getState());
+            assertEquals(0, sm.getActiveResourceCount());
+        }
+
+        sm.onPlayerReleased(player1);
+
+        Object player2 = new Object();
+        long sid3 = sm.beginPreparing(req, player2, 30_000L);
+        assertTrue(sid3 > 0L);
+        assertTrue(sm.onForegroundServiceConfirmed(sid3, true, 30_010L));
+        assertTrue(sm.onViewerStop(req, player2, 30_020L));
+        assertEquals(BackgroundVideoStateMachine.State.ACTIVE_PLAYING, sm.getState());
+        assertEquals(4, sm.getActiveResourceCount());
+        assertTrue(sm.onViewerForegroundReturn(0, 10001L, "msg:-100123:42", player2, true, true, true));
+        assertEquals(BackgroundVideoStateMachine.State.IDLE, sm.getState());
+        assertEquals(0, sm.getActiveResourceCount());
+        assertEquals(3, actions.fgsStartCount);
+        assertEquals(3, actions.fgsStopCount);
+        assertEquals(3, actions.wakeAcquireCount);
+        assertEquals(3, actions.wakeReleaseCount);
+        assertEquals(3, actions.videoTrackDisableCount);
+        assertEquals(3, actions.videoTrackRestoreCount);
+    }
+
+    @Test
     public void manifestDeclaresPrivateMediaPlaybackBackgroundVideoServiceAndRejectsMutations() throws Exception {
         String ns = "http://schemas.android.com/apk/res/android";
         String serviceName = "io.github.chiyomeow.chiyogram.features.media.background.BackgroundVideoPlaybackService";

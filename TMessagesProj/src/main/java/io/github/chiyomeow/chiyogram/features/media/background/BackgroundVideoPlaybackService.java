@@ -140,6 +140,7 @@ public final class BackgroundVideoPlaybackService extends Service {
     private boolean audioFocusCurrentlyGranted = false;
     private boolean noisyReceiverRegistered = false;
     private boolean lastPublishedPlaying = true;
+    private boolean destroyed = false;
 
     private final AudioManager.OnAudioFocusChangeListener focusChangeListener = focusChange -> {
         final long sessionId = activeSessionId;
@@ -189,6 +190,7 @@ public final class BackgroundVideoPlaybackService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        destroyed = false;
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         ensureNotificationChannel();
         ensureMediaSession();
@@ -305,6 +307,7 @@ public final class BackgroundVideoPlaybackService extends Service {
 
     @Override
     public void onDestroy() {
+        destroyed = true;
         BackgroundVideoCoordinator.getInstance().detachLiveService(this);
         unregisterNoisyReceiver();
         releaseAudioFocusInternal();
@@ -321,12 +324,16 @@ public final class BackgroundVideoPlaybackService extends Service {
         super.onDestroy();
     }
 
+    boolean isAlive() {
+        return !destroyed;
+    }
+
     /**
      * In-process fast path invoked on the main thread when the service is already warm-bound so
      * {@code startForeground} + audio focus confirmation can complete before {@code onStop()}.
      */
     boolean tryPromoteSynchronously(long sessionId) {
-        if (sessionId <= 0L) {
+        if (destroyed || sessionId <= 0L) {
             return false;
         }
         return promoteSessionInternal(sessionId);

@@ -245,6 +245,41 @@ public final class BackgroundVideoPolicy {
         return evaluateTakeover(req) == DenialReason.ALLOWED;
     }
 
+    /**
+     * Pre-readiness gate used to start silent local service warm-binding while an eligible native
+     * video is still preparing (before ExoPlayer finishes probing container tracks). Enforces every
+     * feature, precedence, privacy, safety, mute, and ownership gate — relaxing ONLY
+     * {@code endedOrIdle} and {@code hasAudioTrack} until tracks/readiness arrive. Actual takeover
+     * in {@link #evaluateTakeover} always requires full readiness and a detected audio track.
+     */
+    public static boolean isWarmBindPreEligible(@NonNull EligibilityRequest req) {
+        Objects.requireNonNull(req, "req");
+        if (req.inPictureInPicture
+                || req.inMultiWindow
+                || req.autoPauseVideo
+                || !req.keepVideoPlayingWhenScreenOff
+                || req.transitionReason != TransitionReason.SCREEN_OFF
+                || req.webViewVideo
+                || req.castActive
+                || req.callActive
+                || req.appLocked
+                || req.accountHidden
+                || req.secretChat
+                || req.secretMedia
+                || req.ttlSeconds > 0
+                || req.gif
+                || req.inPreview) {
+            return false;
+        }
+        if (!req.hasNativePlayer || !req.playIntent || req.manuallyPaused || req.muted) {
+            return false;
+        }
+        return req.account >= 0
+                && req.accountUserId > 0L
+                && req.mediaIdentity != null
+                && !req.mediaIdentity.trim().isEmpty();
+    }
+
     @NonNull
     public static RedactedMetadata buildRedactedMetadata(
             boolean playing,
