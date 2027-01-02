@@ -1,0 +1,236 @@
+package io.github.chiyomeow.chiyogram.updater;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import java.util.Objects;
+
+import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+
+/**
+ * Single authoritative coordinator for all update-channel mutations across ChiyoGram:
+ * first-launch onboarding prompt, Chiyo-Settings About screen, Telegram Settings/Profile
+ * version menus, deep-link config imports, backup restore, and settings reset.
+ *
+ * <p>Guarantees:
+ * <ul>
+ *   <li>Only real effective channel changes invalidate in-flight checks, caches, or downloads.</li>
+ *   <li>Switching to {@link UpdateConfig#CHANNEL_OFF} invokes only {@code cleanAppUpdate()};
+ *       switching to {@link UpdateConfig#CHANNEL_RELEASE} or {@link UpdateConfig#CHANNEL_BETA}
+ *       invokes only {@code onChannelChanged()}. Never invokes both.</li>
+ *   <li>Lives strictly in {@code updater} with zero reverse dependency on {@code settings}.</li>
+ * </ul>
+ */
+public final class UpdateChannelCoordinator {
+
+    public interface UpdaterRuntime {
+        void onChannelChanged();
+
+        void cleanAppUpdate();
+    }
+
+    private static final UpdaterRuntime PRODUCTION_RUNTIME = new UpdaterRuntime() {
+        @Override
+        public void onChannelChanged() {
+            GitHubUpdateManager.getInstance().onChannelChanged();
+        }
+
+        @Override
+        public void cleanAppUpdate() {
+            GitHubUpdateManager.getInstance().cleanAppUpdate();
+        }
+    };
+
+    public static final class SettingsApplyResult {
+        public final boolean committed;
+        public final boolean effectiveChannelChanged;
+        public final int effectiveChannel;
+
+        public SettingsApplyResult(boolean committed, boolean effectiveChannelChanged, int effectiveChannel) {
+            this.committed = committed;
+            this.effectiveChannelChanged = effectiveChannelChanged;
+            this.effectiveChannel = effectiveChannel;
+        }
+
+        /**
+         * Returns {@code true} only when a settings pick actually persisted a change to an
+         * enabled auto-check channel (Release or Beta), signaling the settings UI that it may
+         * immediately run a user-visible check on the newly chosen channel.
+         */
+        public boolean shouldTriggerImmediateCheck() {
+            return committed
+                    && effectiveChannelChanged
+                    && effectiveChannel != UpdateConfig.CHANNEL_OFF;
+        }
+    }
+
+    public static final class FirstLaunchResult {
+        @NonNull
+        public final UpdateChannelPromptPolicy.SaveOutcome outcome;
+        public final boolean shouldScheduleOneAutoCheck;
+
+        public FirstLaunchResult(
+                @NonNull UpdateChannelPromptPolicy.SaveOutcome outcome,
+                boolean shouldScheduleOneAutoCheck
+        ) {
+            this.outcome = Objects.requireNonNull(outcome, "outcome");
+            this.shouldScheduleOneAutoCheck = shouldScheduleOneAutoCheck;
+        }
+    }
+
+    public enum ReconcileAction {
+        CLEANED_FOR_OFF,
+        RESET_FOR_ENABLED_CHANNEL
+    }
+
+    private UpdateChannelCoordinator() {
+    }
+
+    /**
+     * Applies an explicit channel choice from Settings, About, Profile, or single-key import.
+     * Re-selecting the already active valid channel is a no-op that preserves cached releases
+     * and in-progress downloads while ensuring the local handled marker is recorded.
+     */
+    @NonNull
+    public static SettingsApplyResult applySettingsChannelChoice(int newChannel) {
+        return applySettingsChannelChoice(
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                PRODUCTION_RUNTIME,
+                newChannel
+        );
+    }
+
+    @NonNull
+    public static SettingsApplyResult applySettingsChannelChoice(
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull UpdaterRuntime runtime,
+            int newChannel
+    ) {
+        Objects.requireNonNull(runtime, "runtime");
+        if (!UpdateConfig.isValidChannel(newChannel)) {
+            throw new IllegalArgumentException("Unsupported update channel: " + newChannel);
+        }
+
+        UpdateChannelPromptPolicy.ChannelInspection previous =
+                UpdateChannelPromptPolicy.inspectChannel(mainStore);
+        int previousEffective = previous.presence == UpdateChannelPromptPolicy.ChannelPresence.VALID
+                ? previous.validChannel
+                : UpdateConfig.CHANNEL_OFF;
+        boolean needsPersist = previous.presence != UpdateChannelPromptPolicy.ChannelPresence.VALID
+                || previous.validChannel != newChannel;
+        boolean effectiveChanged = previous.presence == UpdateChannelPromptPolicy.ChannelPresence.CORRUPT
+                || previousEffective != newChannel;
+
+        if (needsPersist) {
+            boolean persisted = UpdateConfig.setChannelCommit(mainStore, newChannel);
+            if (!persisted) {
+                return new SettingsApplyResult(false, false, previousEffective);
+            }
+        }
+
+        if (!UpdateConfig.isPromptHandled(updaterStore)) {
+            UpdateConfig.markPromptHandledCommit(updaterStore);
+        }
+
+        if (effectiveChanged) {
+            if (newChannel == UpdateConfig.CHANNEL_OFF) {
+                runtime.cleanAppUpdate();
+            } else {
+                runtime.onChannelChanged();
+            }
+        }
+
+        return new SettingsApplyResult(true, effectiveChanged, newChannel);
+    }
+
+    /**
+     * Persists an explicit selection from the first-launch bottom sheet.
+     * Only transitions to Stable or Beta reset stale check state and request at most one
+     * throttled automatic check after sheet dismissal.
+     */
+    @NonNull
+    public static FirstLaunchResult saveFirstLaunchChoice(int selectedChannel) {
+        return saveFirstLaunchChoice(
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                PRODUCTION_RUNTIME,
+                selectedChannel
+        );
+    }
+
+    @NonNull
+    public static FirstLaunchResult saveFirstLaunchChoice(
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull UpdaterRuntime runtime,
+            int selectedChannel
+    ) {
+        Objects.requireNonNull(runtime, "runtime");
+        UpdateChannelPromptPolicy.SaveOutcome outcome =
+                UpdateChannelPromptPolicy.saveExplicitSelection(mainStore, updaterStore, selectedChannel);
+        if (outcome == UpdateChannelPromptPolicy.SaveOutcome.SAVED_AUTO_ENABLED) {
+            runtime.onChannelChanged();
+            return new FirstLaunchResult(outcome, true);
+        }
+        return new FirstLaunchResult(outcome, false);
+    }
+
+    /**
+     * Records an explicit user skip/dismiss from the first-launch bottom sheet without writing
+     * {@code AutoUpdateChannel} or touching updater runtime state.
+     */
+    @NonNull
+    public static FirstLaunchResult recordFirstLaunchSkip() {
+        return recordFirstLaunchSkip(ConfigStores.main(), ConfigStores.updater());
+    }
+
+    @NonNull
+    public static FirstLaunchResult recordFirstLaunchSkip(
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore
+    ) {
+        UpdateChannelPromptPolicy.SaveOutcome outcome =
+                UpdateChannelPromptPolicy.recordExplicitSkip(mainStore, updaterStore);
+        return new FirstLaunchResult(outcome, false);
+    }
+
+    /**
+     * Reconciles in-memory updater state and local prompt-handled metadata after an external
+     * store mutation such as settings backup restore or full settings reset.
+     */
+    @NonNull
+    public static ReconcileAction reconcileAfterExternalStoreChange() {
+        return reconcileAfterExternalStoreChange(
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                PRODUCTION_RUNTIME
+        );
+    }
+
+    @NonNull
+    public static ReconcileAction reconcileAfterExternalStoreChange(
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull UpdaterRuntime runtime
+    ) {
+        Objects.requireNonNull(runtime, "runtime");
+        UpdateChannelPromptPolicy.ChannelInspection current =
+                UpdateChannelPromptPolicy.inspectChannel(mainStore);
+        if (current.presence == UpdateChannelPromptPolicy.ChannelPresence.VALID) {
+            if (!UpdateConfig.isPromptHandled(updaterStore)) {
+                UpdateConfig.markPromptHandledCommit(updaterStore);
+            }
+            if (current.validChannel == UpdateConfig.CHANNEL_OFF) {
+                runtime.cleanAppUpdate();
+                return ReconcileAction.CLEANED_FOR_OFF;
+            }
+            runtime.onChannelChanged();
+            return ReconcileAction.RESET_FOR_ENABLED_CHANNEL;
+        }
+        runtime.cleanAppUpdate();
+        return ReconcileAction.CLEANED_FOR_OFF;
+    }
+}

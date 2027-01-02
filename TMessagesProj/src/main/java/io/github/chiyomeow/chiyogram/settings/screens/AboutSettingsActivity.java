@@ -4,7 +4,6 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.view.View;
 
-import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
@@ -19,9 +18,9 @@ import java.util.Collections;
 import io.github.chiyomeow.chiyogram.settings.base.BaseChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.settings.components.SettingsItems;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchIndex;
-import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
-import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateChannelCoordinator;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
+import io.github.chiyomeow.chiyogram.updater.ui.UpdateChannelSheet;
 
 /**
  * Modern {@code UniversalFragment}-based About screen for ChiyoGram.
@@ -152,12 +151,7 @@ public class AboutSettingsActivity extends BaseChiyoSettingsActivity {
     protected void onConfigImported(String rowKey, Object value) {
         if (UpdateConfig.KEY_AUTO_UPDATE_CHANNEL.equals(rowKey) && value instanceof Integer channel) {
             if (UpdateConfig.isValidChannel(channel)) {
-                UpdateConfig.setChannel(channel);
-                if (channel == UpdateConfig.CHANNEL_OFF) {
-                    GitHubUpdateManager.getInstance().cleanAppUpdate();
-                } else {
-                    GitHubUpdateManager.getInstance().onChannelChanged();
-                }
+                UpdateChannelCoordinator.applySettingsChannelChoice(channel);
             }
         }
     }
@@ -174,57 +168,14 @@ public class AboutSettingsActivity extends BaseChiyoSettingsActivity {
         if (getParentActivity() == null) {
             return;
         }
-        BottomSheetBuilder switchBuilder = new BottomSheetBuilder(getParentActivity());
-        switchBuilder.addTitle(getString(R.string.AutoCheckUpdateSwitch));
-        switchBuilder.addRadioItem(
-                getString(R.string.AutoCheckUpdateOFF),
-                UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF,
-                radioButtonCell -> {
-                    UpdateConfig.setChannel(UpdateConfig.CHANNEL_OFF);
-                    switchBuilder.doRadioCheck(radioButtonCell);
-                    updateItems(true);
-                    AndroidUtilities.runOnUIThread(() -> {
-                        switchBuilder.dismiss();
-                        GitHubUpdateManager.getInstance().cleanAppUpdate();
-                    }, 300);
-                }
-        );
-        switchBuilder.addRadioItem(
-                getString(R.string.AutoCheckUpdateRelease),
-                UpdateConfig.getChannel() == UpdateConfig.CHANNEL_RELEASE,
-                radioButtonCell -> {
-                    UpdateConfig.setChannel(UpdateConfig.CHANNEL_RELEASE);
-                    GitHubUpdateManager.getInstance().onChannelChanged();
-                    switchBuilder.doRadioCheck(radioButtonCell);
-                    updateItems(true);
-                    AndroidUtilities.runOnUIThread(() -> {
-                        switchBuilder.dismiss();
-                        triggerManualUpdateCheck();
-                    }, 300);
-                }
-        );
-        switchBuilder.addRadioItem(
-                getString(R.string.AutoCheckUpdateBeta),
-                UpdateConfig.getChannel() == UpdateConfig.CHANNEL_BETA,
-                radioButtonCell -> {
-                    UpdateConfig.setChannel(UpdateConfig.CHANNEL_BETA);
-                    GitHubUpdateManager.getInstance().onChannelChanged();
-                    switchBuilder.doRadioCheck(radioButtonCell);
-                    updateItems(true);
-                    AndroidUtilities.runOnUIThread(() -> {
-                        switchBuilder.dismiss();
-                        triggerManualUpdateCheck();
-                    }, 300);
-                }
-        );
-        showDialog(switchBuilder.create());
+        showDialog(UpdateChannelSheet.createSettingsChannelPicker(
+                getParentActivity(),
+                () -> updateItems(true),
+                this::triggerManualUpdateCheck
+        ));
     }
 
     private String getCurrentUpdateChannelLabel() {
-        return switch (UpdateConfig.getChannel()) {
-            case UpdateConfig.CHANNEL_RELEASE -> getString(R.string.AutoCheckUpdateRelease);
-            case UpdateConfig.CHANNEL_BETA -> getString(R.string.AutoCheckUpdateBeta);
-            default -> getString(R.string.AutoCheckUpdateOFF);
-        };
+        return UpdateChannelSheet.getChannelLabel(UpdateConfig.getChannel());
     }
 }

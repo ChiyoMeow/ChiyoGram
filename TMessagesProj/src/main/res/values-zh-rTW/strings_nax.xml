@@ -244,6 +244,15 @@
     <string name="AutoCheckUpdateSwitch">更新通道</string>
     <string name="AutoCheckUpdateRelease">穩定版</string>
     <string name="AutoCheckUpdateBeta">測試版</string>
+    <string name="ChiyoUpdateChannelPromptTitle">選擇更新通道</string>
+    <string name="ChiyoUpdateChannelPromptSubtitle">開啟後，ChiyoGram 會在使用應用程式時向 GitHub 檢查新版本。發現更新後，由你決定是否下載和安裝。你也可以隨時在「Chiyo-設定 → 關於 → 更新通道」變更。</string>
+    <string name="ChiyoUpdateChannelStableRecommended">穩定版（推薦）</string>
+    <string name="ChiyoUpdateChannelStableDescription">只提醒正式發布的版本。</string>
+    <string name="ChiyoUpdateChannelBetaDescription">也提醒預發布版本，可能遇到尚未修復的問題。</string>
+    <string name="ChiyoUpdateChannelManualTitle">僅手動檢查</string>
+    <string name="ChiyoUpdateChannelManualDescription">僅在你主動檢查時查詢穩定版。</string>
+    <string name="ChiyoUpdateChannelSaveChoice">儲存選擇</string>
+    <string name="ChiyoUpdateChannelNotNow">暫不開啟</string>
     <string name="YourVersionIsLatestNax">已是最新版本。</string>
     <string name="PremiumElements">Premium 元素</string>
     <string name="PremiumItemBoosts">助推標誌</string>

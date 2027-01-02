@@ -257,6 +257,15 @@
     <string name="AutoCheckUpdateSwitch">Update Channel</string>
     <string name="AutoCheckUpdateRelease">Release</string>
     <string name="AutoCheckUpdateBeta">Beta</string>
+    <string name="ChiyoUpdateChannelPromptTitle">Choose Update Channel</string>
+    <string name="ChiyoUpdateChannelPromptSubtitle">When enabled, ChiyoGram checks GitHub for new versions while you use the app. You decide whether to download and install updates. You can change this anytime in Chiyo-Settings → About → Update Channel.</string>
+    <string name="ChiyoUpdateChannelStableRecommended">Stable (Recommended)</string>
+    <string name="ChiyoUpdateChannelStableDescription">Only notify about official releases.</string>
+    <string name="ChiyoUpdateChannelBetaDescription">Also notify about pre-releases, which may have unfixed issues.</string>
+    <string name="ChiyoUpdateChannelManualTitle">Manual checks only</string>
+    <string name="ChiyoUpdateChannelManualDescription">Only check stable releases when you check manually.</string>
+    <string name="ChiyoUpdateChannelSaveChoice">Save Choice</string>
+    <string name="ChiyoUpdateChannelNotNow">Not Now</string>
     <string name="YourVersionIsLatestNax">Your version is up to date.</string>
     <string name="PremiumElements">Premium Elements</string>
     <string name="PremiumItemBoosts">Boost Counter</string>

@@ -1,0 +1,329 @@
+package io.github.chiyomeow.chiyogram.updater;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+
+import io.github.chiyomeow.chiyogram.core.config.ConfigRegistry;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
+import io.github.chiyomeow.chiyogram.core.config.ConfigStores;
+
+/**
+ * Unit tests for {@link UpdateChannelCoordinator} verifying single-action runtime invariants,
+ * no-op re-selection protection, commit-failure safety, first-launch prompt coordination,
+ * and external backup/reset reconciliation.
+ */
+public class UpdateChannelCoordinatorTest {
+
+    private ConfigStore mainStore;
+    private ConfigStore updaterStore;
+    private RecordingRuntime runtime;
+
+    @Before
+    public void setUp() {
+        ConfigStores.setFactoryForTesting(ConfigStores.InMemoryConfigStore::new);
+        ConfigRegistry.clearForTesting();
+        UpdateConfig.register();
+        UpdateCache.register();
+        UpdateChannelPromptPolicy.resetActiveSessionForTesting();
+        mainStore = ConfigStores.main();
+        updaterStore = ConfigStores.updater();
+        runtime = new RecordingRuntime();
+    }
+
+    @After
+    public void tearDown() {
+        UpdateChannelPromptPolicy.resetActiveSessionForTesting();
+        ConfigRegistry.clearForTesting();
+        ConfigStores.resetForTesting();
+    }
+
+    @Test
+    public void reselectingAlreadyActiveChannelIsNoOpAndNeverClearsCacheOrDownloads() {
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_RELEASE);
+
+        UpdateChannelCoordinator.SettingsApplyResult result =
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_RELEASE);
+
+        assertTrue(result.committed);
+        assertFalse(result.effectiveChannelChanged);
+        assertFalse(result.shouldTriggerImmediateCheck());
+        assertEquals(UpdateConfig.CHANNEL_RELEASE, result.effectiveChannel);
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+        assertTrue("Re-confirming an active channel should backfill handled flag",
+                UpdateConfig.isPromptHandled(updaterStore));
+    }
+
+    @Test
+    public void switchingBetweenEnabledChannelsCallsOnlyOnChannelChanged() {
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_RELEASE);
+
+        UpdateChannelCoordinator.SettingsApplyResult result =
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_BETA);
+
+        assertTrue(result.committed);
+        assertTrue(result.effectiveChannelChanged);
+        assertTrue(result.shouldTriggerImmediateCheck());
+        assertEquals(UpdateConfig.CHANNEL_BETA, mainStore.getInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, -1));
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
+        assertEquals(1, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+    }
+
+    @Test
+    public void switchingFromEnabledToOffCallsOnlyCleanAppUpdate() {
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_BETA);
+
+        UpdateChannelCoordinator.SettingsApplyResult result =
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_OFF);
+
+        assertTrue(result.committed);
+        assertTrue(result.effectiveChannelChanged);
+        assertFalse(result.shouldTriggerImmediateCheck());
+        assertEquals(UpdateConfig.CHANNEL_OFF, mainStore.getInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, -1));
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(1, runtime.cleanAppUpdateCalls.get());
+    }
+
+    @Test
+    public void pickingManualFromAbsentWritesExplicitZeroWithoutClearingManualDownloads() {
+        UpdateChannelCoordinator.SettingsApplyResult result =
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_OFF);
+
+        assertTrue(result.committed);
+        assertFalse(result.effectiveChannelChanged);
+        assertFalse(result.shouldTriggerImmediateCheck());
+        assertTrue(mainStore.contains(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL));
+        assertEquals(UpdateConfig.CHANNEL_OFF, mainStore.getInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, -1));
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+    }
+
+    @Test
+    public void repairingCorruptChannelInSettingsTriggersExactlyOneMatchingRuntimeAction() {
+        // Corrupt string value repaired to OFF -> cleanAppUpdate only
+        ConfigStore corruptToOffStore = new RawObjectStore(
+                ConfigStores.STORE_MAIN,
+                Collections.singletonMap(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, "broken")
+        );
+        UpdateChannelCoordinator.SettingsApplyResult offResult =
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        corruptToOffStore, updaterStore, runtime, UpdateConfig.CHANNEL_OFF);
+        assertTrue(offResult.committed);
+        assertTrue(offResult.effectiveChannelChanged);
+        assertFalse(offResult.shouldTriggerImmediateCheck());
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(1, runtime.cleanAppUpdateCalls.get());
+
+        // Corrupt out-of-range int repaired to Release -> onChannelChanged only
+        runtime.reset();
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, 99);
+        UpdateChannelCoordinator.SettingsApplyResult relResult =
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_RELEASE);
+        assertTrue(relResult.committed);
+        assertTrue(relResult.effectiveChannelChanged);
+        assertTrue(relResult.shouldTriggerImmediateCheck());
+        assertEquals(1, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+    }
+
+    @Test
+    public void failedCommitInSettingsNeverMutatesRuntimeOrHandledMarker() {
+        ConfigStore failingMain = new FailingCommitStore(ConfigStores.STORE_MAIN);
+        UpdateChannelCoordinator.SettingsApplyResult result =
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        failingMain, updaterStore, runtime, UpdateConfig.CHANNEL_RELEASE);
+
+        assertFalse(result.committed);
+        assertFalse(result.effectiveChannelChanged);
+        assertFalse(result.shouldTriggerImmediateCheck());
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+        assertFalse(UpdateConfig.isPromptHandled(updaterStore));
+    }
+
+    @Test
+    public void firstLaunchSaveSchedulesOneAutoCheckOnlyForEnabledChannels() {
+        // Stable -> onChannelChanged + schedule one auto check
+        UpdateChannelCoordinator.FirstLaunchResult stableRes =
+                UpdateChannelCoordinator.saveFirstLaunchChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_RELEASE);
+        assertEquals(UpdateChannelPromptPolicy.SaveOutcome.SAVED_AUTO_ENABLED, stableRes.outcome);
+        assertTrue(stableRes.shouldScheduleOneAutoCheck);
+        assertEquals(1, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+
+        // Stale retry from duplicate sheet -> aborted, 0 runtime calls, no check
+        runtime.reset();
+        UpdateChannelCoordinator.FirstLaunchResult staleRes =
+                UpdateChannelCoordinator.saveFirstLaunchChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_BETA);
+        assertEquals(UpdateChannelPromptPolicy.SaveOutcome.STALE_ABORTED, staleRes.outcome);
+        assertFalse(staleRes.shouldScheduleOneAutoCheck);
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+
+        // Fresh install + Manual -> 0 runtime calls, no check
+        setUp();
+        UpdateChannelCoordinator.FirstLaunchResult manualRes =
+                UpdateChannelCoordinator.saveFirstLaunchChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_OFF);
+        assertEquals(UpdateChannelPromptPolicy.SaveOutcome.SAVED_MANUAL, manualRes.outcome);
+        assertFalse(manualRes.shouldScheduleOneAutoCheck);
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+
+        // Fresh install + Skip -> 0 runtime calls, no check, key stays absent
+        setUp();
+        UpdateChannelCoordinator.FirstLaunchResult skipRes =
+                UpdateChannelCoordinator.recordFirstLaunchSkip(mainStore, updaterStore);
+        assertEquals(UpdateChannelPromptPolicy.SaveOutcome.SKIPPED, skipRes.outcome);
+        assertFalse(skipRes.shouldScheduleOneAutoCheck);
+        assertFalse(mainStore.contains(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL));
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
+    }
+
+    @Test
+    public void reconcileAfterExternalStoreChangeSynchronizesBackupImportAndReset() {
+        // 1. Backup restored Beta on fresh device -> backfills handled, calls onChannelChanged only
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_BETA);
+        assertEquals(UpdateChannelCoordinator.ReconcileAction.RESET_FOR_ENABLED_CHANNEL,
+                UpdateChannelCoordinator.reconcileAfterExternalStoreChange(mainStore, updaterStore, runtime));
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
+        assertEquals(1, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+
+        // 2. Backup restored explicit OFF -> keeps handled, calls cleanAppUpdate only
+        runtime.reset();
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_OFF);
+        assertEquals(UpdateChannelCoordinator.ReconcileAction.CLEANED_FOR_OFF,
+                UpdateChannelCoordinator.reconcileAfterExternalStoreChange(mainStore, updaterStore, runtime));
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(1, runtime.cleanAppUpdateCalls.get());
+
+        // 3. Settings reset cleared nkmrcfg -> preserves handled marker, calls cleanAppUpdate only
+        runtime.reset();
+        mainStore.remove(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL);
+        assertEquals(UpdateChannelCoordinator.ReconcileAction.CLEANED_FOR_OFF,
+                UpdateChannelCoordinator.reconcileAfterExternalStoreChange(mainStore, updaterStore, runtime));
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(1, runtime.cleanAppUpdateCalls.get());
+
+        // 4. Backup omitted AutoUpdateChannel on fresh unhandled device -> does NOT prematurely mark handled
+        setUp();
+        assertEquals(UpdateChannelCoordinator.ReconcileAction.CLEANED_FOR_OFF,
+                UpdateChannelCoordinator.reconcileAfterExternalStoreChange(mainStore, updaterStore, runtime));
+        assertFalse(UpdateConfig.isPromptHandled(updaterStore));
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(1, runtime.cleanAppUpdateCalls.get());
+    }
+
+    private static final class RecordingRuntime implements UpdateChannelCoordinator.UpdaterRuntime {
+        final AtomicInteger onChannelChangedCalls = new AtomicInteger();
+        final AtomicInteger cleanAppUpdateCalls = new AtomicInteger();
+
+        @Override
+        public void onChannelChanged() {
+            onChannelChangedCalls.incrementAndGet();
+        }
+
+        @Override
+        public void cleanAppUpdate() {
+            cleanAppUpdateCalls.incrementAndGet();
+        }
+
+        void reset() {
+            onChannelChangedCalls.set(0);
+            cleanAppUpdateCalls.set(0);
+        }
+    }
+
+    private static final class RawObjectStore implements ConfigStore {
+        private final String name;
+        private final Map<String, Object> data;
+
+        RawObjectStore(String name, Map<String, Object> initial) {
+            this.name = name;
+            this.data = new LinkedHashMap<>(initial);
+        }
+
+        @Override public String getName() { return name; }
+        @Override public boolean contains(String key) { return data.containsKey(key); }
+        @Override public boolean getBoolean(String key, boolean defaultValue) {
+            Object v = data.get(key);
+            return v instanceof Boolean ? (Boolean) v : defaultValue;
+        }
+        @Override public void putBoolean(String key, boolean value) { data.put(key, value); }
+        @Override public int getInt(String key, int defaultValue) {
+            Object v = data.get(key);
+            return v instanceof Integer ? (Integer) v : defaultValue;
+        }
+        @Override public void putInt(String key, int value) { data.put(key, value); }
+        @Override public long getLong(String key, long defaultValue) {
+            Object v = data.get(key);
+            return v instanceof Long ? (Long) v : defaultValue;
+        }
+        @Override public void putLong(String key, long value) { data.put(key, value); }
+        @Override public float getFloat(String key, float defaultValue) {
+            Object v = data.get(key);
+            return v instanceof Float ? (Float) v : defaultValue;
+        }
+        @Override public void putFloat(String key, float value) { data.put(key, value); }
+        @Override public String getString(String key, String defaultValue) {
+            Object v = data.get(key);
+            return v instanceof String ? (String) v : defaultValue;
+        }
+        @Override public void putString(String key, String value) {
+            if (value == null) data.remove(key); else data.put(key, value);
+        }
+        @Override public void remove(String key) { data.remove(key); }
+        @Override public void removeAll(Collection<String> keys) { keys.forEach(data::remove); }
+        @Override public Map<String, ?> getAll() { return Collections.unmodifiableMap(new LinkedHashMap<>(data)); }
+    }
+
+    private static final class FailingCommitStore implements ConfigStore {
+        private final ConfigStores.InMemoryConfigStore delegate;
+
+        FailingCommitStore(String name) {
+            this.delegate = new ConfigStores.InMemoryConfigStore(name);
+        }
+
+        @Override public String getName() { return delegate.getName(); }
+        @Override public boolean contains(String key) { return delegate.contains(key); }
+        @Override public boolean getBoolean(String key, boolean defaultValue) { return delegate.getBoolean(key, defaultValue); }
+        @Override public void putBoolean(String key, boolean value) { delegate.putBoolean(key, value); }
+        @Override public int getInt(String key, int defaultValue) { return delegate.getInt(key, defaultValue); }
+        @Override public void putInt(String key, int value) { delegate.putInt(key, value); }
+        @Override public long getLong(String key, long defaultValue) { return delegate.getLong(key, defaultValue); }
+        @Override public void putLong(String key, long value) { delegate.putLong(key, value); }
+        @Override public float getFloat(String key, float defaultValue) { return delegate.getFloat(key, defaultValue); }
+        @Override public void putFloat(String key, float value) { delegate.putFloat(key, value); }
+        @Override public String getString(String key, String defaultValue) { return delegate.getString(key, defaultValue); }
+        @Override public void putString(String key, String value) { delegate.putString(key, value); }
+        @Override public void remove(String key) { delegate.remove(key); }
+        @Override public void removeAll(Collection<String> keys) { delegate.removeAll(keys); }
+        @Override public Map<String, ?> getAll() { return delegate.getAll(); }
+        @Override public boolean editCommit(Consumer<BatchEditor> edits) { return false; }
+    }
+}

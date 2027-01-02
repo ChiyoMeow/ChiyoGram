@@ -159,8 +159,8 @@ import java.util.HashSet;
 import io.github.chiyomeow.chiyogram.features.appearance.navigation.MainTabsHelper;
 import io.github.chiyomeow.chiyogram.ui.theme.MonetColors;
 import io.github.chiyomeow.chiyogram.features.privacy.passcode.PasscodeManager;
-import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
+import io.github.chiyomeow.chiyogram.updater.ui.UpdateChannelSheet;
 import io.github.chiyomeow.chiyogram.settings.screens.ChiyoSettingsActivity;
 import io.github.chiyomeow.chiyogram.ui.sheets.BottomSheetBuilder;
 import io.github.chiyomeow.chiyogram.utils.DeviceUtils;
@@ -1686,49 +1686,23 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             Browser.openUrl(getContext(), "tg://update");
         });
 
-        String currentChannel = " - ";
-        switch (UpdateConfig.getChannel()) {
-            case UpdateConfig.CHANNEL_OFF:
-                currentChannel += getString(R.string.AutoCheckUpdateOFF);
-                break;
-            case UpdateConfig.CHANNEL_RELEASE:
-                currentChannel += getString(R.string.AutoCheckUpdateRelease);
-                break;
-            case UpdateConfig.CHANNEL_BETA:
-                currentChannel += getString(R.string.AutoCheckUpdateBeta);
-                break;
-        }
+        String currentChannel = " - " + UpdateChannelSheet.getChannelLabel(UpdateConfig.getChannel());
 
         builder.addItem(getString(R.string.AutoCheckUpdateSwitch) + currentChannel, R.drawable.sync_outline_28, (it) -> {
-            BottomSheetBuilder switchBuilder = new BottomSheetBuilder(getParentActivity());
-            switchBuilder.addTitle(getString(R.string.AutoCheckUpdateSwitch));
-            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF, (radioButtonCell) -> {
-                UpdateConfig.setChannel(UpdateConfig.CHANNEL_OFF);
-                switchBuilder.doRadioCheck(radioButtonCell);
-                AndroidUtilities.runOnUIThread(() -> {
-                    switchBuilder.dismiss();
-                    GitHubUpdateManager.getInstance().cleanAppUpdate();
-                }, 500);
-            });
-            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_RELEASE, (radioButtonCell) -> {
-                UpdateConfig.setChannel(UpdateConfig.CHANNEL_RELEASE);
-                GitHubUpdateManager.getInstance().onChannelChanged();
-                switchBuilder.doRadioCheck(radioButtonCell);
-                AndroidUtilities.runOnUIThread(() -> {
-                    switchBuilder.dismiss();
-                    Browser.openUrl(getContext(), "tg://update");
-                }, 500);
-            });
-            switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_BETA, (radioButtonCell) -> {
-                UpdateConfig.setChannel(UpdateConfig.CHANNEL_BETA);
-                GitHubUpdateManager.getInstance().onChannelChanged();
-                switchBuilder.doRadioCheck(radioButtonCell);
-                AndroidUtilities.runOnUIThread(() -> {
-                    switchBuilder.dismiss();
-                    Browser.openUrl(getContext(), "tg://update");
-                }, 500);
-            });
-            showDialog(switchBuilder.create());
+            if (getParentActivity() == null) {
+                return;
+            }
+            showDialog(UpdateChannelSheet.createSettingsChannelPicker(
+                    getParentActivity(),
+                    null,
+                    () -> {
+                        if (getParentActivity() instanceof LaunchActivity launchActivity) {
+                            launchActivity.checkAppUpdate(true, null);
+                        } else if (getContext() != null) {
+                            Browser.openUrl(getContext(), "tg://update");
+                        }
+                    }
+            ));
         });
         builder.show();
     }

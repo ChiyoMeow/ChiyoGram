@@ -29,6 +29,7 @@ import io.github.chiyomeow.chiyogram.features.media.transcribe.TranscribeConfig;
 import io.github.chiyomeow.chiyogram.features.messages.LocalNameRepository;
 import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPreferences;
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
+import io.github.chiyomeow.chiyogram.updater.UpdateChannelCoordinator;
 
 /**
  * Pure-Java-testable backup export and import execution service replacing legacy
@@ -154,6 +155,7 @@ public final class SettingsBackupService {
         BookmarkRepository.invalidateCache();
         LocalNameRepository.invalidateCaches();
         PushListenerController.reconcilePushRegistration();
+        UpdateChannelCoordinator.reconcileAfterExternalStoreChange();
     };
 
     private SettingsBackupService() {

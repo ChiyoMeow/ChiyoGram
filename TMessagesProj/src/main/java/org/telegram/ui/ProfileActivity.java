@@ -389,6 +389,7 @@ import io.github.chiyomeow.chiyogram.settings.navigation.SettingsRouter;
 import io.github.chiyomeow.chiyogram.settings.search.SettingsSearchResult;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
 import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
+import io.github.chiyomeow.chiyogram.updater.ui.UpdateChannelSheet;
 import io.github.chiyomeow.chiyogram.features.translator.TranslationProviderId;
 import io.github.chiyomeow.chiyogram.features.translator.TranslatorConfig;
 import io.github.chiyomeow.chiyogram.features.translator.ui.DialogTranslationController;
@@ -4916,49 +4917,23 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             Browser.openUrl(context, "tg://update");
                         });
 
-                String currentChannel = " - ";
-                switch (UpdateConfig.getChannel()) {
-                    case UpdateConfig.CHANNEL_OFF:
-                        currentChannel += getString(R.string.AutoCheckUpdateOFF);
-                        break;
-                    case UpdateConfig.CHANNEL_RELEASE:
-                        currentChannel += getString(R.string.AutoCheckUpdateRelease);
-                        break;
-                    case UpdateConfig.CHANNEL_BETA:
-                        currentChannel += getString( R.string.AutoCheckUpdateBeta);
-                        break;
-                }
+                String currentChannel = " - " + UpdateChannelSheet.getChannelLabel(UpdateConfig.getChannel());
 
                 builder.addItem(getString(R.string.AutoCheckUpdateSwitch) + currentChannel, R.drawable.sync_outline_28, (it) -> {
-                    BottomSheetBuilder switchBuilder = new BottomSheetBuilder(getParentActivity());
-                    switchBuilder.addTitle(getString(R.string.AutoCheckUpdateSwitch));
-                    switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateOFF), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_OFF, (radioButtonCell) -> {
-                        UpdateConfig.setChannel(UpdateConfig.CHANNEL_OFF);
-                        switchBuilder.doRadioCheck(radioButtonCell);
-                        AndroidUtilities.runOnUIThread(() -> {
-                            switchBuilder.dismiss();
-                            GitHubUpdateManager.getInstance().cleanAppUpdate();
-                        }, 500);
-                    });
-                    switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateRelease), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_RELEASE, (radioButtonCell) -> {
-                        UpdateConfig.setChannel(UpdateConfig.CHANNEL_RELEASE);
-                        GitHubUpdateManager.getInstance().onChannelChanged();
-                        switchBuilder.doRadioCheck(radioButtonCell);
-                        AndroidUtilities.runOnUIThread(() -> {
-                            switchBuilder.dismiss();
-                            Browser.openUrl(context, "tg://update");
-                        }, 500);
-                    });
-                    switchBuilder.addRadioItem(getString(R.string.AutoCheckUpdateBeta), UpdateConfig.getChannel() == UpdateConfig.CHANNEL_BETA, (radioButtonCell) -> {
-                        UpdateConfig.setChannel(UpdateConfig.CHANNEL_BETA);
-                        GitHubUpdateManager.getInstance().onChannelChanged();
-                        switchBuilder.doRadioCheck(radioButtonCell);
-                        AndroidUtilities.runOnUIThread(() -> {
-                            switchBuilder.dismiss();
-                            Browser.openUrl(context, "tg://update");
-                        }, 500);
-                    });
-                    showDialog(switchBuilder.create());
+                    if (getParentActivity() == null) {
+                        return;
+                    }
+                    showDialog(UpdateChannelSheet.createSettingsChannelPicker(
+                            getParentActivity(),
+                            null,
+                            () -> {
+                                if (getParentActivity() instanceof LaunchActivity launchActivity) {
+                                    launchActivity.checkAppUpdate(true, null);
+                                } else {
+                                    Browser.openUrl(context, "tg://update");
+                                }
+                            }
+                    ));
                 });
                 builder.show();
             } else if (position == premiumRow) {
