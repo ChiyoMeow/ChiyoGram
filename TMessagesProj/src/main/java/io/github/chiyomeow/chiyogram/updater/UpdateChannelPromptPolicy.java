@@ -45,6 +45,13 @@ public final class UpdateChannelPromptPolicy {
             this.presence = presence;
             this.validChannel = validChannel;
         }
+
+        public boolean sameState(@Nullable ChannelInspection other) {
+            if (other == null || this.presence != other.presence) {
+                return false;
+            }
+            return this.presence != ChannelPresence.VALID || this.validChannel == other.validChannel;
+        }
     }
 
     public enum LaunchDecision {
@@ -131,16 +138,19 @@ public final class UpdateChannelPromptPolicy {
 
     /**
      * Inspects {@code AutoUpdateChannel} directly from {@code mainStore} without coercing missing
-     * or corrupt entries to {@code 0}, honoring any in-process dirty-memory rollback guard.
+     * or corrupt entries to {@code 0}, using a lock-free seqlock to prevent read/write tearing
+     * across overlapping failing commits and honoring any in-process dirty-memory guard.
      */
     @NonNull
     public static ChannelInspection inspectChannel(@Nullable ConfigStore mainStore) {
-        ChannelInspection inFlightConfirmed = UpdateConfig.peekInFlightConfirmedChannel(mainStore);
-        if (inFlightConfirmed != null) {
-            return inFlightConfirmed;
+        if (mainStore == null) {
+            return new ChannelInspection(ChannelPresence.CORRUPT, UpdateConfig.CHANNEL_OFF);
         }
-        ChannelInspection raw = inspectChannelRaw(mainStore);
-        return UpdateConfig.applyDirtyChannelGuard(mainStore, raw);
+        String storeName = UpdateConfig.safeStoreName(mainStore, ConfigStores.STORE_MAIN);
+        return UpdateConfig.readConfirmedChannelWithSeqlock(
+                storeName,
+                () -> inspectChannelRaw(mainStore)
+        );
     }
 
     /**

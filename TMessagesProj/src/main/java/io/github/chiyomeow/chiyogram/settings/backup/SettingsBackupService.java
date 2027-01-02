@@ -253,12 +253,26 @@ public final class SettingsBackupService {
         Objects.requireNonNull(backend, "backend");
         BackupConfigRegistry.registerAll();
         return SettingsBackupCodec.exportSettingsToJson(
-                backend::readAll,
+                storeName -> readStoreForExport(backend, storeName),
                 BackupConfigRegistry.getDeviceSpecificPushKeys(),
                 isCloud,
                 indentSpaces,
                 includeApiKeys
         );
+    }
+
+    @NonNull
+    private static Map<String, ?> readStoreForExport(
+            @NonNull PreferencesBackend backend,
+            @NonNull String storeName
+    ) {
+        if (ConfigStores.STORE_MAIN.equals(storeName)) {
+            return UpdateConfig.sanitizeMainStoreSnapshotForExport(
+                    storeName,
+                    () -> backend.readAll(storeName)
+            );
+        }
+        return backend.readAll(storeName);
     }
 
     @NonNull
@@ -276,9 +290,9 @@ public final class SettingsBackupService {
         Objects.requireNonNull(backend, "backend");
 
         UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore =
-                UpdateConfig.applyDirtyChannelGuardForStoreName(
+                UpdateConfig.readConfirmedChannelSnapshotForStoreName(
                         ConfigStores.STORE_MAIN,
-                        UpdateChannelPromptPolicy.inspectRawMap(backend.readAll(ConfigStores.STORE_MAIN))
+                        () -> backend.readAll(ConfigStores.STORE_MAIN)
                 );
 
         Map<String, Integer> configTypes = BackupConfigRegistry.getRestorableMainConfigTypes();
@@ -296,15 +310,33 @@ public final class SettingsBackupService {
 
         List<String> committed = new ArrayList<>();
         List<String> failed = new ArrayList<>();
+        boolean mainChannelKeyTouched = false;
         for (String storeName : allStores) {
             Map<String, Object> values = plan.decodedByStore.get(storeName);
             Map<String, Object> safeValues = values != null ? values : Collections.emptyMap();
             Set<String> storeRemovals = plan.keysToRemoveByStore.get(storeName);
+            boolean touchesUpdateChannel = ConfigStores.STORE_MAIN.equals(storeName) && (
+                    safeValues.containsKey(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL)
+                            || (storeRemovals != null && storeRemovals.contains(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL))
+            );
             boolean ok;
-            try {
-                ok = backend.writeStore(storeName, storeRemovals, safeValues);
-            } catch (RuntimeException e) {
-                ok = false;
+            if (touchesUpdateChannel) {
+                mainChannelKeyTouched = true;
+                UpdateConfig.GuardedChannelWriteResult writeResult =
+                        UpdateConfig.executeGuardedMainStoreChannelWrite(
+                                storeName,
+                                () -> backend.readAll(storeName),
+                                () -> backend.writeStore(storeName, storeRemovals, safeValues),
+                                before -> rollbackUpdateChannelInBackend(backend, storeName, before)
+                        );
+                ok = writeResult.committed;
+                mainChannelBefore = writeResult.confirmedBefore;
+            } else {
+                try {
+                    ok = backend.writeStore(storeName, storeRemovals, safeValues);
+                } catch (RuntimeException e) {
+                    ok = false;
+                }
             }
             if (ok) {
                 committed.add(storeName);
@@ -315,12 +347,7 @@ public final class SettingsBackupService {
 
         if (!committed.isEmpty() && hooks != null) {
             boolean mainCommitted = committed.contains(ConfigStores.STORE_MAIN);
-            Map<String, Object> mainValues = plan.decodedByStore.get(ConfigStores.STORE_MAIN);
-            Set<String> mainRemovals = plan.keysToRemoveByStore.get(ConfigStores.STORE_MAIN);
-            boolean mainChannelKeyWritten = mainCommitted && (
-                    (mainValues != null && mainValues.containsKey(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL))
-                            || (mainRemovals != null && mainRemovals.contains(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL))
-            );
+            boolean mainChannelKeyWritten = mainCommitted && mainChannelKeyTouched;
             hooks.onStoresCommitted(
                     mainChannelBefore,
                     mainCommitted,
@@ -329,5 +356,25 @@ public final class SettingsBackupService {
             );
         }
         return new ImportExecutionResult(plan, committed, failed);
+    }
+
+    private static void rollbackUpdateChannelInBackend(
+            @NonNull PreferencesBackend backend,
+            @NonNull String storeName,
+            @NonNull UpdateChannelPromptPolicy.ChannelInspection confirmedBefore
+    ) {
+        if (confirmedBefore.presence == UpdateChannelPromptPolicy.ChannelPresence.ABSENT) {
+            backend.writeStore(
+                    storeName,
+                    Collections.singleton(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL),
+                    Collections.emptyMap()
+            );
+        } else if (confirmedBefore.presence == UpdateChannelPromptPolicy.ChannelPresence.VALID) {
+            backend.writeStore(
+                    storeName,
+                    null,
+                    Collections.singletonMap(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, confirmedBefore.validChannel)
+            );
+        }
     }
 }

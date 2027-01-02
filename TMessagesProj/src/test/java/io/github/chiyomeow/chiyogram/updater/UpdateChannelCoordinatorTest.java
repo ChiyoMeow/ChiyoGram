@@ -8,6 +8,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import org.junit.After;
 import org.junit.Before;
@@ -22,7 +23,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -715,6 +718,410 @@ public class UpdateChannelCoordinatorTest {
         backfillQueue.remove(0).run();
         assertFalse("Async backfill must re-verify confirmed channel before persisting handled=true",
                 UpdateConfig.isPromptHandled(updaterStore));
+    }
+
+    @Test
+    public void failedBackupImportTouchingUpdateChannelRollsBackAndPreservesConfirmedState() throws Exception {
+        // Case A: Memory-before-disk failure returning false on OFF -> BETA import
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_OFF);
+        AtomicInteger channelDuringWrite = new AtomicInteger(-1);
+        SettingsBackupService.PreferencesBackend failingMemBackend = new SettingsBackupService.PreferencesBackend() {
+            @NonNull
+            @Override
+            public Map<String, ?> readAll(@NonNull String storeName) {
+                return ConfigStores.get(storeName).getAll();
+            }
+
+            @Override
+            public boolean writeStore(
+                    @NonNull String storeName,
+                    @Nullable Set<String> keysToRemove,
+                    @NonNull Map<String, Object> valuesToWrite
+            ) {
+                ConfigStore store = ConfigStores.get(storeName);
+                if (keysToRemove != null) {
+                    keysToRemove.forEach(store::remove);
+                }
+                for (Map.Entry<String, Object> entry : valuesToWrite.entrySet()) {
+                    if (entry.getValue() instanceof Integer v) {
+                        store.putInt(entry.getKey(), v);
+                    } else if (entry.getValue() instanceof Boolean v) {
+                        store.putBoolean(entry.getKey(), v);
+                    }
+                }
+                if (ConfigStores.STORE_MAIN.equals(storeName) && channelDuringWrite.get() == -1) {
+                    channelDuringWrite.set(UpdateConfig.getChannel());
+                }
+                return !ConfigStores.STORE_MAIN.equals(storeName);
+            }
+        };
+        SettingsBackupService.PostImportHooks hook = new SettingsBackupService.PostImportHooks() {
+            @Override public void onStoresCommitted() {}
+            @Override
+            public void onStoresCommitted(
+                    @Nullable UpdateChannelPromptPolicy.ChannelInspection before,
+                    boolean mainCommitted,
+                    boolean mainChannelKeyWritten,
+                    boolean isFullReset
+            ) {
+                UpdateChannelCoordinator.reconcileAfterBackupImport(
+                        before, mainCommitted, mainChannelKeyWritten, mainStore, updaterStore, runtime);
+            }
+        };
+
+        JsonObject offToBeta = new JsonObject();
+        JsonObject mainObj = new JsonObject();
+        mainObj.addProperty(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_BETA);
+        offToBeta.add(ConfigStores.STORE_MAIN, mainObj);
+
+        SettingsBackupService.ImportExecutionResult failRes =
+                SettingsBackupService.importSettings(offToBeta, failingMemBackend, hook);
+        assertEquals(Collections.singletonList(ConfigStores.STORE_MAIN), failRes.failedStores);
+        assertEquals("Reader inside failing import must see confirmed OFF, not speculative BETA",
+                UpdateConfig.CHANNEL_OFF, channelDuringWrite.get());
+        assertEquals(UpdateConfig.CHANNEL_OFF, UpdateConfig.getChannel());
+        assertFalse(UpdateConfig.isAutoCheckEnabled());
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+
+        // Case B: Backend mutates memory then throws RuntimeException (and throws on rollback too)
+        setUp();
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_OFF);
+        SettingsBackupService.PreferencesBackend throwingBackend = new SettingsBackupService.PreferencesBackend() {
+            @NonNull
+            @Override
+            public Map<String, ?> readAll(@NonNull String storeName) {
+                return ConfigStores.get(storeName).getAll();
+            }
+
+            @Override
+            public boolean writeStore(
+                    @NonNull String storeName,
+                    @Nullable Set<String> keysToRemove,
+                    @NonNull Map<String, Object> valuesToWrite
+            ) {
+                if (ConfigStores.STORE_MAIN.equals(storeName)) {
+                    Object ch = valuesToWrite.get(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL);
+                    if (ch instanceof Integer v && v == UpdateConfig.CHANNEL_BETA) {
+                        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, v);
+                    }
+                    throw new IllegalStateException("Simulated disk I/O crash");
+                }
+                return true;
+            }
+        };
+        SettingsBackupService.ImportExecutionResult throwRes =
+                SettingsBackupService.importSettings(offToBeta, throwingBackend, hook);
+        assertEquals(Collections.singletonList(ConfigStores.STORE_MAIN), throwRes.failedStores);
+        assertEquals(UpdateConfig.CHANNEL_OFF, UpdateConfig.getChannel());
+        assertFalse(UpdateConfig.isAutoCheckEnabled());
+
+        // Case C: Multi-store backup where STORE_TG_MAIN succeeds while STORE_MAIN fails
+        setUp();
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_OFF);
+        channelDuringWrite.set(-1);
+        JsonObject multiStore = new JsonObject();
+        JsonObject tgObj = new JsonObject();
+        tgObj.addProperty("fons_size", 18);
+        multiStore.add(ConfigStores.STORE_TG_MAIN, tgObj);
+        multiStore.add(ConfigStores.STORE_MAIN, mainObj);
+
+        SettingsBackupService.ImportExecutionResult partialRes =
+                SettingsBackupService.importSettings(multiStore, failingMemBackend, hook);
+        assertEquals(Collections.singletonList(ConfigStores.STORE_TG_MAIN), partialRes.committedStores);
+        assertEquals(Collections.singletonList(ConfigStores.STORE_MAIN), partialRes.failedStores);
+        assertEquals(18, ConfigStores.get(ConfigStores.STORE_TG_MAIN).getInt("fons_size", -1));
+        assertEquals(UpdateConfig.CHANNEL_OFF, UpdateConfig.getChannel());
+        assertFalse(UpdateConfig.isAutoCheckEnabled());
+        assertEquals(0, runtime.onChannelChangedCalls.get());
+        assertEquals(0, runtime.cleanAppUpdateCalls.get());
+
+        // Case D: Concurrent backup import and settings save serialize cleanly via CHANNEL_WRITE_LOCK
+        setUp();
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_OFF);
+        CountDownLatch importInFlight = new CountDownLatch(1);
+        CountDownLatch releaseImport = new CountDownLatch(1);
+        SettingsBackupService.PreferencesBackend pausedImportBackend = new SettingsBackupService.PreferencesBackend() {
+            @NonNull
+            @Override
+            public Map<String, ?> readAll(@NonNull String storeName) {
+                return ConfigStores.get(storeName).getAll();
+            }
+
+            @Override
+            public boolean writeStore(
+                    @NonNull String storeName,
+                    @Nullable Set<String> keysToRemove,
+                    @NonNull Map<String, Object> valuesToWrite
+            ) {
+                ConfigStore store = ConfigStores.get(storeName);
+                valuesToWrite.forEach((k, v) -> {
+                    if (v instanceof Integer i) store.putInt(k, i);
+                });
+                importInFlight.countDown();
+                try {
+                    releaseImport.await(4, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return true;
+            }
+        };
+        Thread importer = new Thread(() -> SettingsBackupService.importSettings(offToBeta, pausedImportBackend, hook));
+        importer.start();
+        assertTrue(importInFlight.await(4, TimeUnit.SECONDS));
+
+        // While import is in flight, reader sees confirmed OFF; concurrent settings write waits cleanly.
+        assertEquals(UpdateConfig.CHANNEL_OFF, UpdateConfig.getChannel());
+        AtomicReference<UpdateChannelCoordinator.SettingsApplyResult> settingsRes = new AtomicReference<>();
+        Thread settingsWriter = new Thread(() -> settingsRes.set(
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        mainStore, updaterStore, runtime, UpdateConfig.CHANNEL_RELEASE)));
+        settingsWriter.start();
+        releaseImport.countDown();
+        importer.join(4000L);
+        settingsWriter.join(4000L);
+        assertFalse(importer.isAlive());
+        assertFalse(settingsWriter.isAlive());
+        assertTrue(settingsRes.get().committed);
+        assertEquals(UpdateConfig.CHANNEL_RELEASE, UpdateConfig.getChannel());
+    }
+
+    @Test
+    public void backupExportUsesConfirmedChannelSnapshotAcrossFailedRepairFailedRollbackAndInFlightWrite()
+            throws Exception {
+        SettingsBackupService.PreferencesBackend liveBackend = new SettingsBackupService.PreferencesBackend() {
+            @NonNull
+            @Override
+            public Map<String, ?> readAll(@NonNull String storeName) {
+                return ConfigStores.get(storeName).getAll();
+            }
+
+            @Override
+            public boolean writeStore(
+                    @NonNull String storeName,
+                    @Nullable Set<String> keysToRemove,
+                    @NonNull Map<String, Object> valuesToWrite
+            ) {
+                ConfigStore store = ConfigStores.get(storeName);
+                if (keysToRemove != null) keysToRemove.forEach(store::remove);
+                valuesToWrite.forEach((k, v) -> {
+                    if (v instanceof Integer i) store.putInt(k, i);
+                    else if (v instanceof Boolean b) store.putBoolean(k, b);
+                });
+                return true;
+            }
+        };
+
+        // Case A: Corrupt Integer.MAX_VALUE + failed repair to Beta -> export omits AutoUpdateChannel;
+        // restoring that backup to a fresh environment keeps channel OFF (absent).
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, Integer.MAX_VALUE);
+        ConfigStore failingRepair = createMemoryBeforeDiskFailureProxy(mainStore, false);
+        UpdateChannelCoordinator.SettingsApplyResult repairRes =
+                UpdateChannelCoordinator.applySettingsChannelChoice(
+                        failingRepair, updaterStore, runtime, UpdateConfig.CHANNEL_BETA);
+        assertFalse(repairRes.committed);
+        assertEquals(UpdateConfig.CHANNEL_OFF, UpdateConfig.getChannel());
+
+        String exportedAfterCorruptFail = SettingsBackupService.exportSettingsJson(liveBackend, false, 0, false);
+        JsonObject parsedCorrupt = JsonParser.parseString(exportedAfterCorruptFail).getAsJsonObject();
+        assertFalse("Dirty unconfirmed channel after corrupt repair failure must never be exported",
+                parsedCorrupt.has(ConfigStores.STORE_MAIN)
+                        && parsedCorrupt.getAsJsonObject(ConfigStores.STORE_MAIN).has(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL));
+
+        setUp();
+        SettingsBackupService.ImportExecutionResult freshRestore =
+                SettingsBackupService.importSettings(parsedCorrupt, liveBackend, null);
+        assertTrue(freshRestore.isFullSuccess());
+        assertEquals(UpdateConfig.CHANNEL_OFF, UpdateConfig.getChannel());
+
+        // Case B: Confirmed RELEASE(1) + failed switch to BETA(2) with broken rollback -> export keeps confirmed 1.
+        setUp();
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_RELEASE);
+        ConfigStore hostileRollback = createMemoryBeforeDiskFailureProxy(mainStore, true);
+        assertFalse(UpdateChannelCoordinator.applySettingsChannelChoice(
+                hostileRollback, updaterStore, runtime, UpdateConfig.CHANNEL_BETA).committed);
+        assertEquals(UpdateConfig.CHANNEL_RELEASE, UpdateConfig.getChannel());
+
+        JsonObject parsedAfterHostileFail = JsonParser.parseString(
+                SettingsBackupService.exportSettingsJson(liveBackend, false, 0, false)).getAsJsonObject();
+        assertEquals(UpdateConfig.CHANNEL_RELEASE,
+                parsedAfterHostileFail.getAsJsonObject(ConfigStores.STORE_MAIN)
+                        .get(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL).getAsInt());
+
+        // Case C: Concurrent export while setChannelCommit(BETA) is paused mid-write -> exports confirmed OFF(0) without blocking.
+        setUp();
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_OFF);
+        CountDownLatch writePaused = new CountDownLatch(1);
+        CountDownLatch releaseWrite = new CountDownLatch(1);
+        ConfigStore pausedWriter = (ConfigStore) Proxy.newProxyInstance(
+                ConfigStore.class.getClassLoader(),
+                new Class<?>[]{ConfigStore.class},
+                (proxy, method, args) -> {
+                    Object res = method.invoke(mainStore, args);
+                    if ("editCommit".equals(method.getName())) {
+                        writePaused.countDown();
+                        releaseWrite.await(4, TimeUnit.SECONDS);
+                        return false;
+                    }
+                    return res;
+                }
+        );
+        Thread writer = new Thread(() -> UpdateConfig.setChannelCommit(pausedWriter, UpdateConfig.CHANNEL_BETA));
+        writer.start();
+        assertTrue(writePaused.await(4, TimeUnit.SECONDS));
+
+        JsonObject parsedDuringWrite = JsonParser.parseString(
+                SettingsBackupService.exportSettingsJson(liveBackend, false, 0, false)).getAsJsonObject();
+        assertEquals("Export during in-flight write must use confirmed OFF(0), not speculative BETA(2)",
+                UpdateConfig.CHANNEL_OFF,
+                parsedDuringWrite.getAsJsonObject(ConfigStores.STORE_MAIN)
+                        .get(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL).getAsInt());
+        releaseWrite.countDown();
+        writer.join(4000L);
+        assertFalse(writer.isAlive());
+
+        // Case D: Confirmed valid channels 0, 1, 2 export faithfully.
+        for (int validCh : new int[]{UpdateConfig.CHANNEL_OFF, UpdateConfig.CHANNEL_RELEASE, UpdateConfig.CHANNEL_BETA}) {
+            setUp();
+            mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, validCh);
+            JsonObject exported = JsonParser.parseString(
+                    SettingsBackupService.exportSettingsJson(liveBackend, false, 0, false)).getAsJsonObject();
+            assertEquals(validCh,
+                    exported.getAsJsonObject(ConfigStores.STORE_MAIN)
+                            .get(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL).getAsInt());
+        }
+    }
+
+    @Test
+    public void overlappingChannelAndHandledReadsAcrossFailingWritesNeverObserveSpeculativeValues()
+            throws Exception {
+        // 1. AutoUpdateChannel read starting before write and finishing after rollback
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_OFF);
+        CountDownLatch chEntered = new CountDownLatch(1);
+        CountDownLatch chVisible = new CountDownLatch(1);
+        CountDownLatch chSampled = new CountDownLatch(1);
+        CountDownLatch chFinished = new CountDownLatch(1);
+        ConfigStore chReader = (ConfigStore) Proxy.newProxyInstance(
+                ConfigStore.class.getClassLoader(),
+                new Class<?>[]{ConfigStore.class},
+                (proxy, method, args) -> {
+                    if (!"getInt".equals(method.getName())) {
+                        return method.invoke(mainStore, args);
+                    }
+                    chEntered.countDown();
+                    assertTrue(chVisible.await(4, TimeUnit.SECONDS));
+                    Object sampled = method.invoke(mainStore, args);
+                    chSampled.countDown();
+                    assertTrue(chFinished.await(4, TimeUnit.SECONDS));
+                    return sampled;
+                }
+        );
+        ConfigStore chWriter = (ConfigStore) Proxy.newProxyInstance(
+                ConfigStore.class.getClassLoader(),
+                new Class<?>[]{ConfigStore.class},
+                (proxy, method, args) -> {
+                    Object res = method.invoke(mainStore, args);
+                    if ("editCommit".equals(method.getName())) {
+                        chVisible.countDown();
+                        assertTrue(chSampled.await(4, TimeUnit.SECONDS));
+                        return false;
+                    }
+                    return res;
+                }
+        );
+        FutureTask<Integer> pendingChannelRead = new FutureTask<>(() -> UpdateConfig.getChannel(chReader));
+        new Thread(pendingChannelRead).start();
+        assertTrue(chEntered.await(4, TimeUnit.SECONDS));
+        assertFalse(UpdateConfig.setChannelCommit(chWriter, UpdateConfig.CHANNEL_BETA));
+        chFinished.countDown();
+        assertEquals("Seqlock must retry overlapping read instead of returning speculative BETA",
+                Integer.valueOf(UpdateConfig.CHANNEL_OFF), pendingChannelRead.get(4, TimeUnit.SECONDS));
+        assertEquals(UpdateConfig.CHANNEL_OFF, UpdateConfig.getChannel());
+
+        // 2. update_channel_prompt_handled read starting before write and finishing after rollback
+        setUp();
+        CountDownLatch hEntered = new CountDownLatch(1);
+        CountDownLatch hVisible = new CountDownLatch(1);
+        CountDownLatch hSampled = new CountDownLatch(1);
+        CountDownLatch hFinished = new CountDownLatch(1);
+        ConfigStore hReader = (ConfigStore) Proxy.newProxyInstance(
+                ConfigStore.class.getClassLoader(),
+                new Class<?>[]{ConfigStore.class},
+                (proxy, method, args) -> {
+                    if (!"getBoolean".equals(method.getName())) {
+                        return method.invoke(updaterStore, args);
+                    }
+                    hEntered.countDown();
+                    assertTrue(hVisible.await(4, TimeUnit.SECONDS));
+                    Object sampled = method.invoke(updaterStore, args);
+                    hSampled.countDown();
+                    assertTrue(hFinished.await(4, TimeUnit.SECONDS));
+                    return sampled;
+                }
+        );
+        ConfigStore hWriter = (ConfigStore) Proxy.newProxyInstance(
+                ConfigStore.class.getClassLoader(),
+                new Class<?>[]{ConfigStore.class},
+                (proxy, method, args) -> {
+                    Object res = method.invoke(updaterStore, args);
+                    if ("editCommit".equals(method.getName())) {
+                        hVisible.countDown();
+                        assertTrue(hSampled.await(4, TimeUnit.SECONDS));
+                        return false;
+                    }
+                    return res;
+                }
+        );
+        FutureTask<Boolean> pendingHandledRead = new FutureTask<>(() -> UpdateConfig.isPromptHandled(hReader));
+        new Thread(pendingHandledRead).start();
+        assertTrue(hEntered.await(4, TimeUnit.SECONDS));
+        assertFalse(UpdateConfig.markPromptHandledCommit(hWriter));
+        hFinished.countDown();
+        assertEquals("Seqlock must retry overlapping handled read instead of returning speculative true",
+                Boolean.FALSE, pendingHandledRead.get(4, TimeUnit.SECONDS));
+        assertFalse(UpdateConfig.isPromptHandled());
+    }
+
+    @Test
+    public void upgradeResumePathEvaluatesValidChannelWithNullContextAsynchronouslyWithoutBlockingCallerThread()
+            throws Exception {
+        mainStore.putInt(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_RELEASE);
+        Thread callerThread = Thread.currentThread();
+        AtomicBoolean committedOnCallerThread = new AtomicBoolean(false);
+        CountDownLatch committed = new CountDownLatch(1);
+        ConfigStore spyUpdater = (ConfigStore) Proxy.newProxyInstance(
+                ConfigStore.class.getClassLoader(),
+                new Class<?>[]{ConfigStore.class},
+                (proxy, method, args) -> {
+                    if ("editCommit".equals(method.getName())) {
+                        if (Thread.currentThread() == callerThread) {
+                            committedOnCallerThread.set(true);
+                        }
+                        Object res = method.invoke(updaterStore, args);
+                        committed.countDown();
+                        return res;
+                    }
+                    return method.invoke(updaterStore, args);
+                }
+        );
+
+        assertFalse(UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck(mainStore, spyUpdater));
+        UpdateChannelPromptPolicy.LaunchDecision decision =
+                UpdateChannelCoordinator.evaluateOnLaunchForUi(
+                        mainStore,
+                        spyUpdater,
+                        null,
+                        task -> {
+                            Thread bg = new Thread(task, "TestAsyncBackfill");
+                            bg.start();
+                        }
+                );
+        assertEquals(UpdateChannelPromptPolicy.LaunchDecision.ADOPT_EXISTING, decision);
+        assertTrue(committed.await(4, TimeUnit.SECONDS));
+        assertFalse("LaunchActivity.onResume backfill must never run editCommit synchronously on UI thread",
+                committedOnCallerThread.get());
+        assertTrue(UpdateConfig.isPromptHandled(updaterStore));
     }
 
     private static ConfigStore createMemoryBeforeDiskFailureProxy(ConfigStore real, boolean failRollback) {

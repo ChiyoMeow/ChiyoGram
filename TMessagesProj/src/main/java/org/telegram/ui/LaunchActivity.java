@@ -7668,7 +7668,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (UpdateChannelPromptPolicy.shouldPauseStartupAutoCheck()) {
             scheduleFirstLaunchUpdateChannelEvaluation();
         } else {
-            UpdateChannelPromptPolicy.evaluateOnLaunch(null);
+            UpdateChannelCoordinator.evaluateOnLaunchForUi(null);
             checkAppUpdate(false, null);
         }
 
