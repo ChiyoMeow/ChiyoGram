@@ -10,6 +10,7 @@ package org.telegram.ui;
 
 import org.telegram.messenger.simbinding.SimBindActivity;
 import org.telegram.messenger.simbinding.SimBindController;
+import io.github.chiyomeow.chiyogram.features.privacy.simbind.SimBindSupportPolicy;
 import org.telegram.messenger.SmsReceiver;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.replaceArrows;
@@ -5154,6 +5155,17 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             if (problemText != null) {
                                 problemText.setVisibility(VISIBLE);
                             }
+                            if (isSimBindAutoOnly()) {
+                                SimBindSupportPolicy.AutoSmsWaitState waitState =
+                                        SimBindSupportPolicy.classifyAutoSmsWaitState(
+                                                SmsReceiver.retrieverStarted,
+                                                SmsReceiver.retrieverResult,
+                                                true
+                                        );
+                                if (waitState != SimBindSupportPolicy.AutoSmsWaitState.WAITING && confirmTextView != null) {
+                                    confirmTextView.setText(getString(R.string.ChiyoSimBindSmsTimeoutHint));
+                                }
+                            }
                             destroyCodeTimer();
                         }
                     });
@@ -5756,6 +5768,24 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             AndroidUtilities.runOnUIThread(() -> {
                 if (isSimBindAutoOnly()) {
                     AndroidUtilities.hideKeyboard(LoginActivitySmsView.this);
+                    boolean flowAViable = SimBindSupportPolicy.isSmsFlowAViableOnDevice(
+                            ApplicationLoader.applicationContext,
+                            getConnectionsManager().isTestBackend(),
+                            PushListenerController.getProvider().hasServices(),
+                            BuildVars.getSmsHash()
+                    );
+                    if (!flowAViable) {
+                        BaseFragment host = getParentLayout() != null && getParentLayout().getFragmentStack().size() >= 2
+                                ? getParentLayout().getFragmentStack().get(getParentLayout().getFragmentStack().size() - 2)
+                                : LoginActivity.this;
+                        finishFragment();
+                        SimBindActivity.showSmsFallbackUnavailableDialog(
+                                host,
+                                SimBindController.getInstance(currentAccount).isNativeBindConfigEnabled()
+                                        && SimBindController.canBindOnThisDevice()
+                        );
+                        return;
+                    }
                 } else if (currentType != AUTH_TYPE_FLASH_CALL && codeFieldContainer.codeField != null) {
                     for (int a = codeFieldContainer.codeField.length - 1; a >= 0; a--) {
                         if (a == 0 || codeFieldContainer.codeField[a].length() != 0) {

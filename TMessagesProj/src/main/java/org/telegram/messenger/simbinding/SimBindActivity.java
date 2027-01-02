@@ -45,6 +45,8 @@ import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
 import java.util.ArrayList;
 
+import io.github.chiyomeow.chiyogram.features.privacy.simbind.SimBindSupportPolicy;
+
 /**
  * "Verify your SIM" screen of a frozen account. It replaces the whole fragment stack while the account is
  * frozen; the actions allowed to a frozen session open on top of it (code entry, devices).
@@ -265,16 +267,38 @@ public class SimBindActivity extends BaseFragment implements NotificationCenter.
     }
 
     /**
-     * Binds this device: the native proof (Flow C) when the server allows it and the number is read from a SIM here,
-     * otherwise a code by SMS (Flow A).
+     * Binds this device: prioritizes native SIM proof (Flow C, requesting {@code READ_PHONE_NUMBERS}
+     * first when needed), and only falls back to Flow A automatic SMS when SMS Retriever is
+     * genuinely viable on the current backend/build/device.
      */
     public static void startBind(BaseFragment fragment, Runnable done) {
         final int account = fragment.getCurrentAccount();
         final SimBindController controller = SimBindController.getInstance(account);
-        if (!controller.canTryNative()) {
+        final SimBindSupportPolicy.BindCapabilities capabilities = collectBindCapabilities(account, controller);
+        final SimBindSupportPolicy.RouteDecision decision = SimBindSupportPolicy.evaluateBindStart(capabilities);
+
+        if (decision.route == SimBindSupportPolicy.BindRoute.TRY_NATIVE) {
+            runNativeBindWithFallback(fragment, account, controller, done);
+            return;
+        }
+        if (decision.route == SimBindSupportPolicy.BindRoute.REQUEST_NUMBER_PERMISSION) {
+            requestNumberPermissionAndRetryNative(fragment, account, controller, done);
+            return;
+        }
+        if (decision.route == SimBindSupportPolicy.BindRoute.USE_SMS_FLOW_A) {
             startCodeBind(fragment, done);
             return;
         }
+        done.run();
+        showSmsFallbackUnavailableDialog(fragment, decision.canOfferNativePermissionRetry);
+    }
+
+    private static void runNativeBindWithFallback(
+            BaseFragment fragment,
+            int account,
+            SimBindController controller,
+            Runnable done
+    ) {
         controller.bindNative(result -> {
             if (SimBindController.BIND_OK.equals(result)) {
                 done.run();
@@ -282,9 +306,88 @@ public class SimBindActivity extends BaseFragment implements NotificationCenter.
                 done.run();
                 AlertsCreator.showSimpleAlert(fragment, getString(R.string.SimBindSecondaryTitle), getString(R.string.SimBindStrongPrimary));
             } else {
-                startCodeBind(fragment, done);
+                SimBindSupportPolicy.BindCapabilities fallbackCap = collectBindCapabilities(account, controller);
+                SimBindSupportPolicy.RouteDecision fallbackDecision =
+                        SimBindSupportPolicy.evaluateAfterNativeFallback(fallbackCap);
+                if (fallbackDecision.route == SimBindSupportPolicy.BindRoute.USE_SMS_FLOW_A) {
+                    startCodeBind(fragment, done);
+                } else {
+                    done.run();
+                    showSmsFallbackUnavailableDialog(fragment, fallbackDecision.canOfferNativePermissionRetry);
+                }
             }
         });
+    }
+
+    private static void requestNumberPermissionAndRetryNative(
+            BaseFragment fragment,
+            int account,
+            SimBindController controller,
+            Runnable done
+    ) {
+        final Activity activity = fragment.getParentActivity();
+        if (!(activity instanceof LaunchActivity launchActivity)) {
+            SimBindSupportPolicy.RouteDecision fallback =
+                    SimBindSupportPolicy.evaluateAfterNativeFallback(collectBindCapabilities(account, controller));
+            if (fallback.route == SimBindSupportPolicy.BindRoute.USE_SMS_FLOW_A) {
+                startCodeBind(fragment, done);
+            } else {
+                done.run();
+                showSmsFallbackUnavailableDialog(fragment, fallback.canOfferNativePermissionRetry);
+            }
+            return;
+        }
+        launchActivity.requestSimBindNumberPermission(account, granted -> {
+            if (granted && controller.canTryNative()) {
+                runNativeBindWithFallback(fragment, account, controller, done);
+                return;
+            }
+            SimBindSupportPolicy.RouteDecision fallback =
+                    SimBindSupportPolicy.evaluateAfterNativeFallback(collectBindCapabilities(account, controller));
+            if (fallback.route == SimBindSupportPolicy.BindRoute.USE_SMS_FLOW_A) {
+                startCodeBind(fragment, done);
+            } else {
+                done.run();
+                showSmsFallbackUnavailableDialog(fragment, fallback.canOfferNativePermissionRetry);
+            }
+        });
+    }
+
+    public static SimBindSupportPolicy.BindCapabilities collectBindCapabilities(int account, SimBindController controller) {
+        final Context context = ApplicationLoader.applicationContext;
+        final boolean isTestBackend = ConnectionsManager.getInstance(account).isTestBackend();
+        final boolean hasGoogleServices = PushListenerController.getProvider().hasServices();
+        return new SimBindSupportPolicy.BindCapabilities(
+                isTestBackend,
+                controller.isNativeBindConfigEnabled(),
+                SimBindController.canBindOnThisDevice(),
+                SimBindController.hasNumberPermission(),
+                controller.canTryNative(),
+                SimBindSupportPolicy.isSmsReceiverRegistered(context),
+                hasGoogleServices,
+                SimBindSupportPolicy.computeInstalledAppSmsHash(context),
+                BuildVars.getSmsHash()
+        );
+    }
+
+    public static void showSmsFallbackUnavailableDialog(BaseFragment fragment, boolean canOfferNativeRetry) {
+        if (fragment == null || fragment.getParentActivity() == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity())
+                .setTitle(getString(R.string.ChiyoSimBindSmsFallbackUnavailableTitle))
+                .setMessage(getString(R.string.ChiyoSimBindSmsFallbackUnavailableMessage))
+                .setPositiveButton(getString(R.string.OK), null);
+        if (canOfferNativeRetry) {
+            builder.setNeutralButton(getString(R.string.ChiyoSimBindRetryNative), (d, w) -> {
+                if (fragment instanceof SimBindActivity simBindActivity) {
+                    simBindActivity.startBind();
+                } else {
+                    startBind(fragment, () -> {});
+                }
+            });
+        }
+        fragment.showDialog(builder.create());
     }
 
     /** Flow A: the code goes by SMS to the account's number and is read with the SMS Retriever. */
@@ -299,6 +402,23 @@ public class SimBindActivity extends BaseFragment implements NotificationCenter.
 
     private static void startCodeBind(BaseFragment fragment, Runnable done, boolean replace) {
         final int account = fragment.getCurrentAccount();
+        final SimBindController controller = SimBindController.getInstance(account);
+        final SimBindSupportPolicy.BindCapabilities capabilities = collectBindCapabilities(account, controller);
+        final SimBindSupportPolicy.RouteDecision fallbackDecision =
+                SimBindSupportPolicy.evaluateAfterNativeFallback(capabilities);
+        if (fallbackDecision.route != SimBindSupportPolicy.BindRoute.USE_SMS_FLOW_A) {
+            done.run();
+            BaseFragment dialogHost = fragment;
+            if (replace) {
+                final INavigationLayout layout = fragment.getParentLayout();
+                if (layout != null && layout.getFragmentStack().size() >= 2) {
+                    dialogHost = layout.getFragmentStack().get(layout.getFragmentStack().size() - 2);
+                }
+                fragment.finishFragment();
+            }
+            showSmsFallbackUnavailableDialog(dialogHost, fallbackDecision.canOfferNativePermissionRetry);
+            return;
+        }
         final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
         if (user == null || TextUtils.isEmpty(user.phone)) {
             done.run();
@@ -306,7 +426,13 @@ public class SimBindActivity extends BaseFragment implements NotificationCenter.
         }
         final TLMethod_account_requestSimBind req = new TLMethod_account_requestSimBind();
         req.settings = new TLGen_CodeSettings();
-        req.settings.allow_app_hash = PushListenerController.getProvider().hasServices();
+        final boolean retrieverReady = SimBindSupportPolicy.isSmsRetrieverUsableForProduction(
+                capabilities.smsReceiverRegistered,
+                capabilities.hasGoogleServices,
+                capabilities.installedAppSmsHash,
+                capabilities.serverExpectedSmsHash
+        );
+        req.settings.allow_app_hash = retrieverReady;
         final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
         if (req.settings.allow_app_hash) {
             preferences.edit().putString("sms_hash", BuildVars.getSmsHash()).apply();

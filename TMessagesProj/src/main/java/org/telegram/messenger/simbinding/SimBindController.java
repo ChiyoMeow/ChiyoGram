@@ -941,9 +941,14 @@ public class SimBindController extends BaseController {
     private TLGen_InputSimInfo flowAInfo;
     private TLGen_InputSimStatus flowAStatus;
 
+    /** Whether Flow C native proof is enabled by server app config. */
+    public boolean isNativeBindConfigEnabled() {
+        return getMessagesController().config.simBindNative.get();
+    }
+
     /** Whether Flow C may be tried now: enabled by the server and the account's number is read from a SIM. */
     public boolean canTryNative() {
-        if (!getMessagesController().config.simBindNative.get() || !hasNumberPermission()) {
+        if (!isNativeBindConfigEnabled() || !hasNumberPermission()) {
             return false;
         }
         final SimStatusReader.Result r = SimStatusReader.read(ApplicationLoader.applicationContext, accountPhone(), anchorSubId);

@@ -1366,7 +1366,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private static final int REQUEST_CODE_SIM_NUMBER = 240;
     private Dialog simBindSuggestDialog;
     private int simBindPermissionAccount = -1;
+    private Utilities.Callback<Boolean> simBindPermissionCallback;
     private boolean simBindLimitedShown;
+
+    public void requestSimBindNumberPermission(int account, Utilities.Callback<Boolean> callback) {
+        simBindPermissionAccount = account;
+        simBindPermissionCallback = callback;
+        requestPermissions(new String[] { SimBindController.numberPermission() }, REQUEST_CODE_SIM_NUMBER);
+    }
 
     /** The SIM prompt of the selected account (permission or binding), or the limited notice once per start. */
     private void showSimBindSuggest() {
@@ -7181,9 +7188,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_CODE_SIM_NUMBER) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            Utilities.Callback<Boolean> cb = simBindPermissionCallback;
+            simBindPermissionCallback = null;
             if (simBindPermissionAccount >= 0) {
-                SimBindController.getInstance(simBindPermissionAccount).onPermissionResult(grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+                SimBindController.getInstance(simBindPermissionAccount).onPermissionResult(granted);
                 simBindPermissionAccount = -1;
+            }
+            if (cb != null) {
+                cb.run(granted);
             }
             return;
         }
