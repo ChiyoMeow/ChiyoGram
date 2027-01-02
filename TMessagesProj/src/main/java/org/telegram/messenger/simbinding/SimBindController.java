@@ -970,7 +970,11 @@ public class SimBindController extends BaseController {
         getConnectionsManager().sendRequest(new TLMethod_account_requestSimBindNative(), (response, error) -> Utilities.stageQueue.postRunnable(() -> {
             if (!(response instanceof TLGen_account_SimBindNonce)) {
                 log("requestSimBindNative error " + (error != null ? error.text : null));
-                result.run(error == null || "SIM_BIND_UNAVAILABLE".equals(error.text) ? BIND_FALLBACK : error.text);
+                if (error != null && "SIM_BIND_UNAVAILABLE".equals(error.text)) {
+                    result.run(BIND_FALLBACK);
+                } else {
+                    result.run(error != null && error.text != null ? error.text : "error");
+                }
                 return;
             }
             final String nonce = ((TLGen_account_SimBindNonce) response).nonce;

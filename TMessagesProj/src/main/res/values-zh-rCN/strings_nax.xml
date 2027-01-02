@@ -255,9 +255,14 @@
     <string name="ChiyoUpdateChannelNotNow">暂不开启</string>
     <string name="ChiyoUpdateChannelSaveFailed">保存更新通道设置失败，请重试。</string>
     <string name="ChiyoSimBindSmsFallbackUnavailableTitle">无法使用自动短信验证</string>
-    <string name="ChiyoSimBindSmsFallbackUnavailableMessage">Telegram 的 SIM 绑定短信回退依赖绑定官方客户端签名的 Google SMS Retriever，无法在 ChiyoGram 等第三方客户端中自动完成。\n\n如需验证或解冻此账号，请先授予本机号码读取权限以尝试原生 SIM 验证，或在本机的官方 Telegram 客户端完成一次验证（完成后 ChiyoGram 会自动解除限制）。</string>
+    <string name="ChiyoSimBindSmsFallbackUnavailableMessage">Telegram 的 SIM 绑定短信回退依赖绑定官方客户端签名的 Google SMS Retriever，无法在 ChiyoGram 等第三方客户端中自动完成。\n\n请先授予本机号码读取权限以尝试原生 SIM 验证，或在官方 Telegram 客户端完成验证后返回 ChiyoGram 重试。账号是否解除限制以 Telegram 返回的状态为准。</string>
     <string name="ChiyoSimBindRetryNative">尝试原生验证</string>
     <string name="ChiyoSimBindSmsTimeoutHint">自动短信验证超时或未能启动。请返回尝试原生验证，或在官方 Telegram 客户端完成验证。</string>
+    <string name="ChiyoSimBindRateLimitedTitle">操作过于频繁</string>
+    <string name="ChiyoSimBindNetworkErrorTitle">网络连接失败</string>
+    <string name="ChiyoSimBindNetworkErrorMessage">无法连接到 Telegram 以完成原生 SIM 验证，请检查网络后重试。</string>
+    <string name="ChiyoSimBindServerErrorTitle">SIM 验证失败</string>
+    <string name="ChiyoSimBindServerErrorMessage">Telegram 服务端返回了错误，暂时无法完成原生 SIM 验证，请稍后重试。</string>
     <string name="YourVersionIsLatestNax">已是最新版本。</string>
     <string name="PremiumElements">Premium 元素</string>
     <string name="PremiumItemBoosts">助推者标识</string>

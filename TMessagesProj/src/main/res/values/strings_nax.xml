@@ -268,9 +268,14 @@
     <string name="ChiyoUpdateChannelNotNow">Not Now</string>
     <string name="ChiyoUpdateChannelSaveFailed">Failed to save your update channel preference. Please try again.</string>
     <string name="ChiyoSimBindSmsFallbackUnavailableTitle">Automatic SMS Verification Unavailable</string>
-    <string name="ChiyoSimBindSmsFallbackUnavailableMessage">Telegram requires Google SMS Retriever bound to the official Telegram app signature for SIM-binding SMS fallback, which cannot complete automatically in third-party clients like ChiyoGram.\n\nTo verify or unfreeze this account, grant SIM number access to try native verification, or verify once in the official Telegram app on this device (ChiyoGram will unlock automatically afterward).</string>
+    <string name="ChiyoSimBindSmsFallbackUnavailableMessage">Telegram requires Google SMS Retriever bound to the official Telegram app signature for SIM-binding SMS fallback, which cannot complete automatically in third-party clients like ChiyoGram.\n\nTo verify this account, grant SIM number access to try native verification, or complete verification in the official Telegram app and return to ChiyoGram to retry. Whether account restrictions are lifted depends on the status returned by Telegram.</string>
     <string name="ChiyoSimBindRetryNative">Try Native Verification</string>
     <string name="ChiyoSimBindSmsTimeoutHint">Automatic SMS verification timed out or could not start. Please go back and try native verification or verify in the official Telegram app.</string>
+    <string name="ChiyoSimBindRateLimitedTitle">Too Many Attempts</string>
+    <string name="ChiyoSimBindNetworkErrorTitle">Connection Error</string>
+    <string name="ChiyoSimBindNetworkErrorMessage">Could not reach Telegram to complete native SIM verification. Please check your network connection and try again.</string>
+    <string name="ChiyoSimBindServerErrorTitle">SIM Verification Failed</string>
+    <string name="ChiyoSimBindServerErrorMessage">Telegram returned a server error while verifying your SIM. Please try again later.</string>
     <string name="YourVersionIsLatestNax">Your version is up to date.</string>
     <string name="PremiumElements">Premium Elements</string>
     <string name="PremiumItemBoosts">Boost Counter</string>

@@ -65,6 +65,23 @@ public final class SimBindSupportPolicy {
         TIMED_OUT
     }
 
+    public enum NativeBindOutcome {
+        /** Native SIM proof succeeded ({@code BIND_OK}). */
+        SUCCESS,
+        /** Another device holds a strong primary binding ({@code BIND_STRONG_PRIMARY}). */
+        STRONG_PRIMARY,
+        /** Server/device explicitly requested SMS fallback ({@code BIND_FALLBACK}). */
+        FALLBACK_TO_SMS,
+        /** Server rate-limited the request (e.g. {@code FLOOD_WAIT_30}). */
+        RATE_LIMITED,
+        /** Network, transport, or timeout error (retryable without SMS fallback). */
+        NETWORK_ERROR,
+        /** Account or device is not in SIM-binding scope. */
+        NOT_AVAILABLE,
+        /** Other server-side RPC error (retryable without SMS fallback). */
+        SERVER_ERROR
+    }
+
     public static final class BindCapabilities {
         public final boolean isTestBackend;
         public final boolean nativeBindConfigEnabled;
@@ -207,6 +224,87 @@ public final class SimBindSupportPolicy {
                 : UnavailableReason.APP_SIGNATURE_MISMATCH;
         boolean canOfferNativeRetry = cap.nativeBindConfigEnabled && cap.hasReadySim;
         return new RouteDecision(BindRoute.SMS_FALLBACK_UNAVAILABLE, reason, canOfferNativeRetry);
+    }
+
+    /**
+     * Classifies the raw result returned by {@code SimBindController.bindNative(...)} so that
+     * only an explicit {@code "fallback"} routes to SMS fallback, while rate-limit, network,
+     * out-of-scope, and other server errors surface accurate user guidance.
+     */
+    @NonNull
+    public static NativeBindOutcome classifyNativeBindResult(@Nullable String result) {
+        if ("ok".equals(result)) {
+            return NativeBindOutcome.SUCCESS;
+        }
+        if ("strong_primary".equals(result)) {
+            return NativeBindOutcome.STRONG_PRIMARY;
+        }
+        if ("fallback".equals(result)) {
+            return NativeBindOutcome.FALLBACK_TO_SMS;
+        }
+        if (result == null) {
+            return NativeBindOutcome.NETWORK_ERROR;
+        }
+        String trimmed = result.trim();
+        if (trimmed.isEmpty() || "error".equalsIgnoreCase(trimmed)) {
+            return NativeBindOutcome.NETWORK_ERROR;
+        }
+        String upper = trimmed.toUpperCase(Locale.US);
+        if ("SIM_BIND_NOT_IN_SCOPE".equals(upper) || "SIM_BIND_MOBILE_REQUIRED".equals(upper)) {
+            return NativeBindOutcome.NOT_AVAILABLE;
+        }
+        if (upper.startsWith("FLOOD_WAIT")
+                || upper.startsWith("FLOOD_PREMIUM_WAIT")
+                || upper.startsWith("SLOWMODE_WAIT")
+                || "TOO_MANY_REQUESTS".equals(upper)) {
+            return NativeBindOutcome.RATE_LIMITED;
+        }
+        if (upper.startsWith("CONNECTION_")
+                || upper.startsWith("NETWORK_")
+                || "NO_CONNECTION".equals(upper)
+                || "IO_ERROR".equals(upper)
+                || upper.contains("TIMEOUT")
+                || upper.contains("TIMED_OUT")
+                || upper.contains("CONNECTION_LOST")) {
+            return NativeBindOutcome.NETWORK_ERROR;
+        }
+        return NativeBindOutcome.SERVER_ERROR;
+    }
+
+    /**
+     * Extracts positive wait seconds from a Telegram flood-wait error string (such as
+     * {@code FLOOD_WAIT_30} or {@code FLOOD_PREMIUM_WAIT_120}), returning {@code 0} if absent or
+     * unparseable.
+     */
+    public static int parseFloodWaitSeconds(@Nullable String result) {
+        if (result == null) {
+            return 0;
+        }
+        String upper = result.trim().toUpperCase(Locale.US);
+        String suffix = null;
+        if (upper.startsWith("FLOOD_WAIT_")) {
+            suffix = upper.substring("FLOOD_WAIT_".length());
+        } else if (upper.startsWith("FLOOD_PREMIUM_WAIT_")) {
+            suffix = upper.substring("FLOOD_PREMIUM_WAIT_".length());
+        } else if (upper.startsWith("SLOWMODE_WAIT_")) {
+            suffix = upper.substring("SLOWMODE_WAIT_".length());
+        }
+        if (suffix == null || suffix.isEmpty()) {
+            return 0;
+        }
+        int end = 0;
+        while (end < suffix.length() && Character.isDigit(suffix.charAt(end))) {
+            end++;
+        }
+        if (end == 0) {
+            return 0;
+        }
+        try {
+            int parsed = Integer.parseInt(suffix.substring(0, end));
+            return Math.max(0, parsed);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /**

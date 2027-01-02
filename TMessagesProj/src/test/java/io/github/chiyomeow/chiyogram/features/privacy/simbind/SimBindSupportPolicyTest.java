@@ -140,4 +140,62 @@ public class SimBindSupportPolicyTest {
         assertEquals(SimBindSupportPolicy.AutoSmsWaitState.FAILED_NOT_STARTED,
                 SimBindSupportPolicy.classifyAutoSmsWaitState(false, null, true));
     }
+
+    @Test
+    public void nativeBindResultClassifiesFallbackRateLimitNetworkAndServerErrorsSeparately() {
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.SUCCESS,
+                SimBindSupportPolicy.classifyNativeBindResult("ok"));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.STRONG_PRIMARY,
+                SimBindSupportPolicy.classifyNativeBindResult("strong_primary"));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.FALLBACK_TO_SMS,
+                SimBindSupportPolicy.classifyNativeBindResult("fallback"));
+
+        // Rate-limit codes must NOT fall back to SMS
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.RATE_LIMITED,
+                SimBindSupportPolicy.classifyNativeBindResult("FLOOD_WAIT_30"));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.RATE_LIMITED,
+                SimBindSupportPolicy.classifyNativeBindResult("FLOOD_PREMIUM_WAIT_120"));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.RATE_LIMITED,
+                SimBindSupportPolicy.classifyNativeBindResult("SLOWMODE_WAIT_15"));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.RATE_LIMITED,
+                SimBindSupportPolicy.classifyNativeBindResult("TOO_MANY_REQUESTS"));
+
+        // Network/transport failures must NOT fall back to SMS
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.NETWORK_ERROR,
+                SimBindSupportPolicy.classifyNativeBindResult(null));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.NETWORK_ERROR,
+                SimBindSupportPolicy.classifyNativeBindResult(""));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.NETWORK_ERROR,
+                SimBindSupportPolicy.classifyNativeBindResult("error"));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.NETWORK_ERROR,
+                SimBindSupportPolicy.classifyNativeBindResult("CONNECTION_TIMEOUT"));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.NETWORK_ERROR,
+                SimBindSupportPolicy.classifyNativeBindResult("NETWORK_ERROR"));
+
+        // Scope/device ineligibility
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.NOT_AVAILABLE,
+                SimBindSupportPolicy.classifyNativeBindResult("SIM_BIND_NOT_IN_SCOPE"));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.NOT_AVAILABLE,
+                SimBindSupportPolicy.classifyNativeBindResult("SIM_BIND_MOBILE_REQUIRED"));
+
+        // Other server-side RPC errors must NOT fall back to SMS
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.SERVER_ERROR,
+                SimBindSupportPolicy.classifyNativeBindResult("SIM_BIND_STORE_FAILED"));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.SERVER_ERROR,
+                SimBindSupportPolicy.classifyNativeBindResult("RPC_CALL_FAIL"));
+        assertEquals(SimBindSupportPolicy.NativeBindOutcome.SERVER_ERROR,
+                SimBindSupportPolicy.classifyNativeBindResult("500:INTERNAL"));
+    }
+
+    @Test
+    public void parseFloodWaitSecondsExtractsPositiveDurationAndRejectsInvalidValues() {
+        assertEquals(30, SimBindSupportPolicy.parseFloodWaitSeconds("FLOOD_WAIT_30"));
+        assertEquals(120, SimBindSupportPolicy.parseFloodWaitSeconds("FLOOD_PREMIUM_WAIT_120"));
+        assertEquals(15, SimBindSupportPolicy.parseFloodWaitSeconds("slowmode_wait_15"));
+        assertEquals(0, SimBindSupportPolicy.parseFloodWaitSeconds("FLOOD_WAIT"));
+        assertEquals(0, SimBindSupportPolicy.parseFloodWaitSeconds("FLOOD_WAIT_0"));
+        assertEquals(0, SimBindSupportPolicy.parseFloodWaitSeconds("FLOOD_WAIT_abc"));
+        assertEquals(0, SimBindSupportPolicy.parseFloodWaitSeconds("SIM_BIND_STORE_FAILED"));
+        assertEquals(0, SimBindSupportPolicy.parseFloodWaitSeconds(null));
+    }
 }

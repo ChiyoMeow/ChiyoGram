@@ -304,23 +304,89 @@ public class SimBindActivity extends BaseFragment implements NotificationCenter.
             Runnable done
     ) {
         controller.bindNative(result -> {
-            if (SimBindController.BIND_OK.equals(result)) {
-                done.run();
-            } else if (SimBindController.BIND_STRONG_PRIMARY.equals(result)) {
-                done.run();
-                AlertsCreator.showSimpleAlert(fragment, getString(R.string.SimBindSecondaryTitle), getString(R.string.SimBindStrongPrimary));
-            } else {
-                SimBindSupportPolicy.BindCapabilities fallbackCap = collectBindCapabilities(account, controller);
-                SimBindSupportPolicy.RouteDecision fallbackDecision =
-                        SimBindSupportPolicy.evaluateAfterNativeFallback(fallbackCap);
-                if (fallbackDecision.route == SimBindSupportPolicy.BindRoute.USE_SMS_FLOW_A) {
-                    startCodeBind(fragment, done);
-                } else {
+            SimBindSupportPolicy.NativeBindOutcome outcome =
+                    SimBindSupportPolicy.classifyNativeBindResult(result);
+            switch (outcome) {
+                case SUCCESS -> done.run();
+                case STRONG_PRIMARY -> {
                     done.run();
-                    showSmsFallbackUnavailableDialog(fragment, fallbackDecision.canOfferNativePermissionRetry);
+                    AlertsCreator.showSimpleAlert(fragment, getString(R.string.SimBindSecondaryTitle), getString(R.string.SimBindStrongPrimary));
+                }
+                case FALLBACK_TO_SMS -> {
+                    SimBindSupportPolicy.BindCapabilities fallbackCap = collectBindCapabilities(account, controller);
+                    SimBindSupportPolicy.RouteDecision fallbackDecision =
+                            SimBindSupportPolicy.evaluateAfterNativeFallback(fallbackCap);
+                    if (fallbackDecision.route == SimBindSupportPolicy.BindRoute.USE_SMS_FLOW_A) {
+                        startCodeBind(fragment, done);
+                    } else {
+                        done.run();
+                        showSmsFallbackUnavailableDialog(fragment, fallbackDecision.canOfferNativePermissionRetry);
+                    }
+                }
+                case NOT_AVAILABLE -> {
+                    done.run();
+                    AlertsCreator.showSimpleAlert(fragment, getString(R.string.SimBindTitle), getString(R.string.SimBindNotAvailable));
+                }
+                case RATE_LIMITED -> {
+                    done.run();
+                    showNativeRateLimitedDialog(fragment, SimBindSupportPolicy.parseFloodWaitSeconds(result));
+                }
+                case NETWORK_ERROR -> {
+                    done.run();
+                    showNativeRetryableErrorDialog(
+                            fragment,
+                            R.string.ChiyoSimBindNetworkErrorTitle,
+                            R.string.ChiyoSimBindNetworkErrorMessage
+                    );
+                }
+                case SERVER_ERROR -> {
+                    done.run();
+                    showNativeRetryableErrorDialog(
+                            fragment,
+                            R.string.ChiyoSimBindServerErrorTitle,
+                            R.string.ChiyoSimBindServerErrorMessage
+                    );
                 }
             }
         });
+    }
+
+    private static void showNativeRateLimitedDialog(BaseFragment fragment, int waitSeconds) {
+        if (fragment == null || fragment.getParentActivity() == null) {
+            return;
+        }
+        String message;
+        if (waitSeconds > 0) {
+            String timeString = waitSeconds < 60
+                    ? LocaleController.formatPluralString("Seconds", waitSeconds)
+                    : LocaleController.formatPluralString("Minutes", Math.max(1, (waitSeconds + 59) / 60));
+            message = LocaleController.formatString("FloodWaitTime", R.string.FloodWaitTime, timeString);
+        } else {
+            message = getString(R.string.FloodWait);
+        }
+        AlertsCreator.showSimpleAlert(fragment, getString(R.string.ChiyoSimBindRateLimitedTitle), message);
+    }
+
+    private static void showNativeRetryableErrorDialog(
+            BaseFragment fragment,
+            int titleRes,
+            int messageRes
+    ) {
+        if (fragment == null || fragment.getParentActivity() == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity())
+                .setTitle(getString(titleRes))
+                .setMessage(getString(messageRes))
+                .setPositiveButton(getString(R.string.Retry), (d, w) -> {
+                    if (fragment instanceof SimBindActivity simBindActivity) {
+                        simBindActivity.startBind();
+                    } else {
+                        startBind(fragment, () -> {});
+                    }
+                })
+                .setNegativeButton(getString(R.string.Cancel), null);
+        fragment.showDialog(builder.create());
     }
 
     private static void requestNumberPermissionAndRetryNative(
