@@ -292,6 +292,78 @@ public final class UpdateChannelCoordinator {
     }
 
     /**
+     * Evaluates first-launch prompt status on the UI thread without blocking on disk locks:
+     * any handled-marker backfill for an existing valid channel is dispatched onto the serialized
+     * persistence executor after re-verifying the confirmed channel.
+     */
+    @NonNull
+    public static UpdateChannelPromptPolicy.LaunchDecision evaluateOnLaunchForUi(
+            @Nullable UpdateChannelPromptPolicy.ForegroundContext context
+    ) {
+        return evaluateOnLaunchForUi(
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                context,
+                PERSIST_EXECUTOR
+        );
+    }
+
+    @NonNull
+    static UpdateChannelPromptPolicy.LaunchDecision evaluateOnLaunchForUi(
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @Nullable UpdateChannelPromptPolicy.ForegroundContext context,
+            @NonNull Executor backfillExecutor
+    ) {
+        Objects.requireNonNull(backfillExecutor, "backfillExecutor");
+        return UpdateChannelPromptPolicy.evaluateOnLaunch(
+                mainStore, updaterStore, context, backfillExecutor);
+    }
+
+    /**
+     * Serializes an explicit swipe/scrim-dismiss skip off the UI thread while keeping
+     * {@code sessionToken} active until persistence completes, preventing a concurrent foreground
+     * re-evaluation from stacking a duplicate prompt sheet mid-write.
+     */
+    public static void recordFirstLaunchSkipForSessionAsync(
+            @NonNull Object sessionToken,
+            @NonNull Executor callbackExecutor,
+            @Nullable Consumer<FirstLaunchResult> onComplete
+    ) {
+        recordFirstLaunchSkipForSessionAsync(
+                sessionToken,
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                PERSIST_EXECUTOR,
+                callbackExecutor,
+                onComplete
+        );
+    }
+
+    static void recordFirstLaunchSkipForSessionAsync(
+            @NonNull Object sessionToken,
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull Executor writeExecutor,
+            @NonNull Executor callbackExecutor,
+            @Nullable Consumer<FirstLaunchResult> onComplete
+    ) {
+        Objects.requireNonNull(sessionToken, "sessionToken");
+        recordFirstLaunchSkipAsync(
+                mainStore,
+                updaterStore,
+                writeExecutor,
+                callbackExecutor,
+                result -> {
+                    UpdateChannelPromptPolicy.releasePromptSession(sessionToken);
+                    if (onComplete != null) {
+                        onComplete.accept(result);
+                    }
+                }
+        );
+    }
+
+    /**
      * Serializes an explicit skip persistence off the UI thread.
      */
     public static void recordFirstLaunchSkipAsync(
@@ -338,6 +410,23 @@ public final class UpdateChannelCoordinator {
         return reconcileAfterBackupImport(
                 beforeMain,
                 mainStoreCommitted,
+                false,
+                ConfigStores.main(),
+                ConfigStores.updater(),
+                PRODUCTION_RUNTIME
+        );
+    }
+
+    @NonNull
+    public static ReconcileAction reconcileAfterBackupImport(
+            @Nullable UpdateChannelPromptPolicy.ChannelInspection beforeMain,
+            boolean mainStoreCommitted,
+            boolean mainChannelKeyWritten
+    ) {
+        return reconcileAfterBackupImport(
+                beforeMain,
+                mainStoreCommitted,
+                mainChannelKeyWritten,
                 ConfigStores.main(),
                 ConfigStores.updater(),
                 PRODUCTION_RUNTIME
@@ -352,11 +441,31 @@ public final class UpdateChannelCoordinator {
             @Nullable ConfigStore updaterStore,
             @NonNull UpdaterRuntime runtime
     ) {
+        return reconcileAfterBackupImport(
+                beforeMain,
+                mainStoreCommitted,
+                false,
+                mainStore,
+                updaterStore,
+                runtime
+        );
+    }
+
+    @NonNull
+    public static ReconcileAction reconcileAfterBackupImport(
+            @Nullable UpdateChannelPromptPolicy.ChannelInspection beforeMain,
+            boolean mainStoreCommitted,
+            boolean mainChannelKeyWritten,
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @NonNull UpdaterRuntime runtime
+    ) {
         Objects.requireNonNull(runtime, "runtime");
         if (!mainStoreCommitted) {
             return ReconcileAction.NO_OP;
         }
-        return reconcileCommittedMainStore(beforeMain, mainStore, updaterStore, runtime, true);
+        return reconcileCommittedMainStore(
+                beforeMain, mainStore, updaterStore, runtime, true, mainChannelKeyWritten);
     }
 
     /**
@@ -384,7 +493,7 @@ public final class UpdateChannelCoordinator {
             @NonNull UpdaterRuntime runtime
     ) {
         Objects.requireNonNull(runtime, "runtime");
-        return reconcileCommittedMainStore(beforeMain, mainStore, updaterStore, runtime, false);
+        return reconcileCommittedMainStore(beforeMain, mainStore, updaterStore, runtime, false, true);
     }
 
     /**
@@ -407,7 +516,7 @@ public final class UpdateChannelCoordinator {
             @NonNull UpdaterRuntime runtime
     ) {
         Objects.requireNonNull(runtime, "runtime");
-        return reconcileCommittedMainStore(null, mainStore, updaterStore, runtime, true);
+        return reconcileCommittedMainStore(null, mainStore, updaterStore, runtime, true, false);
     }
 
     @NonNull
@@ -416,10 +525,11 @@ public final class UpdateChannelCoordinator {
             @Nullable ConfigStore mainStore,
             @Nullable ConfigStore updaterStore,
             @NonNull UpdaterRuntime runtime,
-            boolean backfillHandledOnValid
+            boolean backfillHandledOnValid,
+            boolean clearDirtyGuard
     ) {
         synchronized (UpdateConfig.CHANNEL_WRITE_LOCK) {
-            if (mainStore != null) {
+            if (clearDirtyGuard && mainStore != null) {
                 UpdateConfig.clearDirtyChannelGuard(mainStore.getName());
             }
             UpdateChannelPromptPolicy.ChannelInspection after =

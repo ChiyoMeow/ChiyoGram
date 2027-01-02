@@ -61,6 +61,7 @@ public final class UpdateChannelSheet extends BottomSheet {
     private boolean sessionAcquired = false;
     private boolean handledByUserAction = false;
     private boolean writeInProgress = false;
+    private boolean skipCommitInFlight = false;
     private boolean dismissedForLifecycle = false;
     private boolean scheduleAutoCheckOnDismiss = false;
     private boolean dismissCleanupDone = false;
@@ -187,7 +188,9 @@ public final class UpdateChannelSheet extends BottomSheet {
         } catch (Throwable ignore) {
             // Activity window may already be tearing down.
         } finally {
-            releaseSessionIfOwned();
+            if (!writeInProgress && !skipCommitInFlight) {
+                releaseSessionIfOwned();
+            }
         }
     }
 
@@ -202,13 +205,39 @@ public final class UpdateChannelSheet extends BottomSheet {
             return;
         }
         dismissCleanupDone = true;
+
+        if (firstLaunchMode && !handledByUserAction && !dismissedForLifecycle) {
+            if (writeInProgress) {
+                // Explicit Save/NotNow commit is already running; keep session held until its
+                // callback finishes rather than scheduling a competing skip write.
+                return;
+            }
+            handledByUserAction = true;
+            skipCommitInFlight = true;
+            // Hold the active prompt session token until the async skip commit settles so a
+            // concurrent foreground focus/overlay re-evaluation cannot stack a duplicate sheet
+            // in the window between swipe-down dismissal and disk persistence.
+            UpdateChannelCoordinator.recordFirstLaunchSkipForSessionAsync(
+                    sessionToken,
+                    AndroidUtilities::runOnUIThread,
+                    result -> {
+                        skipCommitInFlight = false;
+                        sessionAcquired = false;
+                        if (onFinished != null) {
+                            onFinished.run();
+                        }
+                    }
+            );
+            return;
+        }
+
+        if (writeInProgress || skipCommitInFlight) {
+            return;
+        }
+
         releaseSessionIfOwned();
 
         if (firstLaunchMode) {
-            if (!handledByUserAction && !dismissedForLifecycle) {
-                handledByUserAction = true;
-                UpdateChannelCoordinator.recordFirstLaunchSkipAsync(AndroidUtilities::runOnUIThread, null);
-            }
             boolean shouldTriggerAutoCheck = scheduleAutoCheckOnDismiss && !dismissedForLifecycle;
             scheduleAutoCheckOnDismiss = false;
             if (shouldTriggerAutoCheck && onAutoCheckEnabledAfterDismiss != null) {
@@ -390,6 +419,8 @@ public final class UpdateChannelSheet extends BottomSheet {
             }
             final int chosen = selectedChannel;
             writeInProgress = true;
+            setCancelable(false);
+            setCanDismissWithSwipe(false);
             errorView.setVisibility(View.GONE);
             updateSelectionUi.run();
             UpdateChannelCoordinator.saveFirstLaunchChoiceAsync(
@@ -398,9 +429,20 @@ public final class UpdateChannelSheet extends BottomSheet {
                     result -> {
                         writeInProgress = false;
                         if (dismissedForLifecycle || isDismissed()) {
+                            releaseSessionIfOwned();
+                            if (!dismissedForLifecycle
+                                    && result.shouldScheduleOneAutoCheck
+                                    && onAutoCheckEnabledAfterDismiss != null) {
+                                AndroidUtilities.runOnUIThread(onAutoCheckEnabledAfterDismiss);
+                            }
+                            if (onFinished != null) {
+                                onFinished.run();
+                            }
                             return;
                         }
                         if (result.outcome == UpdateChannelPromptPolicy.SaveOutcome.WRITE_FAILED) {
+                            setCancelable(true);
+                            setCanDismissWithSwipe(true);
                             errorView.setText(getString(R.string.ChiyoUpdateChannelSaveFailed));
                             errorView.setVisibility(View.VISIBLE);
                             updateSelectionUi.run();
@@ -418,6 +460,8 @@ public final class UpdateChannelSheet extends BottomSheet {
                 return;
             }
             writeInProgress = true;
+            setCancelable(false);
+            setCanDismissWithSwipe(false);
             errorView.setVisibility(View.GONE);
             updateSelectionUi.run();
             UpdateChannelCoordinator.recordFirstLaunchSkipAsync(
@@ -425,9 +469,15 @@ public final class UpdateChannelSheet extends BottomSheet {
                     result -> {
                         writeInProgress = false;
                         if (dismissedForLifecycle || isDismissed()) {
+                            releaseSessionIfOwned();
+                            if (onFinished != null) {
+                                onFinished.run();
+                            }
                             return;
                         }
                         if (result.outcome == UpdateChannelPromptPolicy.SaveOutcome.WRITE_FAILED) {
+                            setCancelable(true);
+                            setCanDismissWithSwipe(true);
                             errorView.setText(getString(R.string.ChiyoUpdateChannelSaveFailed));
                             errorView.setVisibility(View.VISIBLE);
                             updateSelectionUi.run();

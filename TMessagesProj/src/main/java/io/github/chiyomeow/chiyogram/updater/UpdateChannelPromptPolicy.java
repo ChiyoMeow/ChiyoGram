@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.util.Map;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.chiyomeow.chiyogram.core.config.ConfigStore;
@@ -134,6 +135,10 @@ public final class UpdateChannelPromptPolicy {
      */
     @NonNull
     public static ChannelInspection inspectChannel(@Nullable ConfigStore mainStore) {
+        ChannelInspection inFlightConfirmed = UpdateConfig.peekInFlightConfirmedChannel(mainStore);
+        if (inFlightConfirmed != null) {
+            return inFlightConfirmed;
+        }
         ChannelInspection raw = inspectChannelRaw(mainStore);
         return UpdateConfig.applyDirtyChannelGuard(mainStore, raw);
     }
@@ -224,10 +229,25 @@ public final class UpdateChannelPromptPolicy {
             @Nullable ConfigStore updaterStore,
             @Nullable ForegroundContext context
     ) {
+        return evaluateOnLaunch(mainStore, updaterStore, context, null);
+    }
+
+    @NonNull
+    public static LaunchDecision evaluateOnLaunch(
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore,
+            @Nullable ForegroundContext context,
+            @Nullable Executor handledBackfillExecutor
+    ) {
         ChannelInspection inspection = inspectChannel(mainStore);
         if (inspection.presence == ChannelPresence.VALID) {
-            if (!readHandledSafe(updaterStore)) {
-                UpdateConfig.markPromptHandledCommit(updaterStore);
+            if (!readHandledSafe(updaterStore) && !UpdateConfig.hasInFlightChannelWrite(mainStore)) {
+                if (handledBackfillExecutor != null) {
+                    handledBackfillExecutor.execute(() ->
+                            UpdateConfig.markPromptHandledIfConfirmedChannelValid(mainStore, updaterStore));
+                } else {
+                    UpdateConfig.markPromptHandledIfConfirmedChannelValid(mainStore, updaterStore);
+                }
             }
             return LaunchDecision.ADOPT_EXISTING;
         }
@@ -237,7 +257,10 @@ public final class UpdateChannelPromptPolicy {
         if (readHandledSafe(updaterStore)) {
             return LaunchDecision.ALREADY_HANDLED;
         }
-        if (context == null || !context.isSafeToShow() || isPromptSessionActive()) {
+        if (context == null
+                || !context.isSafeToShow()
+                || isPromptSessionActive()
+                || UpdateConfig.hasInFlightChannelWrite(mainStore)) {
             return LaunchDecision.DEFER;
         }
         return LaunchDecision.SHOW_PROMPT;

@@ -277,6 +277,7 @@ import io.github.chiyomeow.chiyogram.features.appearance.theme.MonetThemeControl
 import io.github.chiyomeow.chiyogram.settings.navigation.SettingsRouter;
 import io.github.chiyomeow.chiyogram.features.appearance.emoji.EmojiPackManager;
 import io.github.chiyomeow.chiyogram.updater.GitHubUpdateManager;
+import io.github.chiyomeow.chiyogram.updater.UpdateChannelCoordinator;
 import io.github.chiyomeow.chiyogram.updater.UpdateChannelPromptPolicy;
 import io.github.chiyomeow.chiyogram.updater.UpdateReleaseInfo;
 import io.github.chiyomeow.chiyogram.updater.UpdateSecurityPolicy;
@@ -8748,7 +8749,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 return;
             }
             UpdateChannelPromptPolicy.LaunchDecision decision =
-                    UpdateChannelPromptPolicy.evaluateOnLaunch(buildUpdateChannelForegroundContext());
+                    UpdateChannelCoordinator.evaluateOnLaunchForUi(buildUpdateChannelForegroundContext());
             if (decision == UpdateChannelPromptPolicy.LaunchDecision.SHOW_PROMPT) {
                 UpdateChannelSheet sheet = UpdateChannelSheet.createFirstLaunchPrompt(
                         LaunchActivity.this,

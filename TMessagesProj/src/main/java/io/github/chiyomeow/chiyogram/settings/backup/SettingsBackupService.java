@@ -32,6 +32,7 @@ import io.github.chiyomeow.chiyogram.features.privacy.exclusions.SaveDeletedPref
 import io.github.chiyomeow.chiyogram.features.privacy.ghostmode.GhostModePreferences;
 import io.github.chiyomeow.chiyogram.updater.UpdateChannelCoordinator;
 import io.github.chiyomeow.chiyogram.updater.UpdateChannelPromptPolicy;
+import io.github.chiyomeow.chiyogram.updater.UpdateConfig;
 
 /**
  * Pure-Java-testable backup export and import execution service replacing legacy
@@ -84,6 +85,15 @@ public final class SettingsBackupService {
                 boolean isFullReset
         ) {
             onStoresCommitted();
+        }
+
+        default void onStoresCommitted(
+                @Nullable UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore,
+                boolean mainStoreCommitted,
+                boolean mainChannelKeyWritten,
+                boolean isFullReset
+        ) {
+            onStoresCommitted(mainChannelBefore, mainStoreCommitted, isFullReset);
         }
     }
 
@@ -167,6 +177,16 @@ public final class SettingsBackupService {
                 boolean mainStoreCommitted,
                 boolean isFullReset
         ) {
+            onStoresCommitted(mainChannelBefore, mainStoreCommitted, isFullReset, isFullReset);
+        }
+
+        @Override
+        public void onStoresCommitted(
+                @Nullable UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore,
+                boolean mainStoreCommitted,
+                boolean mainChannelKeyWritten,
+                boolean isFullReset
+        ) {
             LlmConfig.bumpConfigEpoch();
             TranscribeConfig.bumpConfigEpoch();
             TranscribeClient.cancelAll();
@@ -179,7 +199,8 @@ public final class SettingsBackupService {
             if (isFullReset) {
                 UpdateChannelCoordinator.reconcileAfterSettingsReset(mainChannelBefore);
             } else {
-                UpdateChannelCoordinator.reconcileAfterBackupImport(mainChannelBefore, mainStoreCommitted);
+                UpdateChannelCoordinator.reconcileAfterBackupImport(
+                        mainChannelBefore, mainStoreCommitted, mainChannelKeyWritten);
             }
         }
     };
@@ -255,7 +276,10 @@ public final class SettingsBackupService {
         Objects.requireNonNull(backend, "backend");
 
         UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore =
-                UpdateChannelPromptPolicy.inspectRawMap(backend.readAll(ConfigStores.STORE_MAIN));
+                UpdateConfig.applyDirtyChannelGuardForStoreName(
+                        ConfigStores.STORE_MAIN,
+                        UpdateChannelPromptPolicy.inspectRawMap(backend.readAll(ConfigStores.STORE_MAIN))
+                );
 
         Map<String, Integer> configTypes = BackupConfigRegistry.getRestorableMainConfigTypes();
         SettingsBackupCodec.ImportPlan plan = SettingsBackupCodec.planImport(
@@ -290,9 +314,17 @@ public final class SettingsBackupService {
         }
 
         if (!committed.isEmpty() && hooks != null) {
+            boolean mainCommitted = committed.contains(ConfigStores.STORE_MAIN);
+            Map<String, Object> mainValues = plan.decodedByStore.get(ConfigStores.STORE_MAIN);
+            Set<String> mainRemovals = plan.keysToRemoveByStore.get(ConfigStores.STORE_MAIN);
+            boolean mainChannelKeyWritten = mainCommitted && (
+                    (mainValues != null && mainValues.containsKey(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL))
+                            || (mainRemovals != null && mainRemovals.contains(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL))
+            );
             hooks.onStoresCommitted(
                     mainChannelBefore,
-                    committed.contains(ConfigStores.STORE_MAIN),
+                    mainCommitted,
+                    mainChannelKeyWritten,
                     false
             );
         }

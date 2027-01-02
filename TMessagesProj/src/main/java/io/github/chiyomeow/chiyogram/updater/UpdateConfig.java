@@ -38,29 +38,60 @@ public final class UpdateConfig {
     static final Object CHANNEL_WRITE_LOCK = new Object();
 
     private static final class DirtyChannelGuard {
+        final int storeGeneration;
         final int dirtyAttemptedChannel;
         @NonNull
         final UpdateChannelPromptPolicy.ChannelInspection confirmedFallback;
 
         DirtyChannelGuard(
+                int storeGeneration,
                 int dirtyAttemptedChannel,
                 @NonNull UpdateChannelPromptPolicy.ChannelInspection confirmedFallback
         ) {
+            this.storeGeneration = storeGeneration;
             this.dirtyAttemptedChannel = dirtyAttemptedChannel;
             this.confirmedFallback = confirmedFallback;
         }
     }
 
+    private static final class InFlightChannelWrite {
+        final int storeGeneration;
+        @NonNull
+        final UpdateChannelPromptPolicy.ChannelInspection confirmedBefore;
+
+        InFlightChannelWrite(
+                int storeGeneration,
+                @NonNull UpdateChannelPromptPolicy.ChannelInspection confirmedBefore
+        ) {
+            this.storeGeneration = storeGeneration;
+            this.confirmedBefore = confirmedBefore;
+        }
+    }
+
     private static final class DirtyHandledGuard {
+        final int storeGeneration;
         final boolean dirtyAttemptedValue;
         final boolean confirmedFallback;
 
-        DirtyHandledGuard(boolean dirtyAttemptedValue, boolean confirmedFallback) {
+        DirtyHandledGuard(int storeGeneration, boolean dirtyAttemptedValue, boolean confirmedFallback) {
+            this.storeGeneration = storeGeneration;
             this.dirtyAttemptedValue = dirtyAttemptedValue;
             this.confirmedFallback = confirmedFallback;
         }
     }
 
+    private static final class InFlightHandledWrite {
+        final int storeGeneration;
+        final boolean confirmedBefore;
+
+        InFlightHandledWrite(int storeGeneration, boolean confirmedBefore) {
+            this.storeGeneration = storeGeneration;
+            this.confirmedBefore = confirmedBefore;
+        }
+    }
+
+    private static final Map<String, InFlightChannelWrite> IN_FLIGHT_CHANNEL_WRITES = new ConcurrentHashMap<>();
+    private static final Map<String, InFlightHandledWrite> IN_FLIGHT_HANDLED_WRITES = new ConcurrentHashMap<>();
     private static final Map<String, DirtyChannelGuard> DIRTY_CHANNEL_GUARDS = new ConcurrentHashMap<>();
     private static final Map<String, DirtyHandledGuard> DIRTY_HANDLED_GUARDS = new ConcurrentHashMap<>();
 
@@ -91,14 +122,21 @@ public final class UpdateConfig {
     /**
      * Ensures updater configuration keys are registered in {@link ConfigRegistry},
      * including after {@link ConfigRegistry#clearForTesting()} or during early backup restore.
+     *
+     * <p>Strictly performs schema registration only — never clears in-process dirty-memory or
+     * in-flight write protection state.
      */
     public static void register() {
-        clearDirtyGuards();
         ConfigRegistry.register(AUTO_UPDATE_CHANNEL);
         ConfigRegistry.register(UPDATE_CHANNEL_PROMPT_HANDLED);
     }
 
-    static void clearDirtyGuards() {
+    /**
+     * Test-only hook to wipe in-process dirty-memory and in-flight write guards explicitly.
+     */
+    public static void resetRuntimeGuardsForTesting() {
+        IN_FLIGHT_CHANNEL_WRITES.clear();
+        IN_FLIGHT_HANDLED_WRITES.clear();
         DIRTY_CHANNEL_GUARDS.clear();
         DIRTY_HANDLED_GUARDS.clear();
     }
@@ -107,6 +145,41 @@ public final class UpdateConfig {
         if (storeName != null) {
             DIRTY_CHANNEL_GUARDS.remove(storeName);
         }
+    }
+
+    static boolean hasInFlightChannelWrite(@Nullable ConfigStore mainStore) {
+        if (mainStore == null) {
+            return false;
+        }
+        String storeName = safeStoreName(mainStore, ConfigStores.STORE_MAIN);
+        InFlightChannelWrite inFlight = IN_FLIGHT_CHANNEL_WRITES.get(storeName);
+        if (inFlight == null) {
+            return false;
+        }
+        if (inFlight.storeGeneration != ConfigStores.getStoreGeneration()) {
+            IN_FLIGHT_CHANNEL_WRITES.remove(storeName, inFlight);
+            return false;
+        }
+        return true;
+    }
+
+    @Nullable
+    static UpdateChannelPromptPolicy.ChannelInspection peekInFlightConfirmedChannel(
+            @Nullable ConfigStore mainStore
+    ) {
+        if (mainStore == null) {
+            return null;
+        }
+        String storeName = safeStoreName(mainStore, ConfigStores.STORE_MAIN);
+        InFlightChannelWrite inFlight = IN_FLIGHT_CHANNEL_WRITES.get(storeName);
+        if (inFlight == null) {
+            return null;
+        }
+        if (inFlight.storeGeneration != ConfigStores.getStoreGeneration()) {
+            IN_FLIGHT_CHANNEL_WRITES.remove(storeName, inFlight);
+            return null;
+        }
+        return inFlight.confirmedBefore;
     }
 
     public static boolean isValidChannel(int channel) {
@@ -153,27 +226,35 @@ public final class UpdateConfig {
         }
         synchronized (CHANNEL_WRITE_LOCK) {
             String storeName = safeStoreName(mainStore, ConfigStores.STORE_MAIN);
+            int generation = ConfigStores.getStoreGeneration();
             UpdateChannelPromptPolicy.ChannelInspection before =
                     UpdateChannelPromptPolicy.inspectChannel(mainStore);
-            boolean committed;
+            InFlightChannelWrite inFlight = new InFlightChannelWrite(generation, before);
+            IN_FLIGHT_CHANNEL_WRITES.put(storeName, inFlight);
             try {
-                committed = mainStore.editCommit(editor -> editor.putInt(KEY_AUTO_UPDATE_CHANNEL, channel));
-            } catch (RuntimeException e) {
-                committed = false;
-            }
-            if (committed) {
-                DIRTY_CHANNEL_GUARDS.remove(storeName);
-                return true;
-            }
+                boolean committed;
+                try {
+                    committed = mainStore.editCommit(editor -> editor.putInt(KEY_AUTO_UPDATE_CHANNEL, channel));
+                } catch (RuntimeException e) {
+                    committed = false;
+                }
+                if (committed) {
+                    DIRTY_CHANNEL_GUARDS.remove(storeName);
+                    return true;
+                }
 
-            rollbackFailedChannelWrite(mainStore, storeName, before, channel);
-            return false;
+                rollbackFailedChannelWrite(mainStore, storeName, generation, before, channel);
+                return false;
+            } finally {
+                IN_FLIGHT_CHANNEL_WRITES.remove(storeName, inFlight);
+            }
         }
     }
 
     private static void rollbackFailedChannelWrite(
             @NonNull ConfigStore mainStore,
             @NonNull String storeName,
+            int storeGeneration,
             @NonNull UpdateChannelPromptPolicy.ChannelInspection before,
             int attemptedChannel
     ) {
@@ -195,21 +276,32 @@ public final class UpdateConfig {
         if (rollbackRestoredBefore) {
             DIRTY_CHANNEL_GUARDS.remove(storeName);
         } else {
-            DIRTY_CHANNEL_GUARDS.put(storeName, new DirtyChannelGuard(attemptedChannel, before));
+            DIRTY_CHANNEL_GUARDS.put(storeName, new DirtyChannelGuard(storeGeneration, attemptedChannel, before));
         }
     }
 
     @NonNull
-    static UpdateChannelPromptPolicy.ChannelInspection applyDirtyChannelGuard(
-            @Nullable ConfigStore mainStore,
+    public static UpdateChannelPromptPolicy.ChannelInspection applyDirtyChannelGuardForStoreName(
+            @Nullable String storeName,
             @NonNull UpdateChannelPromptPolicy.ChannelInspection rawInspection
     ) {
-        if (mainStore == null) {
+        if (storeName == null || storeName.isEmpty()) {
             return rawInspection;
         }
-        String storeName = safeStoreName(mainStore, ConfigStores.STORE_MAIN);
+        int generation = ConfigStores.getStoreGeneration();
+        InFlightChannelWrite inFlight = IN_FLIGHT_CHANNEL_WRITES.get(storeName);
+        if (inFlight != null) {
+            if (inFlight.storeGeneration == generation) {
+                return inFlight.confirmedBefore;
+            }
+            IN_FLIGHT_CHANNEL_WRITES.remove(storeName, inFlight);
+        }
         DirtyChannelGuard guard = DIRTY_CHANNEL_GUARDS.get(storeName);
         if (guard == null) {
+            return rawInspection;
+        }
+        if (guard.storeGeneration != generation) {
+            DIRTY_CHANNEL_GUARDS.remove(storeName, guard);
             return rawInspection;
         }
         if (rawInspection.presence == UpdateChannelPromptPolicy.ChannelPresence.VALID
@@ -221,6 +313,20 @@ public final class UpdateConfig {
         return rawInspection;
     }
 
+    @NonNull
+    static UpdateChannelPromptPolicy.ChannelInspection applyDirtyChannelGuard(
+            @Nullable ConfigStore mainStore,
+            @NonNull UpdateChannelPromptPolicy.ChannelInspection rawInspection
+    ) {
+        if (mainStore == null) {
+            return rawInspection;
+        }
+        return applyDirtyChannelGuardForStoreName(
+                safeStoreName(mainStore, ConfigStores.STORE_MAIN),
+                rawInspection
+        );
+    }
+
     public static boolean isPromptHandled() {
         return isPromptHandled(ConfigStores.updater());
     }
@@ -229,15 +335,27 @@ public final class UpdateConfig {
         if (updaterStore == null) {
             return false;
         }
+        String storeName = safeStoreName(updaterStore, ConfigStores.STORE_UPDATER);
+        int generation = ConfigStores.getStoreGeneration();
+        InFlightHandledWrite inFlight = IN_FLIGHT_HANDLED_WRITES.get(storeName);
+        if (inFlight != null) {
+            if (inFlight.storeGeneration == generation) {
+                return inFlight.confirmedBefore;
+            }
+            IN_FLIGHT_HANDLED_WRITES.remove(storeName, inFlight);
+        }
         boolean raw;
         try {
             raw = updaterStore.getBoolean(KEY_UPDATE_CHANNEL_PROMPT_HANDLED, false);
         } catch (RuntimeException e) {
             return false;
         }
-        String storeName = safeStoreName(updaterStore, ConfigStores.STORE_UPDATER);
         DirtyHandledGuard guard = DIRTY_HANDLED_GUARDS.get(storeName);
         if (guard != null) {
+            if (guard.storeGeneration != generation) {
+                DIRTY_HANDLED_GUARDS.remove(storeName, guard);
+                return raw;
+            }
             if (raw == guard.dirtyAttemptedValue) {
                 return guard.confirmedFallback;
             }
@@ -255,8 +373,41 @@ public final class UpdateConfig {
             return false;
         }
         synchronized (CHANNEL_WRITE_LOCK) {
-            String storeName = safeStoreName(updaterStore, ConfigStores.STORE_UPDATER);
-            boolean before = isPromptHandled(updaterStore);
+            return markPromptHandledCommitLocked(updaterStore);
+        }
+    }
+
+    /**
+     * Re-verifies under {@link #CHANNEL_WRITE_LOCK} that {@code mainStore} still holds a confirmed
+     * valid update channel before persisting {@code update_channel_prompt_handled=true}. Prevents
+     * concurrent speculative or rolled-back channel writes from ever marking the prompt handled.
+     */
+    static boolean markPromptHandledIfConfirmedChannelValid(
+            @Nullable ConfigStore mainStore,
+            @Nullable ConfigStore updaterStore
+    ) {
+        if (mainStore == null || updaterStore == null) {
+            return false;
+        }
+        synchronized (CHANNEL_WRITE_LOCK) {
+            if (UpdateChannelPromptPolicy.inspectChannel(mainStore).presence
+                    != UpdateChannelPromptPolicy.ChannelPresence.VALID) {
+                return false;
+            }
+            if (isPromptHandled(updaterStore)) {
+                return true;
+            }
+            return markPromptHandledCommitLocked(updaterStore);
+        }
+    }
+
+    private static boolean markPromptHandledCommitLocked(@NonNull ConfigStore updaterStore) {
+        String storeName = safeStoreName(updaterStore, ConfigStores.STORE_UPDATER);
+        int generation = ConfigStores.getStoreGeneration();
+        boolean before = isPromptHandled(updaterStore);
+        InFlightHandledWrite inFlight = new InFlightHandledWrite(generation, before);
+        IN_FLIGHT_HANDLED_WRITES.put(storeName, inFlight);
+        try {
             boolean committed;
             try {
                 committed = updaterStore.editCommit(editor -> editor.putBoolean(KEY_UPDATE_CHANNEL_PROMPT_HANDLED, true));
@@ -279,12 +430,14 @@ public final class UpdateConfig {
                 } catch (RuntimeException ignore) {
                 }
                 if (afterRollback) {
-                    DIRTY_HANDLED_GUARDS.put(storeName, new DirtyHandledGuard(true, false));
+                    DIRTY_HANDLED_GUARDS.put(storeName, new DirtyHandledGuard(generation, true, false));
                 } else {
                     DIRTY_HANDLED_GUARDS.remove(storeName);
                 }
             }
             return false;
+        } finally {
+            IN_FLIGHT_HANDLED_WRITES.remove(storeName, inFlight);
         }
     }
 

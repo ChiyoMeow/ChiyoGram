@@ -198,10 +198,11 @@ public class SettingsBackupAndResetTest {
         backing.put(ConfigStores.STORE_MAIN, mainMap);
         backing.put(ConfigStores.STORE_TG_MAIN, new LinkedHashMap<>());
 
-        // Case A: Theme-only import touching only STORE_TG_MAIN -> mainStoreCommitted == false -> updater NO_OP
+        // Case A: Theme-only import touching only STORE_TG_MAIN (real Telegram key fons_size) ->
+        // mainStoreCommitted == false -> updater NO_OP
         JsonObject themeOnly = new JsonObject();
         JsonObject tgMain = new JsonObject();
-        tgMain.addProperty("font_size", 18);
+        tgMain.addProperty("fons_size", 18);
         themeOnly.add(ConfigStores.STORE_TG_MAIN, tgMain);
 
         AtomicInteger runtimeReset = new AtomicInteger();
@@ -245,14 +246,24 @@ public class SettingsBackupAndResetTest {
             public void onStoresCommitted(
                     @Nullable UpdateChannelPromptPolicy.ChannelInspection mainChannelBefore,
                     boolean mainStoreCommitted,
+                    boolean mainChannelKeyWritten,
                     boolean isFullReset
             ) {
                 UpdateChannelCoordinator.reconcileAfterBackupImport(
-                        mainChannelBefore, mainStoreCommitted, ConfigStores.main(), ConfigStores.updater(), spyRuntime);
+                        mainChannelBefore,
+                        mainStoreCommitted,
+                        mainChannelKeyWritten,
+                        ConfigStores.main(),
+                        ConfigStores.updater(),
+                        spyRuntime
+                );
             }
         };
 
-        SettingsBackupService.importSettings(themeOnly, memBackend, updaterHook);
+        SettingsBackupService.ImportExecutionResult themeRes =
+                SettingsBackupService.importSettings(themeOnly, memBackend, updaterHook);
+        assertTrue(themeRes.isFullSuccess());
+        assertEquals(18, backing.get(ConfigStores.STORE_TG_MAIN).get("fons_size"));
         assertEquals(0, runtimeReset.get());
         assertEquals(0, runtimeClean.get());
 
@@ -261,7 +272,10 @@ public class SettingsBackupAndResetTest {
         JsonObject nekoObj = new JsonObject();
         nekoObj.addProperty("CombineMessage", 1);
         unrelatedMain.add(ConfigStores.STORE_MAIN, nekoObj);
-        SettingsBackupService.importSettings(unrelatedMain, memBackend, updaterHook);
+        SettingsBackupService.ImportExecutionResult unrelatedRes =
+                SettingsBackupService.importSettings(unrelatedMain, memBackend, updaterHook);
+        assertTrue(unrelatedRes.isFullSuccess());
+        assertEquals(1, backing.get(ConfigStores.STORE_MAIN).get("CombineMessage"));
         assertEquals(0, runtimeReset.get());
         assertEquals(0, runtimeClean.get());
 
@@ -270,7 +284,11 @@ public class SettingsBackupAndResetTest {
         JsonObject nekoSwitch = new JsonObject();
         nekoSwitch.addProperty(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL, UpdateConfig.CHANNEL_RELEASE);
         switchChannel.add(ConfigStores.STORE_MAIN, nekoSwitch);
-        SettingsBackupService.importSettings(switchChannel, memBackend, updaterHook);
+        SettingsBackupService.ImportExecutionResult switchRes =
+                SettingsBackupService.importSettings(switchChannel, memBackend, updaterHook);
+        assertTrue(switchRes.isFullSuccess());
+        assertEquals(UpdateConfig.CHANNEL_RELEASE,
+                backing.get(ConfigStores.STORE_MAIN).get(UpdateConfig.KEY_AUTO_UPDATE_CHANNEL));
         assertEquals(1, runtimeReset.get());
         assertEquals(0, runtimeClean.get());
     }

@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -40,6 +41,7 @@ public final class ConfigStores {
     public static final String STORE_TG_THEME = "themeconfig";
 
     private static final ConcurrentHashMap<String, ConfigStore> CACHE = new ConcurrentHashMap<>();
+    private static final AtomicInteger STORE_GENERATION = new AtomicInteger(0);
     private static volatile Function<String, ConfigStore> factory = AndroidSharedPrefsConfigStore::new;
 
     private ConfigStores() {
@@ -73,17 +75,27 @@ public final class ConfigStores {
     }
 
     /**
+     * Monotonic generation incremented only when test code swaps or resets the store factory via
+     * {@link #setFactoryForTesting} or {@link #resetForTesting}. Always constant in production.
+     */
+    public static int getStoreGeneration() {
+        return STORE_GENERATION.get();
+    }
+
+    /**
      * Replaces the backing store factory for offline JVM unit tests.
      */
     public static void setFactoryForTesting(Function<String, ConfigStore> testFactory) {
         if (testFactory == null) {
             throw new IllegalArgumentException("testFactory must not be null");
         }
+        STORE_GENERATION.incrementAndGet();
         CACHE.clear();
         factory = testFactory;
     }
 
     public static void resetForTesting() {
+        STORE_GENERATION.incrementAndGet();
         CACHE.clear();
         factory = AndroidSharedPrefsConfigStore::new;
     }
